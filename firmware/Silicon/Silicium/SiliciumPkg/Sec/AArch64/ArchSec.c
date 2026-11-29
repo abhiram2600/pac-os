@@ -37,6 +37,26 @@ SecCommonExceptionEntry (
         __asm__ volatile ("mrs %0, elr_el1"  : "=r" (Elr));
         __asm__ volatile ("mrs %0, spsr_el1" : "=r" (Spsr));
 
+        //
+        // What is actually at the faulting address. An undefined instruction
+        // can mean the processor does not implement it, or that execution
+        // reached memory holding no code at all, and the two look identical
+        // until the bytes are read. Zeroes mean the jump was the mistake,
+        // not the instruction.
+        //
+        {
+          UINT32  *At = (UINT32 *)(UINTN)Elr;
+          CHAR8    Words[96];
+
+          AsciiSPrint (
+            Words,
+            sizeof (Words),
+            "code at fault: %08x %08x %08x %08x\n",
+            At[0], At[1], At[2], At[3]
+            );
+          PacTrace (Words);
+        }
+
         CharCount = AsciiSPrint (
                       Buffer,
                       sizeof (Buffer),

@@ -86,7 +86,11 @@ volume = "STALLION"
 size_mib = 192
 loader = "firmware"
 title = "PAC-OS"
-kernel_args = ["-v"]
+# -v asks the kernel to narrate its startup. vc-text=1 makes it draw that
+# narration on the panel as text, which is the only way to read it on this
+# board: there is no serial port, and the kernel clears the memory our
+# firmware log lives in before it gets far enough to say anything.
+kernel_args = ["-v", "vc-text=1"]
 
 [package]
 # The UniXNU checkout, relative to this folder. It sits beside pac-os

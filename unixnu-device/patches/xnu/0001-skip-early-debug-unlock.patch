@@ -1,0 +1,45 @@
+Leave the hardware debug unlock alone during early boot.
+
+The kernel's first instruction on each core unlocks the debug registers by
+writing OSLAR_EL1. On a phone, the privilege level above can trap that
+write, and the trap is reported in a register this kernel never reads. The
+boot then stops with an exception describing nothing: no syndrome, no fault
+address, and an instruction that reads back as perfectly valid.
+
+Early boot uses neither hardware breakpoints nor watchpoints, so the unlock
+buys nothing and is simply not done. Two sites, the reset vector and the
+first core's entry.
+
+The same change was made in the Snapdragon macOS port, which found the trap
+on its own board and wrote down why. The reasoning is not board specific.
+
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -127,10 +127,11 @@
+ 	.align	7
+ 	.globl EXT(reset_vector)
+ LEXT(reset_vector)
+ 	// Preserve x0 for start_first_cpu, if called
+-	// Unlock the core for debugging
+-	msr		OSLAR_EL1, xzr
++	// The debug unlock is deliberately skipped: the level above this one
++	// can trap it, and early boot uses no hardware breakpoints or
++	// watchpoints, so the write buys nothing and can stop the boot.
+ 	msr		DAIFSet, #(DAIFSC_ALL)				// Disable all interrupts
+ 
+ #if !(defined(KERNEL_INTEGRITY_KTRR) || defined(KERNEL_INTEGRITY_CTRR) || defined(KERNEL_INTEGRITY_PV_CTRR))
+ 	// Set low reset vector before attempting any loads
+@@ -472,10 +473,11 @@
+ 	.align 2
+ 	.globl EXT(start_first_cpu)
+ LEXT(start_first_cpu)
+ 
+-	// Unlock the core for debugging
+-	msr		OSLAR_EL1, xzr
++	// The debug unlock is deliberately skipped: the level above this one
++	// can trap it, and early boot uses no hardware breakpoints or
++	// watchpoints, so the write buys nothing and can stop the boot.
+ 	msr		DAIFSet, #(DAIFSC_ALL)				// Disable all interrupts
+ 
+ 	mov		x20, x0
+ 	mov		x21, #0
