@@ -19,7 +19,37 @@ SecCommonExceptionEntry (
   // Set Exception Message
   switch (Type) {
     case EXCEPT_AARCH64_SYNCHRONOUS_EXCEPTIONS:
-      CharCount = AsciiSPrint (Buffer, sizeof (Buffer), "Synchronous Exception at 0x%llx\n", LR);
+      //
+      // The address alone says where execution stopped, not why. The syndrome
+      // register says what kind of fault it was and the fault address says
+      // which access caused it, and between them they distinguish a trapped
+      // instruction from a bad memory access, which look identical here.
+      //
+      {
+        UINT64  Esr;
+        UINT64  Far;
+
+        UINT64  Elr;
+        UINT64  Spsr;
+
+        __asm__ volatile ("mrs %0, esr_el1"  : "=r" (Esr));
+        __asm__ volatile ("mrs %0, far_el1"  : "=r" (Far));
+        __asm__ volatile ("mrs %0, elr_el1"  : "=r" (Elr));
+        __asm__ volatile ("mrs %0, spsr_el1" : "=r" (Spsr));
+
+        CharCount = AsciiSPrint (
+                      Buffer,
+                      sizeof (Buffer),
+                      "Synchronous Exception LR 0x%llx ELR 0x%llx SPSR 0x%llx ESR 0x%llx EC 0x%x FAR 0x%llx\n",
+                      LR,
+                      Elr,
+                      Spsr,
+                      Esr,
+                      (UINT32)((Esr >> 26) & 0x3F),
+                      Far
+                      );
+      }
+
       break;
 
     case EXCEPT_AARCH64_IRQ:

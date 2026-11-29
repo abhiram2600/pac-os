@@ -1457,6 +1457,26 @@ SecEntry (VOID)
   PacSyncErrors ("el: after dropping to EL1");
   PacTrace ("el: drop clean");
 
+  //
+  // Can code at this level read the counter the kernel reads.
+  //
+  // The kernel's very first timing call reads the physical counter, and
+  // that read is only permitted at EL1 when EL2 has allowed it. If this
+  // read works here, the kernel's will too; if it faults, it faults in
+  // firmware where the log survives rather than inside the kernel where it
+  // does not.
+  //
+  {
+    UINT64  Counter;
+    CHAR8   CntLine[112];
+
+    PacSyncErrors ("el: before reading the physical counter");
+    __asm__ volatile ("isb; mrs %0, cntpct_el0" : "=r" (Counter));
+    AsciiSPrint (CntLine, sizeof (CntLine), "el: CNTPCT_EL0 reads 0x%lx", Counter);
+    PacTrace (CntLine);
+    PacSyncErrors ("el: after reading the physical counter");
+  }
+
   // Disable Data Cache
   ArmDisableDataCache ();
 

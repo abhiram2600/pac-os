@@ -4,47 +4,47 @@ fastboot up: current-slot: a
 === flashing our UEFI to the active boot slot ===
 Sending 'boot_a' (628 KB)                          OKAY [  0.015s]
 Writing 'boot_a'                                   OKAY [  0.011s]
-Finished. Total time: 0.031s
+Finished. Total time: 0.029s
 flashed
 
 === booting it; the bootloader will retry and then drop to fastboot ===
 outcome: fastboot:196
 
 === recovering to stock Android ===
-Sending 'boot_a' (65536 KB)                        OKAY [  1.562s]
-Writing 'boot_a'                                   OKAY [  0.195s]
-Finished. Total time: 1.761s
+Sending 'boot_a' (65536 KB)                        OKAY [  1.564s]
+Writing 'boot_a'                                   OKAY [  0.210s]
+Finished. Total time: 1.778s
 stock restored
 android up
 
 === OUR SEC TRACE (pmsg zone) ===
-pmsg-ramoops-0:       65 bytes
+pmsg-ramoops-0:      119 bytes
 full UEFI log saved to pac-os/notes/uefi-debug-log.txt
 --- last 70 lines ---
 sec: EXCEPTION ---
-Synchronous Exception at 0xFFFFFFF00BB9E624
+Synchronous Exception LR 0xFFFFFFF00BB9E624 ELR 0xF54460D0 SPSR 0x20000205 ESR 0x0 EC 0x0 FAR 0x0
 
 === BOOTLOADER LOG (console zone), tail ===
-console-ramoops-0:    42246 bytes
-[   7.983202] [I] [AND] padding prepended: 0
-[   7.984497] [I] [AND] vendor ramdisk copy
-[   7.984529] [I] [AND] ramdisk dst addr: 0xffff00008664f20b src addr: 0xffff0000a5931000 size: 0x263baca(40090314)
-[   7.984609] [I] [AND] padding prepended: 5
-[   7.991886] [I] [AND] ramdisk copy
-[   7.991918] [I] [AND] ramdisk dst addr: 0xffff000088c8acda src addr: 0xffff0000a4011000 size: 0x23f7a3(2357155)
-[   7.991991] [I] [AND] padding prepended: 6
-[   7.992471] [I] [AND] Ramdisk load size with padding: 49063043
-[   8.007488] [I] [AND] dpm not merged
-[   8.008987] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
-[   8.019709] [I] [AND] bootmode:
-[   8.019756] [I] [AND] DDR size: 8GiB
-[   8.019784] [I] [AND] DDR Manufacturer: Hynix
-[   8.019959] [I] [AND] ro.misctrl.16kb_before=0
-[   8.020004] [I] [AND] console is disabled
-[   8.020155] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
-[   8.020219] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
-[   8.023030] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
-[   8.049705] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
-[   8.065081] [I] [AND] linux,initrd-start: 0x86000000, linux,initrd-end: 0x88ecb424
+console-ramoops-0:    42291 bytes
+[   7.986096] [I] [AND] padding prepended: 0
+[   7.987384] [I] [AND] vendor ramdisk copy
+[   7.987416] [I] [AND] ramdisk dst addr: 0xffff00008664f20b src addr: 0xffff0000a5931000 size: 0x263baca(40090314)
+[   7.987491] [I] [AND] padding prepended: 5
+[   7.994868] [I] [AND] ramdisk copy
+[   7.994899] [I] [AND] ramdisk dst addr: 0xffff000088c8acda src addr: 0xffff0000a4011000 size: 0x23f7a3(2357155)
+[   7.994974] [I] [AND] padding prepended: 6
+[   7.995451] [I] [AND] Ramdisk load size with padding: 49063043
+[   8.010581] [I] [AND] dpm not merged
+[   8.012078] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
+[   8.023347] [I] [AND] bootmode:
+[   8.023394] [I] [AND] DDR size: 8GiB
+[   8.023422] [I] [AND] DDR Manufacturer: Hynix
+[   8.023600] [I] [AND] ro.misctrl.16kb_before=0
+[   8.023648] [I] [AND] console is disabled
+[   8.023824] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
+[   8.023887] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
+[   8.026928] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
+[   8.053716] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
+[   8.069105] [I] [AND] linux,initrd-start: 0x86000000, linux,initrd-end: 0x88ecb424
 
 done. /Users/abhiram/Documents/pac/pac-os/notes/capture-result.txt
