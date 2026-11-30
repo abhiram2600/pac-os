@@ -94,10 +94,21 @@ title = "PAC-OS"
 # address belongs to. Set back to a few seconds once that is known.
 timeout = 3
 # -v asks the kernel to narrate its startup. vc-text=1 makes it draw that
-# narration on the panel as text, which is the only way to read it on this
-# board: there is no serial port, and the kernel clears the memory our
-# firmware log lives in before it gets far enough to say anything.
-kernel_args = ["-v", "vc-text=1"]
+# narration on the panel as text, and also mirrors every console character to
+# the serial writer, which is where this board records them.
+#
+# use_contiguous_hint=0 stops the kernel marking runs of page table entries
+# as contiguous. It is the kernel's own boot argument for this, and without
+# it the boot ends while the kernel locks down its own mappings: an earlier
+# pass marks a whole run because it covers all of it, a later pass covers
+# only part of that run and so writes entries without the mark, and the
+# kernel refuses to take the mark off a run that is already live, which is a
+# real hazard rather than a pedantic check. The runs are sixteen pages here
+# instead of Apple's hundred and twenty eight, because this board uses 4 KiB
+# pages, so the boundaries the kernel protects fall inside them where on
+# Apple's hardware they would not. The cost is some address translation
+# efficiency and nothing else.
+kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0"]
 
 [package]
 # The UniXNU checkout, relative to this folder. It sits beside pac-os

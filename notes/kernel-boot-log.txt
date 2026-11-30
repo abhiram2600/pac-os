@@ -12,38 +12,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 18325 microsec
-pmap_startup() 93820 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 93820 free pages, 37252 wired pages
+pmap_startup() init/release time: 18334 microsec
+pmap_startup() 93818 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 93818 free pages, 37254 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-bsd_pageable            : 0xfffffff0380e5000 - 0xfffffff03a227000 (33M)
-compressor              : 0xfffffff03a227000 - 0xfffffff19a2d8000 (5G)
-mb                      : 0xfffffff19a2d8000 - 0xfffffff19e2d8000 (64M)
-kmem_data_private_range : 0xfffffff19e2d8000 - 0xfffffff3872c8000 (7G)
-ipc_kernel_map          : 0xfffffff3872c8000 - 0xfffffff3892c8000 (32M)
-zone_meta               : 0xfffffff3892c8000 - 0xfffffff38d400000 (65M)
-kmem_data_shared_range  : 0xfffffff38d400000 - 0xfffffff5763f0000 (7G)
-ipc_kernel_copy_map     : 0xfffffff5763f0000 - 0xfffffff576bf0000 (8M)
-kmem_io                 : 0xfffffff576bf0000 - 0xfffffff5b6bf0000 (1024M)
-zones                   : 0xfffffff5b6bf0000 - 0xfffffff9b6bf0000 (16G)
-kmem_ptr_range_0        : 0xfffffff9b6bf0000 - 0xfffffffb9fbe0000 (7G)
-bufferhdr               : 0xfffffffb9fbe0000 - 0xfffffffb9fcfc000 (1136K)
-gIOKitPageableFixed     : 0xfffffffb9fcfc000 - 0xfffffffbffcfc000 (1536M)
+bufferhdr               : 0xfffffff03b968000 - 0xfffffff03ba84000 (1136K)
+bsd_pageable            : 0xfffffff03ba84000 - 0xfffffff03dbc6000 (33M)
+mb                      : 0xfffffff03dbc6000 - 0xfffffff041bc6000 (64M)
+ipc_kernel_copy_map     : 0xfffffff041bc6000 - 0xfffffff0423c6000 (8M)
+zone_meta               : 0xfffffff0423c6000 - 0xfffffff0464fe000 (65M)
+gIOKitPageableFixed     : 0xfffffff0464fe000 - 0xfffffff0a64fe000 (1536M)
+zones                   : 0xfffffff0a64fe000 - 0xfffffff4a64fe000 (16G)
+compressor              : 0xfffffff4a64fe000 - 0xfffffff6065af000 (5G)
+ipc_kernel_map          : 0xfffffff6065af000 - 0xfffffff6085af000 (32M)
+kmem_data_private_range : 0xfffffff6085af000 - 0xfffffff7f02c8000 (7G)
+kmem_io                 : 0xfffffff7f02c8000 - 0xfffffff8302c8000 (1024M)
+kmem_ptr_range_0        : 0xfffffff8302c8000 - 0xfffffffa17fe2000 (7G)
+kmem_data_shared_range  : 0xfffffffa17fe2000 - 0xfffffffbffcfb000 (7G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff5b6bf0000:0xfffffff650588000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff650588000:0xfffffff6838c5000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff6838c5000:0xfffffff71d25e000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff71d25e000:0xfffffff7b6bf7000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff7b6bf7000:0xfffffff850590000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff850590000:0xfffffff8e9f29000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff8e9f29000:0xfffffff9b6bf0000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff3892d8000:0xfffffff38d2d8000 (64M)
-zone_init: metabits  0xfffffff38d2d8000:0xfffffff38d3f0000 (1120K)
+zone_init: map VM    0xfffffff0a64fe000:0xfffffff13fe96000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff13fe96000:0xfffffff1731d3000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff1731d3000:0xfffffff20cb6c000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff20cb6c000:0xfffffff2a6505000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff2a6505000:0xfffffff33fe9e000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff33fe9e000:0xfffffff3d9837000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff3d9837000:0xfffffff4a64fe000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff0423d6000:0xfffffff0463d6000 (64M)
+zone_init: metabits  0xfffffff0463d6000:0xfffffff0464ee000 (1120K)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -151,21 +151,104 @@ trust_cache_init
 no external trust caches found (segment length is zero)
 OSKextRemoveKextBootstrap
 machine_lockdown
+No POST boot-arg set.
+kernel_do_post - done
+PE_lockdown_iokit
+IOG flags 0x3 (0x51)
+bsd_init enter
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
 
-stallion: panic: arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffff9b6c589e0)
-	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff0166d3000
-	  x4:  0x0000000000000001 x5:  0xfffffff9b6c58e08  x6:  0xfffffff0166d3cf8  x7:  0xfffffff9b6c58e08
-	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff00
-panic(cpu 0 caller 0xfffffff00c295778): arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffff9b6c589e0)
-	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff0166d3000
-	  x4:  0x0000000000000001 x5:  0xfffffff9b6c58e08  x6:  0xfffffff0166d3cf8  x7:  0xfffffff9b6c58e08
-	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff007200000
-	  x12: 0x0000000000008000 x13: 0x0000000880004000  x14: 0xfffffff007004000  x15: 0x0000000000000001
-	  x16: 0x00000010146a3fb8 x17: 0x0000000000002abe  x18: 0x0000000000000000  x19: 0x0000001879000000
-	  x20: 0x0000000000000060 x21: 0xfffffff00700c000  x22: 0xfffffff0166d3000  x23: 0xfffffff9b6c58df8
-	  x24: 0xfffffff0166d3d00 x25: 0xfffffff0071a0000  x26: 0x0060000000000683  x27: 0xfffffff007010000
-	  x28: 0xfffffff007200000 fp:  0xfffffff9b6c58db0  lr:  0xfffffff00bb8f308  sp:  0xfffffff9b6c58d30
-	  pc:  0xfffffff00c295068 cpsr: 0x80400204         esr: 0x00000000f200bffc  far: 0xfffffffb9fd0b018
+bsd_init: calling kauth_init
+
+bsd_init: calling process_name
+
+bsd_init: calling get_bsdthread_info
+
+MAC Framework successfully initialized
+bsd_init: calling chgproccnt
+
+bsd_init: calling kmem_suballoc
+
+bsd_init: calling bsd_bufferinit
+
+using 1909 buffer headers and 1909 cluster IO buffer headers
+bsd_init: calling IOKitInitializeTime
+
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+AMFI: developer mode is force enabled on this platform
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+IOCPUInterruptController: not registry member at registerService()
+AppleARMBootPerf: Error: profile handoff region not found (1)
+AppleARMBootPerf: Error: failed to publish profile data (1)
+AppleARMSFRManifest: Starting
+AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashes
+AppleARMSFRManifest: Error: Failed to find property boot-manifest-hash
+AppleARMSFRManifest: Error: Failed to find manifest hash
+AppleARMSFRManifest: Error: Failed to locate manifest information
+AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
+AppleARMSFRManifest: Error: Failed to publish sfr manifest
+virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
+Registered CoreAnalyticsHub functions with xnu.
+virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
+bsd_init: calling vfsinit
+
+ktriage_register_subsystem_strings: set subsystem 8 strings
+bsd_init: calling proc_uuid_policy_init()
+
+bsd_init: calling mbinit
+
+mbinit: done [64 MB total pool size, (42/21) split]
+bsd_init: calling audit_init
+
+bsd_init: calling knote_init
+
+bsd_init: calling eventhandler_init
+
+bsd_init: calling aio_init
+
+New aio workqueue implementation selected
+bsd_init: calling pshm_cache_init
+
+bsd_init: calling psem_cache_init
+
+bsd_init: calling nwk_wq_init
+
+bsd_init: calling dlil_init
+
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+bsd_init: calling socketinit
+
+bsd_init: calling domaininit
+
+bsd_init: calling skywalk_init
+
+bsd_init: calling memorystatus_freeze_init
+
+bsd_init: calling memorystatus_init
+
+bsd_init: calling sysctl_mib_init
+
+bsd_init: calling bsd_autoconf
+
+
+stallion: panic: machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff830330a50)
+	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x00000000300c115f  x3:  0xfffffff830330d00
+	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0x0000000000000009
+	  x8:  0xfffffff007ebb764 x9:  0x0000000027f01ebe  x10: 0x0000000027f01ebe  x11: 0xfffffff00c94c000
+	  x12: 0x0000000000000000 x13: 0x0000000027f01ebe  
+panic(cpu 0 caller 0xfffffff00c295778): machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff830330a50)
+	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x00000000300c115f  x3:  0xfffffff830330d00
+	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0x0000000000000009
+	  x8:  0xfffffff007ebb764 x9:  0x0000000027f01ebe  x10: 0x0000000027f01ebe  x11: 0xfffffff00c94c000
+	  x12: 0x0000000000000000 x13: 0x0000000027f01ebe  x14: 0x0000000000000000  x15: 0x0000000000000001
+	  x16: 0x000000101cab33e8 x17: 0x0000000000000ba5  x18: 0x0000000000000000  x19: 0x000000000000001a
+	  x20: 0xfffffff20cb1eea0 x21: 0xfffffff20cb16d28  x22: 0xfffffff00c8d8500  x23: 0xfffffff007dd0e70
+	  x24: 0xfffffff007e03000 x25: 0xfffffff007e03000  x26: 0x0000000000000000  x27: 0x0000000000000000
+	  x28: 0x0000000000000000 fp:  0xfffffff830330da0  lr:  0xfffffff00bba0034  sp:  0xfffffff830330da0
+	  pc:  0xfffffff00c297c24 cpsr: 0x22400204         esr: 0x00000000f200bffc  far: 0xfffffff046510000
 
 MACH Reboot
 PAC-OS trace: SecEntry reached

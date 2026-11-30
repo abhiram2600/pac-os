@@ -2,8 +2,8 @@ BOOTATTEMPT build 09:31:55 Nov 30 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
-dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
-KERNELLOG: no log at 0x8858B4000, it now holds 00C03B18 73000000
+dram: page 0x8F0000000 held 02014B50 00140014 on entry (something else owned it)
+KERNELLOG: no log at 0x8858B4000, it now holds C8A51E94 E1DEFF17
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -87,7 +87,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x027C027C
-disp: dma fetching on 8666 of 20000 samples, enable=0x40000004
+disp: dma fetching on 8664 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x029A029A
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -115,38 +115,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 18330 microsec
-pmap_startup() 93820 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 93820 free pages, 37252 wired pages
+pmap_startup() init/release time: 18388 microsec
+pmap_startup() 93819 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 93819 free pages, 37253 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-ipc_kernel_copy_map     : 0xfffffff04d8be000 - 0xfffffff04e0be000 (8M)
-kmem_io                 : 0xfffffff04e0be000 - 0xfffffff08e0be000 (1024M)
-bsd_pageable            : 0xfffffff08e0be000 - 0xfffffff090200000 (33M)
-bufferhdr               : 0xfffffff090200000 - 0xfffffff09031c000 (1136K)
-kmem_data_private_range : 0xfffffff09031c000 - 0xfffffff27206e000 (7G)
-zones                   : 0xfffffff27206e000 - 0xfffffff67206e000 (16G)
-zone_meta               : 0xfffffff67206e000 - 0xfffffff6761a6000 (65M)
-kmem_ptr_range_0        : 0xfffffff6761a6000 - 0xfffffff857ef9000 (7G)
-kmem_data_shared_range  : 0xfffffff857ef9000 - 0xfffffffa39c4b000 (7G)
-ipc_kernel_map          : 0xfffffffa39c4b000 - 0xfffffffa3bc4b000 (32M)
-compressor              : 0xfffffffa3bc4b000 - 0xfffffffb9bcfc000 (5G)
-mb                      : 0xfffffffb9bcfc000 - 0xfffffffb9fcfc000 (64M)
-gIOKitPageableFixed     : 0xfffffffb9fcfc000 - 0xfffffffbffcfc000 (1536M)
+zone_meta               : 0xfffffff04a10e000 - 0xfffffff04e246000 (65M)
+bsd_pageable            : 0xfffffff04e246000 - 0xfffffff050388000 (33M)
+ipc_kernel_map          : 0xfffffff050388000 - 0xfffffff052388000 (32M)
+bufferhdr               : 0xfffffff052388000 - 0xfffffff0524a4000 (1136K)
+ipc_kernel_copy_map     : 0xfffffff0524a4000 - 0xfffffff052ca4000 (8M)
+zones                   : 0xfffffff052ca4000 - 0xfffffff452ca4000 (16G)
+kmem_ptr_range_0        : 0xfffffff452ca4000 - 0xfffffff635c87000 (7G)
+compressor              : 0xfffffff635c87000 - 0xfffffff795d38000 (5G)
+gIOKitPageableFixed     : 0xfffffff795d38000 - 0xfffffff7f5d38000 (1536M)
+kmem_io                 : 0xfffffff7f5d38000 - 0xfffffff835d38000 (1024M)
+kmem_data_private_range : 0xfffffff835d38000 - 0xfffffffa18d1a000 (7G)
+mb                      : 0xfffffffa18d1a000 - 0xfffffffa1cd1a000 (64M)
+kmem_data_shared_range  : 0xfffffffa1cd1a000 - 0xfffffffbffcfc000 (7G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff27206e000:0xfffffff30ba06000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff30ba06000:0xfffffff33ed43000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff33ed43000:0xfffffff3d86dc000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff3d86dc000:0xfffffff472075000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff472075000:0xfffffff50ba0e000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff50ba0e000:0xfffffff5a53a7000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff5a53a7000:0xfffffff67206e000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff67207e000:0xfffffff67607e000 (64M)
-zone_init: metabits  0xfffffff67607e000:0xfffffff676196000 (1120K)
+zone_init: map VM    0xfffffff052ca4000:0xfffffff0ec63c000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff0ec63c000:0xfffffff11f979000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff11f979000:0xfffffff1b9312000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff1b9312000:0xfffffff252cab000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff252cab000:0xfffffff2ec644000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff2ec644000:0xfffffff385fdd000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff385fdd000:0xfffffff452ca4000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff04a11e000:0xfffffff04e11e000 (64M)
+zone_init: metabits  0xfffffff04e11e000:0xfffffff04e236000 (1120K)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -254,293 +254,104 @@ trust_cache_init
 no external trust caches found (segment length is zero)
 OSKextRemoveKextBootstrap
 machine_lockdown
+No POST boot-arg set.
+kernel_do_post - done
+PE_lockdown_iokit
+IOG flags 0x3 (0x51)
+bsd_init enter
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
 
-stallion: panic: arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffff6762109e0)
-	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff02bcd4000
-	  x4:  0x0000000000000001 x5:  0xfffffff676210e08  x6:  0xfffffff02bcd4cf8  x7:  0xfffffff676210e08
-	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff00
-panic(cpu 0 caller 0xfffffff00c295778): arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffff6762109e0)
-	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff02bcd4000
-	  x4:  0x0000000000000001 x5:  0xfffffff676210e08  x6:  0xfffffff02bcd4cf8  x7:  0xfffffff676210e08
-	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff007200000
-	  x12: 0x0000000000008000 x13: 0x0000000880004000  x14: 0xfffffff007004000  x15: 0x0000000000000001
-	  x16: 0x00000010146a3fb8 x17: 0x0000000000002abe  x18: 0x0000000000000000  x19: 0x0000001879000000
-	  x20: 0x0000000000000060 x21: 0xfffffff00700c000  x22: 0xfffffff02bcd4000  x23: 0xfffffff676210df8
-	  x24: 0xfffffff02bcd4d00 x25: 0xfffffff0071a0000  x26: 0x0060000000000683  x27: 0xfffffff007010000
-	  x28: 0xfffffff007200000 fp:  0xfffffff676210db0  lr:  0xfffffff00bb8f308  sp:  0xfffffff676210d30
-	  pc:  0xfffffff00c295068 cpsr: 0x80400204         esr: 0x00000000f200bffc  far: 0xfffffffb9fd0b018
+bsd_init: calling kauth_init
 
-MACH Reboot
-PAC-OS trace: SecEntry reached
-BOOTATTEMPT build 09:31:55 Nov 30 2026
-sec: vector table installed
-dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
-KERNELLOG: no log at 0x8858B4000, it now holds 00000000 00000000
-sync A: entry, before any of our MMIO
-sync A: clean
-fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
-sync B2: after PMU noncpu_out via EL3
-sync B2: clean
-sync B3: after PMU noncpu_int_en via EL3
-sync B3: clean
-sync B4: after WTCON stop
-sync B4: clean
-sync B5: after WTCON enable
-sync B5: clean
-sec: watchdog deadline armed
-el: now running at EL2
-el: after dropping to EL1
-el: drop clean
-sec: caches configured
-sec: stack and FD caches invalidated
-sync C: after cache maintenance
-sync C: clean
-sec: entering SecMain
-sec: calling PlatformInitialize
-sec: PlatformInitialize done
-sync D: after PlatformInitialize
-sync D: clean
-mem: located DXE Heap
-mem: HOB list constructed
-mem: entering MemoryPeim (MMU enable)
-mem: MemoryPeim returned, MMU is on
-mem: stack HOB built
-sec: memory initialized
-sync E: after MMU enable
-pac: ISAR1=0x0111111100211002 ISAR2=0x0000000001005102
-pac: APA=0 API=0 GPA=0 GPI=0 APA3=5 GPA3=1
-pac: address and generic keys present, arm64e possible
-pac: before touching a key register
-pac: APIAKeyLo wrote 0x0123456789ABCDEF read 0x0123456789ABCDEF MATCH
-pac: after touching a key register
-pac: key register access clean
-el: CurrentEL=0x8, running at EL2
-sync E: clean
-fb: decon0 GLOBAL_CON=0x00000133 en=1 run=1 idle=1  BG_SIZE=0x09780438
-fb: decon1 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
-fb: decon2 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
-fb: after reading DECON
-fb: DECON reads clean
-fb: dma0 en=0x40000000 w=1080 h=2424 img=0x09780438 base=0xFAC00000
-fb: ACTIVE channel 0, panel is scanning out 0xFAC00000
-fb: dma1 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma2 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma3 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma4 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma5 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma6 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: FOUND dma 0x19D3D000 -> base 0x33333333
-fb: after sweeping the plane DMA blocks
-fb: plane sweep clean
-fb: TRIG_CON=0x00003070 DATA_PATH_CON_0=0x000000B1
-fb: rsc0=0x77777770
-fb: rsc1=0x77777777
-fb: rsc2=0x77077777
-fb: rsc3=0x77777777
-fb: rsc4=0x77777700
-fb: rsc5=0x00777070
-fb: rsc6=0x00770077
-fb: win0 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win1 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win2 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win3 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win4 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win5 con=0x00000001 start=0x00000000 end=0x09770437 cmap=0x00000000
-fb: win6 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: after reading the window configuration
-fb: window reads clean
-disp: drawing into our own reserved framebuffer
-disp: fb 0xFAC00000 holds 0x00000000 0x00000000 0x00000000
-disp: painting test bands into the framebuffer
-disp: pushing a frame
-disp: after rewriting the plane base
-disp: plane writes clean
-disp: TRIG_CON now 0x00003061 (unmasked)
-disp: after the latch and trigger
-disp: display bring-up clean
-disp: before  frames=3 te=0x029E029E
-disp: dma fetching on 2781 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x02BC02BC
-disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
-disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
-sec: CPU HOB built
-sec: boot mode set
-sec: PlatformPeim done
-sec: library constructors done
-sec: FV decompressed
-sync F: just before DXE Core
-sync F: clean
-sec: loading DXE Core
-KERNELLOG: watching 0x8858B4000 for the next boot to read
-KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
-kernel: start_first_cpu
-kernel: bootstrap tables built
-kernel: about to enable the MMU
-kernel: translation is on
-stallion: kernel reached arm_init
-tunables
-timeouts
-locks
-arm_vm_init enter
-arm_vm_init returned
-kprintf
-Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
-vm_mem_bootstrap
-pmap_steal
-pmap_startup() init/release time: 18325 microsec
-pmap_startup() 93820 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 93820 free pages, 37252 wired pages
-VM bootstrap: 30 maps, 128 entries and 16 nodes available
-Enable all vm_debug options with boot-arg vm_debug=1
-kmem
-Maximum number of VM swap files: 5
-bsd_pageable            : 0xfffffff0380e5000 - 0xfffffff03a227000 (33M)
-compressor              : 0xfffffff03a227000 - 0xfffffff19a2d8000 (5G)
-mb                      : 0xfffffff19a2d8000 - 0xfffffff19e2d8000 (64M)
-kmem_data_private_range : 0xfffffff19e2d8000 - 0xfffffff3872c8000 (7G)
-ipc_kernel_map          : 0xfffffff3872c8000 - 0xfffffff3892c8000 (32M)
-zone_meta               : 0xfffffff3892c8000 - 0xfffffff38d400000 (65M)
-kmem_data_shared_range  : 0xfffffff38d400000 - 0xfffffff5763f0000 (7G)
-ipc_kernel_copy_map     : 0xfffffff5763f0000 - 0xfffffff576bf0000 (8M)
-kmem_io                 : 0xfffffff576bf0000 - 0xfffffff5b6bf0000 (1024M)
-zones                   : 0xfffffff5b6bf0000 - 0xfffffff9b6bf0000 (16G)
-kmem_ptr_range_0        : 0xfffffff9b6bf0000 - 0xfffffffb9fbe0000 (7G)
-bufferhdr               : 0xfffffffb9fbe0000 - 0xfffffffb9fcfc000 (1136K)
-gIOKitPageableFixed     : 0xfffffffb9fcfc000 - 0xfffffffbffcfc000 (1536M)
-vm: "vm_compressor_mode" is 4
-zalloc
-Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff5b6bf0000:0xfffffff650588000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff650588000:0xfffffff6838c5000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff6838c5000:0xfffffff71d25e000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff71d25e000:0xfffffff7b6bf7000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff7b6bf7000:0xfffffff850590000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff850590000:0xfffffff8e9f29000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff8e9f29000:0xfffffff9b6bf0000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff3892d8000:0xfffffff38d2d8000 (64M)
-zone_init: metabits  0xfffffff38d2d8000:0xfffffff38d3f0000 (1120K)
-zone_init: extra     0:0 (0B)
-VM bootstrap done: 28 maps, 104 entries and 12 nodes left
-atm_init
-ktrace
-percpu
-sched
-standard timeslicing quantum is 10000 us
-standard background quantum is 2500 us
-event
-codesigning
-oslog
-Long logs support configured: size: 16384
-Firehose configured: 16 chunks, 8 io pages
-OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
-OSLog stream verification: 0
-Log queues configured: slot count: 72, per-slot size: 32768, total size: 2359296
-UBSan minimal runtime init
-trap_telemetry_init
-[trap_telemetry] trap_telemetry_init
-console_init
-stackshot_init
-mac_policy_init
-mach_ipc
-mig_table_max_displ = 90 mach_kobj_count = 381
-PMAP_ACTIVATE_KERNEL
-mapping_free_prime
-machine_init
-debug_log_init: Error!! gPanicBase is still not initialized
-thread_machine_init_template
-clock_init
-thread_group_init
-coalitions_init
-code_signing_init
-task_init
-thread_init
-restartable_init
-workq_init
-turnstiles_init
-page_worker_init
-mach_init_activity_id
-exception_init
-sfi_init
-kernel_thread_create
-load_context - done
-idle_thread_create
-sched_startup
-thread_daemon_init
-thread_call
-thread_bind
-mapping_adjust
-clock_service_create
-kdp_init
-debug_log_init: Error!! gPanicBase is still not initialized
-Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
-sysctl
-PE_init_iokit
-iBoot version: 
-iBoot Stage 2 version: 
-IONVRAM.cpp:start:1447 - ...
-IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
-IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
-IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x800, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
-IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x800, _systemSize 0
-IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
-early_boot
-memory outside the span: 0 pages adopted, 0 refused
-vm: creating swapout thread
-vm: creating swapfile creation thread
-vm: creating swapfile GC thread
-lockdown_mode: lockdown mode in nvram is off
-mac_policy_initmach
-Darwin Image4 Extension Version 7.0.0: Fri Oct 30 01:13:25 PDT 2026; root:AppleImage4-374~17088/AppleImage4/RELEASE_ARM64E
-calling mpo_policy_init for AppleImage4
-Security policy loaded: AppleImage4 hooks (AppleImage4)
-AppleImage4: no legacy blob present
-AppleImage4: magazine[pdmg]: failed to read nonce slot data: 2
-AppleImage4: magazine[cptx]: failed to read nonce slot data: 2
-AppleImage4: magazine[dvdi]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1bt]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1ab]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1gn]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1sm]: failed to read nonce slot data: 2
-AppleImage4: magazine[d1ma]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1ge]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1er]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1ai]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1al]: failed to read nonce slot data: 2
-AppleImage4: root power domain not yet available: 19
-AMFI: UDID support enabled: 2
-AMFI: queried model name from device tree: Mac17,11
-calling mpo_policy_init for AMFI
-Security policy loaded: Apple Mobile File Integrity (AMFI)
-calling mpo_policy_init for Sandbox
-Security policy loaded: Seatbelt sandbox policy (Sandbox)
-calling mpo_policy_init for Quarantine
-Security policy loaded: Quarantine policy (Quarantine)
-ASP: initializing bastion sandbox callback
-calling mpo_policy_init for EndpointSecurity
-Security policy loaded: Endpoint Security Kernel Extension (EndpointSecurity)
-vnguard_policy_init
-calling mpo_policy_init for vnguard
-Security policy loaded: Guarded vnode policy (vnguard)
-dtrace_early_init
-trust_cache_init
-no external trust caches found (segment length is zero)
-OSKextRemoveKextBootstrap
-machine_lockdown
+bsd_init: calling process_name
 
-stallion: panic: arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffff9b6c589e0)
-	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff0166d3000
-	  x4:  0x0000000000000001 x5:  0xfffffff9b6c58e08  x6:  0xfffffff0166d3cf8  x7:  0xfffffff9b6c58e08
-	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff00
-panic(cpu 0 caller 0xfffffff00c295778): arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffff9b6c589e0)
-	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff0166d3000
-	  x4:  0x0000000000000001 x5:  0xfffffff9b6c58e08  x6:  0xfffffff0166d3cf8  x7:  0xfffffff9b6c58e08
-	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff007200000
-	  x12: 0x0000000000008000 x13: 0x0000000880004000  x14: 0xfffffff007004000  x15: 0x0000000000000001
-	  x16: 0x00000010146a3fb8 x17: 0x0000000000002abe  x18: 0x0000000000000000  x19: 0x0000001879000000
-	  x20: 0x0000000000000060 x21: 0xfffffff00700c000  x22: 0xfffffff0166d3000  x23: 0xfffffff9b6c58df8
-	  x24: 0xfffffff0166d3d00 x25: 0xfffffff0071a0000  x26: 0x0060000000000683  x27: 0xfffffff007010000
-	  x28: 0xfffffff007200000 fp:  0xfffffff9b6c58db0  lr:  0xfffffff00bb8f308  sp:  0xfffffff9b6c58d30
-	  pc:  0xfffffff00c295068 cpsr: 0x80400204         esr: 0x00000000f200bffc  far: 0xfffffffb9fd0b018
+bsd_init: calling get_bsdthread_info
+
+MAC Framework successfully initialized
+bsd_init: calling chgproccnt
+
+bsd_init: calling kmem_suballoc
+
+bsd_init: calling bsd_bufferinit
+
+using 1909 buffer headers and 1909 cluster IO buffer headers
+bsd_init: calling IOKitInitializeTime
+
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+AMFI: developer mode is force enabled on this platform
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+IOCPUInterruptController: not registry member at registerService()
+AppleARMBootPerf: Error: profile handoff region not found (1)
+AppleARMBootPerf: Error: failed to publish profile data (1)
+AppleARMSFRManifest: Starting
+AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashes
+AppleARMSFRManifest: Error: Failed to find property boot-manifest-hash
+AppleARMSFRManifest: Error: Failed to find manifest hash
+AppleARMSFRManifest: Error: Failed to locate manifest information
+AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
+AppleARMSFRManifest: Error: Failed to publish sfr manifest
+virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
+Registered CoreAnalyticsHub functions with xnu.
+virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
+bsd_init: calling vfsinit
+
+ktriage_register_subsystem_strings: set subsystem 8 strings
+bsd_init: calling proc_uuid_policy_init()
+
+bsd_init: calling mbinit
+
+mbinit: done [64 MB total pool size, (42/21) split]
+bsd_init: calling audit_init
+
+bsd_init: calling knote_init
+
+bsd_init: calling eventhandler_init
+
+bsd_init: calling aio_init
+
+New aio workqueue implementation selected
+bsd_init: calling pshm_cache_init
+
+bsd_init: calling psem_cache_init
+
+bsd_init: calling nwk_wq_init
+
+bsd_init: calling dlil_init
+
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+bsd_init: calling socketinit
+
+bsd_init: calling domaininit
+
+bsd_init: calling skywalk_init
+
+bsd_init: calling memorystatus_freeze_init
+
+bsd_init: calling memorystatus_init
+
+bsd_init: calling sysctl_mib_init
+
+bsd_init: calling bsd_autoconf
+
+
+stallion: panic: machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff452d0ca50)
+	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x000000003000c1cc  x3:  0xfffffff452d0cd00
+	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0x0000000000000009
+	  x8:  0xfffffff007ebb764 x9:  0x00000000273bcc08  x10: 0x00000000273bcc08  x11: 0xfffffff00c94c000
+	  x12: 0x0000000000000000 x13: 0x00000000273bcc08  
+panic(cpu 0 caller 0xfffffff00c295778): machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff452d0ca50)
+	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x000000003000c1cc  x3:  0xfffffff452d0cd00
+	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0x0000000000000009
+	  x8:  0xfffffff007ebb764 x9:  0x00000000273bcc08  x10: 0x00000000273bcc08  x11: 0xfffffff00c94c000
+	  x12: 0x0000000000000000 x13: 0x00000000273bcc08  x14: 0x0000000000000000  x15: 0x0000000000000001
+	  x16: 0x000000101cab33e8 x17: 0x0000000000000ba5  x18: 0x0000000000000000  x19: 0x000000000000001a
+	  x20: 0xfffffff1b942d680 x21: 0xfffffff2ec6cf1c8  x22: 0xfffffff00c8d8500  x23: 0xfffffff007dd0e70
+	  x24: 0xfffffff007e03000 x25: 0xfffffff007e03000  x26: 0x0000000000000000  x27: 0x0000000000000000
+	  x28: 0x0000000000000000 fp:  0xfffffff452d0cda0  lr:  0xfffffff00bba0034  sp:  0xfffffff452d0cda0
+	  pc:  0xfffffff00c297c24 cpsr: 0x22400204         esr: 0x00000000f200bffc  far: 0xfffffff795d4a000
 
 MACH Reboot
 PAC-OS trace: SecEntry reached
@@ -630,10 +441,10 @@ disp: plane writes clean
 disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
-disp: before  frames=3 te=0x029E029E
-disp: dma fetching on 8666 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x02BC02BC
-disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
+disp: before  frames=3 te=0x029B029B
+disp: dma fetching on 8534 of 20000 samples, enable=0x40000004
+disp: after   frames=34 te=0x02BA02BA
+disp: VERDICT frames+31 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
 sec: boot mode set
@@ -659,38 +470,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 18432 microsec
+pmap_startup() init/release time: 18334 microsec
 pmap_startup() 93818 page entries, 0 of them excluded memory, 1 unused
 vm_page_bootstrap: 93818 free pages, 37254 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-zone_meta               : 0xfffffff0399c4000 - 0xfffffff03dafc000 (65M)
-ipc_kernel_map          : 0xfffffff03dafc000 - 0xfffffff03fafc000 (32M)
-compressor              : 0xfffffff03fafc000 - 0xfffffff19fbad000 (5G)
-bsd_pageable            : 0xfffffff19fbad000 - 0xfffffff1a1cef000 (33M)
-gIOKitPageableFixed     : 0xfffffff1a1cef000 - 0xfffffff201cef000 (1536M)
-mb                      : 0xfffffff201cef000 - 0xfffffff205cef000 (64M)
-zones                   : 0xfffffff205cef000 - 0xfffffff605cef000 (16G)
-bufferhdr               : 0xfffffff605cef000 - 0xfffffff605e0b000 (1136K)
-ipc_kernel_copy_map     : 0xfffffff605e0b000 - 0xfffffff60660b000 (8M)
-kmem_data_private_range : 0xfffffff60660b000 - 0xfffffff7eedb0000 (7G)
-kmem_data_shared_range  : 0xfffffff7eedb0000 - 0xfffffff9d7555000 (7G)
-kmem_io                 : 0xfffffff9d7555000 - 0xfffffffa17555000 (1024M)
-kmem_ptr_range_0        : 0xfffffffa17555000 - 0xfffffffbffcfb000 (7G)
+bufferhdr               : 0xfffffff03b968000 - 0xfffffff03ba84000 (1136K)
+bsd_pageable            : 0xfffffff03ba84000 - 0xfffffff03dbc6000 (33M)
+mb                      : 0xfffffff03dbc6000 - 0xfffffff041bc6000 (64M)
+ipc_kernel_copy_map     : 0xfffffff041bc6000 - 0xfffffff0423c6000 (8M)
+zone_meta               : 0xfffffff0423c6000 - 0xfffffff0464fe000 (65M)
+gIOKitPageableFixed     : 0xfffffff0464fe000 - 0xfffffff0a64fe000 (1536M)
+zones                   : 0xfffffff0a64fe000 - 0xfffffff4a64fe000 (16G)
+compressor              : 0xfffffff4a64fe000 - 0xfffffff6065af000 (5G)
+ipc_kernel_map          : 0xfffffff6065af000 - 0xfffffff6085af000 (32M)
+kmem_data_private_range : 0xfffffff6085af000 - 0xfffffff7f02c8000 (7G)
+kmem_io                 : 0xfffffff7f02c8000 - 0xfffffff8302c8000 (1024M)
+kmem_ptr_range_0        : 0xfffffff8302c8000 - 0xfffffffa17fe2000 (7G)
+kmem_data_shared_range  : 0xfffffffa17fe2000 - 0xfffffffbffcfb000 (7G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff205cef000:0xfffffff29f687000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff29f687000:0xfffffff2d29c4000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff2d29c4000:0xfffffff36c35d000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff36c35d000:0xfffffff405cf6000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff405cf6000:0xfffffff49f68f000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff49f68f000:0xfffffff539028000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff539028000:0xfffffff605cef000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff0399d4000:0xfffffff03d9d4000 (64M)
-zone_init: metabits  0xfffffff03d9d4000:0xfffffff03daec000 (1120K)
+zone_init: map VM    0xfffffff0a64fe000:0xfffffff13fe96000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff13fe96000:0xfffffff1731d3000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff1731d3000:0xfffffff20cb6c000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff20cb6c000:0xfffffff2a6505000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff2a6505000:0xfffffff33fe9e000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff33fe9e000:0xfffffff3d9837000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff3d9837000:0xfffffff4a64fe000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff0423d6000:0xfffffff0463d6000 (64M)
+zone_init: metabits  0xfffffff0463d6000:0xfffffff0464ee000 (1120K)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -798,20 +609,458 @@ trust_cache_init
 no external trust caches found (segment length is zero)
 OSKextRemoveKextBootstrap
 machine_lockdown
+No POST boot-arg set.
+kernel_do_post - done
+PE_lockdown_iokit
+IOG flags 0x3 (0x51)
+bsd_init enter
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
 
-stallion: panic: arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffffa175bc9e0)
-	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff017ad3000
-	  x4:  0x0000000000000001 x5:  0xfffffffa175bce08  x6:  0xfffffff017ad3cf8  x7:  0xfffffffa175bce08
-	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff00
-panic(cpu 0 caller 0xfffffff00c295778): arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffffa175bc9e0)
-	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff017ad3000
-	  x4:  0x0000000000000001 x5:  0xfffffffa175bce08  x6:  0xfffffff017ad3cf8  x7:  0xfffffffa175bce08
-	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff007200000
-	  x12: 0x0000000000008000 x13: 0x0000000880004000  x14: 0xfffffff007004000  x15: 0x0000000000000001
-	  x16: 0x00000010146a3fb8 x17: 0x0000000000002abe  x18: 0x0000000000000000  x19: 0x0000001879000000
-	  x20: 0x0000000000000060 x21: 0xfffffff00700c000  x22: 0xfffffff017ad3000  x23: 0xfffffffa175bcdf8
-	  x24: 0xfffffff017ad3d00 x25: 0xfffffff0071a0000  x26: 0x0060000000000683  x27: 0xfffffff007010000
-	  x28: 0xfffffff007200000 fp:  0xfffffffa175bcdb0  lr:  0xfffffff00bb8f308  sp:  0xfffffffa175bcd30
-	  pc:  0xfffffff00c295068 cpsr: 0x80400204         esr: 0x00000000f200bffc  far: 0xfffffff1a1cfe018
+bsd_init: calling kauth_init
+
+bsd_init: calling process_name
+
+bsd_init: calling get_bsdthread_info
+
+MAC Framework successfully initialized
+bsd_init: calling chgproccnt
+
+bsd_init: calling kmem_suballoc
+
+bsd_init: calling bsd_bufferinit
+
+using 1909 buffer headers and 1909 cluster IO buffer headers
+bsd_init: calling IOKitInitializeTime
+
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+AMFI: developer mode is force enabled on this platform
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+IOCPUInterruptController: not registry member at registerService()
+AppleARMBootPerf: Error: profile handoff region not found (1)
+AppleARMBootPerf: Error: failed to publish profile data (1)
+AppleARMSFRManifest: Starting
+AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashes
+AppleARMSFRManifest: Error: Failed to find property boot-manifest-hash
+AppleARMSFRManifest: Error: Failed to find manifest hash
+AppleARMSFRManifest: Error: Failed to locate manifest information
+AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
+AppleARMSFRManifest: Error: Failed to publish sfr manifest
+virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
+Registered CoreAnalyticsHub functions with xnu.
+virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
+bsd_init: calling vfsinit
+
+ktriage_register_subsystem_strings: set subsystem 8 strings
+bsd_init: calling proc_uuid_policy_init()
+
+bsd_init: calling mbinit
+
+mbinit: done [64 MB total pool size, (42/21) split]
+bsd_init: calling audit_init
+
+bsd_init: calling knote_init
+
+bsd_init: calling eventhandler_init
+
+bsd_init: calling aio_init
+
+New aio workqueue implementation selected
+bsd_init: calling pshm_cache_init
+
+bsd_init: calling psem_cache_init
+
+bsd_init: calling nwk_wq_init
+
+bsd_init: calling dlil_init
+
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+bsd_init: calling socketinit
+
+bsd_init: calling domaininit
+
+bsd_init: calling skywalk_init
+
+bsd_init: calling memorystatus_freeze_init
+
+bsd_init: calling memorystatus_init
+
+bsd_init: calling sysctl_mib_init
+
+bsd_init: calling bsd_autoconf
+
+
+stallion: panic: machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff830330a50)
+	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x00000000300c115f  x3:  0xfffffff830330d00
+	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0x0000000000000009
+	  x8:  0xfffffff007ebb764 x9:  0x0000000027f01ebe  x10: 0x0000000027f01ebe  x11: 0xfffffff00c94c000
+	  x12: 0x0000000000000000 x13: 0x0000000027f01ebe  
+panic(cpu 0 caller 0xfffffff00c295778): machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff830330a50)
+	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x00000000300c115f  x3:  0xfffffff830330d00
+	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0x0000000000000009
+	  x8:  0xfffffff007ebb764 x9:  0x0000000027f01ebe  x10: 0x0000000027f01ebe  x11: 0xfffffff00c94c000
+	  x12: 0x0000000000000000 x13: 0x0000000027f01ebe  x14: 0x0000000000000000  x15: 0x0000000000000001
+	  x16: 0x000000101cab33e8 x17: 0x0000000000000ba5  x18: 0x0000000000000000  x19: 0x000000000000001a
+	  x20: 0xfffffff20cb1eea0 x21: 0xfffffff20cb16d28  x22: 0xfffffff00c8d8500  x23: 0xfffffff007dd0e70
+	  x24: 0xfffffff007e03000 x25: 0xfffffff007e03000  x26: 0x0000000000000000  x27: 0x0000000000000000
+	  x28: 0x0000000000000000 fp:  0xfffffff830330da0  lr:  0xfffffff00bba0034  sp:  0xfffffff830330da0
+	  pc:  0xfffffff00c297c24 cpsr: 0x22400204         esr: 0x00000000f200bffc  far: 0xfffffff046510000
+
+MACH Reboot
+PAC-OS trace: SecEntry reached
+BOOTATTEMPT build 09:31:55 Nov 30 2026
+sec: vector table installed
+dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
+KERNELLOG: no log at 0x8858B4000, it now holds 00000000 00000000
+sync A: entry, before any of our MMIO
+sync A: clean
+fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
+sync B2: after PMU noncpu_out via EL3
+sync B2: clean
+sync B3: after PMU noncpu_int_en via EL3
+sync B3: clean
+sync B4: after WTCON stop
+sync B4: clean
+sync B5: after WTCON enable
+sync B5: clean
+sec: watchdog deadline armed
+el: now running at EL2
+el: after dropping to EL1
+el: drop clean
+sec: caches configured
+sec: stack and FD caches invalidated
+sync C: after cache maintenance
+sync C: clean
+sec: entering SecMain
+sec: calling PlatformInitialize
+sec: PlatformInitialize done
+sync D: after PlatformInitialize
+sync D: clean
+mem: located DXE Heap
+mem: HOB list constructed
+mem: entering MemoryPeim (MMU enable)
+mem: MemoryPeim returned, MMU is on
+mem: stack HOB built
+sec: memory initialized
+sync E: after MMU enable
+pac: ISAR1=0x0111111100211002 ISAR2=0x0000000001005102
+pac: APA=0 API=0 GPA=0 GPI=0 APA3=5 GPA3=1
+pac: address and generic keys present, arm64e possible
+pac: before touching a key register
+pac: APIAKeyLo wrote 0x0123456789ABCDEF read 0x0123456789ABCDEF MATCH
+pac: after touching a key register
+pac: key register access clean
+el: CurrentEL=0x8, running at EL2
+sync E: clean
+fb: decon0 GLOBAL_CON=0x00000133 en=1 run=1 idle=1  BG_SIZE=0x09780438
+fb: decon1 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
+fb: decon2 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
+fb: after reading DECON
+fb: DECON reads clean
+fb: dma0 en=0x40000000 w=1080 h=2424 img=0x09780438 base=0xFAC00000
+fb: ACTIVE channel 0, panel is scanning out 0xFAC00000
+fb: dma1 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma2 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma3 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma4 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma5 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma6 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: FOUND dma 0x19D3D000 -> base 0x33333333
+fb: after sweeping the plane DMA blocks
+fb: plane sweep clean
+fb: TRIG_CON=0x00003070 DATA_PATH_CON_0=0x000000B1
+fb: rsc0=0x77777770
+fb: rsc1=0x77777777
+fb: rsc2=0x77077777
+fb: rsc3=0x77777777
+fb: rsc4=0x77777700
+fb: rsc5=0x00777070
+fb: rsc6=0x00770077
+fb: win0 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win1 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win2 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win3 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win4 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win5 con=0x00000001 start=0x00000000 end=0x09770437 cmap=0x00000000
+fb: win6 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: after reading the window configuration
+fb: window reads clean
+disp: drawing into our own reserved framebuffer
+disp: fb 0xFAC00000 holds 0x00000000 0x00000000 0x00000000
+disp: painting test bands into the framebuffer
+disp: pushing a frame
+disp: after rewriting the plane base
+disp: plane writes clean
+disp: TRIG_CON now 0x00003061 (unmasked)
+disp: after the latch and trigger
+disp: display bring-up clean
+disp: before  frames=3 te=0x029C029C
+disp: dma fetching on 8619 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x02BA02BA
+disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
+disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
+sec: CPU HOB built
+sec: boot mode set
+sec: PlatformPeim done
+sec: library constructors done
+sec: FV decompressed
+sync F: just before DXE Core
+sync F: clean
+sec: loading DXE Core
+KERNELLOG: watching 0x8858B4000 for the next boot to read
+KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
+kernel: start_first_cpu
+kernel: bootstrap tables built
+kernel: about to enable the MMU
+kernel: translation is on
+stallion: kernel reached arm_init
+tunables
+timeouts
+locks
+arm_vm_init enter
+arm_vm_init returned
+kprintf
+Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
+vm_mem_bootstrap
+pmap_steal
+pmap_startup() init/release time: 18324 microsec
+pmap_startup() 93821 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 93821 free pages, 37251 wired pages
+VM bootstrap: 30 maps, 128 entries and 16 nodes available
+Enable all vm_debug options with boot-arg vm_debug=1
+kmem
+Maximum number of VM swap files: 5
+bsd_pageable            : 0xfffffff04b873000 - 0xfffffff04d9b5000 (33M)
+bufferhdr               : 0xfffffff04d9b5000 - 0xfffffff04dad1000 (1136K)
+ipc_kernel_map          : 0xfffffff04dad1000 - 0xfffffff04fad1000 (32M)
+zones                   : 0xfffffff04fad1000 - 0xfffffff44fad1000 (16G)
+kmem_data_private_range : 0xfffffff44fad1000 - 0xfffffff6322e7000 (7G)
+compressor              : 0xfffffff6322e7000 - 0xfffffff792398000 (5G)
+mb                      : 0xfffffff792398000 - 0xfffffff796398000 (64M)
+gIOKitPageableFixed     : 0xfffffff796398000 - 0xfffffff7f6398000 (1536M)
+kmem_io                 : 0xfffffff7f6398000 - 0xfffffff836398000 (1024M)
+ipc_kernel_copy_map     : 0xfffffff836398000 - 0xfffffff836b98000 (8M)
+kmem_ptr_range_0        : 0xfffffff836b98000 - 0xfffffffa193ae000 (7G)
+kmem_data_shared_range  : 0xfffffffa193ae000 - 0xfffffffbfbbc4000 (7G)
+zone_meta               : 0xfffffffbfbbc4000 - 0xfffffffbffcfc000 (65M)
+vm: "vm_compressor_mode" is 4
+zalloc
+Unable to find vm tag  for btlog
+zone_init: map VM    0xfffffff04fad1000:0xfffffff0e9469000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff0e9469000:0xfffffff11c7a6000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff11c7a6000:0xfffffff1b613f000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff1b613f000:0xfffffff24fad8000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff24fad8000:0xfffffff2e9471000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff2e9471000:0xfffffff382e0a000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff382e0a000:0xfffffff44fad1000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffffbfbbd4000:0xfffffffbffbd4000 (64M)
+zone_init: metabits  0xfffffffbffbd4000:0xfffffffbffcec000 (1120K)
+zone_init: extra     0:0 (0B)
+VM bootstrap done: 28 maps, 104 entries and 12 nodes left
+atm_init
+ktrace
+percpu
+sched
+standard timeslicing quantum is 10000 us
+standard background quantum is 2500 us
+event
+codesigning
+oslog
+Long logs support configured: size: 16384
+Firehose configured: 16 chunks, 8 io pages
+OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+OSLog stream verification: 0
+Log queues configured: slot count: 72, per-slot size: 32768, total size: 2359296
+UBSan minimal runtime init
+trap_telemetry_init
+[trap_telemetry] trap_telemetry_init
+console_init
+stackshot_init
+mac_policy_init
+mach_ipc
+mig_table_max_displ = 90 mach_kobj_count = 381
+PMAP_ACTIVATE_KERNEL
+mapping_free_prime
+machine_init
+debug_log_init: Error!! gPanicBase is still not initialized
+thread_machine_init_template
+clock_init
+thread_group_init
+coalitions_init
+code_signing_init
+task_init
+thread_init
+restartable_init
+workq_init
+turnstiles_init
+page_worker_init
+mach_init_activity_id
+exception_init
+sfi_init
+kernel_thread_create
+load_context - done
+idle_thread_create
+sched_startup
+thread_daemon_init
+thread_call
+thread_bind
+mapping_adjust
+clock_service_create
+kdp_init
+debug_log_init: Error!! gPanicBase is still not initialized
+Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+sysctl
+PE_init_iokit
+iBoot version: 
+iBoot Stage 2 version: 
+IONVRAM.cpp:start:1447 - ...
+IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
+IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
+IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x800, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
+IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x800, _systemSize 0
+IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
+early_boot
+memory outside the span: 0 pages adopted, 0 refused
+vm: creating swapout thread
+vm: creating swapfile creation thread
+vm: creating swapfile GC thread
+lockdown_mode: lockdown mode in nvram is off
+mac_policy_initmach
+Darwin Image4 Extension Version 7.0.0: Fri Oct 30 01:13:25 PDT 2026; root:AppleImage4-374~17088/AppleImage4/RELEASE_ARM64E
+calling mpo_policy_init for AppleImage4
+Security policy loaded: AppleImage4 hooks (AppleImage4)
+AppleImage4: no legacy blob present
+AppleImage4: magazine[pdmg]: failed to read nonce slot data: 2
+AppleImage4: magazine[cptx]: failed to read nonce slot data: 2
+AppleImage4: magazine[dvdi]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1bt]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ab]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1gn]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1sm]: failed to read nonce slot data: 2
+AppleImage4: magazine[d1ma]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ge]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1er]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ai]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1al]: failed to read nonce slot data: 2
+AppleImage4: root power domain not yet available: 19
+AMFI: UDID support enabled: 2
+AMFI: queried model name from device tree: Mac17,11
+calling mpo_policy_init for AMFI
+Security policy loaded: Apple Mobile File Integrity (AMFI)
+calling mpo_policy_init for Sandbox
+Security policy loaded: Seatbelt sandbox policy (Sandbox)
+calling mpo_policy_init for Quarantine
+Security policy loaded: Quarantine policy (Quarantine)
+ASP: initializing bastion sandbox callback
+calling mpo_policy_init for EndpointSecurity
+Security policy loaded: Endpoint Security Kernel Extension (EndpointSecurity)
+vnguard_policy_init
+calling mpo_policy_init for vnguard
+Security policy loaded: Guarded vnode policy (vnguard)
+dtrace_early_init
+trust_cache_init
+no external trust caches found (segment length is zero)
+OSKextRemoveKextBootstrap
+machine_lockdown
+No POST boot-arg set.
+kernel_do_post - done
+PE_lockdown_iokit
+IOG flags 0x3 (0x51)
+bsd_init enter
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
+
+bsd_init: calling kauth_init
+
+bsd_init: calling process_name
+
+bsd_init: calling get_bsdthread_info
+
+MAC Framework successfully initialized
+bsd_init: calling chgproccnt
+
+bsd_init: calling kmem_suballoc
+
+bsd_init: calling bsd_bufferinit
+
+using 1909 buffer headers and 1909 cluster IO buffer headers
+bsd_init: calling IOKitInitializeTime
+
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+AMFI: developer mode is force enabled on this platform
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+IOCPUInterruptController: not registry member at registerService()
+AppleARMBootPerf: Error: profile handoff region not found (1)
+AppleARMBootPerf: Error: failed to publish profile data (1)
+AppleARMSFRManifest: Starting
+AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashes
+AppleARMSFRManifest: Error: Failed to find property boot-manifest-hash
+AppleARMSFRManifest: Error: Failed to find manifest hash
+AppleARMSFRManifest: Error: Failed to locate manifest information
+AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
+AppleARMSFRManifest: Error: Failed to publish sfr manifest
+virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
+Registered CoreAnalyticsHub functions with xnu.
+virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
+bsd_init: calling vfsinit
+
+ktriage_register_subsystem_strings: set subsystem 8 strings
+bsd_init: calling proc_uuid_policy_init()
+
+bsd_init: calling mbinit
+
+mbinit: done [64 MB total pool size, (42/21) split]
+bsd_init: calling audit_init
+
+bsd_init: calling knote_init
+
+bsd_init: calling eventhandler_init
+
+bsd_init: calling aio_init
+
+New aio workqueue implementation selected
+bsd_init: calling pshm_cache_init
+
+bsd_init: calling psem_cache_init
+
+bsd_init: calling nwk_wq_init
+
+bsd_init: calling dlil_init
+
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+bsd_init: calling socketinit
+
+bsd_init: calling domaininit
+
+bsd_init: calling skywalk_init
+
+bsd_init: calling memorystatus_freeze_init
+
+bsd_init: calling memorystatus_init
+
+bsd_init: calling sysctl_mib_init
+
+bsd_init: calling bsd_autoconf
+
+
+stallion: panic: machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff836c00a50)
+	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x00000000300082f7  x3:  0xfffffff836c00d00
+	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0xfffffff836c00de0
+	  x8:  0xfffffff007ebb764 x9:  0x0000000027f59534  x10: 0x0000000027f59534  x11: 0xfffffff00c94c000
+	  x12: 0x0000000000000000 x13: 0x0000000027f59534  
+panic(cpu 0 caller 0xfffffff00c295778): machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff836c00a50)
+	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x00000000300082f7  x3:  0xfffffff836c00d00
+	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0xfffffff836c00de0
+	  x8:  0xfffffff007ebb764 x9:  0x0000000027f59534  x10: 0x0000000027f59534  x11: 0xfffffff00c94c000
+	  x12: 0x0000000000000000 x13: 0x0000000027f59534  x14: 0x0000000000000000  x15: 0x0000000000000001
+	  x16: 0x000000101cab33e8 x17: 0x0000000000000ba5  x18: 0x0000000000000000  x19: 0x000000000000001a
+	  x20: 0xfffffff24fa216c0 x21: 0xfffffff24fa1f0e8  x22: 0xfffffff00c8d8500  x23: 0xfffffff007dd0e70
+	  x24: 0xfffffff007e03000 x25: 0xfffffff007e03000  x26: 0x0000000000000000  x27: 0x0000000000000000
+	  x28: 0x0000000000000000 fp:  0xfffffff836c00da0  lr:  0xfffffff00bba0034  sp:  0xfffffff836c00da0
+	  pc:  0xfffffff00c297c24 cpsr: 0x22400204         esr: 0x00000000f200bffc  far: 0xfffffff7963aa000
 
 MACH Reboot
