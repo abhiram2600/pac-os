@@ -1,3 +1,4 @@
 device:patches/xnu/0001-skip-early-debug-unlock.patch
 device:patches/xnu/0002-retained-console-log.patch
 device:patches/xnu/0003-startup-markers.patch
+device:patches/xnu/0004-stop-mirroring-at-the-table-switch.patch

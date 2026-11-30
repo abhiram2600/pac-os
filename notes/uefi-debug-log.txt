@@ -2,8 +2,8 @@ BOOTATTEMPT build 09:31:55 Nov 30 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
-dram: page 0x8F0000000 held 00000000 00000D49 on entry (cleared)
-KERNELLOG: no log at 0x8858B4000, it now holds 22020054 090C40F9
+dram: page 0x8F0000000 held D502245F D502237F on entry (something else owned it)
+KERNELLOG: no log at 0x8858B4000, it now holds F50300AA E00316AA
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -87,7 +87,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x027C027C
-disp: dma fetching on 8663 of 20000 samples, enable=0x40000004
+disp: dma fetching on 8619 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x029A029A
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -105,6 +105,7 @@ kernel: start_first_cpu
 kernel: bootstrap tables built
 kernel: about to enable the MMU
 kernel: translation is on
+stallion: kernel reached arm_init
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
@@ -193,7 +194,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x029E029E
-disp: dma fetching on 2758 of 20000 samples, enable=0x40000004
+disp: dma fetching on 895 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x02BC02BC
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -211,6 +212,7 @@ kernel: start_first_cpu
 kernel: bootstrap tables built
 kernel: about to enable the MMU
 kernel: translation is on
+stallion: kernel reached arm_init
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
@@ -298,10 +300,10 @@ disp: plane writes clean
 disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
-disp: before  frames=3 te=0x029E029E
-disp: dma fetching on 1266 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x02BC02BC
-disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
+disp: before  frames=3 te=0x029B029B
+disp: dma fetching on 6600 of 20000 samples, enable=0x40000004
+disp: after   frames=34 te=0x02BA02BA
+disp: VERDICT frames+31 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
 sec: boot mode set
@@ -317,3 +319,4 @@ kernel: start_first_cpu
 kernel: bootstrap tables built
 kernel: about to enable the MMU
 kernel: translation is on
+stallion: kernel reached arm_init

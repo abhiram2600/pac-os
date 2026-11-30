@@ -191,13 +191,19 @@ stallion_log_unmask (uint64_t state)
  * memory leaves that alone. The firmware writes its own trace there and a
  * host reads it over USB afterwards.
  *
- * The kernel can write there too, but only for as long as the translation
- * tables are off. Until the kernel builds its own, an address is a physical
- * address and this zone is reachable; once they are on, it is not mapped
- * and touching it would fault. So the state of the tables is checked on
- * every byte, and the mirror simply stops when they come on. That covers
- * exactly the part of startup that cannot report itself any other way,
- * which is the part worth having.
+ * The kernel can write there for as long as the region is mapped. Before
+ * its translation tables are on, an address is a physical address and the
+ * region is simply reachable. Once they are on, the kernel's own bootstrap
+ * tables map the region identically, because one block was added to them
+ * for exactly this. That covers startup from the first instruction through
+ * to the point where the kernel replaces those tables with its real ones,
+ * which is the whole of the part that cannot report itself any other way.
+ *
+ * Past that point the region is mapped by nothing and a write would fault,
+ * so the kernel tells us when it is about to make the switch and the mirror
+ * stops there. A flag rather than an inspection of the hardware: what
+ * matters is not whether translation is on but which tables are in use, and
+ * only the kernel knows that.
  *
  * The layout is the one the Android side expects: a signature, a read
  * cursor left at zero so the log stays linear, a length, and then the text.
@@ -206,16 +212,26 @@ stallion_log_unmask (uint64_t state)
 #define STALLION_TRACE_SIG  0x43474244U
 #define STALLION_TRACE_MAX  0x001F0000U
 
+/*
+ * Set while the region is still mapped. Cleared by the kernel immediately
+ * before it installs the translation tables that no longer map it.
+ */
+volatile uint32_t stallion_mirror_live = 1;
+
+void
+stallion_log_detach (void)
+{
+	__atomic_store_n (&stallion_mirror_live, 0, __ATOMIC_RELEASE);
+}
+
 static void
 stallion_log_mirror (char byte)
 {
 	volatile uint32_t *header;
 	volatile uint8_t *data;
-	uint64_t control;
 	uint32_t offset;
 
-	__asm__ volatile ("mrs %0, sctlr_el1" : "=r" (control));
-	if ((control & 1) != 0) {
+	if (__atomic_load_n (&stallion_mirror_live, __ATOMIC_ACQUIRE) == 0) {
 		return;
 	}
 
@@ -234,7 +250,13 @@ stallion_log_mirror (char byte)
 	data[offset] = (byte == '\0') ? ' ' : (uint8_t)byte;
 	header[1] = 0;
 	header[2] = offset + 1;
-	__asm__ volatile ("dsb sy" ::: "memory");
+	/*
+	 * Out of the caches before returning. The next thing to happen may be
+	 * the reset that ends the boot, and a line still dirty then is a line
+	 * that was never written.
+	 */
+	stallion_log_flush ((const volatile void *)&data[offset], 1);
+	stallion_log_flush ((const volatile void *)header, 12);
 }
 
 void
