@@ -210,6 +210,46 @@ not have: they are in the kernel collection's own storage family. Both
 addresses are fixed across runs, so this is a matter of looking them up in
 the decompressed collection rather than of further experiment.
 
+## Apple's storage driver has claimed this board's disk
+
+    storage: Apple's storage family is loaded and matching
+    storage: the block device classes are registered
+    disk: publishing sectors 14435323 to 31147002 of this phone's flash
+    disk: this class is NativeRamBlock, its parent is UniXNUBlockStorageDevice
+    disk: the type system accepts this as one of Apple's block devices
+    disk: claimed by IOBlockStorageDriver
+
+Every link holds. Four things had to be right and each failed differently:
+
+**The classes must be registered inside a load.** A class constructor does
+not publish a class; it adds it to a list belonging to whichever load is in
+progress, and a second step moves that list into the live type system and
+links each class to its parent. Calling the constructors alone leaves
+classes that can be found and not used, and the kernel died in
+`OSMetaClass::getClassName` with the first characters of a class name where
+a pointer belonged.
+
+**That load must name a kext that exists.** Finishing a load looks the kext
+up by identifier and refuses the whole load if there is none. A name of our
+own choosing was refused. These classes are compiled into the kernel, so the
+kernel's own identifier is both what works and what is true.
+
+**Loading a kext does not offer its drivers.** That has to be asked for
+separately. Without it Apple's storage family is present, its classes
+resolve, a device of ours registers and publishes and looks healthy, and
+nothing ever claims it, because the driver that would was never put forward.
+
+**Matching is someone else's thread.** Asked for in the ordinary way, it is
+a queued job, and the thread that publishes the device goes on to wait for a
+root volume. A device nothing wants and a device not yet considered look
+identical. Doing it synchronously makes the answer known on the next line,
+which is how the claim above is visible at all.
+
+What remains is not code. The partition holds the volume the firmware reads
+the kernel from and nothing else, so there is no APFS container for the
+filesystem to find. The kernel is waiting for a volume that is not yet on
+the disk.
+
 ## Order of work
 
 1. ~~Fetch Apple's images and sign a root policy against each.~~ Done.
@@ -219,7 +259,9 @@ the decompressed collection rather than of further experiment.
    the public block device below the original class and start it. The six
    further inputs the build names are unrelated to storage and are already
    in place, empty, because nothing refers to them.
-3. Publish the windows and let the kernel match the volume it waits for.
+3. ~~Publish the windows~~ The disk is published and claimed. What is left
+   is to write the three images into the partition in the window layout the
+   OS profile describes, so there is something for the filesystem to find.
 
 The block device and the transport beneath it are done. The one symbol the
 runtime must hand back is `native_source_storage_parent`, which returns the

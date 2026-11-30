@@ -178,7 +178,51 @@ NativeRamBlock::start (IOService *provider)
 	          (unsigned long long)((capacity * kSectorBytes) >> 20));
 	stallion_log_text (line);
 
-	registerService ();
+	/*
+	 * Is this device one of Apple's block devices, as far as the type
+	 * system is concerned?
+	 *
+	 * Everything rests on that. This class derives from a class compiled
+	 * here, whose parent was set at registration to Apple's original, so
+	 * Apple's storage driver should match this device by inheritance. If
+	 * the cast below fails then the parent was not set the way it was meant
+	 * to be, and no amount of waiting will produce a volume. Saying so
+	 * costs two lines and distinguishes a broken chain from a driver that
+	 * simply has not matched yet.
+	 */
+	{
+		const OSMetaClass *mine = getMetaClass ();
+		const OSMetaClass *parent = mine ? mine->getSuperClass () : nullptr;
+
+		snprintf (line, sizeof (line), "disk: this class is %s, its parent is %s",
+		          mine ? mine->getClassName () : "unknown",
+		          parent ? parent->getClassName () : "nothing");
+		stallion_log_text (line);
+		stallion_log_text (metaCast ("IOBlockStorageDevice") != nullptr
+		                   ? "disk: the type system accepts this as one of Apple's block devices"
+		                   : "disk: the type system does NOT accept this as a block device");
+	}
+
+	/*
+	 * Matched here and now, rather than queued.
+	 *
+	 * Asked for in the ordinary way, matching is a job for another thread,
+	 * and the thread that publishes this device goes straight on to wait
+	 * for a root volume. Nothing is wrong with that, but it means a device
+	 * that nothing claims looks exactly like a device whose matching has
+	 * not happened yet, and the two need different fixes. Doing it
+	 * synchronously means the answer is known by the next line.
+	 */
+	registerService (kIOServiceSynchronous);
+
+	IOService *client = getClient ();
+	if (client != nullptr) {
+		snprintf (line, sizeof (line), "disk: claimed by %s", client->getName ());
+	} else {
+		snprintf (line, sizeof (line), "disk: nothing claimed it");
+	}
+	stallion_log_text (line);
+
 	return true;
 }
 

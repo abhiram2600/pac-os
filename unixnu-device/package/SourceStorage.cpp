@@ -35,6 +35,8 @@
 #include <IOKit/IOService.h>
 #include <IOKit/IOPlatformExpert.h>
 #include <IOKit/storage/IOBlockStorageDevice.h>
+#include <libkern/OSReturn.h>
+#include <libkern/c++/OSKext.h>
 
 extern "C" {
 
@@ -102,6 +104,24 @@ stallion_storage_register (void)
 		return 1;
 	}
 
+	/*
+	 * Bring Apple's storage family up before anything else, and ask for
+	 * its drivers to be offered to devices.
+	 *
+	 * Loading a kext does not by default put its drivers forward for
+	 * matching; that has to be asked for. Without it the family's classes
+	 * exist, so a device of ours can be registered and published and look
+	 * entirely healthy, and nothing ever matches it, because the driver
+	 * that would claim it was never offered. From outside that is
+	 * indistinguishable from a device nobody wants.
+	 */
+	if (OSKext::loadKextWithIdentifier ("com.apple.iokit.IOStorageFamily", true, false,
+	                                    kOSKextExcludeNone, kOSKextExcludeNone) != kOSReturnSuccess) {
+		stallion_log_text ("storage: Apple's storage family would not load");
+		return 0;
+	}
+	stallion_log_text ("storage: Apple's storage family is loaded and matching");
+
 	const OSMetaClass *original = lookUp (kOriginalClass);
 	if (original == nullptr) {
 		stallion_log_text ("storage: Apple's block device class is not registered; not publishing a disk");
@@ -136,12 +156,49 @@ stallion_storage_register (void)
 		return 0;
 	}
 
+	/*
+	 * Registering a class is two halves, and calling the initialiser is
+	 * only the first.
+	 *
+	 * A class constructor does not publish the class. It adds it to a list
+	 * belonging to whichever load is in progress, and the second half
+	 * moves that list into the live type system, links the classes to
+	 * their parents and finishes initialising them. A kext load brackets
+	 * its constructors between the two. Doing the first half alone leaves
+	 * classes that exist enough to be found and not enough to be used.
+	 *
+	 * That is what the kernel died of: IOKit, while matching, asked one of
+	 * these classes for its name, and the field that should hold a pointer
+	 * to the name held the first characters of the name itself. The
+	 * initialisers now run inside the bracket, as they would during a real
+	 * load.
+	 */
+	/*
+	 * Registered against the kernel itself, which is where these classes
+	 * actually live: they are compiled into it, not into a kext.
+	 *
+	 * The name is not decoration. Finishing a load looks the kext up by
+	 * this identifier and refuses the whole load if there is no such kext,
+	 * which is what a name of our own choosing produced. The kernel
+	 * registers itself under this one.
+	 */
+	void *load = OSMetaClass::preModLoad ("__kernel__");
+	if (load == nullptr) {
+		stallion_log_text ("storage: the type system refused a load of these classes");
+		return 0;
+	}
+
 	// In dependency order: the public device Apple's driver matches, then
 	// this board's device which derives from it, then the driver that
 	// IOKit matches in order to bring that device up.
 	stallion_register_public_device ();
 	stallion_register_block_device ();
 	stallion_register_storage_driver ();
+
+	if (OSMetaClass::postModLoad (load) != kOSReturnSuccess) {
+		stallion_log_text ("storage: these classes would not finish registering");
+		return 0;
+	}
 
 	done = true;
 	stallion_log_text ("storage: the block device classes are registered");
@@ -167,6 +224,17 @@ stallion_storage_register (void)
 	}
 	if (!stallion_publish_block_device (platform)) {
 		return 0;
+	}
+
+	/*
+	 * And the filesystem, so that something is there to recognise what is
+	 * on the disk once the partitions appear. It loads on its own later
+	 * anyway, but by then the root search is already waiting, and asking
+	 * for it here also asks for its drivers to be offered.
+	 */
+	if (OSKext::loadKextWithIdentifier ("com.apple.filesystems.apfs", true, false,
+	                                    kOSKextExcludeNone, kOSKextExcludeNone) != kOSReturnSuccess) {
+		stallion_log_text ("storage: the filesystem would not load");
 	}
 	return 1;
 }
