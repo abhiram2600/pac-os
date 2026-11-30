@@ -2,7 +2,8 @@ BOOTATTEMPT build 09:31:55 Nov 30 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
-dram: page 0x8F0000000 held 04005345 52424254 on entry (something else owned it)
+dram: page 0x8F0000000 held FFFEFFFF FFFEFFFF on entry (something else owned it)
+KERNELLOG: no log at 0x8858B4000, it now holds 52746174 65526561
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -86,7 +87,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x027C027C
-disp: dma fetching on 8669 of 20000 samples, enable=0x40000004
+disp: dma fetching on 8618 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x029A029A
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -117,542 +118,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 18361 microsec
-pmap_startup() 93701 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 93701 free pages, 37371 wired pages
-VM bootstrap: 30 maps, 128 entries and 16 nodes available
-Enable all vm_debug options with boot-arg vm_debug=1
-kmem
-Maximum number of VM swap files: 5
-zone_meta               : 0xfffffff03c930000 - 0xfffffff040a68000 (65M)
-bufferhdr               : 0xfffffff040a68000 - 0xfffffff040b83000 (1132K)
-mb                      : 0xfffffff040b83000 - 0xfffffff044b83000 (64M)
-gIOKitPageableFixed     : 0xfffffff044b83000 - 0xfffffff0a4b83000 (1536M)
-kmem_data_private_range : 0xfffffff0a4b83000 - 0xfffffff28c35a000 (7G)
-ipc_kernel_copy_map     : 0xfffffff28c35a000 - 0xfffffff28cb5a000 (8M)
-kmem_io                 : 0xfffffff28cb5a000 - 0xfffffff2ccb5a000 (1024M)
-zones                   : 0xfffffff2ccb5a000 - 0xfffffff6ccb5a000 (16G)
-kmem_ptr_range_0        : 0xfffffff6ccb5a000 - 0xfffffff8b4332000 (7G)
-kmem_data_shared_range  : 0xfffffff8b4332000 - 0xfffffffa9bb09000 (7G)
-compressor              : 0xfffffffa9bb09000 - 0xfffffffbfbbba000 (5G)
-ipc_kernel_map          : 0xfffffffbfbbba000 - 0xfffffffbfdbba000 (32M)
-bsd_pageable            : 0xfffffffbfdbba000 - 0xfffffffbffcfc000 (33M)
-vm: "vm_compressor_mode" is 4
-zalloc
-Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff2ccb5a000:0xfffffff3664f2000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff3664f2000:0xfffffff39982f000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff39982f000:0xfffffff4331c8000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff4331c8000:0xfffffff4ccb61000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff4ccb61000:0xfffffff5664fa000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff5664fa000:0xfffffff5ffe93000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff5ffe93000:0xfffffff6ccb5a000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff03c940000:0xfffffff040940000 (64M)
-zone_init: metabits  0xfffffff040940000:0xfffffff040a58000 (1120K)
-zone_init: extra     0:0 (0B)
-VM bootstrap done: 28 maps, 104 entries and 12 nodes left
-atm_init
-ktrace
-percpu
-sched
-standard timeslicing quantum is 10000 us
-standard background quantum is 2500 us
-event
-codesigning
-oslog
-Long logs support configured: size: 16384
-Firehose configured: 16 chunks, 8 io pages
-OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
-OSLog stream verification: 0
-Log queues configured: slot count: 72, per-slot size: 32768, total size: 2359296
-UBSan minimal runtime init
-trap_telemetry_init
-[trap_telemetry] trap_telemetry_init
-console_init
-stackshot_init
-mac_policy_init
-mach_ipc
-mig_table_max_displ = 90 mach_kobj_count = 381
-PMAP_ACTIVATE_KERNEL
-mapping_free_prime
-machine_init
-debug_log_init: Error!! gPanicBase is still not initialized
-thread_machine_init_template
-clock_init
-thread_group_init
-coalitions_init
-code_signing_init
-task_init
-thread_init
-restartable_init
-workq_init
-turnstiles_init
-page_worker_init
-mach_init_activity_id
-exception_init
-sfi_init
-kernel_thread_create
-load_context - done
-idle_thread_create
-sched_startup
-thread_daemon_init
-thread_call
-thread_bind
-mapping_adjust
-clock_service_create
-kdp_init
-debug_log_init: Error!! gPanicBase is still not initialized
-Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
-sysctl
-PE_init_iokit
-iBoot version: 
-iBoot Stage 2 version: 
-IONVRAM.cpp:start:1447 - ...
-IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
-IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
-IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x800, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
-IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x800, _systemSize 0
-IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
-early_boot
-memory outside the span: 0 pages adopted, 0 refused
-vm: creating swapout thread
-vm: creating swapfile creation thread
-vm: creating swapfile GC thread
-lockdown_mode: lockdown mode in nvram is off
-mac_policy_initmach
-Darwin Image4 Extension Version 7.0.0: Fri Oct 30 01:13:25 PDT 2026; root:AppleImage4-374~17088/AppleImage4/RELEASE_ARM64E
-calling mpo_policy_init for AppleImage4
-Security policy loaded: AppleImage4 hooks (AppleImage4)
-AppleImage4: no legacy blob present
-AppleImage4: magazine[pdmg]: failed to read nonce slot data: 2
-AppleImage4: magazine[cptx]: failed to read nonce slot data: 2
-AppleImage4: magazine[dvdi]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1bt]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1ab]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1gn]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1sm]: failed to read nonce slot data: 2
-AppleImage4: magazine[d1ma]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1ge]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1er]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1ai]: failed to read nonce slot data: 2
-AppleImage4: magazine[c1al]: failed to read nonce slot data: 2
-AppleImage4: root power domain not yet available: 19
-AMFI: UDID support enabled: 2
-AMFI: queried model name from device tree: Mac17,11
-calling mpo_policy_init for AMFI
-Security policy loaded: Apple Mobile File Integrity (AMFI)
-calling mpo_policy_init for Sandbox
-Security policy loaded: Seatbelt sandbox policy (Sandbox)
-calling mpo_policy_init for Quarantine
-Security policy loaded: Quarantine policy (Quarantine)
-ASP: initializing bastion sandbox callback
-calling mpo_policy_init for EndpointSecurity
-Security policy loaded: Endpoint Security Kernel Extension (EndpointSecurity)
-vnguard_policy_init
-calling mpo_policy_init for vnguard
-Security policy loaded: Guarded vnode policy (vnguard)
-dtrace_early_init
-trust_cache_init
-attempting to load 3 external trust cache modules
-loaded external trust cache module: 0
-loaded external trust cache module: 1
-loaded external trust cache module: 2
-completed loading external trust cache modules
-OSKextRemoveKextBootstrap
-machine_lockdown
-No POST boot-arg set.
-kernel_do_post - done
-PE_lockdown_iokit
-Couldn't alloc class "NativeUfs"
-IOG flags 0x3 (0x51)
-Couldn't alloc class "NativeUfs"
-bsd_init enter
-Copyright (c) 1982, 1986, 1989, 1991, 1993
-	The Regents of the University of California. All rights reserved.
-
-bsd_init: calling kauth_init
-
-bsd_init: calling process_name
-
-bsd_init: calling get_bsdthread_info
-
-MAC Framework successfully initialized
-bsd_init: calling chgproccnt
-
-bsd_init: calling kmem_suballoc
-
-bsd_init: calling bsd_bufferinit
-
-using 1906 buffer headers and 1906 cluster IO buffer headers
-bsd_init: calling IOKitInitializeTime
-
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
-IOServicePH::systemPowerChange to 0x30
-AMFI: developer mode is force enabled on this platform
-IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
-IOCPUInterruptController: not registry member at registerService()
-AppleARMBootPerf: Error: profile handoff region not found (1)
-AppleARMBootPerf: Error: failed to publish profile data (1)
-AppleARMSFRManifest: Starting
-AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashes
-AppleARMSFRManifest: Error: Failed to find property boot-manifest-hash
-AppleARMSFRManifest: Error: Failed to find manifest hash
-AppleARMSFRManifest: Error: Failed to locate manifest information
-AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
-AppleARMSFRManifest: Error: Failed to publish sfr manifest
-virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
-Registered CoreAnalyticsHub functions with xnu.
-virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
-bsd_init: calling vfsinit
-
-ktriage_register_subsystem_strings: set subsystem 8 strings
-bsd_init: calling proc_uuid_policy_init()
-
-bsd_init: calling mbinit
-
-mbinit: done [64 MB total pool size, (42/21) split]
-bsd_init: calling audit_init
-
-bsd_init: calling knote_init
-
-bsd_init: calling eventhandler_init
-
-bsd_init: calling aio_init
-
-New aio workqueue implementation selected
-bsd_init: calling pshm_cache_init
-
-bsd_init: calling psem_cache_init
-
-bsd_init: calling nwk_wq_init
-
-bsd_init: calling dlil_init
-
-dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
-dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
-bsd_init: calling socketinit
-
-bsd_init: calling domaininit
-
-bsd_init: calling skywalk_init
-
-bsd_init: calling memorystatus_freeze_init
-
-bsd_init: calling memorystatus_init
-
-bsd_init: calling sysctl_mib_init
-
-bsd_init: calling bsd_autoconf
-
-bsd_init: calling loopattach
-
-ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
-bsd_init: calling ether_family_init
-
-bsd_init: calling net_init_run
-
-skip attaching fsw to lo0 using legacy TX model
-bsd_init: calling inittodr
-
-storage: Apple's storage family is loaded and matching
-policy 0: volume 84581E99-85BE-4957-AC53-2947E887B3E4, 3538432 blocks, image 40d8282e...
-policy 1: volume 6678E466-2F88-4C56-9408-DC7361BAA0BA, 712192 blocks, image 14330ed9...
-policy 2: volume F2AEA010-C8EB-4AF8-92A9-4B90781CD668, 13312 blocks, image 797bb1e0...
-policies: 3 of 3 authenticated against the owner key
-storage: the block device classes are registered
-UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x889227000
-UFS: table has 35 entries of 128 bytes at sector 2
-UFS: entry 1 is "persist" at sector 6
-UFS: entry 9 is "trusty_userdata" at sector 102790
-UFS: entry 17 is "dtbo_a" at sector 204678
-UFS: entry 25 is "vendor_boot_b" at sector 304310
-UFS: entry 33 is "super" at sector 418278
-disk: OS is 13822 MiB at byte 0xdc44fb000, read-only
-com.apple.AppleFSCompressionTypeDataless kmod start
-com.apple.AppleFSCompressionTypeZlib kmod start
-apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
-ktriage_register_subsystem_strings: set subsystem 7 strings
-com.apple.AppleFSCompressionTypeDataless load succeeded
-com.apple.AppleFSCompressionTypeZlib load succeeded
-Setting up notifier for CoreAnalyticsHub
-calling mpo_policy_init for ASP
-calling mpo_policy_initbsd for ASP
-ASP: NVRAM pointer initialized
-ASP: No recovery key set
-Security policy loaded: Apple System Policy (ASP)
-apfs_sysctl_register:1328: done registering sysctls.
-cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
-swcrypto_threadpool_init:1130: Starting ThreadPool
-swcrypto_threadpool_init:1152: 4 threads would be used for the ThreadPool
-specread_work_queue_init:155: number of threads used for specread work queue 3
-dev_init:296: disk0 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
-dev_init:299: disk0 device_handle block size 4096 block count 3538432 features 0 internal 
-nx_mount:1181: disk0 initializing cache w/hash_size 1024 and cache size 4096
-nx_mount:1506: disk0 checkpoint search: largest xid 690, best xid 690 @ 3
-nx_mount:1533: disk0 stable checkpoint indices: desc 2 data 4
-is_arv_enabled:3538: ================ ARV enabled ================
-import_iboot_forwarded_roothash:3701: importing root hash (basesystem ? 0)...
-apfs_extract_root_hash_arm:13743: could not retrieve system-volume-auth-blob from device tree
-import_iboot_forwarded_roothash:3706: apfs_extract_root_hash_and_manifest failed with error: No such file or directory (2)
-disk: OS claimed
-root: the hash table of 3538432 blocks is the one that was signed
-disk: SystemOS is 2782 MiB at byte 0x11242fb000, read-only
-cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
-dev_init:296: disk2 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
-dev_init:299: disk2 device_handle block size 4096 block count 712192 features 0 internal 
-nx_mount:1181: disk2 initializing cache w/hash_size 1024 and cache size 4096
-nx_mount:1506: disk2 checkpoint search: largest xid 23, best xid 23 @ 7
-nx_mount:1533: disk2 stable checkpoint indices: desc 6 data 14
-disk: SystemOS claimed
-disk: App is 52 MiB at byte 0x11d20fb000, read-only
-cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
-dev_init:296: disk4 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
-dev_init:299: disk4 device_handle block size 4096 block count 13312 features 0 internal 
-nx_mount:1181: disk4 initializing cache w/hash_size 1024 and cache size 4096
-nx_mount:1506: disk4 checkpoint search: largest xid 18, best xid 18 @ 7
-nx_mount:1533: disk4 stable checkpoint indices: desc 6 data 32
-disk: App claimed
-disk: 3 of 6 entries published as disks
-UFS: the kernel can read this phone's disk
-UFS: table has 35 entries of 128 bytes at sector 2
-UFS: entry 1 is "persist" at sector 6
-UFS: entry 9 is "trusty_userdata" at sector 102790
-UFS: entry 17 is "dtbo_a" at sector 204678
-UFS: entry 25 is "vendor_boot_b" at sector 304310
-UFS: entry 33 is "super" at sector 418278
-UFS: macosroot is sectors 14369787 to 31147002, 65536 MiB
-bsd_init: calling setconf
-
-Waiting on <dict ID="0"><key>IOProviderClass</key><string ID="1">IOMedia</string><key>IOPropertyMatch</key><dict ID="2"><key>UUID</key><string ID="3">84581E99-85BE-4957-AC53-2947E887B3E4</string></dict></dict>
-Got boot device = IOService:/ArmDTPlatform/NativeRamBlock/IOBlockStorageDriver/Google OS Media/AppleAPFSContainerScheme/AppleAPFSMedia/AppleAPFSContainer/Macintosh HD@1
-BSD root: disk1s1, major 1, minor 2
-bsd_init: vfs_mountroot
-
-vfs_mountroot enter
-spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x3), isssd is (1)
-bufattr_get_apfs:8758: Volume not mounted
-disk1s1: device is not readable.
-hfs_mountfs: buf_meta_bread failed with 13
-hfs_mount: hfs_mountfs returned error=13 for device unknown-dev
-hfs_mountroot failed: 13
-apfs_vfsop_mountroot:3156: apfs: mountroot called!
-spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x3), isssd is (1)
-dev_init:296: disk1 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
-dev_init:299: disk1 device_handle block size 4096 block count 3538432 features 0 internal solidstate
-nx_mount:1181: disk1 initializing cache w/hash_size 1024 and cache size 4096
-nx_mount:1506: disk1 checkpoint search: largest xid 690, best xid 690 @ 3
-nx_mount:1533: disk1 stable checkpoint indices: desc 2 data 4
-er_state_obj_get_for_recovery:8480: disk1s1 No ER state object for volume Macintosh HD - rolling is not happening, nothing to recover.
-fs_lookup_root_snapshot_name:375: disk1s1 failed to get root-snapshot-name from DT
-apfs_find_named_root_snapshot_xid:2153: disk1s1 failed to retrieve default root snapshot xid: No such file or directory (2)
-apfs_find_named_root_snapshot_xid:2191: disk1s1 The global payload bytes pointer is NULL
-apfs_vfsop_mount:2914: disk1s1 failed to find named root snapshot: Need authenticator (81)
-apfs_log_op_with_proc:3290: disk1s1 mounting volume Macintosh HD, requested by: kernel_task (pid 0); parent: kernel_task (pid 0)
-handle_mount:893: disk1s1 vol-uuid: 84581E99-85BE-4957-AC53-2947E887B3E4 block size: 4096 block count: 3538432 (unencrypted; flags: 0x1; features: 1.0.12)
-handle_mount:906: disk1s1 setting dev block size to 4096 from 512
-nx_volume_group_update:712: disk1s1 Volume Macintosh HD is not in a volume group
-apfs_log_op_with_proc:3290: disk1s1 mount-complete volume Macintosh HD, requested by: kernel_task (pid 0); parent: kernel_task (pid 0)
-vfs_mountroot mounted; authentication pending
-bsd_init: calling VFS_ROOT
-
-is_root_hash_authentication_required_osx:445: disk1s1 Release kext with internal build: 0, ARV disabled: 1, booting xid: 0
-is_root_hash_authentication_required:611: disk1s1 Root Volume, root hash authentication is required
-root: authorised; 121 blocks read so far all matched what was signed
-root authentication decision recorded
-bsd_init: calling devfs_kernel_mount
-
-bsd_init: calling siginit
-
-bsd_init: calling bsd_utaskbootstrap
-
-bsd_init: calling mountroot_post_hook
-
-bsd_init: done
-
-vm: Demand swap-in transient I/O priority disabled
-vm: initializing swap
-vm: starting swapout thread
-vm: starting swapfile creation thread
-vm: starting swapfile GC thread
-VM Swap Subsystem is ON
-No POST boot-arg set.
-bsd_init: bsd_do_post - done
-load_init_program enter
-load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
-load_init_program: attempting to load /sbin/launchd
-shared_region: 0x7afc5ab8c88f8707 [1(launchd)] check_np(0x16eb70908) vm_shared_region_start_address() returned 0x1
-Darwin Ignition Sequence Version 1.0.0: Wed Oct 28 21:34:12 PDT 2026; root:libignition-64~30353/libignition_core/RELEASE_ARM64E
-libignition: 1: arguments           :
-libignition: 1:   ignition level    : 0x5
-libignition: 1:   force dylib root  : 0x0
-libignition: 1:   halt after stage  : n/a
-PAC-OS trace: SecEntry reached
-BOOTATTEMPT build 09:31:55 Nov 30 2026
-sec: vector table installed
-dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
-KERNELLOG: no log at 0x8858B4000, it now holds 00000000 00000000
-sync A: entry, before any of our MMIO
-sync A: clean
-fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
-sync B2: after PMU noncpu_out via EL3
-sync B2: clean
-sync B3: after PMU noncpu_int_en via EL3
-sync B3: clean
-sync B4: after WTCON stop
-sync B4: clean
-sync B5: after WTCON enable
-sync B5: clean
-sec: watchdog deadline armed
-el: now running at EL2
-el: after dropping to EL1
-el: drop clean
-sec: caches configured
-sec: stack and FD caches invalidated
-sync C: after cache maintenance
-sync C: clean
-sec: entering SecMain
-sec: calling PlatformInitialize
-sec: PlatformInitialize done
-sync D: after PlatformInitialize
-sync D: clean
-mem: located DXE Heap
-mem: HOB list constructed
-mem: entering MemoryPeim (MMU enable)
-mem: MemoryPeim returned, MMU is on
-mem: stack HOB built
-sec: memory initialized
-sync E: after MMU enable
-pac: ISAR1=0x0111111100211002 ISAR2=0x0000000001005102
-pac: APA=0 API=0 GPA=0 GPI=0 APA3=5 GPA3=1
-pac: address and generic keys present, arm64e possible
-pac: before touching a key register
-pac: APIAKeyLo wrote 0x0123456789ABCDEF read 0x0123456789ABCDEF MATCH
-pac: after touching a key register
-pac: key register access clean
-el: CurrentEL=0x8, running at EL2
-sync E: clean
-fb: decon0 GLOBAL_CON=0x00000133 en=1 run=1 idle=1  BG_SIZE=0x09780438
-fb: decon1 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
-fb: decon2 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
-fb: after reading DECON
-fb: DECON reads clean
-fb: dma0 en=0x40000000 w=1080 h=2424 img=0x09780438 base=0xFAC00000
-fb: ACTIVE channel 0, panel is scanning out 0xFAC00000
-fb: dma1 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma2 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma3 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma4 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma5 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma6 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: FOUND dma 0x19D3D000 -> base 0x33333333
-fb: after sweeping the plane DMA blocks
-fb: plane sweep clean
-fb: TRIG_CON=0x00003070 DATA_PATH_CON_0=0x000000B1
-fb: rsc0=0x77777770
-fb: rsc1=0x77777777
-fb: rsc2=0x77077777
-fb: rsc3=0x77777777
-fb: rsc4=0x77777700
-fb: rsc5=0x00777070
-fb: rsc6=0x00770077
-fb: win0 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win1 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win2 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win3 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win4 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win5 con=0x00000001 start=0x00000000 end=0x09770437 cmap=0x00000000
-fb: win6 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: after reading the window configuration
-fb: window reads clean
-disp: drawing into our own reserved framebuffer
-disp: fb 0xFAC00000 holds 0x00000000 0x00000000 0x00000000
-disp: painting test bands into the framebuffer
-disp: pushing a frame
-disp: after rewriting the plane base
-disp: plane writes clean
-disp: TRIG_CON now 0x00003061 (unmasked)
-disp: after the latch and trigger
-disp: display bring-up clean
-disp: before  frames=3 te=0x029C029C
-disp: dma fetching on 6366 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x02BA02BA
-disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
-disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
-sec: CPU HOB built
-sec: boot mode set
-sec: PlatformPeim done
-sec: library constructors done
-sec: FV decompressed
-sync F: just before DXE Core
-sync F: clean
-sec: loading DXE Core
-LOADER: read 145539072 bytes of kernel into 0xEA8D0018
-KERNELLOG: watching 0x8858B4000 for the next boot to read
-KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
-UFS: version 3.0, 32 command slots, enable 1, device present, list ready yes, commands running
-UFS: CAP 1383FF1F HCS 0000010F HCE 00000001 UTRLBA 00000000F5004000 UTRLDBR 00000000 UTRLRSR 00000001
-kernel: start_first_cpu
-kernel: bootstrap tables built
-kernel: about to enable the MMU
-kernel: translation is on
-stallion: kernel reached arm_init
-tunables
-timeouts
-locks
-arm_vm_init enter
-arm_vm_init returned
-kprintf
-Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
-vm_mem_bootstrap
-pmap_steal
-pmap_startup() init/release time: 18302 microsec
+pmap_startup() init/release time: 18295 microsec
 pmap_startup() 93702 page entries, 0 of them excluded memory, 1 unused
 vm_page_bootstrap: 93702 free pages, 37370 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-ipc_kernel_copy_map     : 0xfffffff0548c8000 - 0xfffffff0550c8000 (8M)
-ipc_kernel_map          : 0xfffffff0550c8000 - 0xfffffff0570c8000 (32M)
-zone_meta               : 0xfffffff0570c8000 - 0xfffffff05b200000 (65M)
-bsd_pageable            : 0xfffffff05b200000 - 0xfffffff05d342000 (33M)
-mb                      : 0xfffffff05d342000 - 0xfffffff061342000 (64M)
-bufferhdr               : 0xfffffff061342000 - 0xfffffff06145d000 (1132K)
-kmem_io                 : 0xfffffff06145d000 - 0xfffffff0a145d000 (1024M)
-kmem_ptr_range_0        : 0xfffffff0a145d000 - 0xfffffff280c57000 (7G)
-gIOKitPageableFixed     : 0xfffffff280c57000 - 0xfffffff2e0c57000 (1536M)
-kmem_data_private_range : 0xfffffff2e0c57000 - 0xfffffff4c0451000 (7G)
-zones                   : 0xfffffff4c0451000 - 0xfffffff8c0451000 (16G)
-compressor              : 0xfffffff8c0451000 - 0xfffffffa20502000 (5G)
-kmem_data_shared_range  : 0xfffffffa20502000 - 0xfffffffbffcfc000 (7G)
+ipc_kernel_map          : 0xfffffff056105000 - 0xfffffff058105000 (32M)
+mb                      : 0xfffffff058105000 - 0xfffffff05c105000 (64M)
+zones                   : 0xfffffff05c105000 - 0xfffffff45c105000 (16G)
+gIOKitPageableFixed     : 0xfffffff45c105000 - 0xfffffff4bc105000 (1536M)
+ipc_kernel_copy_map     : 0xfffffff4bc105000 - 0xfffffff4bc905000 (8M)
+kmem_io                 : 0xfffffff4bc905000 - 0xfffffff4fc905000 (1024M)
+zone_meta               : 0xfffffff4fc905000 - 0xfffffff500a3d000 (65M)
+kmem_ptr_range_0        : 0xfffffff500a3d000 - 0xfffffff6dfa23000 (7G)
+kmem_data_private_range : 0xfffffff6dfa23000 - 0xfffffff8bea08000 (7G)
+bsd_pageable            : 0xfffffff8bea08000 - 0xfffffff8c0b4a000 (33M)
+kmem_data_shared_range  : 0xfffffff8c0b4a000 - 0xfffffffa9fb2f000 (7G)
+bufferhdr               : 0xfffffffa9fb2f000 - 0xfffffffa9fc4a000 (1132K)
+compressor              : 0xfffffffa9fc4a000 - 0xfffffffbffcfb000 (5G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff4c0451000:0xfffffff559de9000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff559de9000:0xfffffff58d126000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff58d126000:0xfffffff626abf000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff626abf000:0xfffffff6c0458000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff6c0458000:0xfffffff759df1000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff759df1000:0xfffffff7f378a000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff7f378a000:0xfffffff8c0451000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff0570d8000:0xfffffff05b0d8000 (64M)
-zone_init: metabits  0xfffffff05b0d8000:0xfffffff05b1f0000 (1120K)
+zone_init: map VM    0xfffffff05c105000:0xfffffff0f5a9d000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff0f5a9d000:0xfffffff128dda000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff128dda000:0xfffffff1c2773000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff1c2773000:0xfffffff25c10c000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff25c10c000:0xfffffff2f5aa5000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff2f5aa5000:0xfffffff38f43e000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff38f43e000:0xfffffff45c105000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff4fc915000:0xfffffff500915000 (64M)
+zone_init: metabits  0xfffffff500915000:0xfffffff500a2d000 (1120K)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -888,10 +385,10 @@ UFS: entry 17 is "dtbo_a" at sector 204678
 UFS: entry 25 is "vendor_boot_b" at sector 304310
 UFS: entry 33 is "super" at sector 418278
 disk: OS is 13822 MiB at byte 0xdc44fb000, read-only
-apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
-ktriage_register_subsystem_strings: set subsystem 7 strings
 com.apple.AppleFSCompressionTypeDataless kmod start
 com.apple.AppleFSCompressionTypeZlib kmod start
+apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
+ktriage_register_subsystem_strings: set subsystem 7 strings
 com.apple.AppleFSCompressionTypeDataless load succeeded
 com.apple.AppleFSCompressionTypeZlib load succeeded
 Setting up notifier for CoreAnalyticsHub
@@ -902,9 +399,21 @@ ASP: No recovery key set
 Security policy loaded: Apple System Policy (ASP)
 apfs_sysctl_register:1328: done registering sysctls.
 cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+swcrypto_threadpool_init:1130: Starting ThreadPool
+swcrypto_threadpool_init:1152: 4 threads would be used for the ThreadPool
+specread_work_queue_init:155: number of threads used for specread work queue 3
+dev_init:296: disk0 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk0 device_handle block size 4096 block count 3538432 features 0 internal 
+nx_mount:1181: disk0 initializing cache w/hash_size 1024 and cache size 4096
+nx_mount:1506: disk0 checkpoint search: largest xid 690, best xid 690 @ 3
+nx_mount:1533: disk0 stable checkpoint indices: desc 2 data 4
+is_arv_enabled:3538: ================ ARV enabled ================
+import_iboot_forwarded_roothash:3701: importing root hash (basesystem ? 0)...
+apfs_extract_root_hash_arm:13743: could not retrieve system-volume-auth-blob from device tree
+import_iboot_forwarded_roothash:3706: apfs_extract_root_hash_and_manifest failed with error: No such file or directory (2)
 
-stallion: panic: preemption disable timeout exceeded: gross 5.586 ms, net 5.559 ms >= 4.882 ms (start: 676612861, end: 676750165)
-panic(cpu 0 caller 0xfffffff00c269c3c): preemption disable timeout exceeded: gross 5.586 ms, net 5.559 ms >= 4.882 ms (start: 676612861, end: 676750165)
+stallion: panic: preemption disable timeout exceeded: gross 9.87 ms, net 9.83 ms >= 4.882 ms (start: 667559638, end: 667782978)
+panic(cpu 0 caller 0xfffffff00c269e1c): preemption disable timeout exceeded: gross 9.87 ms, net 9.83 ms >= 4.882 ms (start: 667559638, end: 667782978)
 MACH Reboot
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
@@ -994,7 +503,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x029C029C
-disp: dma fetching on 8666 of 20000 samples, enable=0x40000004
+disp: dma fetching on 2819 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x02BA02BA
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -1025,38 +534,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 18263 microsec
+pmap_startup() init/release time: 18310 microsec
 pmap_startup() 93702 page entries, 0 of them excluded memory, 1 unused
 vm_page_bootstrap: 93702 free pages, 37370 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-ipc_kernel_copy_map     : 0xfffffff04898b000 - 0xfffffff04918b000 (8M)
-zones                   : 0xfffffff04918b000 - 0xfffffff44918b000 (16G)
-ipc_kernel_map          : 0xfffffff44918b000 - 0xfffffff44b18b000 (32M)
-zone_meta               : 0xfffffff44b18b000 - 0xfffffff44f2c3000 (65M)
-mb                      : 0xfffffff44f2c3000 - 0xfffffff4532c3000 (64M)
-compressor              : 0xfffffff4532c3000 - 0xfffffff5b3374000 (5G)
-bsd_pageable            : 0xfffffff5b3374000 - 0xfffffff5b54b6000 (33M)
-bufferhdr               : 0xfffffff5b54b6000 - 0xfffffff5b55d1000 (1132K)
-kmem_ptr_range_0        : 0xfffffff5b55d1000 - 0xfffffff798d8a000 (7G)
-kmem_data_shared_range  : 0xfffffff798d8a000 - 0xfffffff97c543000 (7G)
-kmem_io                 : 0xfffffff97c543000 - 0xfffffff9bc543000 (1024M)
-kmem_data_private_range : 0xfffffff9bc543000 - 0xfffffffb9fcfc000 (7G)
-gIOKitPageableFixed     : 0xfffffffb9fcfc000 - 0xfffffffbffcfc000 (1536M)
+ipc_kernel_copy_map     : 0xfffffff0549c9000 - 0xfffffff0551c9000 (8M)
+bufferhdr               : 0xfffffff0551c9000 - 0xfffffff0552e4000 (1132K)
+mb                      : 0xfffffff0552e4000 - 0xfffffff0592e4000 (64M)
+compressor              : 0xfffffff0592e4000 - 0xfffffff1b9395000 (5G)
+bsd_pageable            : 0xfffffff1b9395000 - 0xfffffff1bb4d7000 (33M)
+zone_meta               : 0xfffffff1bb4d7000 - 0xfffffff1bf60f000 (65M)
+kmem_data_private_range : 0xfffffff1bf60f000 - 0xfffffff39edb3000 (7G)
+ipc_kernel_map          : 0xfffffff39edb3000 - 0xfffffff3a0db3000 (32M)
+kmem_data_shared_range  : 0xfffffff3a0db3000 - 0xfffffff580557000 (7G)
+zones                   : 0xfffffff580557000 - 0xfffffff980557000 (16G)
+kmem_io                 : 0xfffffff980557000 - 0xfffffff9c0557000 (1024M)
+gIOKitPageableFixed     : 0xfffffff9c0557000 - 0xfffffffa20557000 (1536M)
+kmem_ptr_range_0        : 0xfffffffa20557000 - 0xfffffffbffcfc000 (7G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff04918b000:0xfffffff0e2b23000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff0e2b23000:0xfffffff115e60000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff115e60000:0xfffffff1af7f9000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff1af7f9000:0xfffffff249192000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff249192000:0xfffffff2e2b2b000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff2e2b2b000:0xfffffff37c4c4000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff37c4c4000:0xfffffff44918b000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff44b19b000:0xfffffff44f19b000 (64M)
-zone_init: metabits  0xfffffff44f19b000:0xfffffff44f2b3000 (1120K)
+zone_init: map VM    0xfffffff580557000:0xfffffff619eef000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff619eef000:0xfffffff64d22c000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff64d22c000:0xfffffff6e6bc5000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff6e6bc5000:0xfffffff78055e000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff78055e000:0xfffffff819ef7000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff819ef7000:0xfffffff8b3890000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff8b3890000:0xfffffff980557000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff1bb4e7000:0xfffffff1bf4e7000 (64M)
+zone_init: metabits  0xfffffff1bf4e7000:0xfffffff1bf5ff000 (1120K)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -1404,9 +913,425 @@ bsd_init: bsd_do_post - done
 load_init_program enter
 load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
 load_init_program: attempting to load /sbin/launchd
-shared_region: 0x8b89b58d923da4f [1(launchd)] check_np(0x16f1f6908) vm_shared_region_start_address() returned 0x1
+shared_region: 0xf7452d83fd0fd0c9 [1(launchd)] check_np(0x16ed32908) vm_shared_region_start_address() returned 0x1
 Darwin Ignition Sequence Version 1.0.0: Wed Oct 28 21:34:12 PDT 2026; root:libignition-64~30353/libignition_core/RELEASE_ARM64E
 libignition: 1: arguments           :
 libignition: 1:   ignition level    : 0x5
 libignition: 1:   force dylib root  : 0x0
 libignition: 1:   halt after stage  : n/a
+PAC-OS trace: SecEntry reached
+BOOTATTEMPT build 09:31:55 Nov 30 2026
+sec: vector table installed
+dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
+KERNELLOG: no log at 0x8858B4000, it now holds 00000000 00000000
+sync A: entry, before any of our MMIO
+sync A: clean
+fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
+sync B2: after PMU noncpu_out via EL3
+sync B2: clean
+sync B3: after PMU noncpu_int_en via EL3
+sync B3: clean
+sync B4: after WTCON stop
+sync B4: clean
+sync B5: after WTCON enable
+sync B5: clean
+sec: watchdog deadline armed
+el: now running at EL2
+el: after dropping to EL1
+el: drop clean
+sec: caches configured
+sec: stack and FD caches invalidated
+sync C: after cache maintenance
+sync C: clean
+sec: entering SecMain
+sec: calling PlatformInitialize
+sec: PlatformInitialize done
+sync D: after PlatformInitialize
+sync D: clean
+mem: located DXE Heap
+mem: HOB list constructed
+mem: entering MemoryPeim (MMU enable)
+mem: MemoryPeim returned, MMU is on
+mem: stack HOB built
+sec: memory initialized
+sync E: after MMU enable
+pac: ISAR1=0x0111111100211002 ISAR2=0x0000000001005102
+pac: APA=0 API=0 GPA=0 GPI=0 APA3=5 GPA3=1
+pac: address and generic keys present, arm64e possible
+pac: before touching a key register
+pac: APIAKeyLo wrote 0x0123456789ABCDEF read 0x0123456789ABCDEF MATCH
+pac: after touching a key register
+pac: key register access clean
+el: CurrentEL=0x8, running at EL2
+sync E: clean
+fb: decon0 GLOBAL_CON=0x00000133 en=1 run=1 idle=1  BG_SIZE=0x09780438
+fb: decon1 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
+fb: decon2 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
+fb: after reading DECON
+fb: DECON reads clean
+fb: dma0 en=0x40000000 w=1080 h=2424 img=0x09780438 base=0xFAC00000
+fb: ACTIVE channel 0, panel is scanning out 0xFAC00000
+fb: dma1 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma2 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma3 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma4 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma5 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma6 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: FOUND dma 0x19D3D000 -> base 0x33333333
+fb: after sweeping the plane DMA blocks
+fb: plane sweep clean
+fb: TRIG_CON=0x00003070 DATA_PATH_CON_0=0x000000B1
+fb: rsc0=0x77777770
+fb: rsc1=0x77777777
+fb: rsc2=0x77077777
+fb: rsc3=0x77777777
+fb: rsc4=0x77777700
+fb: rsc5=0x00777070
+fb: rsc6=0x00770077
+fb: win0 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win1 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win2 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win3 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win4 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win5 con=0x00000001 start=0x00000000 end=0x09770437 cmap=0x00000000
+fb: win6 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: after reading the window configuration
+fb: window reads clean
+disp: drawing into our own reserved framebuffer
+disp: fb 0xFAC00000 holds 0x00000000 0x00000000 0x00000000
+disp: painting test bands into the framebuffer
+disp: pushing a frame
+disp: after rewriting the plane base
+disp: plane writes clean
+disp: TRIG_CON now 0x00003061 (unmasked)
+disp: after the latch and trigger
+disp: display bring-up clean
+disp: before  frames=3 te=0x029F029F
+disp: dma fetching on 8666 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x02BD02BD
+disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
+disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
+sec: CPU HOB built
+sec: boot mode set
+sec: PlatformPeim done
+sec: library constructors done
+sec: FV decompressed
+sync F: just before DXE Core
+sync F: clean
+sec: loading DXE Core
+LOADER: read 145539072 bytes of kernel into 0xEA8D0018
+KERNELLOG: watching 0x8858B4000 for the next boot to read
+KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
+UFS: version 3.0, 32 command slots, enable 1, device present, list ready yes, commands running
+UFS: CAP 1383FF1F HCS 0000010F HCE 00000001 UTRLBA 00000000F5004000 UTRLDBR 00000000 UTRLRSR 00000001
+kernel: start_first_cpu
+kernel: bootstrap tables built
+kernel: about to enable the MMU
+kernel: translation is on
+stallion: kernel reached arm_init
+tunables
+timeouts
+locks
+arm_vm_init enter
+arm_vm_init returned
+kprintf
+Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
+vm_mem_bootstrap
+pmap_steal
+pmap_startup() init/release time: 18357 microsec
+pmap_startup() 93699 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 93699 free pages, 37373 wired pages
+VM bootstrap: 30 maps, 128 entries and 16 nodes available
+Enable all vm_debug options with boot-arg vm_debug=1
+kmem
+Maximum number of VM swap files: 5
+gIOKitPageableFixed     : 0xfffffff056011000 - 0xfffffff0b6011000 (1536M)
+compressor              : 0xfffffff0b6011000 - 0xfffffff2160c2000 (5G)
+zone_meta               : 0xfffffff2160c2000 - 0xfffffff21a1fa000 (65M)
+ipc_kernel_copy_map     : 0xfffffff21a1fa000 - 0xfffffff21a9fa000 (8M)
+ipc_kernel_map          : 0xfffffff21a9fa000 - 0xfffffff21c9fa000 (32M)
+mb                      : 0xfffffff21c9fa000 - 0xfffffff2209fa000 (64M)
+zones                   : 0xfffffff2209fa000 - 0xfffffff6209fa000 (16G)
+kmem_ptr_range_0        : 0xfffffff6209fa000 - 0xfffffff7ffa31000 (7G)
+bufferhdr               : 0xfffffff7ffa31000 - 0xfffffff7ffb4c000 (1132K)
+kmem_data_private_range : 0xfffffff7ffb4c000 - 0xfffffff9deb83000 (7G)
+kmem_data_shared_range  : 0xfffffff9deb83000 - 0xfffffffbbdbba000 (7G)
+kmem_io                 : 0xfffffffbbdbba000 - 0xfffffffbfdbba000 (1024M)
+bsd_pageable            : 0xfffffffbfdbba000 - 0xfffffffbffcfc000 (33M)
+vm: "vm_compressor_mode" is 4
+zalloc
+Unable to find vm tag  for btlog
+zone_init: map VM    0xfffffff2209fa000:0xfffffff2ba392000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff2ba392000:0xfffffff2ed6cf000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff2ed6cf000:0xfffffff387068000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff387068000:0xfffffff420a01000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff420a01000:0xfffffff4ba39a000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff4ba39a000:0xfffffff553d33000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff553d33000:0xfffffff6209fa000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff2160d2000:0xfffffff21a0d2000 (64M)
+zone_init: metabits  0xfffffff21a0d2000:0xfffffff21a1ea000 (1120K)
+zone_init: extra     0:0 (0B)
+VM bootstrap done: 28 maps, 104 entries and 12 nodes left
+atm_init
+ktrace
+percpu
+sched
+standard timeslicing quantum is 10000 us
+standard background quantum is 2500 us
+event
+codesigning
+oslog
+Long logs support configured: size: 16384
+Firehose configured: 16 chunks, 8 io pages
+OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+OSLog stream verification: 0
+Log queues configured: slot count: 72, per-slot size: 32768, total size: 2359296
+UBSan minimal runtime init
+trap_telemetry_init
+[trap_telemetry] trap_telemetry_init
+console_init
+stackshot_init
+mac_policy_init
+mach_ipc
+mig_table_max_displ = 90 mach_kobj_count = 381
+PMAP_ACTIVATE_KERNEL
+mapping_free_prime
+machine_init
+debug_log_init: Error!! gPanicBase is still not initialized
+thread_machine_init_template
+clock_init
+thread_group_init
+coalitions_init
+code_signing_init
+task_init
+thread_init
+restartable_init
+workq_init
+turnstiles_init
+page_worker_init
+mach_init_activity_id
+exception_init
+sfi_init
+kernel_thread_create
+load_context - done
+idle_thread_create
+sched_startup
+thread_daemon_init
+thread_call
+thread_bind
+mapping_adjust
+clock_service_create
+kdp_init
+debug_log_init: Error!! gPanicBase is still not initialized
+Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+sysctl
+PE_init_iokit
+iBoot version: 
+iBoot Stage 2 version: 
+IONVRAM.cpp:start:1447 - ...
+IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
+IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
+IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x800, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
+IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x800, _systemSize 0
+IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
+early_boot
+memory outside the span: 0 pages adopted, 0 refused
+vm: creating swapout thread
+vm: creating swapfile creation thread
+vm: creating swapfile GC thread
+lockdown_mode: lockdown mode in nvram is off
+mac_policy_initmach
+Darwin Image4 Extension Version 7.0.0: Fri Oct 30 01:13:25 PDT 2026; root:AppleImage4-374~17088/AppleImage4/RELEASE_ARM64E
+calling mpo_policy_init for AppleImage4
+Security policy loaded: AppleImage4 hooks (AppleImage4)
+AppleImage4: no legacy blob present
+AppleImage4: magazine[pdmg]: failed to read nonce slot data: 2
+AppleImage4: magazine[cptx]: failed to read nonce slot data: 2
+AppleImage4: magazine[dvdi]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1bt]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ab]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1gn]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1sm]: failed to read nonce slot data: 2
+AppleImage4: magazine[d1ma]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ge]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1er]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ai]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1al]: failed to read nonce slot data: 2
+AppleImage4: root power domain not yet available: 19
+AMFI: UDID support enabled: 2
+AMFI: queried model name from device tree: Mac17,11
+calling mpo_policy_init for AMFI
+Security policy loaded: Apple Mobile File Integrity (AMFI)
+calling mpo_policy_init for Sandbox
+Security policy loaded: Seatbelt sandbox policy (Sandbox)
+calling mpo_policy_init for Quarantine
+Security policy loaded: Quarantine policy (Quarantine)
+ASP: initializing bastion sandbox callback
+calling mpo_policy_init for EndpointSecurity
+Security policy loaded: Endpoint Security Kernel Extension (EndpointSecurity)
+vnguard_policy_init
+calling mpo_policy_init for vnguard
+Security policy loaded: Guarded vnode policy (vnguard)
+dtrace_early_init
+trust_cache_init
+attempting to load 3 external trust cache modules
+loaded external trust cache module: 0
+loaded external trust cache module: 1
+loaded external trust cache module: 2
+completed loading external trust cache modules
+OSKextRemoveKextBootstrap
+machine_lockdown
+No POST boot-arg set.
+kernel_do_post - done
+PE_lockdown_iokit
+Couldn't alloc class "NativeUfs"
+IOG flags 0x3 (0x51)
+Couldn't alloc class "NativeUfs"
+bsd_init enter
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
+
+bsd_init: calling kauth_init
+
+bsd_init: calling process_name
+
+bsd_init: calling get_bsdthread_info
+
+MAC Framework successfully initialized
+bsd_init: calling chgproccnt
+
+bsd_init: calling kmem_suballoc
+
+bsd_init: calling bsd_bufferinit
+
+using 1906 buffer headers and 1906 cluster IO buffer headers
+bsd_init: calling IOKitInitializeTime
+
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+AMFI: developer mode is force enabled on this platform
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+IOCPUInterruptController: not registry member at registerService()
+AppleARMBootPerf: Error: profile handoff region not found (1)
+AppleARMBootPerf: Error: failed to publish profile data (1)
+AppleARMSFRManifest: Starting
+AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashes
+AppleARMSFRManifest: Error: Failed to find property boot-manifest-hash
+AppleARMSFRManifest: Error: Failed to find manifest hash
+AppleARMSFRManifest: Error: Failed to locate manifest information
+AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
+AppleARMSFRManifest: Error: Failed to publish sfr manifest
+virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
+Registered CoreAnalyticsHub functions with xnu.
+virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
+bsd_init: calling vfsinit
+
+ktriage_register_subsystem_strings: set subsystem 8 strings
+bsd_init: calling proc_uuid_policy_init()
+
+bsd_init: calling mbinit
+
+mbinit: done [64 MB total pool size, (42/21) split]
+bsd_init: calling audit_init
+
+bsd_init: calling knote_init
+
+bsd_init: calling eventhandler_init
+
+bsd_init: calling aio_init
+
+New aio workqueue implementation selected
+bsd_init: calling pshm_cache_init
+
+bsd_init: calling psem_cache_init
+
+bsd_init: calling nwk_wq_init
+
+bsd_init: calling dlil_init
+
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+bsd_init: calling socketinit
+
+bsd_init: calling domaininit
+
+bsd_init: calling skywalk_init
+
+bsd_init: calling memorystatus_freeze_init
+
+bsd_init: calling memorystatus_init
+
+bsd_init: calling sysctl_mib_init
+
+bsd_init: calling bsd_autoconf
+
+bsd_init: calling loopattach
+
+ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+bsd_init: calling ether_family_init
+
+bsd_init: calling net_init_run
+
+skip attaching fsw to lo0 using legacy TX model
+bsd_init: calling inittodr
+
+storage: Apple's storage family is loaded and matching
+policy 0: volume 84581E99-85BE-4957-AC53-2947E887B3E4, 3538432 blocks, image 40d8282e...
+policy 1: volume 6678E466-2F88-4C56-9408-DC7361BAA0BA, 712192 blocks, image 14330ed9...
+policy 2: volume F2AEA010-C8EB-4AF8-92A9-4B90781CD668, 13312 blocks, image 797bb1e0...
+policies: 3 of 3 authenticated against the owner key
+storage: the block device classes are registered
+UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
+UFS: request list installed at 0x889225000
+UFS: table has 35 entries of 128 bytes at sector 2
+UFS: entry 1 is "persist" at sector 6
+UFS: entry 9 is "trusty_userdata" at sector 102790
+UFS: entry 17 is "dtbo_a" at sector 204678
+UFS: entry 25 is "vendor_boot_b" at sector 304310
+UFS: entry 33 is "super" at sector 418278
+disk: OS is 13822 MiB at byte 0xdc44fb000, read-only
+com.apple.AppleFSCompressionTypeDataless kmod start
+com.apple.AppleFSCompressionTypeZlib kmod start
+apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
+ktriage_register_subsystem_strings: set subsystem 7 strings
+com.apple.AppleFSCompressionTypeDataless load succeeded
+com.apple.AppleFSCompressionTypeZlib load succeeded
+Setting up notifier for CoreAnalyticsHub
+calling mpo_policy_init for ASP
+calling mpo_policy_initbsd for ASP
+ASP: NVRAM pointer initialized
+ASP: No recovery key set
+Security policy loaded: Apple System Policy (ASP)
+apfs_sysctl_register:1328: done registering sysctls.
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+swcrypto_threadpool_init:1130: Starting ThreadPool
+swcrypto_threadpool_init:1152: 4 threads would be used for the ThreadPool
+specread_work_queue_init:155: number of threads used for specread work queue 3
+dev_init:296: disk0 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk0 device_handle block size 4096 block count 3538432 features 0 internal 
+nx_mount:1181: disk0 initializing cache w/hash_size 1024 and cache size 4096
+nx_mount:1506: disk0 checkpoint search: largest xid 690, best xid 690 @ 3
+nx_mount:1533: disk0 stable checkpoint indices: desc 2 data 4
+is_arv_enabled:3538: ================ ARV enabled ================
+import_iboot_forwarded_roothash:3701: importing root hash (basesystem ? 0)...
+apfs_extract_root_hash_arm:13743: could not retrieve system-volume-auth-blob from device tree
+import_iboot_forwarded_roothash:3706: apfs_extract_root_hash_and_manifest failed with error: No such file or directory (2)
+
+stallion: panic: preemption disable timeout exceeded: gross 9.89 ms, net 9.80 ms >= 4.882 ms (start: 681305172, end: 681528548)
+panic(cpu 0 caller 0xfffffff00c269e1c): preemption disable timeout exceeded: gross 9.89 ms, net 9.80 ms >= 4.882 ms (start: 681305172, end: 681528548)
+MACH Reboot

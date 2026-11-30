@@ -47,6 +47,8 @@
 #include <IOKit/IOLocks.h>
 #include <libkern/c++/OSString.h>
 #include <libkern/c++/OSDictionary.h>
+#include <kern/thread.h>
+#include <kern/sched_prim.h>
 #include <stdint.h>
 
 extern "C" {
@@ -107,6 +109,9 @@ public:
 
 	IOReturn doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt64 count,
 	                           IOStorageAttributes *attributes, IOStorageCompletion *completion) override;
+
+	// The transfer itself, on the worker's thread rather than the caller's.
+	IOReturn serve (IOMemoryDescriptor *buffer, UInt64 block, UInt64 count, UInt64 *done);
 
 	IOReturn doEjectMedia () override { return kIOReturnUnsupported; }
 	IOReturn doFormatMedia (UInt64) override { return kIOReturnUnsupported; }
@@ -230,39 +235,17 @@ NativeRamBlock::free ()
 	IOBlockStorageDevice::free ();
 }
 
+/*
+ * The transfer, on the worker's thread.
+ *
+ * Reads the sectors covering the request, checks each one against what was
+ * signed, and copies out the part that was asked for. Sectors here are
+ * exactly the blocks a policy covers, so a block's index is its distance
+ * from the start of the image.
+ */
 IOReturn
-NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt64 count,
-                                  IOStorageAttributes *, IOStorageCompletion *completion)
+NativeRamBlock::serve (IOMemoryDescriptor *buffer, UInt64 block, UInt64 count, UInt64 *doneOut)
 {
-	if (!buffer || !completion || !completion->action || !count) {
-		return kIOReturnBadArgument;
-	}
-	if ((block >= capacity) || (count > capacity - block)) {
-		return kIOReturnBadArgument;
-	}
-	if (buffer->getLength () < count * kBlockBytes) {
-		return kIOReturnBadArgument;
-	}
-	if (!online || !gate || !scratch) {
-		return kIOReturnNotReady;
-	}
-
-	// Writes are refused rather than dropped. Reporting success for a write
-	// that went nowhere would let a filesystem above believe it had made a
-	// change that is not there, which is worse than refusing.
-	if (buffer->getDirection () == kIODirectionOut) {
-		completion->action (completion->target, completion->parameter, kIOReturnNotWritable, 0);
-		return kIOReturnSuccess;
-	}
-
-	/*
-	 * Blocks above, sectors below.
-	 *
-	 * A request is a run of 512-byte blocks; the device reads 4096 bytes at
-	 * a time. So each pass reads the sectors covering as much of the
-	 * request as the scratch area holds and copies out the part that was
-	 * asked for, which is the whole of it except possibly at either end.
-	 */
 	const uint64_t wantFirst = byteBase + block * kBlockBytes;
 	const uint64_t wantBytes = count * kBlockBytes;
 	uint64_t done = 0;
@@ -283,21 +266,10 @@ NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt
 			break;
 		}
 
-		/*
-		 * Every sector checked against what was signed, before any of it
-		 * is handed up.
-		 *
-		 * This is the whole point of the exercise: the kernel asks later
-		 * whether its root volume is the one it was signed to boot, and
-		 * the only honest way to answer is to have compared the bytes.
-		 * Sectors here are exactly the blocks the policy covers, so the
-		 * index is simply the sector's distance from the start of the
-		 * image.
-		 */
 		for (uint32_t index = 0; index < sectors; index++) {
-			const uint64_t block = (sector + index) - byteBase / kSectorBytes;
+			const uint64_t covered = (sector + index) - byteBase / kSectorBytes;
 
-			if (!stallion_root_check_block (byteBase, block, scratch + index * size_t (kSectorBytes))) {
+			if (!stallion_root_check_block (byteBase, covered, scratch + index * size_t (kSectorBytes))) {
 				result = kIOReturnNotPermitted;
 				break;
 			}
@@ -318,7 +290,127 @@ NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt
 	}
 	IOLockUnlock (gate);
 
-	completion->action (completion->target, completion->parameter, result, done);
+	*doneOut = done;
+	return result;
+}
+
+namespace {
+
+/*
+ * One worker, serving every disk this driver publishes.
+ *
+ * A read must not be served on the thread that asked for it. Apple's
+ * storage and filesystem code sometimes calls in with preemption disabled
+ * and a few milliseconds before the kernel declares a timeout, and a read
+ * here is a command to the device plus a hash of every block it returns, so
+ * a large enough request will always take longer than that. The interface
+ * is asynchronous precisely so this can happen elsewhere.
+ *
+ * One worker rather than several because the transport underneath has a
+ * single command slot; more threads would only queue against the same lock.
+ */
+struct Request {
+	NativeRamBlock      *device;
+	IOMemoryDescriptor  *buffer;
+	UInt64               block;
+	UInt64               count;
+	IOStorageCompletion  completion;
+};
+
+constexpr unsigned kQueueDepth = 64;
+
+Request  gQueue[kQueueDepth];
+unsigned gQueued;          // next free slot
+unsigned gServed;          // next slot to serve
+IOLock  *gQueueLock;
+bool     gWorkerStarted;
+
+void
+worker (void *, wait_result_t)
+{
+	for (;;) {
+		Request request;
+
+		IOLockLock (gQueueLock);
+		while (gQueued == gServed) {
+			IOLockSleep (gQueueLock, &gQueue, THREAD_UNINT);
+		}
+		request = gQueue[gServed % kQueueDepth];
+		gServed++;
+		IOLockUnlock (gQueueLock);
+
+		UInt64 done = 0;
+		const IOReturn result = request.device->serve (request.buffer, request.block,
+		                                               request.count, &done);
+
+		request.completion.action (request.completion.target, request.completion.parameter,
+		                           result, done);
+		request.buffer->release ();
+	}
+}
+
+bool
+startWorker (void)
+{
+	thread_t thread = THREAD_NULL;
+
+	if (gWorkerStarted) {
+		return true;
+	}
+	gQueueLock = IOLockAlloc ();
+	if (gQueueLock == nullptr) {
+		return false;
+	}
+	if (kernel_thread_start (worker, nullptr, &thread) != KERN_SUCCESS) {
+		stallion_log_text ("disk: could not start the thread that serves reads");
+		return false;
+	}
+	thread_deallocate (thread);
+	gWorkerStarted = true;
+	return true;
+}
+
+}
+
+IOReturn
+NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt64 count,
+                                  IOStorageAttributes *, IOStorageCompletion *completion)
+{
+	if (!buffer || !completion || !completion->action || !count) {
+		return kIOReturnBadArgument;
+	}
+	if ((block >= capacity) || (count > capacity - block)) {
+		return kIOReturnBadArgument;
+	}
+	if (buffer->getLength () < count * kBlockBytes) {
+		return kIOReturnBadArgument;
+	}
+	if (!online || !gate || !scratch || !gWorkerStarted) {
+		return kIOReturnNotReady;
+	}
+
+	// Writes are refused rather than dropped. Reporting success for a write
+	// that went nowhere would let a filesystem above believe it had made a
+	// change that is not there, which is worse than refusing.
+	if (buffer->getDirection () == kIODirectionOut) {
+		completion->action (completion->target, completion->parameter, kIOReturnNotWritable, 0);
+		return kIOReturnSuccess;
+	}
+
+	IOLockLock (gQueueLock);
+	if ((gQueued - gServed) >= kQueueDepth) {
+		// Refused rather than waited for. The caller may have preemption
+		// disabled, where waiting is exactly what must not happen, and a
+		// storage request that is declined is retried.
+		IOLockUnlock (gQueueLock);
+		return kIOReturnBusy;
+	}
+	buffer->retain ();
+	gQueue[gQueued % kQueueDepth] = Request{this, buffer, block, count, *completion};
+	gQueued++;
+	IOLockWakeup (gQueueLock, &gQueue, true);
+	IOLockUnlock (gQueueLock);
+
 	return kIOReturnSuccess;
 }
 
@@ -363,6 +455,10 @@ stallion_publish_root_windows (IOService *provider)
 	const uint64_t reserve = kFirmwareReserveBytes / kSectorBytes;
 	if ((partitionLast <= partitionFirst) || ((partitionLast - partitionFirst) <= reserve)) {
 		stallion_log_text ("disk: the partition carved for macOS is too small");
+		return false;
+	}
+
+	if (!startWorker ()) {
 		return false;
 	}
 

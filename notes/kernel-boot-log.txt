@@ -12,38 +12,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 18338 microsec
-pmap_startup() 93807 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 93807 free pages, 37265 wired pages
+pmap_startup() init/release time: 18310 microsec
+pmap_startup() 93702 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 93702 free pages, 37370 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-zone_meta               : 0xfffffff0399bd000 - 0xfffffff03daf5000 (65M)
-mb                      : 0xfffffff03daf5000 - 0xfffffff041af5000 (64M)
-ipc_kernel_map          : 0xfffffff041af5000 - 0xfffffff043af5000 (32M)
-compressor              : 0xfffffff043af5000 - 0xfffffff1a3ba6000 (5G)
-bufferhdr               : 0xfffffff1a3ba6000 - 0xfffffff1a3cc2000 (1136K)
-bsd_pageable            : 0xfffffff1a3cc2000 - 0xfffffff1a5e04000 (33M)
-kmem_io                 : 0xfffffff1a5e04000 - 0xfffffff1e5e04000 (1024M)
-gIOKitPageableFixed     : 0xfffffff1e5e04000 - 0xfffffff245e04000 (1536M)
-ipc_kernel_copy_map     : 0xfffffff245e04000 - 0xfffffff246604000 (8M)
-kmem_data_private_range : 0xfffffff246604000 - 0xfffffff42edac000 (7G)
-kmem_ptr_range_0        : 0xfffffff42edac000 - 0xfffffff617554000 (7G)
-zones                   : 0xfffffff617554000 - 0xfffffffa17554000 (16G)
-kmem_data_shared_range  : 0xfffffffa17554000 - 0xfffffffbffcfc000 (7G)
+ipc_kernel_copy_map     : 0xfffffff0549c9000 - 0xfffffff0551c9000 (8M)
+bufferhdr               : 0xfffffff0551c9000 - 0xfffffff0552e4000 (1132K)
+mb                      : 0xfffffff0552e4000 - 0xfffffff0592e4000 (64M)
+compressor              : 0xfffffff0592e4000 - 0xfffffff1b9395000 (5G)
+bsd_pageable            : 0xfffffff1b9395000 - 0xfffffff1bb4d7000 (33M)
+zone_meta               : 0xfffffff1bb4d7000 - 0xfffffff1bf60f000 (65M)
+kmem_data_private_range : 0xfffffff1bf60f000 - 0xfffffff39edb3000 (7G)
+ipc_kernel_map          : 0xfffffff39edb3000 - 0xfffffff3a0db3000 (32M)
+kmem_data_shared_range  : 0xfffffff3a0db3000 - 0xfffffff580557000 (7G)
+zones                   : 0xfffffff580557000 - 0xfffffff980557000 (16G)
+kmem_io                 : 0xfffffff980557000 - 0xfffffff9c0557000 (1024M)
+gIOKitPageableFixed     : 0xfffffff9c0557000 - 0xfffffffa20557000 (1536M)
+kmem_ptr_range_0        : 0xfffffffa20557000 - 0xfffffffbffcfc000 (7G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff617554000:0xfffffff6b0eec000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff6b0eec000:0xfffffff6e4229000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff6e4229000:0xfffffff77dbc2000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff77dbc2000:0xfffffff81755b000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff81755b000:0xfffffff8b0ef4000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff8b0ef4000:0xfffffff94a88d000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff94a88d000:0xfffffffa17554000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff0399cd000:0xfffffff03d9cd000 (64M)
-zone_init: metabits  0xfffffff03d9cd000:0xfffffff03dae5000 (1120K)
+zone_init: map VM    0xfffffff580557000:0xfffffff619eef000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff619eef000:0xfffffff64d22c000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff64d22c000:0xfffffff6e6bc5000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff6e6bc5000:0xfffffff78055e000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff78055e000:0xfffffff819ef7000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff819ef7000:0xfffffff8b3890000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff8b3890000:0xfffffff980557000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff1bb4e7000:0xfffffff1bf4e7000 (64M)
+zone_init: metabits  0xfffffff1bf4e7000:0xfffffff1bf5ff000 (1120K)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -148,16 +148,17 @@ calling mpo_policy_init for vnguard
 Security policy loaded: Guarded vnode policy (vnguard)
 dtrace_early_init
 trust_cache_init
-no external trust caches found (segment length is zero)
+attempting to load 3 external trust cache modules
+loaded external trust cache module: 0
+loaded external trust cache module: 1
+loaded external trust cache module: 2
+completed loading external trust cache modules
 OSKextRemoveKextBootstrap
 machine_lockdown
 No POST boot-arg set.
 kernel_do_post - done
 PE_lockdown_iokit
 Couldn't alloc class "NativeUfs"
-IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
-IOServicePH::systemPowerChange to 0x30
-IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
 IOG flags 0x3 (0x51)
 Couldn't alloc class "NativeUfs"
 bsd_init enter
@@ -171,44 +172,47 @@ bsd_init: calling process_name
 bsd_init: calling get_bsdthread_info
 
 MAC Framework successfully initialized
-IOCPUInterruptController: not registry member at registerService()
 bsd_init: calling chgproccnt
 
 bsd_init: calling kmem_suballoc
 
 bsd_init: calling bsd_bufferinit
 
-using 1908 buffer headers and 1908 cluster IO buffer headers
+using 1906 buffer headers and 1906 cluster IO buffer headers
 bsd_init: calling IOKitInitializeTime
 
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
 AMFI: developer mode is force enabled on this platform
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+IOCPUInterruptController: not registry member at registerService()
 AppleARMBootPerf: Error: profile handoff region not found (1)
 AppleARMBootPerf: Error: failed to publish profile data (1)
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
 AppleARMSFRManifest: Starting
 AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashes
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
 AppleARMSFRManifest: Error: Failed to find property boot-manifest-hash
-Couldn't alloc class "NativeUfs"
 AppleARMSFRManifest: Error: Failed to find manifest hash
-Couldn't alloc class "NativeUfs"
 AppleARMSFRManifest: Error: Failed to locate manifest information
-Couldn't alloc class "NativeUfs"
 AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
-Couldn't alloc class "NativeUfs"
 AppleARMSFRManifest: Error: Failed to publish sfr manifest
-Couldn't alloc class "NativeUfs"
 virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
-Couldn't alloc class "NativeUfs"
 Registered CoreAnalyticsHub functions with xnu.
-Couldn't alloc class "NativeUfs"
 virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
-Couldn't alloc class "NativeUfs"
 bsd_init: calling vfsinit
 
 ktriage_register_subsystem_strings: set subsystem 8 strings
@@ -267,7 +271,7 @@ policy 2: volume F2AEA010-C8EB-4AF8-92A9-4B90781CD668, 13312 blocks, image 797bb
 policies: 3 of 3 authenticated against the owner key
 storage: the block device classes are registered
 UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x8891b5000
+UFS: request list installed at 0x889225000
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -387,31 +391,10 @@ bsd_init: bsd_do_post - done
 load_init_program enter
 load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
 load_init_program: attempting to load /sbin/launchd
-AMFI: /sbin/launchd: Rejecting signature, binary has platform identifier but is not in the trustcache
-AMFI: code signature validation failed.
-AMFI: Platform binary with platform identifier not in trust cache
-AMFI: When validating /sbin/launchd:
-  platform binary with platform identifier not in trust cache
-
-mac_vnode_check_signature: /sbin/launchd: code signature validation failed fatally: When validating /sbin/launchd:
-  platform binary with platform identifier not in trust cache
-validation of code signature failed through MACF policy: 1
-check_signature[pid: 1]: error = 1
-proc 1: load code signature error 4 for file "launchd"
-AMFI: /usr/lib/dyld: Rejecting signature, binary has platform identifier but is not in the trustcache
-AMFI: code signature validation failed.
-AMFI: Platform binary with platform identifier not in trust cache
-AMFI: When validating /usr/lib/dyld:
-  platform binary with platform identifier not in trust cache
-
-mac_vnode_check_signature: /usr/lib/dyld: code signature validation failed fatally: When validating /usr/lib/dyld:
-  platform binary with platform identifier not in trust cache
-validation of code signature failed through MACF policy: 1
-check_signature[pid: 1]: error = 1
-proc 1: load code signature error 4 for file "dyld"
-AMFI: hook..execve() killing init (pid 1): Attempt to execute completely unsigned code (must be at least ad-hoc signed).
-
-stallion: panic: unexpected SIGKILL of launchd  with reason -- namespace 9 code 0x8 description none
-panic(cpu 0 caller 0xfffffff00c2cb7a4): unexpected SIGKILL of launchd  with reason -- namespace 9 code 0x8 description none
-MACH Reboot
+shared_region: 0xf7452d83fd0fd0c9 [1(launchd)] check_np(0x16ed32908) vm_shared_region_start_address() returned 0x1
+Darwin Ignition Sequence Version 1.0.0: Wed Oct 28 21:34:12 PDT 2026; root:libignition-64~30353/libignition_core/RELEASE_ARM64E
+libignition: 1: arguments           :
+libignition: 1:   ignition level    : 0x5
+libignition: 1:   force dylib root  : 0x0
+libignition: 1:   halt after stage  : n/a
 PAC-OS trace: SecEntry reached
