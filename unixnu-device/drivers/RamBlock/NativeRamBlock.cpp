@@ -379,8 +379,11 @@ stallion_publish_root_windows (IOService *provider)
 		memcpy (&size, entry + 40, 8);
 		memcpy (&flags, entry + 52, 4);
 
-		if ((flags & kFlagImage) == 0) {
-			continue;   // a data object, not a disk
+		if (flags != kFlagImage) {
+			// A data object, not an image. Its flags include the image
+			// bit as well, so testing for that bit alone published the
+			// hash tables as disks too: harmless, and wrong.
+			continue;
 		}
 		if (!size || !offset) {
 			continue;

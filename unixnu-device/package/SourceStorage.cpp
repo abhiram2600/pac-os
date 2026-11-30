@@ -44,6 +44,7 @@ const OSMetaClass *native_source_storage_parent (void);
 int stallion_storage_register (void);
 void stallion_log_text (const char *text);
 bool stallion_publish_root_windows (IOService *provider);
+int stallion_root_policies_load (void);
 
 // The three detached initialisers, named as the linker knows them. They have
 // to be reached through an assembler name because the names the compiler
@@ -121,6 +122,17 @@ stallion_storage_register (void)
 		return 0;
 	}
 	stallion_log_text ("storage: Apple's storage family is loaded and matching");
+
+	/*
+	 * Authenticate the root policies before any disk exists.
+	 *
+	 * They are what will answer, later, for whether the volume the
+	 * filesystem mounts is the one that was signed. Doing it here means a
+	 * policy that does not verify is reported on its own, well before
+	 * anything depends on it, rather than appearing as a volume that
+	 * mounted and was then refused.
+	 */
+	stallion_root_policies_load ();
 
 	const OSMetaClass *original = lookUp (kOriginalClass);
 	if (original == nullptr) {
