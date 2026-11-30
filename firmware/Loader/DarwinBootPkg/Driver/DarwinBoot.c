@@ -830,7 +830,7 @@ Boot (
   (VOID)This;
   if ((Request == NULL) || (Request->Volume == NULL) || (Request->KernelPath == NULL)) { return EFI_INVALID_PARAMETER; }
   if ((Request->KextCount != 0) || (Request->DeviceTree != NULL) || (Request->DeviceTreeSize != 0) ||
-      (DarwinCurrentEl () != 4)) {
+      ((DarwinCurrentEl () != 4) && (DarwinCurrentEl () != 8))) {
     Print (L"DARWINBOOT: unsupported inputs or exception level; firmware retained\n");
     return EFI_UNSUPPORTED;
   }
@@ -1192,4 +1192,28 @@ DarwinBootEntry (EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
     Print (L"DARWINBOOT: loader v2 installed EL%u\n", (UINT32)(DarwinCurrentEl () >> 2));
   }
   return Status;
+}
+
+/**
+  Report an exception the kernel sent back to EL2, and stop.
+
+  Reached only after the kernel has been entered, so there is nothing left
+  to return to. It reads no memory beyond its own arguments, which is the
+  whole point: the address that faulted usually belongs to the kernel, and
+  reading it from here faults again.
+**/
+VOID
+EFIAPI
+DarwinTrapReport (
+  IN UINT64  Esr,
+  IN UINT64  Elr
+  )
+{
+  DEBUG ((
+    DEBUG_ERROR,
+    "DARWINBOOT: kernel trapped back to EL2: ESR 0x%lx EC 0x%x ELR 0x%lx\n",
+    Esr,
+    (UINT32)((Esr >> 26) & 0x3F),
+    Elr
+    ));
 }

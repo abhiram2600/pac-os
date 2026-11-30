@@ -65,11 +65,96 @@ ASM_FUNC(DarwinEnter)
   bic x4, x4, #0x1000
   msr sctlr_el1, x4
   isb
+  // Leave through EL2 when that is where the firmware runs.
+  mrs x8, CurrentEL
+  ubfx x8, x8, #2, #2
+  cmp x8, #2
+  b.eq DarwinEnterFromEl2
   tlbi vmalle1
   dsb sy
   isb
-  // Read the counter the kernel reads first, from here, with translation
-  // already off. If this traps, the loss of permission happens inside this
-  // routine; if it does not, the kernel loses it after the branch.
-  mrs x9, cntpct_el0
   br x1
+
+// Called at EL2: set EL1 up for the kernel and leave EL2 behind.
+//
+// The permissions the kernel needs are granted here rather than earlier in
+// startup, because granting them early is not enough: the kernel's first
+// read of the physical counter is trapped even though the firmware can read
+// the same counter on the same core at the instant before the branch.
+// Doing it as the last act before entering the kernel leaves no interval in
+// which anything can take them away.
+ASM_FUNC(DarwinEnterFromEl2)
+  mrs x4, hcr_el2
+  orr x4, x4, #(1 << 31)          // EL1 runs 64-bit code
+  movz x5, #0x0300, lsl #32
+  orr x4, x4, x5                  // EL1 may use the authentication keys
+  bic x4, x4, #(1 << 3)           // aborts and interrupts go to EL1
+  bic x4, x4, #(1 << 4)
+  bic x4, x4, #(1 << 5)
+  bic x4, x4, #(1 << 27)          // EL2 is not the host
+  bic x4, x4, #(1 << 34)
+  msr hcr_el2, x4
+  isb
+  mrs x4, cnthctl_el2
+  // Permit the counter and timers under either meaning of this register.
+  // Which bits grant EL1 access depends on whether EL2 is configured as a
+  // host, and the two layouts put them in different places: bits 0 and 1
+  // in one, bits 10 and 11 in the other. Setting all four is correct under
+  // both and costs nothing, rather than depending on a setting that has
+  // already been cleared a few instructions earlier.
+  movz x5, #0xC03
+  orr x4, x4, x5
+  msr cnthctl_el2, x4
+  msr cntvoff_el2, xzr            // no offset between the two counters
+  mov x4, #(3 << 20)
+  msr cpacr_el1, x4               // EL1 may use floating point
+  movz x4, #0x0800
+  movk x4, #0x30D0, lsl #16
+  msr sctlr_el1, x4               // EL1 starts with translation off
+  isb
+  // The firmware's own translation is deliberately left on. The kernel runs
+  // at EL1 with its own, and EL2's has no bearing on it; turning it off only
+  // means that if anything does trap back to EL2, the handler there cannot
+  // read its own code or stack and dies while reporting, which hides the
+  // very thing worth seeing.
+  tlbi vmalle1
+  dsb sy
+  isb
+  mov x4, sp
+  msr sp_el1, x4
+  // Catch anything the kernel traps back with, in a handler that can
+  // survive reporting it.
+  adr x4, ASM_PFX(DarwinTrapVectors)
+  msr vbar_el2, x4
+  isb
+  msr elr_el2, x1                 // resume at the kernel's entry point
+  movz x4, #0x03C5                // at EL1, with interrupts masked
+  msr spsr_el2, x4
+  isb
+  eret
+
+// A trap handler for the moment after the kernel is entered.
+//
+// Anything the kernel does that traps back to EL2 arrives here. The
+// firmware's own handler cannot be used for this: it reports a fault by
+// reading the instruction at the faulting address, and when that address
+// belongs to the kernel the firmware cannot reach it, so the handler faults
+// inside itself and reports its own crash instead of the kernel's.
+//
+// This one reads only registers and hands them to a function that writes
+// them to the log, then stops. Every entry behaves the same way, because at
+// this point any exception at all is the end of the boot and the only
+// question is what it was.
+.macro DARWIN_TRAP_ENTRY
+  mrs  x0, esr_el2
+  mrs  x1, elr_el2
+  bl   ASM_PFX(DarwinTrapReport)
+  b    .
+.balign 0x80
+.endm
+
+.balign 0x800
+ASM_FUNC(DarwinTrapVectors)
+  .rept 16
+  DARWIN_TRAP_ENTRY
+  .endr
