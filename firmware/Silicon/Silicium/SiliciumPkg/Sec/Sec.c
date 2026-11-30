@@ -104,7 +104,7 @@ PacTraceInit (VOID)
   {
     CHAR8  Mark[112];
 
-    AsciiSPrint (Mark, sizeof (Mark), "---- boot attempt, build %a %a ----", __TIME__, __DATE__);
+    AsciiSPrint (Mark, sizeof (Mark), "BOOTATTEMPT build %a %a", __TIME__, __DATE__);
     PacTrace (Mark);
   }
 }

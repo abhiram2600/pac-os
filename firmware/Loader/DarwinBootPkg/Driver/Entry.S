@@ -104,6 +104,14 @@ ASM_FUNC(DarwinEnterFromEl2)
   // already been cleared a few instructions earlier.
   movz x5, #0xC03
   orr x4, x4, x5
+  // and stop trapping the virtual counter and timer.
+  //
+  // The bootloader leaves this phone trapping EL1 reads of the virtual
+  // counter, which is the first thing the kernel reads. The physical
+  // counter is permitted, which is why the firmware could read one and the
+  // kernel could not read the other, and why the two looked like the same
+  // register for a long time.
+  bic x4, x4, #0x6000
   msr cnthctl_el2, x4
   msr cntvoff_el2, xzr            // no offset between the two counters
   mov x4, #(3 << 20)
@@ -127,6 +135,16 @@ ASM_FUNC(DarwinEnterFromEl2)
   adr x4, ASM_PFX(DarwinTrapVectors)
   msr vbar_el2, x4
   isb
+  // Report what EL2 was actually left holding, rather than what it was
+  // told to hold. x0 and x1 carry the kernel's arguments and entry and
+  // must survive, so they are parked while the call is made.
+  mov x19, x0
+  mov x20, x1
+  mrs x0, hcr_el2
+  mrs x1, cnthctl_el2
+  bl  ASM_PFX(DarwinReportEl2State)
+  mov x0, x19
+  mov x1, x20
   msr elr_el2, x1                 // resume at the kernel's entry point
   movz x4, #0x03C5                // at EL1, with interrupts masked
   msr spsr_el2, x4

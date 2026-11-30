@@ -1217,3 +1217,29 @@ DarwinTrapReport (
     Elr
     ));
 }
+
+/**
+  Report the EL2 configuration the kernel is about to run under.
+
+  Written because the kernel's first counter read is trapped even though
+  the permission for it is granted a few instructions earlier. Printing the
+  registers as they actually read, rather than as they were written,
+  distinguishes a write that did not take from a trap with another cause.
+**/
+VOID
+EFIAPI
+DarwinReportEl2State (
+  IN UINT64  Hcr,
+  IN UINT64  CntHctl
+  )
+{
+  DEBUG ((
+    DEBUG_ERROR,
+    "DARWINBOOT: leaving EL2 with HCR 0x%lx (E2H %u TGE %u RW %u) CNTHCTL 0x%lx\n",
+    Hcr,
+    (UINT32)((Hcr >> 34) & 1),
+    (UINT32)((Hcr >> 27) & 1),
+    (UINT32)((Hcr >> 31) & 1),
+    CntHctl
+    ));
+}
