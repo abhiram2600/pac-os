@@ -253,6 +253,49 @@ NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt
 }
 
 /*
+ * Create and start one of these on a provider.
+ *
+ * Nothing matches this class by itself. Under the path this board uses, the
+ * personality that IOKit matches belongs to the driver in the same archive,
+ * and that driver brings this device up explicitly. So the construction
+ * lives here, next to the class, and is offered as one call rather than
+ * leaking the class's declaration into another file.
+ */
+extern "C" bool
+stallion_publish_block_device (IOService *provider)
+{
+	if (provider == nullptr) {
+		return false;
+	}
+
+	NativeRamBlock *device = OSTypeAlloc (NativeRamBlock);
+	if (device == nullptr) {
+		stallion_log_text ("disk: could not allocate the block device");
+		return false;
+	}
+	if (!device->init (nullptr)) {
+		stallion_log_text ("disk: the block device refused to initialise");
+		device->release ();
+		return false;
+	}
+	if (!device->attach (provider)) {
+		stallion_log_text ("disk: the block device would not attach");
+		device->release ();
+		return false;
+	}
+	if (!device->start (provider)) {
+		stallion_log_text ("disk: the block device would not start");
+		device->detach (provider);
+		device->release ();
+		return false;
+	}
+
+	// IOKit owns it from here; the reference taken at allocation is given up.
+	device->release ();
+	return true;
+}
+
+/*
  * The two things the kernel imports from the driver this stands in for.
  *
  * Both concern the writable volume and a graphics bundle carried in memory

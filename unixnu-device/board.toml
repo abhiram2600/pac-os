@@ -6,7 +6,13 @@ soc = "zumapro"
 soc_source = "zumapro"
 os_profile = "macos-27.3-26C5035r"
 description = "Google Pixel 10a (stallion), Google Tensor G4 (zumapro)"
-kit = "stallion"
+# Where this board's package is linked inside the build tree, and nothing
+# else: the name decides the directory and is not used for anything other
+# than finding these sources. It is another board's name because the build
+# step that publishes volumes looks for its inputs under that name and only
+# that name, so a board whose package is linked anywhere else cannot supply
+# them. See notes/STORAGE-PLAN.md.
+kit = "sheng"
 
 # Chip support lives beside this folder rather than in a published
 # repository, because none exists for Tensor yet. It is laid out as one.
@@ -17,8 +23,15 @@ kit = "stallion"
 # is on, which in turn requires storage built on Apple's own storage family.
 # The RAM-backed device satisfies that and gives a root to boot from while
 # the Exynos driver does not exist yet.
+#
+# The last entry is named for another board and is not a mistake. Publishing
+# a volume needs Apple's own storage family loaded at runtime, and the build
+# step that does that, signs the root windows and registers a block device
+# below Apple's original class belongs to that component. Its source is
+# substituted for this board's with a local module; what it keeps is the
+# machinery, which is generic. See notes/STORAGE-PLAN.md.
 include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot",
-           "GopFramebuffer", "RamBlock"]
+           "GopFramebuffer", "RamBlock", "ShengUfs"]
 
 [kernel]
 # macOS 27.3 is an arm64e target, which this board's processors satisfy: the

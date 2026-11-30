@@ -16,6 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # flags the kernel itself was built with, taken from a compile record the
 # kernel build leaves behind, so they cannot disagree with it about its ABI.
 SOURCES = ['StallionBoardHooks.cpp', 'StallionUfs.cpp']
+# The build tree links this board's package under a name taken from the board
+# description, and that name is not ours to choose freely: the step that
+# publishes volumes searches one fixed name. So the sources are looked for
+# under either, rather than one being hard-coded here and quietly breaking
+# when the other is in use.
+KIT_DIRS = ['kits/sheng', 'kits/stallion']
 OUT = ROOT / 'build/stallion-hooks'
 
 record_path = (ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT'
@@ -28,7 +34,10 @@ OUT.mkdir(parents=True, exist_ok=True)
 objects, log = [], []
 
 for name in SOURCES:
-    source = ROOT / 'kits/stallion' / name
+    source = next((ROOT / directory / name for directory in KIT_DIRS
+                   if (ROOT / directory / name).is_file()), None)
+    if source is None:
+        raise SystemExit(f'{name} is not under any of {KIT_DIRS} in {ROOT}')
     obj = OUT / (name.removesuffix('.cpp') + '.o')
     command, index, arguments = [], 0, record['arguments']
     while index < len(arguments):

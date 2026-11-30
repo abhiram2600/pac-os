@@ -1,59 +1,67 @@
-Ask the disk for one sector before asking for a volume.
+Publish the disk, and ask it for a sector, before looking for a volume.
 
 macOS reaches the point of looking for a root volume and waits there
-forever, because nothing in the kernel on this board can read the disk. The
-driver that will read it has to start somewhere, and the only honest place
-to start is a single sector: until the kernel can fetch one and show that
-the right bytes arrived there is nothing to build on, and once it can, the
-layers above are ordinary.
+forever, because nothing publishes a disk for it to find. Two calls go in
+just before that point.
 
-So the probe runs immediately before the call that goes looking. Before, not
-after: that call waits for the device to appear and never returns on this
-board, so anything placed after it never runs at all, which is how the first
-attempt at this produced no output and looked like a broken driver. By this
-point the kernel has its virtual memory system and IOKit, which is all the
-probe needs, and nothing yet depends on storage, so a failure reports itself
-and the boot carries on exactly as it did.
+The first brings this board's block device classes into existence. They
+cannot register themselves the way classes normally do, at kernel start,
+because the Apple class they derive from lives in a kext inside the
+prelinked collection and is not registered that early; the registration
+would find no parent and produce a class Apple's storage driver declines to
+match. The build therefore detaches those initialisers and exports them by
+name, and they are called here, where the kext has started. Without this,
+IOKit matches the driver's personality and reports that it cannot allocate
+the class, which is what it did.
 
-The driver side is in the board's own sources. It takes over the controller
-the firmware leaves running rather than bringing one up, which is what makes
-it small: the half of a storage driver that belongs to this chip, the clocks
-and power domains and the physical layer, stays in the firmware where it
-already works.
+The second reads a single sector and says whether the kernel can see the
+disk at all. That is worth keeping separate from whether a volume was found
+on it: one is the transport working, the other is everything above it.
+
+Both are before the call that looks, not after, because that call waits for
+a device and never returns on this board, so anything placed after it is
+unreachable. That is how the first attempt at the probe produced no output
+and looked like a broken driver.
 
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 2591e0f..f8b28aa 100644
+index 2591e0f..45904cf 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -1007,6 +1007,19 @@ bsd_init(void)
+@@ -1007,6 +1007,24 @@ bsd_init(void)
  	while (TRUE) {
  		int err;
  
 +		/*
-+		 * Ask the disk for one sector before the call below goes looking
-+		 * for a volume to boot from.
++		 * Publish this phone's disk before the call below goes looking for
++		 * a volume to boot from.
 +		 *
-+		 * It has to be before, not after: that call waits for the device
-+		 * to appear and does not come back on this board, so anything
-+		 * placed after it never runs. This board has no storage driver
-+		 * yet, so the wait cannot succeed; what the probe can do is say
-+		 * whether the kernel is able to read this phone's disk at all,
-+		 * which is the one thing such a driver depends on.
++		 * Both of these have to be before, not after: that call waits for a
++		 * device to appear and does not return on this board, so anything
++		 * placed after it never runs at all.
++		 *
++		 * The first brings the block device classes into existence. They
++		 * cannot register themselves at kernel start, because the Apple
++		 * class they derive from lives in a kext that has not been started
++		 * yet; here it has. The second reads a sector and says whether the
++		 * kernel can see the disk at all, which is worth knowing separately
++		 * from whether a volume was found on it.
 +		 */
++		stallion_storage_register();
 +		stallion_ufs_probe();
 +
  		bsd_init_kprintf("calling setconf\n");
  		setconf();
  #if CONFIG_NETBOOT
 diff --git a/pexpert/pexpert/pexpert.h b/pexpert/pexpert/pexpert.h
-index 3f758b0..449875a 100644
+index 3f758b0..e737f6d 100644
 --- a/pexpert/pexpert/pexpert.h
 +++ b/pexpert/pexpert/pexpert.h
-@@ -165,6 +165,7 @@ void stallion_log_begin(uint64_t physical_base, uint64_t virtual_base, const voi
+@@ -165,6 +165,8 @@ void stallion_log_begin(uint64_t physical_base, uint64_t virtual_base, const voi
  void stallion_log_panic(uint64_t caller, const char *message);
  void stallion_log_detach(void);
  void stallion_log_reattach(uintptr_t address);
 +void stallion_ufs_probe(void);
++int stallion_storage_register(void);
  
  void PE_init_printf(
  	boolean_t vm_initialized);

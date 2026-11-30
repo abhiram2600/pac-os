@@ -8,7 +8,12 @@ CONFIG_XNU_ARMCPU=y
 # entry point is compiled out of one file while the kext startup path still
 # refers to it, so the kernel does not link.
 CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
-# CONFIG_XNU_NATIVE_UFS is not set
+# This board's storage driver, which now exists: it adopts the controller the
+# firmware leaves running rather than bringing one up, reads any sector, and
+# finds a partition by name. Selecting it links the storage runtime's archive
+# into the kernel and declares the driver's personalities, without which the
+# archive is built and then ignored.
+CONFIG_XNU_NATIVE_UFS=y
 # CONFIG_XNU_NATIVE_ADRENO is not set
 
 # The authenticated root path macOS requires.
@@ -21,6 +26,17 @@ CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 # verification probe, which is qualified against one specific iPadOS image
 # and not against macOS at all.
 CONFIG_XNU_SOURCE_STORAGE=y
+
+# Where the signed block tables of each root window live.
+#
+# Each window's policy is a small signed header plus a hash of every 4096-byte
+# block of its image. For the system volume that is three and a half million
+# blocks, so the table alone is a hundred and thirteen megabytes and cannot go
+# into a boot image that has to stay under a hundred and ninety two. In this
+# mode only the 544-byte signed header travels in the boot image and the
+# tables live in the userdata image as "<window>.vroot", where the driver
+# reads them and checks them against the header it was given.
+CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata"
 CONFIG_XNU_NATIVE_RAM_BLOCK=y
 CONFIG_XNU_OWNER_ROOT_AUDIT=y
 CONFIG_XNU_OWNER_ROOT_TRUST=y

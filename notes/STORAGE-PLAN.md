@@ -159,6 +159,57 @@ these policies is not selected for this board, so nothing invokes it. That
 is the next thing to change, and it will make the build state its own
 requirements in order instead of being guessed at.
 
+## The disk is published; Apple's driver then faults on it
+
+    storage: the block device classes are registered
+    disk: publishing sectors 14435323 to 31147002 of this phone's flash,
+          65280 MiB, read-only
+    panic: PAC failure from kernel with DA key while authing x16
+
+A disk of this board's own now exists inside macOS, covering the partition
+carved for it and starting past the part the firmware keeps. Then Apple's
+storage driver matches it, makes its first authenticated call into it, and
+the kernel dies.
+
+What took the longest here, and what to remember: the classes register
+themselves from static initialisers, and that is too early. The class they
+derive from lives in a kext inside the collection and is not registered
+until later, so the registration finds no parent. The build detaches those
+initialisers and exports them by name for this reason, and something has to
+call them at the right moment. Until that was done, the only symptom was
+IOKit saying repeatedly that it could not allocate the class.
+
+Starting the device cannot be left to matching either. IOKit's matching pass
+is over before the classes exist, and it does not come back. The device is
+created on the platform directly instead.
+
+Three things ruled out for the fault, so they are not re-examined:
+
+- The class size. The device reports its own size and Apple's driver lays
+  out its method table from it; a check now compares that against the class
+  actually in the kernel, and they agree. That check stays, because the
+  failure it would catch looks like this one and gives no other hint.
+- The macOS ABI shim. The macOS storage family has three virtual methods the
+  iOS one does not, and compiling without them puts every later method three
+  slots early. The shim that restores them is applied; it was verified in
+  the compile command rather than assumed.
+- The interface audit. There is a tool for qualifying exactly this ABI, and
+  it does not apply here: it pins the older storage source the iPadOS path
+  uses, while this path pins the newer one. Its record never existed for
+  this board and never will.
+
+Where the fault is: about sixty-eight megabytes past the last symbol in the
+kernel, which puts it inside the prelinked kexts rather than in anything
+built here. It is authenticating a data pointer, and in one run the register
+that should have held it held the first eight characters of a class name
+instead. So Apple's driver is reading a field of something of ours and
+finding a name where it expects a pointer.
+
+The next step is to name the function, which needs symbols this build does
+not have: they are in the kernel collection's own storage family. Both
+addresses are fixed across runs, so this is a matter of looking them up in
+the decompressed collection rather than of further experiment.
+
 ## Order of work
 
 1. ~~Fetch Apple's images and sign a root policy against each.~~ Done.
