@@ -136,3 +136,20 @@ psci_method = "smc"
 # Which cores to start, as the affinity values of the stock tree: four
 # efficiency cores then four performance cores.
 cpu_regs = "0,0x100,0x200,0x300,0x400,0x500,0x600,0x700"
+
+# Properties added to the /chosen node of the tree the kernel reads.
+#
+# This is the node Apple's own boot loader fills in, and the kernel expects
+# some of it to be there without defaulting anything.
+[adt.chosen.u32]
+# Whether the hardware lock on kernel text is going to be turned on.
+#
+# The kernel reads this to decide whether its own text is writable, and it
+# does not assume an answer: it asserts that somebody said, and stops when
+# nobody did. That is where this board's boot ended once it reached device
+# configuration.
+#
+# Zero is the truthful answer here. That lock is a feature of Apple's own
+# silicon, nothing on this chip provides it, so the kernel's text is
+# writable and it is better off knowing that than assuming otherwise.
+kernel-ctrr-to-be-enabled = 0

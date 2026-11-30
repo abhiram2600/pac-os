@@ -12,38 +12,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 18334 microsec
-pmap_startup() 93818 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 93818 free pages, 37254 wired pages
+pmap_startup() init/release time: 18339 microsec
+pmap_startup() 93821 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 93821 free pages, 37251 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-bufferhdr               : 0xfffffff03b968000 - 0xfffffff03ba84000 (1136K)
-bsd_pageable            : 0xfffffff03ba84000 - 0xfffffff03dbc6000 (33M)
-mb                      : 0xfffffff03dbc6000 - 0xfffffff041bc6000 (64M)
-ipc_kernel_copy_map     : 0xfffffff041bc6000 - 0xfffffff0423c6000 (8M)
-zone_meta               : 0xfffffff0423c6000 - 0xfffffff0464fe000 (65M)
-gIOKitPageableFixed     : 0xfffffff0464fe000 - 0xfffffff0a64fe000 (1536M)
-zones                   : 0xfffffff0a64fe000 - 0xfffffff4a64fe000 (16G)
-compressor              : 0xfffffff4a64fe000 - 0xfffffff6065af000 (5G)
-ipc_kernel_map          : 0xfffffff6065af000 - 0xfffffff6085af000 (32M)
-kmem_data_private_range : 0xfffffff6085af000 - 0xfffffff7f02c8000 (7G)
-kmem_io                 : 0xfffffff7f02c8000 - 0xfffffff8302c8000 (1024M)
-kmem_ptr_range_0        : 0xfffffff8302c8000 - 0xfffffffa17fe2000 (7G)
-kmem_data_shared_range  : 0xfffffffa17fe2000 - 0xfffffffbffcfb000 (7G)
+bsd_pageable            : 0xfffffff0438a1000 - 0xfffffff0459e3000 (33M)
+ipc_kernel_copy_map     : 0xfffffff0459e3000 - 0xfffffff0461e3000 (8M)
+ipc_kernel_map          : 0xfffffff0461e3000 - 0xfffffff0481e3000 (32M)
+bufferhdr               : 0xfffffff0481e3000 - 0xfffffff0482ff000 (1136K)
+zone_meta               : 0xfffffff0482ff000 - 0xfffffff04c437000 (65M)
+compressor              : 0xfffffff04c437000 - 0xfffffff1ac4e8000 (5G)
+kmem_data_shared_range  : 0xfffffff1ac4e8000 - 0xfffffff391799000 (7G)
+zones                   : 0xfffffff391799000 - 0xfffffff791799000 (16G)
+kmem_io                 : 0xfffffff791799000 - 0xfffffff7d1799000 (1024M)
+gIOKitPageableFixed     : 0xfffffff7d1799000 - 0xfffffff831799000 (1536M)
+mb                      : 0xfffffff831799000 - 0xfffffff835799000 (64M)
+kmem_data_private_range : 0xfffffff835799000 - 0xfffffffa1aa4a000 (7G)
+kmem_ptr_range_0        : 0xfffffffa1aa4a000 - 0xfffffffbffcfc000 (7G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff0a64fe000:0xfffffff13fe96000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff13fe96000:0xfffffff1731d3000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff1731d3000:0xfffffff20cb6c000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff20cb6c000:0xfffffff2a6505000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff2a6505000:0xfffffff33fe9e000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff33fe9e000:0xfffffff3d9837000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff3d9837000:0xfffffff4a64fe000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff0423d6000:0xfffffff0463d6000 (64M)
-zone_init: metabits  0xfffffff0463d6000:0xfffffff0464ee000 (1120K)
+zone_init: map VM    0xfffffff391799000:0xfffffff42b131000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff42b131000:0xfffffff45e46e000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff45e46e000:0xfffffff4f7e07000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff4f7e07000:0xfffffff5917a0000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff5917a0000:0xfffffff62b139000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff62b139000:0xfffffff6c4ad2000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff6c4ad2000:0xfffffff791799000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff04830f000:0xfffffff04c30f000 (64M)
+zone_init: metabits  0xfffffff04c30f000:0xfffffff04c427000 (1120K)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -233,22 +233,34 @@ bsd_init: calling sysctl_mib_init
 
 bsd_init: calling bsd_autoconf
 
+bsd_init: calling loopattach
 
-stallion: panic: machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff830330a50)
-	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x00000000300c115f  x3:  0xfffffff830330d00
-	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0x0000000000000009
-	  x8:  0xfffffff007ebb764 x9:  0x0000000027f01ebe  x10: 0x0000000027f01ebe  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x0000000027f01ebe  
-panic(cpu 0 caller 0xfffffff00c295778): machine_routines.c:3671 Assertion failed: _unsafe_kernel_text_initialized at pc 0xfffffff00c297c24, lr 0xfffffff00bba0034 (saved state: 0xfffffff830330a50)
-	  x0:  0x000000000000001a x1:  0x0000000000000000  x2:  0x00000000300c115f  x3:  0xfffffff830330d00
-	  x4:  0x000000000001d4c0 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0x0000000000000009
-	  x8:  0xfffffff007ebb764 x9:  0x0000000027f01ebe  x10: 0x0000000027f01ebe  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x0000000027f01ebe  x14: 0x0000000000000000  x15: 0x0000000000000001
-	  x16: 0x000000101cab33e8 x17: 0x0000000000000ba5  x18: 0x0000000000000000  x19: 0x000000000000001a
-	  x20: 0xfffffff20cb1eea0 x21: 0xfffffff20cb16d28  x22: 0xfffffff00c8d8500  x23: 0xfffffff007dd0e70
-	  x24: 0xfffffff007e03000 x25: 0xfffffff007e03000  x26: 0x0000000000000000  x27: 0x0000000000000000
-	  x28: 0x0000000000000000 fp:  0xfffffff830330da0  lr:  0xfffffff00bba0034  sp:  0xfffffff830330da0
-	  pc:  0xfffffff00c297c24 cpsr: 0x22400204         esr: 0x00000000f200bffc  far: 0xfffffff046510000
+ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+bsd_init: calling ether_family_init
 
-MACH Reboot
+bsd_init: calling net_init_run
+
+skip attaching fsw to lo0 using legacy TX model
+bsd_init: calling inittodr
+
+bsd_init: calling setconf
+
+com.apple.AppleFSCompressionTypeDataless kmod start
+com.apple.AppleFSCompressionTypeZlib kmod start
+apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
+ktriage_register_subsystem_strings: set subsystem 7 strings
+com.apple.AppleFSCompressionTypeDataless load succeeded
+com.apple.AppleFSCompressionTypeZlib load succeeded
+Setting up notifier for CoreAnalyticsHub
+calling mpo_policy_init for ASP
+calling mpo_policy_initbsd for ASP
+ASP: NVRAM pointer initialized
+ASP: No recovery key set
+Security policy loaded: Apple System Policy (ASP)
+apfs_sysctl_register:1328: done registering sysctls.
+Waiting on <dict ID="0"><key>IOProviderClass</key><string ID="1">IOMedia</string><key>IOPropertyMatch</key><dict ID="2"><key>UUID</key><string ID="3">84581E99-85BE-4957-AC53-2947E887B3E4</string></dict></dict>
+[System Event] [2149824047] [INFO] [Subsystem: nvram] [Event: write] boot-picker-bringup-reason as data with size 18
+[System Event] [2150189942] [INFO] [Subsystem: nvram] [Event: sync] triggered
+IONVRAMCHRPHandler.cpp:serializeVariables:633 - No _nvramController
+IONVRAMCHRPHandler.cpp:sync:928 - serializeVariables failed, ret=0xe00002d8[System Event] [2150825049] [INFO] [Subsystem: nvram] [Event: sync] completed with ret=e00002d8
 PAC-OS trace: SecEntry reached
