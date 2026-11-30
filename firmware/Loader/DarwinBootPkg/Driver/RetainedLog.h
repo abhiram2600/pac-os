@@ -169,6 +169,73 @@ RetainedLogArm (
 }
 
 //
+// The state of the disk controller the kernel is about to inherit.
+//
+// The kernel is waiting for a volume to appear and this board has no disk
+// driver of its own yet. Writing one is the next large piece of work, and
+// how large depends on something this firmware can simply be asked: whether
+// the controller is still running when the kernel takes over.
+//
+// This firmware brings the controller up itself, and reads the kernel off it
+// a moment before the handoff. If it is left enabled and linked, a driver in
+// the kernel can adopt it and never has to touch the clocks, the power
+// domains or the physical layer, which is the part of a storage driver that
+// is specific to this chip and the part there is no reference for. If it is
+// not, all of that has to be written as well.
+//
+// These are the standard controller registers, at the address this chip's
+// own support library documents. Nothing is written: the firmware still
+// needs the controller for a few instructions yet.
+//
+#define UFS_HCI_BASE  0x13200000ULL
+
+STATIC
+VOID
+ReportStorageControllerState (
+  VOID
+  )
+{
+  volatile UINT32  *Hci = (volatile UINT32 *)(UINTN)UFS_HCI_BASE;
+  UINT32            Capabilities;
+  UINT32            Version;
+  UINT32            Status;
+  UINT32            Enable;
+  UINT32            Doorbell;
+  UINT32            RunStop;
+  UINT32            ListLow;
+  UINT32            ListHigh;
+  CHAR8             Line[220];
+
+  Capabilities = Hci[0x00 / 4];
+  Version      = Hci[0x08 / 4];
+  Status       = Hci[0x30 / 4];
+  Enable       = Hci[0x34 / 4];
+  ListLow      = Hci[0x50 / 4];
+  ListHigh     = Hci[0x54 / 4];
+  Doorbell     = Hci[0x58 / 4];
+  RunStop      = Hci[0x60 / 4];
+
+  AsciiSPrint (
+    Line, sizeof (Line),
+    "UFS: version %x.%x, %u command slots, enable %u, device %a, list ready %a, commands %a",
+    (Version >> 8) & 0xFF, (Version >> 4) & 0xF,
+    (Capabilities & 0x1F) + 1,
+    Enable & 1,
+    (Status & 1) ? "present" : "absent",
+    (Status & 2) ? "yes" : "no",
+    (RunStop & 1) ? "running" : "stopped"
+    );
+  RetainedTraceLine (Line);
+
+  AsciiSPrint (
+    Line, sizeof (Line),
+    "UFS: CAP %08x HCS %08x HCE %08x UTRLBA %08x%08x UTRLDBR %08x UTRLRSR %08x",
+    Capabilities, Status, Enable, ListHigh, ListLow, Doorbell, RunStop
+    );
+  RetainedTraceLine (Line);
+}
+
+//
 // What the log buffer and a spare page of memory hold at the last possible
 // moment before the kernel is entered.
 //
@@ -206,6 +273,7 @@ RetainedLogCheckBeforeHandoff (
     Probe[0]
     );
   RetainedTraceLine (Line);
+  ReportStorageControllerState ();
 }
 
 #endif
