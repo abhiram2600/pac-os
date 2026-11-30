@@ -68,80 +68,6 @@ STATIC UINT64 U64 (CONST VOID *P) { return ReadUnaligned64 ((CONST UINT64 *)P); 
 
 #include "RetainedLog.h"
 
-//
-// Will the disk controller transfer into the memory the kernel owns?
-//
-// The controller is left running at the handoff, so a driver inside the
-// kernel can adopt it rather than bring it to life. But a driver inside the
-// kernel transfers into the kernel's own memory, which is high, and this
-// firmware has only ever been seen transferring into low memory: the kernel
-// image it reads a moment earlier lands below four gigabytes.
-//
-// That distinction is not academic on this phone. There is a protection unit
-// between this controller and DRAM, and it is configured by something that
-// ran before any of this. If it refuses the high addresses then a kernel
-// driver cannot simply read into its own buffers, and the shape of the whole
-// storage design changes.
-//
-// So the question is asked while this firmware still owns the disk: read the
-// same blocks twice, once into memory of its own choosing and once into a
-// page in the range the kernel will own, and compare. Both buffers are
-// released immediately; nothing is kept.
-//
-STATIC
-VOID
-ReportHighMemoryTransfer (
-  IN EFI_HANDLE  Volume
-  )
-{
-  EFI_BLOCK_IO_PROTOCOL  *BlockIo;
-  EFI_PHYSICAL_ADDRESS    High;
-  VOID                   *Low;
-  UINTN                   Bytes;
-  EFI_STATUS              HighStatus;
-  EFI_STATUS              LowStatus;
-  CHAR8                   Line[220];
-
-  // Somewhere inside the range this board hands to the kernel, clear of the
-  // window the kernel image is loaded into.
-  High = 0x900000000ULL;
-
-  if (EFI_ERROR (gBS->HandleProtocol (Volume, &gEfiBlockIoProtocolGuid, (VOID **)&BlockIo)) ||
-      (BlockIo->Media == NULL) || (BlockIo->Media->BlockSize == 0)) {
-    RetainedTraceLine ("UFS: no block device to ask about high transfers");
-    return;
-  }
-
-  Bytes = BlockIo->Media->BlockSize;
-  if (EFI_ERROR (gBS->AllocatePages (AllocateAddress, EfiLoaderData, 1, &High))) {
-    RetainedTraceLine ("UFS: could not reserve a high page to transfer into");
-    return;
-  }
-
-  Low = AllocatePool (Bytes);
-  if (Low == NULL) {
-    gBS->FreePages (High, 1);
-    return;
-  }
-
-  SetMem ((VOID *)(UINTN)High, Bytes, 0xA5);
-  HighStatus = BlockIo->ReadBlocks (BlockIo, BlockIo->Media->MediaId, 0, Bytes, (VOID *)(UINTN)High);
-  LowStatus  = BlockIo->ReadBlocks (BlockIo, BlockIo->Media->MediaId, 0, Bytes, Low);
-
-  AsciiSPrint (
-    Line, sizeof (Line),
-    "UFS: transfer into 0x%lx %r, into firmware memory %r, contents %a",
-    (UINT64)High, HighStatus, LowStatus,
-    (!EFI_ERROR (HighStatus) && !EFI_ERROR (LowStatus) &&
-     (CompareMem ((VOID *)(UINTN)High, Low, Bytes) == 0)) ? "identical" : "DIFFERENT"
-    );
-  RetainedTraceLine (Line);
-
-  FreePool (Low);
-  gBS->FreePages (High, 1);
-}
-
-
 STATIC
 EFI_STATUS
 ReadBootVideo (UINT64 Video[6])
@@ -1224,7 +1150,6 @@ Boot (
       if (Attempt == 0) { Status = EFI_LOAD_ERROR; goto Fail; }
       CpuDeadLoop ();
     }
-    ReportHighMemoryTransfer (Request->Volume);
     RetainedLogCheckBeforeHandoff ();
     Status = gBS->ExitBootServices (mImage, Key);
     DEBUG ((DEBUG_ERROR, "DARWINBOOT: exit boot services returned %r\n", Status));

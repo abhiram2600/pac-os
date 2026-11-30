@@ -12,38 +12,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 18339 microsec
-pmap_startup() 93821 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 93821 free pages, 37251 wired pages
+pmap_startup() init/release time: 18325 microsec
+pmap_startup() 93820 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 93820 free pages, 37252 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-bsd_pageable            : 0xfffffff0438a1000 - 0xfffffff0459e3000 (33M)
-ipc_kernel_copy_map     : 0xfffffff0459e3000 - 0xfffffff0461e3000 (8M)
-ipc_kernel_map          : 0xfffffff0461e3000 - 0xfffffff0481e3000 (32M)
-bufferhdr               : 0xfffffff0481e3000 - 0xfffffff0482ff000 (1136K)
-zone_meta               : 0xfffffff0482ff000 - 0xfffffff04c437000 (65M)
-compressor              : 0xfffffff04c437000 - 0xfffffff1ac4e8000 (5G)
-kmem_data_shared_range  : 0xfffffff1ac4e8000 - 0xfffffff391799000 (7G)
-zones                   : 0xfffffff391799000 - 0xfffffff791799000 (16G)
-kmem_io                 : 0xfffffff791799000 - 0xfffffff7d1799000 (1024M)
-gIOKitPageableFixed     : 0xfffffff7d1799000 - 0xfffffff831799000 (1536M)
-mb                      : 0xfffffff831799000 - 0xfffffff835799000 (64M)
-kmem_data_private_range : 0xfffffff835799000 - 0xfffffffa1aa4a000 (7G)
-kmem_ptr_range_0        : 0xfffffffa1aa4a000 - 0xfffffffbffcfc000 (7G)
+bufferhdr               : 0xfffffff0381b6000 - 0xfffffff0382d2000 (1136K)
+bsd_pageable            : 0xfffffff0382d2000 - 0xfffffff03a414000 (33M)
+mb                      : 0xfffffff03a414000 - 0xfffffff03e414000 (64M)
+zone_meta               : 0xfffffff03e414000 - 0xfffffff04254c000 (65M)
+kmem_ptr_range_0        : 0xfffffff04254c000 - 0xfffffff22b4f7000 (7G)
+gIOKitPageableFixed     : 0xfffffff22b4f7000 - 0xfffffff28b4f7000 (1536M)
+zones                   : 0xfffffff28b4f7000 - 0xfffffff68b4f7000 (16G)
+compressor              : 0xfffffff68b4f7000 - 0xfffffff7eb5a8000 (5G)
+kmem_io                 : 0xfffffff7eb5a8000 - 0xfffffff82b5a8000 (1024M)
+ipc_kernel_copy_map     : 0xfffffff82b5a8000 - 0xfffffff82bda8000 (8M)
+kmem_data_private_range : 0xfffffff82bda8000 - 0xfffffffa14d52000 (7G)
+ipc_kernel_map          : 0xfffffffa14d52000 - 0xfffffffa16d52000 (32M)
+kmem_data_shared_range  : 0xfffffffa16d52000 - 0xfffffffbffcfc000 (7G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff391799000:0xfffffff42b131000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff42b131000:0xfffffff45e46e000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff45e46e000:0xfffffff4f7e07000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff4f7e07000:0xfffffff5917a0000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff5917a0000:0xfffffff62b139000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff62b139000:0xfffffff6c4ad2000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff6c4ad2000:0xfffffff791799000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff04830f000:0xfffffff04c30f000 (64M)
-zone_init: metabits  0xfffffff04c30f000:0xfffffff04c427000 (1120K)
+zone_init: map VM    0xfffffff28b4f7000:0xfffffff324e8f000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff324e8f000:0xfffffff3581cc000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff3581cc000:0xfffffff3f1b65000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff3f1b65000:0xfffffff48b4fe000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff48b4fe000:0xfffffff524e97000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff524e97000:0xfffffff5be830000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff5be830000:0xfffffff68b4f7000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff03e424000:0xfffffff042424000 (64M)
+zone_init: metabits  0xfffffff042424000:0xfffffff04253c000 (1120K)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -243,6 +243,11 @@ bsd_init: calling net_init_run
 skip attaching fsw to lo0 using legacy TX model
 bsd_init: calling inittodr
 
+UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
+UFS: request list installed at 0x8891a8000, data at 0x8891aa000
+UFS: command done in 90 us, outcome 0, response 21, status 00
+UFS: sector 0 begins 00000000 00000000 00000000 00000000
+UFS: this is the phone's own partition table. The kernel can read the disk.
 bsd_init: calling setconf
 
 com.apple.AppleFSCompressionTypeDataless kmod start
@@ -259,8 +264,8 @@ ASP: No recovery key set
 Security policy loaded: Apple System Policy (ASP)
 apfs_sysctl_register:1328: done registering sysctls.
 Waiting on <dict ID="0"><key>IOProviderClass</key><string ID="1">IOMedia</string><key>IOPropertyMatch</key><dict ID="2"><key>UUID</key><string ID="3">84581E99-85BE-4957-AC53-2947E887B3E4</string></dict></dict>
-[System Event] [2149824047] [INFO] [Subsystem: nvram] [Event: write] boot-picker-bringup-reason as data with size 18
-[System Event] [2150189942] [INFO] [Subsystem: nvram] [Event: sync] triggered
+[System Event] [2150074641] [INFO] [Subsystem: nvram] [Event: write] boot-picker-bringup-reason as data with size 18
+[System Event] [2150440587] [INFO] [Subsystem: nvram] [Event: sync] triggered
 IONVRAMCHRPHandler.cpp:serializeVariables:633 - No _nvramController
-IONVRAMCHRPHandler.cpp:sync:928 - serializeVariables failed, ret=0xe00002d8[System Event] [2150825049] [INFO] [Subsystem: nvram] [Event: sync] completed with ret=e00002d8
+IONVRAMCHRPHandler.cpp:sync:928 - serializeVariables failed, ret=0xe00002d8[System Event] [2151075214] [INFO] [Subsystem: nvram] [Event: sync] completed with ret=e00002d8
 PAC-OS trace: SecEntry reached

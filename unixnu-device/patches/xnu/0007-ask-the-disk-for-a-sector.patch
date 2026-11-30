@@ -1,0 +1,59 @@
+Ask the disk for one sector before asking for a volume.
+
+macOS reaches the point of looking for a root volume and waits there
+forever, because nothing in the kernel on this board can read the disk. The
+driver that will read it has to start somewhere, and the only honest place
+to start is a single sector: until the kernel can fetch one and show that
+the right bytes arrived there is nothing to build on, and once it can, the
+layers above are ordinary.
+
+So the probe runs immediately before the call that goes looking. Before, not
+after: that call waits for the device to appear and never returns on this
+board, so anything placed after it never runs at all, which is how the first
+attempt at this produced no output and looked like a broken driver. By this
+point the kernel has its virtual memory system and IOKit, which is all the
+probe needs, and nothing yet depends on storage, so a failure reports itself
+and the boot carries on exactly as it did.
+
+The driver side is in the board's own sources. It takes over the controller
+the firmware leaves running rather than bringing one up, which is what makes
+it small: the half of a storage driver that belongs to this chip, the clocks
+and power domains and the physical layer, stays in the firmware where it
+already works.
+
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 2591e0f..f8b28aa 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1007,6 +1007,19 @@ bsd_init(void)
+ 	while (TRUE) {
+ 		int err;
+ 
++		/*
++		 * Ask the disk for one sector before the call below goes looking
++		 * for a volume to boot from.
++		 *
++		 * It has to be before, not after: that call waits for the device
++		 * to appear and does not come back on this board, so anything
++		 * placed after it never runs. This board has no storage driver
++		 * yet, so the wait cannot succeed; what the probe can do is say
++		 * whether the kernel is able to read this phone's disk at all,
++		 * which is the one thing such a driver depends on.
++		 */
++		stallion_ufs_probe();
++
+ 		bsd_init_kprintf("calling setconf\n");
+ 		setconf();
+ #if CONFIG_NETBOOT
+diff --git a/pexpert/pexpert/pexpert.h b/pexpert/pexpert/pexpert.h
+index 3f758b0..449875a 100644
+--- a/pexpert/pexpert/pexpert.h
++++ b/pexpert/pexpert/pexpert.h
+@@ -165,6 +165,7 @@ void stallion_log_begin(uint64_t physical_base, uint64_t virtual_base, const voi
+ void stallion_log_panic(uint64_t caller, const char *message);
+ void stallion_log_detach(void);
+ void stallion_log_reattach(uintptr_t address);
++void stallion_ufs_probe(void);
+ 
+ void PE_init_printf(
+ 	boolean_t vm_initialized);

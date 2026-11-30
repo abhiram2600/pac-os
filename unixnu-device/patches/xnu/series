@@ -4,3 +4,4 @@ device:patches/xnu/0003-startup-markers.patch
 device:patches/xnu/0004-stop-mirroring-at-the-table-switch.patch
 device:patches/xnu/0005-route-startup-stages-into-the-log.patch
 device:patches/xnu/0006-map-the-log-region-in-the-real-tables.patch
+device:patches/xnu/0007-ask-the-disk-for-a-sector.patch
