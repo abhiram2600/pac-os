@@ -1,0 +1,47 @@
+Send the startup stage names to this board's log.
+
+The kernel is already instrumented. Eighteen points name themselves as they
+are reached: every startup subsystem by name, the memory initialisation on
+either side, the whole of the BSD startup including each of its progress
+messages, mounting the root volume, the decision about whether that root is
+trusted, and the launch of the first user process. That is a map of the
+entire boot, and it was all compiled away.
+
+It is compiled away because the only implementation available is built
+around a display: it draws on the panel and encodes failures as codes to be
+photographed. That suits a board someone is sitting in front of. Nobody is
+sitting in front of this one, and its reports are read off it over USB long
+after it has given up, so what it needs is for those names to go into the
+same log as everything else.
+
+So the stage names go to this board's writer and the rest stay as they are,
+because the others describe things a screen can show and a log cannot. Three
+lines, and the instrumentation that was already there starts working.
+
+How much of it arrives is a separate question, and the answer today is the
+first line and no more: the log region stops being mapped partway through
+memory initialisation, and almost all of these points are after that. They
+are worth connecting now anyway. The mapping is one problem with one fix,
+and when it lands this is already wired.
+
+--- a/osfmk/kern/boot_progress.h
++++ b/osfmk/kern/boot_progress.h
+@@ -22,7 +22,17 @@
+ #define boot_progress_active() 0
+ #define boot_progress_bind(...) ((void)0)
+ static inline void boot_progress_putc(char c) { (void)c; }
+-#define boot_progress_stage(s) ((void)0)
++/*
++ * This board supplies its own, rather than the display-based one the flag
++ * above selects. There is nobody looking at this phone's screen: its
++ * reports are read off it over USB afterwards, out of the one memory region
++ * a reset leaves alone, which is where this writes.
++ *
++ * Only the stage names are taken. The rest stay as they are, because they
++ * describe things a screen can show and a log cannot.
++ */
++void stallion_log_text(const char *);
++#define boot_progress_stage(s) stallion_log_text(s)
+ #define boot_progress_irq(...) ((void)0)
+ #define boot_progress_poll() ((void)0)
+ #define boot_progress_user_breakpoint(...) ((void)0)

@@ -2,8 +2,8 @@ BOOTATTEMPT build 09:31:55 Nov 30 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
-dram: page 0x8F0000000 held D502245F D502237F on entry (something else owned it)
-KERNELLOG: no log at 0x8858B4000, it now holds F50300AA E00316AA
+dram: page 0x8F0000000 held 7087D830 00000000 on entry (something else owned it)
+KERNELLOG: no log at 0x8858B4000, it now holds B0080094 DCB8FC97
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -87,8 +87,119 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x027C027C
-disp: dma fetching on 8619 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x029A029A
+disp: dma fetching on 5876 of 20000 samples, enable=0x40000004
+disp: after   frames=34 te=0x029B029B
+disp: VERDICT frames+31 dma_busy=1 int_pend=0x00000000
+disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
+sec: CPU HOB built
+sec: boot mode set
+sec: PlatformPeim done
+sec: library constructors done
+sec: FV decompressed
+sync F: just before DXE Core
+sync F: clean
+sec: loading DXE Core
+KERNELLOG: watching 0x8858B4000 for the next boot to read
+KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
+kernel: start_first_cpu
+kernel: bootstrap tables built
+kernel: about to enable the MMU
+kernel: translation is on
+stallion: kernel reached arm_init
+tunables
+timeouts
+locks
+arm_vm_init enter
+PAC-OS trace: SecEntry reached
+BOOTATTEMPT build 09:31:55 Nov 30 2026
+sec: vector table installed
+dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
+KERNELLOG: no log at 0x8858B4000, it now holds 00000000 00000000
+sync A: entry, before any of our MMIO
+sync A: clean
+fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
+sync B2: after PMU noncpu_out via EL3
+sync B2: clean
+sync B3: after PMU noncpu_int_en via EL3
+sync B3: clean
+sync B4: after WTCON stop
+sync B4: clean
+sync B5: after WTCON enable
+sync B5: clean
+sec: watchdog deadline armed
+el: now running at EL2
+el: after dropping to EL1
+el: drop clean
+sec: caches configured
+sec: stack and FD caches invalidated
+sync C: after cache maintenance
+sync C: clean
+sec: entering SecMain
+sec: calling PlatformInitialize
+sec: PlatformInitialize done
+sync D: after PlatformInitialize
+sync D: clean
+mem: located DXE Heap
+mem: HOB list constructed
+mem: entering MemoryPeim (MMU enable)
+mem: MemoryPeim returned, MMU is on
+mem: stack HOB built
+sec: memory initialized
+sync E: after MMU enable
+pac: ISAR1=0x0111111100211002 ISAR2=0x0000000001005102
+pac: APA=0 API=0 GPA=0 GPI=0 APA3=5 GPA3=1
+pac: address and generic keys present, arm64e possible
+pac: before touching a key register
+pac: APIAKeyLo wrote 0x0123456789ABCDEF read 0x0123456789ABCDEF MATCH
+pac: after touching a key register
+pac: key register access clean
+el: CurrentEL=0x8, running at EL2
+sync E: clean
+fb: decon0 GLOBAL_CON=0x00000133 en=1 run=1 idle=1  BG_SIZE=0x09780438
+fb: decon1 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
+fb: decon2 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
+fb: after reading DECON
+fb: DECON reads clean
+fb: dma0 en=0x40000000 w=1080 h=2424 img=0x09780438 base=0xFAC00000
+fb: ACTIVE channel 0, panel is scanning out 0xFAC00000
+fb: dma1 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma2 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma3 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma4 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma5 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: dma6 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
+fb: FOUND dma 0x19D3D000 -> base 0x33333333
+fb: after sweeping the plane DMA blocks
+fb: plane sweep clean
+fb: TRIG_CON=0x00003070 DATA_PATH_CON_0=0x000000B1
+fb: rsc0=0x77777770
+fb: rsc1=0x77777777
+fb: rsc2=0x77077777
+fb: rsc3=0x77777777
+fb: rsc4=0x77777700
+fb: rsc5=0x00777070
+fb: rsc6=0x00770077
+fb: win0 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win1 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win2 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win3 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win4 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: win5 con=0x00000001 start=0x00000000 end=0x09770437 cmap=0x00000000
+fb: win6 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
+fb: after reading the window configuration
+fb: window reads clean
+disp: drawing into our own reserved framebuffer
+disp: fb 0xFAC00000 holds 0x00000000 0x00000000 0x00000000
+disp: painting test bands into the framebuffer
+disp: pushing a frame
+disp: after rewriting the plane base
+disp: plane writes clean
+disp: TRIG_CON now 0x00003061 (unmasked)
+disp: after the latch and trigger
+disp: display bring-up clean
+disp: before  frames=3 te=0x029C029C
+disp: dma fetching on 234 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x02BA02BA
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
@@ -106,6 +217,10 @@ kernel: bootstrap tables built
 kernel: about to enable the MMU
 kernel: translation is on
 stallion: kernel reached arm_init
+tunables
+timeouts
+locks
+arm_vm_init enter
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
@@ -194,7 +309,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x029E029E
-disp: dma fetching on 895 of 20000 samples, enable=0x40000004
+disp: dma fetching on 3978 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x02BC02BC
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -213,110 +328,7 @@ kernel: bootstrap tables built
 kernel: about to enable the MMU
 kernel: translation is on
 stallion: kernel reached arm_init
-PAC-OS trace: SecEntry reached
-BOOTATTEMPT build 09:31:55 Nov 30 2026
-sec: vector table installed
-dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
-KERNELLOG: no log at 0x8858B4000, it now holds 00000000 00000000
-sync A: entry, before any of our MMIO
-sync A: clean
-fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
-sync B2: after PMU noncpu_out via EL3
-sync B2: clean
-sync B3: after PMU noncpu_int_en via EL3
-sync B3: clean
-sync B4: after WTCON stop
-sync B4: clean
-sync B5: after WTCON enable
-sync B5: clean
-sec: watchdog deadline armed
-el: now running at EL2
-el: after dropping to EL1
-el: drop clean
-sec: caches configured
-sec: stack and FD caches invalidated
-sync C: after cache maintenance
-sync C: clean
-sec: entering SecMain
-sec: calling PlatformInitialize
-sec: PlatformInitialize done
-sync D: after PlatformInitialize
-sync D: clean
-mem: located DXE Heap
-mem: HOB list constructed
-mem: entering MemoryPeim (MMU enable)
-mem: MemoryPeim returned, MMU is on
-mem: stack HOB built
-sec: memory initialized
-sync E: after MMU enable
-pac: ISAR1=0x0111111100211002 ISAR2=0x0000000001005102
-pac: APA=0 API=0 GPA=0 GPI=0 APA3=5 GPA3=1
-pac: address and generic keys present, arm64e possible
-pac: before touching a key register
-pac: APIAKeyLo wrote 0x0123456789ABCDEF read 0x0123456789ABCDEF MATCH
-pac: after touching a key register
-pac: key register access clean
-el: CurrentEL=0x8, running at EL2
-sync E: clean
-fb: decon0 GLOBAL_CON=0x00000133 en=1 run=1 idle=1  BG_SIZE=0x09780438
-fb: decon1 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
-fb: decon2 GLOBAL_CON=0x00000020 en=0 run=0 idle=1  BG_SIZE=0x00000000
-fb: after reading DECON
-fb: DECON reads clean
-fb: dma0 en=0x40000000 w=1080 h=2424 img=0x09780438 base=0xFAC00000
-fb: ACTIVE channel 0, panel is scanning out 0xFAC00000
-fb: dma1 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma2 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma3 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma4 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma5 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: dma6 en=0x40000000 w=0 h=0 img=0x00000000 base=0x00000000
-fb: FOUND dma 0x19D3D000 -> base 0x33333333
-fb: after sweeping the plane DMA blocks
-fb: plane sweep clean
-fb: TRIG_CON=0x00003070 DATA_PATH_CON_0=0x000000B1
-fb: rsc0=0x77777770
-fb: rsc1=0x77777777
-fb: rsc2=0x77077777
-fb: rsc3=0x77777777
-fb: rsc4=0x77777700
-fb: rsc5=0x00777070
-fb: rsc6=0x00770077
-fb: win0 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win1 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win2 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win3 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win4 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: win5 con=0x00000001 start=0x00000000 end=0x09770437 cmap=0x00000000
-fb: win6 con=0x00000000 start=0x00000000 end=0x00000000 cmap=0x00000000
-fb: after reading the window configuration
-fb: window reads clean
-disp: drawing into our own reserved framebuffer
-disp: fb 0xFAC00000 holds 0x00000000 0x00000000 0x00000000
-disp: painting test bands into the framebuffer
-disp: pushing a frame
-disp: after rewriting the plane base
-disp: plane writes clean
-disp: TRIG_CON now 0x00003061 (unmasked)
-disp: after the latch and trigger
-disp: display bring-up clean
-disp: before  frames=3 te=0x029B029B
-disp: dma fetching on 6600 of 20000 samples, enable=0x40000004
-disp: after   frames=34 te=0x02BA02BA
-disp: VERDICT frames+31 dma_busy=1 int_pend=0x00000000
-disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
-sec: CPU HOB built
-sec: boot mode set
-sec: PlatformPeim done
-sec: library constructors done
-sec: FV decompressed
-sync F: just before DXE Core
-sync F: clean
-sec: loading DXE Core
-KERNELLOG: watching 0x8858B4000 for the next boot to read
-KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
-kernel: start_first_cpu
-kernel: bootstrap tables built
-kernel: about to enable the MMU
-kernel: translation is on
-stallion: kernel reached arm_init
+tunables
+timeouts
+locks
+arm_vm_init enter

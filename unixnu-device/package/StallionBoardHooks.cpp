@@ -296,6 +296,22 @@ stallion_log_putc (char byte)
 }
 
 /*
+ * One line of plain text, for marking a point in startup that has no
+ * console yet. The kernel's own console does not exist for most of the
+ * stretch this covers, so this is the only way a stage can report itself.
+ */
+void
+stallion_log_text (const char *text)
+{
+	unsigned index;
+
+	for (index = 0; (text != 0) && (text[index] != '\0') && (index < 256); index++) {
+		stallion_log_putc (text[index]);
+	}
+	stallion_log_putc ('\n');
+}
+
+/*
  * Called from the kernel's first C function, before anything else. It
  * records where the kernel was actually placed, which the firmware only
  * knows as an intention, and it marks the buffer as belonging to this run.
