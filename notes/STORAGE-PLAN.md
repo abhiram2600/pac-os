@@ -131,11 +131,40 @@ both as encrypted archives, with the application cryptex a further 54 MB.
 Each is decrypted into a plain copy beside it, so the peak is about 28 GB and
 the resting cost about 14 GB once the archives are removed.
 
+## The images and their policies are now in hand
+
+Done and checked:
+
+- All three volume images fetched from Apple: the system volume, the system
+  cryptex and the application cryptex. Decrypted with Apple's own tool, the
+  key fetched from the key URL in each archive's header.
+- Each one's digest compared against the digest the OS profile declares.
+  All three match byte for byte, so these are exactly the images this
+  profile describes and not a near miss.
+- A root policy signed for each, and every block of each image verified by
+  the real C provider rather than a stub: 3,538,432 blocks for the system
+  volume, 712,192 for the system cryptex, 13,312 for the application
+  cryptex.
+
+They live in the build tree under `verified-root-26C5035r`, which is where
+the storage runtime's build step looks for them.
+
+What that cost on disk: 13 GB of encrypted archives and 16 GB decrypted. The
+archives can be removed now that the plain images and their records exist;
+the code expects that and validates the plain copy on its own.
+
+The step after is no longer blocked by data. It is blocked by code, and the
+build does not yet even ask for it: the component whose build step consumes
+these policies is not selected for this board, so nothing invokes it. That
+is the next thing to change, and it will make the build state its own
+requirements in order instead of being guessed at.
+
 ## Order of work
 
-1. Fetch Apple's images and sign a root policy against each. Everything
-   below is blocked on this, including being able to compile any of it.
-2. Write the storage runtime: three files that load Apple's family, register
+1. ~~Fetch Apple's images and sign a root policy against each.~~ Done.
+2. Select the component that drives the storage runtime, with its source
+   substituted locally, and let the build name what it needs. Then write
+   the storage runtime: three files that load Apple's family, register
    the public block device below the original class and start it. The six
    further inputs the build names are unrelated to storage and are already
    in place, empty, because nothing refers to them.
