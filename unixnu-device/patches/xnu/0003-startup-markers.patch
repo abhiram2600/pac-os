@@ -1,0 +1,231 @@
+Let the kernel say how far it gets, and find where it stops.
+
+The kernel ran and reported nothing, and there was no way to tell whether it
+reached its first C function or died in the assembly before it. Everything
+that could have answered that is unavailable here: no serial port, the
+display belongs to the kernel long before it has a driver for it, and the
+reset that ends a failed boot clears DRAM, so a buffer in ordinary memory
+cannot be read afterwards.
+
+One region survives, because whatever clears memory leaves it alone: the one
+the stock Android kernel keeps its crash log in. The firmware already writes
+its trace there and a host reads it back over USB. The kernel can write
+there too, so this does, from four points in startup: the boot core's first
+instruction, the point where the bootstrap translation tables are built, the
+last instant before translation is turned on, and the first instant after.
+Whichever mark is last in the log is where the boot stopped.
+
+The fourth needs a mapping to exist at all. Until translation is on an
+address is a physical address and the region is simply there; after it, the
+region is mapped by nothing, and writing to it would fault rather than
+report. So one more identity-mapped block is added to the bootstrap tables
+alongside the two the kernel already builds. It costs one page table entry
+and it is what makes the rest of startup able to report itself, including
+from C.
+
+Nothing is written unless the firmware's signature is already in the
+region, so this is inert on a boot that did not come through our firmware.
+The macro uses x9 to x16 and preserves nothing; each site was checked for
+live values in that range.
+
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -38,6 +38,112 @@
+ #endif
+ #include <arm64/exception_asm.h>
+ 
++/*
++ * Say where we got to, in the one place that survives.
++ *
++ * This phone has no serial port, and the reset that ends a failed boot
++ * clears DRAM, so nothing the kernel writes to ordinary memory can be read
++ * afterwards. The exception is the small region the stock Android kernel
++ * keeps its crash log in, which whatever clears memory leaves alone; the
++ * firmware writes its own trace there and a host reads it over USB.
++ *
++ * The kernel can write there too, but only while translation is off, which
++ * is the whole of this file and no further. That is exactly the stretch
++ * that cannot report itself any other way: the first C function is already
++ * past it. So the marks go here, in the only window where an address is
++ * still a physical address.
++ *
++ * The layout is the one the Android side expects: a signature, a read
++ * cursor held at zero so the log stays linear, a length, then the text.
++ * Nothing is written unless the signature is already there, so a boot that
++ * did not come through our firmware leaves the region alone.
++ *
++ * The text is passed as the address of a nul-terminated string, because a
++ * macro argument cannot carry a string with spaces in it through this
++ * assembler. Each call site lays its own string down and branches over it.
++ *
++ * x9 through x16 are used and not preserved. Every site this appears at has
++ * been checked for live values in that range.
++ */
++.macro STALLION_MARK label
++	movz	x9, #0xFD5F, lsl #16
++	movk	x9, #0xF000
++	ldr		w10, [x9]
++	movz	w11, #0x4244
++	movk	w11, #0x4347, lsl #16
++	cmp		w10, w11
++	b.ne	3f
++	ldr		w12, [x9, #8]
++	movz	w13, #0x001F, lsl #16
++	cmp		w12, w13
++	b.hs	3f
++	add		x14, x9, #12
++	add		x14, x14, x12
++	adr		x15, \label
++1:
++	ldrb	w16, [x15], #1
++	cbz		w16, 2f
++	strb	w16, [x14], #1
++	add		w12, w12, #1
++	b		1b
++2:
++	str		wzr, [x9, #4]
++	str		w12, [x9, #8]
++	dsb		sy
++3:
++.endm
++
++/*
++ * The same region, one register at a time, as sixteen hex digits.
++ *
++ * The marks say where the boot stopped; this says what it was holding when
++ * it did. Enabling translation either works or takes the boot somewhere
++ * unknowable, and the difference is entirely in the few registers that
++ * describe the tables, so they are written down before the instruction that
++ * depends on them.
++ *
++ * x7 and x9 through x16 are used and not preserved.
++ */
++.macro STALLION_HEX reg
++	movz	x9, #0xFD5F, lsl #16
++	movk	x9, #0xF000
++	ldr		w10, [x9]
++	movz	w11, #0x4244
++	movk	w11, #0x4347, lsl #16
++	cmp		w10, w11
++	b.ne	3f
++	ldr		w12, [x9, #8]
++	movz	w13, #0x001F, lsl #16
++	sub		w13, w13, #32
++	cmp		w12, w13
++	b.hs	3f
++	add		x14, x9, #12
++	add		x14, x14, x12
++	mov		x15, \reg
++	mov		w16, #16
++1:
++	lsr		x7, x15, #60
++	cmp		w7, #10
++	b.lo	2f
++	add		w7, w7, #87
++	b		4f
++2:
++	add		w7, w7, #48
++4:
++	strb	w7, [x14], #1
++	add		w12, w12, #1
++	lsl		x15, x15, #4
++	subs	w16, w16, #1
++	b.ne	1b
++	mov		w7, #10
++	strb	w7, [x14], #1
++	add		w12, w12, #1
++	str		wzr, [x9, #4]
++	str		w12, [x9, #8]
++	dsb		sy
++3:
++.endm
++
+ #if __ARM_KERNEL_PROTECT__
+ #include <arm/pmap.h>
+ #endif /* __ARM_KERNEL_PROTECT__ */
+@@ -473,6 +579,12 @@
+ 	.align 2
+ 	.globl EXT(start_first_cpu)
+ LEXT(start_first_cpu)
++	b		Lstallion_entry_end
++Lstallion_entry:
++	.asciz	"kernel: start_first_cpu\n"
++	.align	2
++Lstallion_entry_end:
++	STALLION_MARK Lstallion_entry
+ 
+ 	// The debug unlock is deliberately skipped: the level above this one
+ 	// can trap it, and early boot uses no hardware breakpoints or
+@@ -628,6 +740,19 @@
+ 	lsr		x5,  x24, #(ARM_TT_L2_SHIFT)
+ 	create_bootstrap_mapping x14, x15, x5, x3, x2, x9, x10, x11, x12, x13
+ 
++
++	/*
++	 * One more block, identity mapped: the region this kernel writes its
++	 * progress into. Without it every report stops at the instruction
++	 * that turns translation on, because the address stops being a
++	 * physical one there and nothing else maps it until the kernel has
++	 * built its real tables.
++	 */
++	movz	x16, #0xFD40, lsl #16
++	mov		x17, x16
++	mov		x5, #1
++	create_bootstrap_mapping x16, x17, x5, x1, x2, x6, x10, x11, x12, x13
++
+ 	b Lbootstrap_tables_ready
+ Lbootstrap_tables_exhausted:
+ 	// MMU is still off. Stop with the offending cursor/end preserved for
+@@ -638,6 +763,13 @@
+ 	dsb		ish
+ 
+ 
++	b		Lstallion_tables_end
++Lstallion_tables:
++	.asciz	"kernel: bootstrap tables built\n"
++	.align	2
++Lstallion_tables_end:
++	STALLION_MARK Lstallion_tables
++
+ 	b		common_start
+ 
+ /*
+@@ -761,10 +893,38 @@
+ 	PAC_INIT_KEY_STATE tmp=x0, tmp2=x1
+ #endif /* HAS_APPLE_PAC */
+ 
++	b		Lstallion_mmu_end
++Lstallion_mmu:
++	.asciz	"kernel: about to enable the MMU, then TCR TTBR0 TTBR1 MAIR VBAR SCTLR and PC\n"
++	.align	2
++Lstallion_mmu_end:
++	STALLION_MARK Lstallion_mmu
++	mrs		x8, TCR_EL1
++	STALLION_HEX x8
++	mrs		x8, TTBR0_EL1
++	STALLION_HEX x8
++	mrs		x8, TTBR1_EL1
++	STALLION_HEX x8
++	mrs		x8, MAIR_EL1
++	STALLION_HEX x8
++	mrs		x8, VBAR_EL1
++	STALLION_HEX x8
++	MOV64	x8, SCTLR_EL1_DEFAULT
++	STALLION_HEX x8
++	adr		x8, .
++	STALLION_HEX x8
++
+ 	// Enable caches, MMU, ROP and JOP
+ 	MOV64   x0, SCTLR_EL1_DEFAULT
+ 	MSR_SCTLR_EL1_X0
+ 	isb		sy
++
++	b		Lstallion_on_end
++Lstallion_on:
++	.asciz	"kernel: translation is on\n"
++	.align	2
++Lstallion_on_end:
++	STALLION_MARK Lstallion_on
+ 
+ #if !VMAPPLE
+ 	MOV64	x1, SCTLR_EL1_DEFAULT
