@@ -109,13 +109,42 @@ skips the part the firmware uses to hold the kernel, and serves the rest
 read-only from flash. This path compiles that same file, so it is not wasted
 work: it is the piece that was ready first.
 
+## The images are a prerequisite, not a later step
+
+This was the assumption worth checking, and it was wrong. The plan had the
+images as step two, after the runtime. They are step one, because the
+runtime cannot be built without them.
+
+The build of the storage runtime refuses to start unless it is given a
+signed root policy for each window, and it checks those policies hard: the
+signature has to verify for real, and the digest inside each one has to
+match the digest of the actual image named by the OS profile. The tool that
+produces such a policy takes the image itself as its input, hashes it a
+megabyte at a time, mounts it and signs what it finds.
+
+So there is no version of this that can be built, let alone tested, without
+Apple's own system volume present on disk. Nothing else about the design
+changes; the order does.
+
+What that costs: the system volume is 11.4 GB and the system cryptex 2.5 GB,
+both as encrypted archives, with the application cryptex a further 54 MB.
+Each is decrypted into a plain copy beside it, so the peak is about 28 GB and
+the resting cost about 14 GB once the archives are removed.
+
 ## Order of work
 
-1. Write the storage runtime: the three files that load Apple's family and
-   start a device, and the smallest stubs that satisfy the rest of the link.
-   The block device and the transport beneath it are done.
-2. Put the images on the disk.
-3. Publish the windows and let the kernel match the volume it is waiting for.
+1. Fetch Apple's images and sign a root policy against each. Everything
+   below is blocked on this, including being able to compile any of it.
+2. Write the storage runtime: three files that load Apple's family, register
+   the public block device below the original class and start it. The six
+   further inputs the build names are unrelated to storage and are already
+   in place, empty, because nothing refers to them.
+3. Publish the windows and let the kernel match the volume it waits for.
+
+The block device and the transport beneath it are done. The one symbol the
+runtime must hand back is `native_source_storage_parent`, which returns the
+original block device metaclass so the compiled public one registers
+underneath it; the build rewrites the registration macro to call it.
 
 Step 1 can be built and tested without the images: a published disk that the
 kernel probes and rejects is a different and much more informative failure
