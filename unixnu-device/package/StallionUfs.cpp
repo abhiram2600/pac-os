@@ -250,12 +250,24 @@ bool transportReadOnce (uint64_t lba, uint32_t sectors, uint32_t *outcome, uint3
 	descriptor[16 + 7] = uint8_t (sectors >> 8);
 	descriptor[16 + 8] = uint8_t (sectors);
 
-	// One region of memory for the data to land in.
+	// One region of memory per sector, rather than one region for the whole
+	// transfer.
+	//
+	// A single region describing several sectors does not work on this
+	// controller: it reports that everything was transferred, declares no
+	// shortfall, and writes only the first sector. One region per sector
+	// keeps every one of them inside a single page, which is the limit this
+	// behaviour points at.
 	uint32_t *const table = reinterpret_cast<uint32_t *> (descriptor + kRegionTable);
-	table[0] = uint32_t (dataPhysical);
-	table[1] = uint32_t (dataPhysical >> 32);
-	table[2] = 0;
-	table[3] = bytes - 1;            // the hardware counts the last byte, not the length
+	for (uint32_t index = 0; index < sectors; index++) {
+		const uint64_t where = dataPhysical + uint64_t (index) * uint64_t (kSectorBytes);
+
+		table[index * 4 + 0] = uint32_t (where);
+		table[index * 4 + 1] = uint32_t (where >> 32);
+		table[index * 4 + 2] = 0;
+		// The hardware counts the last byte, not the length.
+		table[index * 4 + 3] = uint32_t (kSectorBytes) - 1;
+	}
 
 	// The request descriptor. Field order follows a working driver for this
 	// standard rather than the specification's prose, which reads the other
@@ -268,7 +280,15 @@ bool transportReadOnce (uint64_t lba, uint32_t sectors, uint32_t *outcome, uint3
 	request[4] = uint32_t (descriptorPhysical);
 	request[5] = uint32_t (descriptorPhysical >> 32);
 	request[6] = (512U >> 2) | ((kResponse >> 2) << 16);
-	request[7] = 1U | ((kRegionTable >> 2) << 16);
+	// The region table's size, in four-byte words, and where it is, also in
+	// words. Its size, not the number of entries in it: this controller
+	// counts it the same way it counts the two offsets beside it, which is
+	// what the firmware's own driver for this chip does and what lets it
+	// read a hundred and thirty nine megabytes. One entry is sixteen bytes,
+	// so four words. Giving the count instead asks for a quarter of one
+	// entry, and the controller then transfers one sector however many were
+	// requested, which is a wrong answer that looks like a right one.
+	request[7] = ((sectors * 16U) >> 2) | ((kRegionTable >> 2) << 16);
 	__asm__ volatile ("dsb sy" ::: "memory");
 
 	write32 (gTransport.hc, kRegListDoorbell, 1);
@@ -326,16 +346,7 @@ stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination)
 
 	uint8_t *out = reinterpret_cast<uint8_t *> (destination);
 	while (sectors) {
-		// One sector per command, for now.
-		//
-		// Asking for several in one command does not work yet: the device
-		// reports that it transferred all of them and leaves nothing
-		// outstanding, and only the first arrives. Something about how
-		// several sectors are described to it is wrong, and until that is
-		// understood a command that carries one sector is correct, which
-		// matters more here than it is slow. Everything this reads today is
-		// a handful of sectors.
-		const uint32_t chunk = 1;
+		const uint32_t chunk = sectors > uint32_t (kDataSectors) ? uint32_t (kDataSectors) : sectors;
 		uint32_t outcome = 0;
 		uint32_t scsiStatus = 0;
 		uint32_t shortBy = 0;
