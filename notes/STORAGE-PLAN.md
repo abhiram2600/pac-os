@@ -250,6 +250,54 @@ the kernel from and nothing else, so there is no APFS container for the
 filesystem to find. The kernel is waiting for a volume that is not yet on
 the disk.
 
+## macOS mounts its root volume on this phone
+
+    disk: OS is 13822 MiB at byte 0xdc44fb000, read-only
+    nx_mount: disk0 checkpoint search: largest xid 690, best xid 690 @ 3
+    disk: 6 of 6 entries published as disks
+    handle_mount: disk1s1 vol-uuid: 84581E99-85BE-4957-AC53-2947E887B3E4
+      block size: 4096 block count: 3538432
+    apfs_log_op_with_proc: disk1s1 mount-complete volume Macintosh HD
+    vfs_mountroot mounted; authentication pending
+
+The volume identifier is the one the kernel was waiting for, and the block
+count is the one the signed policy describes. Apple's filesystem found a
+container on a disk this board publishes, read its checkpoints, and mounted
+Macintosh HD.
+
+Two things made the difference.
+
+The images do not sit on the partition as a disk; they were written as one
+file that describes itself, with a header naming each image and where it
+begins. A single disk covering the partition shows that header and nothing
+recognises it. Each image is now offered as its own disk, in 512-byte
+blocks, which is what the header says they were written for and what the
+filesystem inside them expects.
+
+And the log was costing more than it was worth. Every character the kernel
+printed was a cache clean and a full barrier, because the buffer it wrote
+into was meant to be read after a reset. It cannot be, since DRAM does not
+survive one, so that work bought nothing; and stretches of startup that run
+with preemption disabled have a few milliseconds to finish in. The kernel
+failed that deadline by two orders of magnitude inside its own lockdown, a
+panic caused entirely by the instrument watching it.
+
+What is left is the authentication, which is exactly what was left as stubs:
+
+    is_root_hash_authentication_required: disk1s1 Root Volume,
+      root hash authentication is required
+    panic: rootvp not authenticated after mounting
+
+The kernel wants proof that the volume it mounted is the one it was signed
+to boot. The proof exists: a signed header per window in the payload, and a
+hash of every block in the disk image. Nothing yet hands one to the other.
+That is SourceRootPolicies and SourceRootBinding.
+
+One defect to fix while there: the data objects carrying the hash tables are
+being published as disks too, because the test for an image accepts any
+entry whose flags include its bit, and theirs do. Harmless so far, and
+wrong.
+
 ## Order of work
 
 1. ~~Fetch Apple's images and sign a root policy against each.~~ Done.

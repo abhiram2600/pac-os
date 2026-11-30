@@ -48,7 +48,6 @@ int stallion_ufs_find_partition (const char *wanted, unsigned long long *firstLb
 #include <IOKit/IOLib.h>
 
 extern "C" {
-bool stallion_publish_block_device (IOService *provider);
 void stallion_log_text (const char *text);
 }
 
@@ -61,30 +60,28 @@ public:
 
 OSDefineMetaClassAndStructors (NativeUfs, IOService)
 
-// Published once, however many providers match. Two personalities exist so
-// that this does not depend on which of them appears first, and the phone
-// has one disk.
-static bool gPublished;
-
 bool
 NativeUfs::start (IOService *provider)
 {
 	if (!IOService::start (provider)) {
 		return false;
 	}
-	if (gPublished) {
-		// Not a failure: the other personality already did this.
-		return true;
-	}
 
-	stallion_log_text ("storage: bringing up this phone's disk");
-	if (!stallion_publish_block_device (this)) {
-		stallion_log_text ("storage: the disk was not published");
-		return false;
-	}
-
-	gPublished = true;
-	stallion_log_text ("storage: the disk is published");
+	/*
+	 * Matched, and that is all.
+	 *
+	 * The kernel declares personalities for this class, so IOKit brings it
+	 * up, and for a while this is where the disks were created. They are
+	 * not created here any more. The runtime that registers these classes
+	 * publishes them itself, immediately, because by the time IOKit gets
+	 * round to matching anything the kernel is already waiting for a root
+	 * volume and will not come back. Publishing from both places would
+	 * offer every image twice.
+	 *
+	 * It stays because the personalities refer to it and because its
+	 * appearing in the log says that matching reached this board at all.
+	 */
+	stallion_log_text ("storage: this board's storage driver was matched");
 	registerService ();
 	return true;
 }

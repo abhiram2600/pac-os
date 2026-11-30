@@ -43,7 +43,7 @@ extern "C" {
 const OSMetaClass *native_source_storage_parent (void);
 int stallion_storage_register (void);
 void stallion_log_text (const char *text);
-bool stallion_publish_block_device (IOService *provider);
+bool stallion_publish_root_windows (IOService *provider);
 
 // The three detached initialisers, named as the linker knows them. They have
 // to be reached through an assembler name because the names the compiler
@@ -222,7 +222,7 @@ stallion_storage_register (void)
 		stallion_log_text ("storage: there is no platform to attach the disk to");
 		return 0;
 	}
-	if (!stallion_publish_block_device (platform)) {
+	if (!stallion_publish_root_windows (platform)) {
 		return 0;
 	}
 

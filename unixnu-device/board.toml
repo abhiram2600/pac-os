@@ -123,6 +123,13 @@ timeout = 3
 # efficiency and nothing else.
 kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0"]
 
+# The signed root policy headers the payload carries to the kernel.
+#
+# One 544-byte header per root window: enough for the driver to authenticate
+# what it reads off the disk, without the hash tables, which are far too
+# large for a boot image and travel in the disk image instead.
+root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
+
 [package]
 # The UniXNU checkout, relative to this folder. It sits beside pac-os
 # rather than beside this repository, because the device description lives
@@ -166,3 +173,18 @@ cpu_regs = "0,0x100,0x200,0x300,0x400,0x500,0x600,0x700"
 # silicon, nothing on this chip provides it, so the kernel's text is
 # writable and it is better off knowing that than assuming otherwise.
 kernel-ctrr-to-be-enabled = 0
+
+# Where on the disk the root images live.
+#
+# The OS profile names the windows; the geometry is this board's to supply,
+# and it has to agree with what the block device publishes. That device
+# serves the partition carved for macOS starting past the 256 MiB the
+# firmware keeps for the volume it reads the kernel from, so the images
+# begin there and run to the end of the partition.
+#
+# Sectors are 4096 bytes, which is this device's own size and the unit its
+# partition table uses. These two numbers are the partition table's own,
+# read off the phone rather than calculated.
+[userdata]
+first_lba = 14435323
+last_lba = 31147002

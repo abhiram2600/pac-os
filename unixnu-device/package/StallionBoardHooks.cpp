@@ -153,7 +153,7 @@ struct stallion_log_record stallion_log_buffer __attribute__((aligned (16384))) 
 	0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0 }, { 0 }, { 0 }
 };
 
-static void
+__attribute__((unused)) static void
 stallion_log_flush (const volatile void *address, size_t bytes)
 {
 	uintptr_t line = (uintptr_t)address & ~(uintptr_t)63;
@@ -271,13 +271,14 @@ stallion_log_mirror (char byte)
 	data[offset] = (byte == '\0') ? ' ' : (uint8_t)byte;
 	header[1] = 0;
 	header[2] = offset + 1;
+
 	/*
-	 * Out of the caches before returning. The next thing to happen may be
-	 * the reset that ends the boot, and a line still dirty then is a line
-	 * that was never written.
+	 * No cache maintenance here either. Before the kernel's own
+	 * translation is on this is a physical address and the stores go
+	 * straight out; afterwards it is device memory, mapped uncached for
+	 * exactly this reason. Cleaning a cache that is not holding anything
+	 * cost a barrier per character and nothing else.
 	 */
-	stallion_log_flush ((const volatile void *)&data[offset], 1);
-	stallion_log_flush ((const volatile void *)header, 12);
 }
 
 void
@@ -304,14 +305,28 @@ stallion_log_putc (char byte)
 	total = r->total;
 	if (total < STALLION_LOG_PREFIX) {
 		r->prefix[total] = (uint8_t)byte;
-		stallion_log_flush (&r->prefix[total], 1);
 	}
 	r->tail[total % STALLION_LOG_TAIL] = (uint8_t)byte;
-	stallion_log_flush (&r->tail[total % STALLION_LOG_TAIL], 1);
 	__atomic_store_n (&r->total, total + 1, __ATOMIC_RELEASE);
 
+	/*
+	 * Not written back to memory any more, and that is deliberate.
+	 *
+	 * This buffer was meant to be read by the next boot, which needs it to
+	 * have reached DRAM. It cannot be: the reset that ends a failed boot
+	 * clears DRAM, measured rather than assumed, and the region below is
+	 * what survives and what is actually read. So the buffer is kept for
+	 * what it is useful for, which is holding the text while this boot
+	 * runs, and the cache maintenance it used to do per character is gone.
+	 *
+	 * That cost was not small. Every character of every line the kernel
+	 * prints was a cache clean and a full barrier, and stretches of
+	 * startup that run with preemption disabled have a few milliseconds to
+	 * finish in. The kernel began failing that deadline by two orders of
+	 * magnitude inside its own lockdown, which is a panic caused entirely
+	 * by watching it.
+	 */
 	__atomic_store_n (&r->writer, 0, __ATOMIC_RELEASE);
-	stallion_log_flush (r, 128);
 	stallion_log_mirror (byte);
 	stallion_log_unmask (interrupts);
 }

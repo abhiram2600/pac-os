@@ -12,38 +12,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 18417 microsec
-pmap_startup() 93821 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 93821 free pages, 37251 wired pages
+pmap_startup() init/release time: 18325 microsec
+pmap_startup() 93809 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 93809 free pages, 37263 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-ipc_kernel_copy_map     : 0xfffffff048024000 - 0xfffffff048824000 (8M)
-ipc_kernel_map          : 0xfffffff048824000 - 0xfffffff04a824000 (32M)
-bufferhdr               : 0xfffffff04a824000 - 0xfffffff04a940000 (1136K)
-mb                      : 0xfffffff04a940000 - 0xfffffff04e940000 (64M)
-zone_meta               : 0xfffffff04e940000 - 0xfffffff052a78000 (65M)
-kmem_ptr_range_0        : 0xfffffff052a78000 - 0xfffffff236553000 (7G)
-zones                   : 0xfffffff236553000 - 0xfffffff636553000 (16G)
-compressor              : 0xfffffff636553000 - 0xfffffff796604000 (5G)
-gIOKitPageableFixed     : 0xfffffff796604000 - 0xfffffff7f6604000 (1536M)
-kmem_io                 : 0xfffffff7f6604000 - 0xfffffff836604000 (1024M)
-bsd_pageable            : 0xfffffff836604000 - 0xfffffff838746000 (33M)
-kmem_data_private_range : 0xfffffff838746000 - 0xfffffffa1c221000 (7G)
-kmem_data_shared_range  : 0xfffffffa1c221000 - 0xfffffffbffcfc000 (7G)
+zone_meta               : 0xfffffff0431bb000 - 0xfffffff0472f3000 (65M)
+bsd_pageable            : 0xfffffff0472f3000 - 0xfffffff049435000 (33M)
+kmem_io                 : 0xfffffff049435000 - 0xfffffff089435000 (1024M)
+mb                      : 0xfffffff089435000 - 0xfffffff08d435000 (64M)
+ipc_kernel_copy_map     : 0xfffffff08d435000 - 0xfffffff08dc35000 (8M)
+bufferhdr               : 0xfffffff08dc35000 - 0xfffffff08dd51000 (1136K)
+gIOKitPageableFixed     : 0xfffffff08dd51000 - 0xfffffff0edd51000 (1536M)
+zones                   : 0xfffffff0edd51000 - 0xfffffff4edd51000 (16G)
+compressor              : 0xfffffff4edd51000 - 0xfffffff64de02000 (5G)
+ipc_kernel_map          : 0xfffffff64de02000 - 0xfffffff64fe02000 (32M)
+kmem_data_shared_range  : 0xfffffff64fe02000 - 0xfffffff835300000 (7G)
+kmem_ptr_range_0        : 0xfffffff835300000 - 0xfffffffa1a7fe000 (7G)
+kmem_data_private_range : 0xfffffffa1a7fe000 - 0xfffffffbffcfc000 (7G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff236553000:0xfffffff2cfeeb000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff2cfeeb000:0xfffffff303228000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff303228000:0xfffffff39cbc1000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff39cbc1000:0xfffffff43655a000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff43655a000:0xfffffff4cfef3000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff4cfef3000:0xfffffff56988c000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff56988c000:0xfffffff636553000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff04e950000:0xfffffff052950000 (64M)
-zone_init: metabits  0xfffffff052950000:0xfffffff052a68000 (1120K)
+zone_init: map VM    0xfffffff0edd51000:0xfffffff1876e9000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff1876e9000:0xfffffff1baa26000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff1baa26000:0xfffffff2543bf000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff2543bf000:0xfffffff2edd58000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff2edd58000:0xfffffff3876f1000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff3876f1000:0xfffffff42108a000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff42108a000:0xfffffff4edd51000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff0431cb000:0xfffffff0471cb000 (64M)
+zone_init: metabits  0xfffffff0471cb000:0xfffffff0472e3000 (1120K)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -154,7 +154,9 @@ machine_lockdown
 No POST boot-arg set.
 kernel_do_post - done
 PE_lockdown_iokit
+Couldn't alloc class "NativeUfs"
 IOG flags 0x3 (0x51)
+Couldn't alloc class "NativeUfs"
 bsd_init enter
 Copyright (c) 1982, 1986, 1989, 1991, 1993
 	The Regents of the University of California. All rights reserved.
@@ -172,9 +174,24 @@ bsd_init: calling kmem_suballoc
 
 bsd_init: calling bsd_bufferinit
 
-using 1909 buffer headers and 1909 cluster IO buffer headers
+using 1908 buffer headers and 1908 cluster IO buffer headers
 bsd_init: calling IOKitInitializeTime
 
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
 IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
 IOServicePH::systemPowerChange to 0x30
 AMFI: developer mode is force enabled on this platform
@@ -243,18 +260,17 @@ bsd_init: calling net_init_run
 skip attaching fsw to lo0 using legacy TX model
 bsd_init: calling inittodr
 
+storage: Apple's storage family is loaded and matching
+storage: the block device classes are registered
 UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x8891a7000
-UFS: the kernel can read this phone's disk
+UFS: request list installed at 0x8891b3000
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
 UFS: entry 17 is "dtbo_a" at sector 204678
 UFS: entry 25 is "vendor_boot_b" at sector 304310
 UFS: entry 33 is "super" at sector 418278
-UFS: macosroot is sectors 14369787 to 31147002, 65536 MiB
-bsd_init: calling setconf
-
+disk: OS is 13822 MiB at byte 0xdc44fb000, read-only
 com.apple.AppleFSCompressionTypeDataless kmod start
 com.apple.AppleFSCompressionTypeZlib kmod start
 apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
@@ -268,9 +284,89 @@ ASP: NVRAM pointer initialized
 ASP: No recovery key set
 Security policy loaded: Apple System Policy (ASP)
 apfs_sysctl_register:1328: done registering sysctls.
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+swcrypto_threadpool_init:1130: Starting ThreadPool
+swcrypto_threadpool_init:1152: 4 threads would be used for the ThreadPool
+specread_work_queue_init:155: number of threads used for specread work queue 3
+dev_init:296: disk0 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk0 device_handle block size 4096 block count 3538432 features 0 internal 
+nx_mount:1181: disk0 initializing cache w/hash_size 1024 and cache size 4096
+nx_mount:1506: disk0 checkpoint search: largest xid 690, best xid 690 @ 3
+nx_mount:1533: disk0 stable checkpoint indices: desc 2 data 4
+is_arv_enabled:3538: ================ ARV enabled ================
+import_iboot_forwarded_roothash:3701: importing root hash (basesystem ? 0)...
+apfs_extract_root_hash_arm:13743: could not retrieve system-volume-auth-blob from device tree
+import_iboot_forwarded_roothash:3706: apfs_extract_root_hash_and_manifest failed with error: No such file or directory (2)
+disk: OS claimed
+disk: SystemOS is 2782 MiB at byte 0x11242fb000, read-only
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+dev_init:296: disk2 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk2 device_handle block size 4096 block count 712192 features 0 internal 
+nx_mount:1181: disk2 initializing cache w/hash_size 1024 and cache size 4096
+nx_mount:1506: disk2 checkpoint search: largest xid 23, best xid 23 @ 7
+nx_mount:1533: disk2 stable checkpoint indices: desc 6 data 14
+disk: SystemOS claimed
+disk: App is 52 MiB at byte 0x11d20fb000, read-only
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+dev_init:296: disk4 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk4 device_handle block size 4096 block count 13312 features 0 internal 
+nx_mount:1181: disk4 initializing cache w/hash_size 1024 and cache size 4096
+nx_mount:1506: disk4 checkpoint search: largest xid 18, best xid 18 @ 7
+nx_mount:1533: disk4 stable checkpoint indices: desc 6 data 32
+disk: App claimed
+disk: OS.vroot is 107 MiB at byte 0x11d54fb000, read-only
+disk: OS.vroot claimed
+disk: SystemOS.vroot is 21 MiB at byte 0x11dc0fb000, read-only
+disk: SystemOS.vroot claimed
+disk: App.vroot is 0 MiB at byte 0x11dd6fb000, read-only
+disk: App.vroot claimed
+disk: 6 of 6 entries published as disks
+UFS: the kernel can read this phone's disk
+UFS: table has 35 entries of 128 bytes at sector 2
+UFS: entry 1 is "persist" at sector 6
+UFS: entry 9 is "trusty_userdata" at sector 102790
+UFS: entry 17 is "dtbo_a" at sector 204678
+UFS: entry 25 is "vendor_boot_b" at sector 304310
+UFS: entry 33 is "super" at sector 418278
+UFS: macosroot is sectors 14369787 to 31147002, 65536 MiB
+bsd_init: calling setconf
+
 Waiting on <dict ID="0"><key>IOProviderClass</key><string ID="1">IOMedia</string><key>IOPropertyMatch</key><dict ID="2"><key>UUID</key><string ID="3">84581E99-85BE-4957-AC53-2947E887B3E4</string></dict></dict>
-[System Event] [2149176254] [INFO] [Subsystem: nvram] [Event: write] boot-picker-bringup-reason as data with size 18
-[System Event] [2149541499] [INFO] [Subsystem: nvram] [Event: sync] triggered
-IONVRAMCHRPHandler.cpp:serializeVariables:633 - No _nvramController
-IONVRAMCHRPHandler.cpp:sync:928 - serializeVariables failed, ret=0xe00002d8[System Event] [2150175284] [INFO] [Subsystem: nvram] [Event: sync] completed with ret=e00002d8
+Got boot device = IOService:/ArmDTPlatform/NativeRamBlock/IOBlockStorageDriver/Google OS Media/AppleAPFSContainerScheme/AppleAPFSMedia/AppleAPFSContainer/Macintosh HD@1
+BSD root: disk1s1, major 1, minor 2
+bsd_init: vfs_mountroot
+
+vfs_mountroot enter
+spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x3), isssd is (1)
+bufattr_get_apfs:8758: Volume not mounted
+disk1s1: device is not readable.
+hfs_mountfs: buf_meta_bread failed with 13
+hfs_mount: hfs_mountfs returned error=13 for device unknown-dev
+hfs_mountroot failed: 13
+apfs_vfsop_mountroot:3156: apfs: mountroot called!
+spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x3), isssd is (1)
+dev_init:296: disk1 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk1 device_handle block size 4096 block count 3538432 features 0 internal solidstate
+nx_mount:1181: disk1 initializing cache w/hash_size 1024 and cache size 4096
+nx_mount:1506: disk1 checkpoint search: largest xid 690, best xid 690 @ 3
+nx_mount:1533: disk1 stable checkpoint indices: desc 2 data 4
+er_state_obj_get_for_recovery:8480: disk1s1 No ER state object for volume Macintosh HD - rolling is not happening, nothing to recover.
+fs_lookup_root_snapshot_name:375: disk1s1 failed to get root-snapshot-name from DT
+apfs_find_named_root_snapshot_xid:2153: disk1s1 failed to retrieve default root snapshot xid: No such file or directory (2)
+apfs_find_named_root_snapshot_xid:2191: disk1s1 The global payload bytes pointer is NULL
+apfs_vfsop_mount:2914: disk1s1 failed to find named root snapshot: Need authenticator (81)
+apfs_log_op_with_proc:3290: disk1s1 mounting volume Macintosh HD, requested by: kernel_task (pid 0); parent: kernel_task (pid 0)
+handle_mount:893: disk1s1 vol-uuid: 84581E99-85BE-4957-AC53-2947E887B3E4 block size: 4096 block count: 3538432 (unencrypted; flags: 0x1; features: 1.0.12)
+handle_mount:906: disk1s1 setting dev block size to 4096 from 512
+nx_volume_group_update:712: disk1s1 Volume Macintosh HD is not in a volume group
+apfs_log_op_with_proc:3290: disk1s1 mount-complete volume Macintosh HD, requested by: kernel_task (pid 0); parent: kernel_task (pid 0)
+vfs_mountroot mounted; authentication pending
+bsd_init: calling VFS_ROOT
+
+is_root_hash_authentication_required_osx:445: disk1s1 Release kext with internal build: 0, ARV disabled: 1, booting xid: 0
+is_root_hash_authentication_required:611: disk1s1 Root Volume, root hash authentication is required
+
+stallion: panic: rootvp not authenticated after mounting @bsd_init.c:1116
+panic(cpu 0 caller 0xfffffff00c2c28a0): rootvp not authenticated after mounting @bsd_init.c:1116
+MACH Reboot
 PAC-OS trace: SecEntry reached

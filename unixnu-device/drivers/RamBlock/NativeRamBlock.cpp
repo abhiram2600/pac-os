@@ -66,6 +66,13 @@ constexpr uint32_t kSectorBytes = 4096;
 // moving this boundary moves the disk, so it stays put once chosen.
 constexpr uint64_t kFirmwareReserveBytes = 256ULL << 20;
 
+// Blocks, as seen by everything above this driver. The images were written
+// to be addressed in 512-byte blocks and say so in their own header, and the
+// filesystem inside them is laid out on that basis. The device underneath
+// reads 4096 bytes at a time, so a request is served by reading the sectors
+// that cover it and copying out the part that was asked for.
+constexpr uint32_t kBlockBytes = 512;
+
 // How many sectors one read asks for. The transport underneath carries
 // eight at a time.
 constexpr uint32_t kReadSectors = 8;
@@ -75,9 +82,14 @@ constexpr uint32_t kReadSectors = 8;
 class NativeRamBlock : public IOBlockStorageDevice {
 	OSDeclareDefaultStructors (NativeRamBlock)
 
-	// Where this disk sits on the device, and how long it is.
-	uint64_t  firstSector = 0;
+	// Where this disk sits on the device and how long it is, in bytes, and
+	// what it calls itself. All three are given to it: one of these exists
+	// per image inside the region, and a device that located itself could
+	// only ever be one of them.
+	uint64_t  byteBase = 0;
+	uint64_t  byteLength = 0;
 	uint64_t  capacity = 0;
+	char      label[32] = {};
 	bool      online = false;
 
 	// The transport serves one command at a time, so calls are serialised
@@ -86,6 +98,7 @@ class NativeRamBlock : public IOBlockStorageDevice {
 	uint8_t  *scratch = nullptr;
 
 public:
+	void configure (uint64_t base, uint64_t length, const char *name);
 	bool start (IOService *provider) override;
 	void stop (IOService *provider) override;
 	void free () override;
@@ -98,14 +111,14 @@ public:
 	UInt32 doGetFormatCapacities (UInt64 *, UInt32) const override { return 0; }
 
 	char *getVendorString () override { return const_cast<char *> ("Google"); }
-	char *getProductString () override { return const_cast<char *> ("stallion internal storage"); }
+	char *getProductString () override { return label[0] ? label : const_cast<char *> ("stallion storage"); }
 	char *getRevisionString () override { return const_cast<char *> ("1.0"); }
 	char *getAdditionalDeviceInfoString () override
 	{
 		return const_cast<char *> ("read-only; the partition carved for macOS");
 	}
 
-	IOReturn reportBlockSize (UInt64 *value) override { *value = kSectorBytes; return kIOReturnSuccess; }
+	IOReturn reportBlockSize (UInt64 *value) override { *value = kBlockBytes; return kIOReturnSuccess; }
 	IOReturn reportEjectability (bool *value) override { *value = false; return kIOReturnSuccess; }
 	IOReturn reportMaxValidBlock (UInt64 *value) override { *value = capacity - 1; return kIOReturnSuccess; }
 	IOReturn reportMediaState (bool *present, bool *changed) override
@@ -127,35 +140,34 @@ public:
 
 OSDefineMetaClassAndStructors (NativeRamBlock, IOBlockStorageDevice)
 
+void
+NativeRamBlock::configure (uint64_t base, uint64_t length, const char *name)
+{
+	byteBase = base;
+	byteLength = length;
+	if (name != nullptr) {
+		strlcpy (label, name, sizeof (label));
+	}
+}
+
 bool
 NativeRamBlock::start (IOService *provider)
 {
 	char line[200];
-	uint64_t partitionFirst = 0;
-	uint64_t partitionLast = 0;
 
 	if (!IOBlockStorageDevice::start (provider)) {
 		return false;
 	}
-
-	if (!stallion_ufs_find_partition ("macosroot", &partitionFirst, &partitionLast)) {
-		stallion_log_text ("disk: the partition carved for macOS is not on this device");
+	if (!byteLength || (byteLength % kBlockBytes) || (byteBase % kSectorBytes)) {
+		stallion_log_text ("disk: refusing a window that is not a whole number of blocks");
 		return false;
 	}
 
-	const uint64_t reserve = kFirmwareReserveBytes / kSectorBytes;
-	if ((partitionLast <= partitionFirst) || ((partitionLast - partitionFirst) <= reserve)) {
-		stallion_log_text ("disk: the partition carved for macOS is too small to publish");
-		return false;
-	}
-
-	firstSector = partitionFirst + reserve;
-	capacity = partitionLast - firstSector + 1;
-
+	capacity = byteLength / kBlockBytes;
 	gate = IOLockAlloc ();
 	scratch = static_cast<uint8_t *> (IOMallocZero (kReadSectors * size_t (kSectorBytes)));
 	if (!gate || !scratch) {
-		stallion_log_text ("disk: no memory to publish the partition carved for macOS");
+		stallion_log_text ("disk: no memory to publish a window");
 		return false;
 	}
 
@@ -172,57 +184,26 @@ NativeRamBlock::start (IOService *provider)
 
 	online = true;
 
-	snprintf (line, sizeof (line),
-	          "disk: publishing sectors %llu to %llu of this phone's flash, %llu MiB, read-only",
-	          (unsigned long long)firstSector, (unsigned long long)partitionLast,
-	          (unsigned long long)((capacity * kSectorBytes) >> 20));
+	snprintf (line, sizeof (line), "disk: %s is %llu MiB at byte %#llx, read-only",
+	          label[0] ? label : "window", (unsigned long long)(byteLength >> 20),
+	          (unsigned long long)byteBase);
 	stallion_log_text (line);
-
-	/*
-	 * Is this device one of Apple's block devices, as far as the type
-	 * system is concerned?
-	 *
-	 * Everything rests on that. This class derives from a class compiled
-	 * here, whose parent was set at registration to Apple's original, so
-	 * Apple's storage driver should match this device by inheritance. If
-	 * the cast below fails then the parent was not set the way it was meant
-	 * to be, and no amount of waiting will produce a volume. Saying so
-	 * costs two lines and distinguishes a broken chain from a driver that
-	 * simply has not matched yet.
-	 */
-	{
-		const OSMetaClass *mine = getMetaClass ();
-		const OSMetaClass *parent = mine ? mine->getSuperClass () : nullptr;
-
-		snprintf (line, sizeof (line), "disk: this class is %s, its parent is %s",
-		          mine ? mine->getClassName () : "unknown",
-		          parent ? parent->getClassName () : "nothing");
-		stallion_log_text (line);
-		stallion_log_text (metaCast ("IOBlockStorageDevice") != nullptr
-		                   ? "disk: the type system accepts this as one of Apple's block devices"
-		                   : "disk: the type system does NOT accept this as a block device");
-	}
 
 	/*
 	 * Matched here and now, rather than queued.
 	 *
 	 * Asked for in the ordinary way, matching is a job for another thread,
 	 * and the thread that publishes this device goes straight on to wait
-	 * for a root volume. Nothing is wrong with that, but it means a device
-	 * that nothing claims looks exactly like a device whose matching has
-	 * not happened yet, and the two need different fixes. Doing it
-	 * synchronously means the answer is known by the next line.
+	 * for a root volume. Nothing is wrong with that, but a device that
+	 * nothing claims then looks exactly like a device whose matching has
+	 * not happened yet, and the two need different fixes.
 	 */
 	registerService (kIOServiceSynchronous);
 
 	IOService *client = getClient ();
-	if (client != nullptr) {
-		snprintf (line, sizeof (line), "disk: claimed by %s", client->getName ());
-	} else {
-		snprintf (line, sizeof (line), "disk: nothing claimed it");
-	}
+	snprintf (line, sizeof (line), "disk: %s %s", label[0] ? label : "window",
+	          client ? "claimed" : "was not claimed");
 	stallion_log_text (line);
-
 	return true;
 }
 
@@ -257,7 +238,7 @@ NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt
 	if ((block >= capacity) || (count > capacity - block)) {
 		return kIOReturnBadArgument;
 	}
-	if (buffer->getLength () < count * kSectorBytes) {
+	if (buffer->getLength () < count * kBlockBytes) {
 		return kIOReturnBadArgument;
 	}
 	if (!online || !gate || !scratch) {
@@ -272,19 +253,39 @@ NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt
 		return kIOReturnSuccess;
 	}
 
+	/*
+	 * Blocks above, sectors below.
+	 *
+	 * A request is a run of 512-byte blocks; the device reads 4096 bytes at
+	 * a time. So each pass reads the sectors covering as much of the
+	 * request as the scratch area holds and copies out the part that was
+	 * asked for, which is the whole of it except possibly at either end.
+	 */
+	const uint64_t wantFirst = byteBase + block * kBlockBytes;
+	const uint64_t wantBytes = count * kBlockBytes;
 	uint64_t done = 0;
 	IOReturn result = kIOReturnSuccess;
 
 	IOLockLock (gate);
-	while (done < count) {
-		const uint32_t chunk = (count - done) > kReadSectors ? kReadSectors : uint32_t (count - done);
-		const size_t bytes = chunk * size_t (kSectorBytes);
+	while (done < wantBytes) {
+		const uint64_t at = wantFirst + done;
+		const uint64_t sector = at / kSectorBytes;
+		const uint32_t within = uint32_t (at % kSectorBytes);
+		uint32_t sectors = uint32_t ((within + (wantBytes - done) + kSectorBytes - 1) / kSectorBytes);
 
-		if (!stallion_ufs_read (firstSector + block + done, chunk, scratch)) {
+		if (sectors > kReadSectors) {
+			sectors = kReadSectors;
+		}
+		if (!stallion_ufs_read (sector, sectors, scratch)) {
 			result = kIOReturnIOError;
 			break;
 		}
-		if (buffer->writeBytes (done * kSectorBytes, scratch, bytes) != bytes) {
+
+		uint64_t chunk = uint64_t (sectors) * kSectorBytes - within;
+		if (chunk > wantBytes - done) {
+			chunk = wantBytes - done;
+		}
+		if (buffer->writeBytes (done, scratch + within, chunk) != chunk) {
 			result = kIOReturnIOError;
 			break;
 		}
@@ -292,51 +293,127 @@ NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt
 	}
 	IOLockUnlock (gate);
 
-	completion->action (completion->target, completion->parameter, result, done * kSectorBytes);
+	completion->action (completion->target, completion->parameter, result, done);
 	return kIOReturnSuccess;
 }
 
 /*
- * Create and start one of these on a provider.
+ * Publish one disk per image written into the partition.
  *
- * Nothing matches this class by itself. Under the path this board uses, the
- * personality that IOKit matches belongs to the driver in the same archive,
- * and that driver brings this device up explicitly. So the construction
- * lives here, next to the class, and is offered as one call rather than
- * leaking the class's declaration into another file.
+ * The images do not sit on the partition as a disk would; they were written
+ * as one file that describes itself, with a header naming each image and
+ * where in the file it begins. That file is what the partition holds, so a
+ * single disk covering the partition shows the header rather than a
+ * filesystem, and nothing recognises it. Each image has to be offered
+ * separately, as its own disk, and then the filesystem finds a container on
+ * the one that holds it.
+ *
+ * The header is read through the same transport as everything else: it is at
+ * the start of the region, which is the partition carved for macOS past the
+ * part the firmware keeps.
  */
 extern "C" bool
-stallion_publish_block_device (IOService *provider)
+stallion_publish_root_windows (IOService *provider)
 {
+	// Must match the writer: 'SHNGROOT', then a version, a count, the total
+	// size, and then 128 bytes per entry. Entries are images or data
+	// objects; only the images become disks.
+	constexpr uint32_t kHeaderBytes = 4096;
+	constexpr uint32_t kEntryBytes = 128;
+	constexpr uint32_t kEntriesAt = 24;
+	constexpr uint32_t kFlagImage = 1;
+
+	char line[200];
+	uint64_t partitionFirst = 0;
+	uint64_t partitionLast = 0;
+
 	if (provider == nullptr) {
 		return false;
 	}
-
-	NativeRamBlock *device = OSTypeAlloc (NativeRamBlock);
-	if (device == nullptr) {
-		stallion_log_text ("disk: could not allocate the block device");
-		return false;
-	}
-	if (!device->init (nullptr)) {
-		stallion_log_text ("disk: the block device refused to initialise");
-		device->release ();
-		return false;
-	}
-	if (!device->attach (provider)) {
-		stallion_log_text ("disk: the block device would not attach");
-		device->release ();
-		return false;
-	}
-	if (!device->start (provider)) {
-		stallion_log_text ("disk: the block device would not start");
-		device->detach (provider);
-		device->release ();
+	if (!stallion_ufs_find_partition ("macosroot", &partitionFirst, &partitionLast)) {
+		stallion_log_text ("disk: the partition carved for macOS is not on this device");
 		return false;
 	}
 
-	// IOKit owns it from here; the reference taken at allocation is given up.
-	device->release ();
-	return true;
+	const uint64_t reserve = kFirmwareReserveBytes / kSectorBytes;
+	if ((partitionLast <= partitionFirst) || ((partitionLast - partitionFirst) <= reserve)) {
+		stallion_log_text ("disk: the partition carved for macOS is too small");
+		return false;
+	}
+
+	const uint64_t regionFirst = partitionFirst + reserve;
+	uint8_t *header = static_cast<uint8_t *> (IOMallocZero (kHeaderBytes));
+	if (header == nullptr) {
+		return false;
+	}
+	if (!stallion_ufs_read (regionFirst, kHeaderBytes / kSectorBytes, header)) {
+		stallion_log_text ("disk: could not read the start of the region");
+		IOFree (header, kHeaderBytes);
+		return false;
+	}
+	if (memcmp (header, "SHNGROOT", 8) != 0) {
+		stallion_log_text ("disk: nothing describing the root images is written on this phone yet");
+		IOFree (header, kHeaderBytes);
+		return false;
+	}
+
+	uint32_t count = 0;
+	memcpy (&count, header + 12, 4);
+	if (!count || (count > (kHeaderBytes - kEntriesAt) / kEntryBytes)) {
+		stallion_log_text ("disk: the root image header names an impossible number of images");
+		IOFree (header, kHeaderBytes);
+		return false;
+	}
+
+	unsigned published = 0;
+	for (uint32_t index = 0; index < count; index++) {
+		const uint8_t *entry = header + kEntriesAt + index * kEntryBytes;
+		char name[32];
+		uint64_t offset = 0;
+		uint64_t size = 0;
+		uint32_t flags = 0;
+
+		memcpy (name, entry, 31);
+		name[31] = 0;
+		memcpy (&offset, entry + 32, 8);
+		memcpy (&size, entry + 40, 8);
+		memcpy (&flags, entry + 52, 4);
+
+		if ((flags & kFlagImage) == 0) {
+			continue;   // a data object, not a disk
+		}
+		if (!size || !offset) {
+			continue;
+		}
+
+		NativeRamBlock *device = OSTypeAlloc (NativeRamBlock);
+		if (device == nullptr) {
+			continue;
+		}
+		if (!device->init (nullptr)) {
+			device->release ();
+			continue;
+		}
+		device->configure (regionFirst * kSectorBytes + offset, size, name);
+		if (!device->attach (provider)) {
+			device->release ();
+			continue;
+		}
+		if (!device->start (provider)) {
+			device->detach (provider);
+			device->release ();
+			continue;
+		}
+		// IOKit owns it from here; the reference from allocation is given up.
+		device->release ();
+		published++;
+	}
+
+	IOFree (header, kHeaderBytes);
+
+	snprintf (line, sizeof (line), "disk: %u of %u entries published as disks", published, count);
+	stallion_log_text (line);
+	return published != 0;
 }
 
 /*
