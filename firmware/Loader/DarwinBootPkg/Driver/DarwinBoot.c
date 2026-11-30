@@ -7,6 +7,7 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/PrintLib.h>
+#include <Library/CacheMaintenanceLib.h>
 #include <Library/UefiLib.h>
 #include <Guid/HobList.h>
 #include <Protocol/UniXNULoader.h>
@@ -64,6 +65,8 @@ VOID EFIAPI DarwinFlush (UINT64 Memory, UINT64 Size);
 
 STATIC UINT32 U32 (CONST VOID *P) { return ReadUnaligned32 ((CONST UINT32 *)P); }
 STATIC UINT64 U64 (CONST VOID *P) { return ReadUnaligned64 ((CONST UINT64 *)P); }
+
+#include "RetainedLog.h"
 
 STATIC
 EFI_STATUS
@@ -985,6 +988,10 @@ Boot (
     CopyMem ((VOID *)(UINTN)(Address + Kernel.Segments[Index].Address - Kernel.Base),
              (UINT8 *)Image + Kernel.Segments[Index].FileOffset, (UINTN)Kernel.Segments[Index].FileSize);
   }
+  //
+  // The image is in memory now, so its log buffer can be located.
+  //
+  RetainedLogArm (Address, Kernel.End - Kernel.Base);
   Args = (DARWIN_BOOT_ARGS *)(UINTN)ArgsAddress;
   Args->Revision = 2;
   Args->Version = 2;
@@ -1124,6 +1131,7 @@ Boot (
       if (Attempt == 0) { Status = EFI_LOAD_ERROR; goto Fail; }
       CpuDeadLoop ();
     }
+    RetainedLogCheckBeforeHandoff ();
     Status = gBS->ExitBootServices (mImage, Key);
     DEBUG ((DEBUG_ERROR, "DARWINBOOT: exit boot services returned %r\n", Status));
     if (!EFI_ERROR (Status)) {

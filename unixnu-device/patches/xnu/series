@@ -1,1 +1,2 @@
 device:patches/xnu/0001-skip-early-debug-unlock.patch
+device:patches/xnu/0002-retained-console-log.patch

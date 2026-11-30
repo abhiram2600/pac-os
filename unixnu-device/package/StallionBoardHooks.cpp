@@ -77,3 +77,251 @@ native_verified_block_root_authorized(dev_t device)
  * own constant.
  */
 extern "C" int unixnu_kernel_stack_shift = 15;
+
+/*
+ * A console log the next boot can read.
+ *
+ * This board has no serial port, and the kernel clears the memory the
+ * firmware's own log lives in long before it has anything to say. So the
+ * kernel keeps its output in a buffer inside its own image, which is
+ * always mapped and needs no driver, no allocation and no lock ordering.
+ * A warm reset leaves DRAM alone, so the firmware that runs next can read
+ * what the previous kernel wrote and put it somewhere a host can fetch.
+ *
+ * The same approach is what the Snapdragon port settled on, for the same
+ * reason. Nothing here is specific to this phone except the sizes.
+ *
+ * Writers may be any core, at any point in startup, including from inside
+ * an exception. So this never takes a lock that could be held elsewhere:
+ * it masks asynchronous exceptions, claims a single flag, and gives up
+ * immediately if another writer holds it, counting the loss instead. Output
+ * that is dropped is better than a boot that stops inside its own logger.
+ *
+ * Every store is written back to DRAM as it is made. The point of the
+ * buffer is to be readable after a reset, and a line sitting in a dirty
+ * cache line when the core resets is a line that was never written.
+ */
+
+#include <stdint.h>
+#include <stddef.h>
+
+#define STALLION_LOG_PREFIX 8192u
+#define STALLION_LOG_TAIL 24576u
+
+extern "C" {
+
+/*
+ * The first 128 bytes are a fixed header, so the firmware can recognise the
+ * buffer and report the state of the run without understanding the text.
+ * The prefix keeps the first bytes of the boot, which is where the useful
+ * part of a startup log is, and the tail keeps the most recent bytes, which
+ * is where the useful part of a failure is. Between them the middle is lost,
+ * and the firmware says how much.
+ */
+struct stallion_log_record {
+	uint8_t  magic[8];
+	uint32_t version;
+	uint32_t header_bytes;
+	uint32_t prefix_bytes;
+	uint32_t tail_bytes;
+	uint64_t total;
+	uint64_t dropped;
+	uint32_t writer;
+	uint32_t state;
+	uint64_t physical_base;
+	uint64_t virtual_base;
+	uint64_t image_header;
+	uint64_t panic_caller;
+	uint64_t reserved[6];
+	uint8_t  prefix[STALLION_LOG_PREFIX];
+	uint8_t  tail[STALLION_LOG_TAIL];
+};
+
+static_assert (offsetof (struct stallion_log_record, prefix) == 128, "log header ABI");
+static_assert (offsetof (struct stallion_log_record, total) == 24, "log counter ABI");
+static_assert (offsetof (struct stallion_log_record, state) == 44, "log state ABI");
+
+/*
+ * Aligned to a 16 KiB page so the firmware can reserve it by page address
+ * without having to care what the kernel put next to it. The magic and the
+ * sizes are built into the image, so the buffer is recognisable even if the
+ * kernel never reaches a line of C.
+ */
+struct stallion_log_record stallion_log_buffer __attribute__((aligned (16384))) = {
+	{ 'S', 'T', 'L', 'L', 'O', 'G', '0', '1' },
+	1, 128, STALLION_LOG_PREFIX, STALLION_LOG_TAIL,
+	0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0 }, { 0 }, { 0 }
+};
+
+static void
+stallion_log_flush (const volatile void *address, size_t bytes)
+{
+	uintptr_t line = (uintptr_t)address & ~(uintptr_t)63;
+	uintptr_t end  = (uintptr_t)address + bytes;
+
+	for (; line < end; line += 64) {
+		__asm__ volatile ("dc cvac, %0" :: "r" (line) : "memory");
+	}
+	__asm__ volatile ("dsb sy" ::: "memory");
+}
+
+static uint64_t
+stallion_log_mask (void)
+{
+	uint64_t state;
+
+	__asm__ volatile ("mrs %0, daif\n\tmsr daifset, #7" : "=r" (state) :: "memory");
+	return state;
+}
+
+static void
+stallion_log_unmask (uint64_t state)
+{
+	__asm__ volatile ("msr daif, %0" :: "r" (state) : "memory");
+}
+
+/*
+ * The same bytes, written where they will still be there after a reset.
+ *
+ * Keeping the log inside the kernel image is not enough on this phone. The
+ * reset that ends a failed boot clears DRAM: a page written by the firmware
+ * and read back on the next boot comes back zero, which was measured rather
+ * than guessed. The one region that does survive is the small zone the
+ * stock Android kernel uses for its crash log, because whatever clears
+ * memory leaves that alone. The firmware writes its own trace there and a
+ * host reads it over USB afterwards.
+ *
+ * The kernel can write there too, but only for as long as the translation
+ * tables are off. Until the kernel builds its own, an address is a physical
+ * address and this zone is reachable; once they are on, it is not mapped
+ * and touching it would fault. So the state of the tables is checked on
+ * every byte, and the mirror simply stops when they come on. That covers
+ * exactly the part of startup that cannot report itself any other way,
+ * which is the part worth having.
+ *
+ * The layout is the one the Android side expects: a signature, a read
+ * cursor left at zero so the log stays linear, a length, and then the text.
+ */
+#define STALLION_TRACE_BASE 0xFD5FF000ULL
+#define STALLION_TRACE_SIG  0x43474244U
+#define STALLION_TRACE_MAX  0x001F0000U
+
+static void
+stallion_log_mirror (char byte)
+{
+	volatile uint32_t *header;
+	volatile uint8_t *data;
+	uint64_t control;
+	uint32_t offset;
+
+	__asm__ volatile ("mrs %0, sctlr_el1" : "=r" (control));
+	if ((control & 1) != 0) {
+		return;
+	}
+
+	header = (volatile uint32_t *)STALLION_TRACE_BASE;
+	data = (volatile uint8_t *)(STALLION_TRACE_BASE + 12);
+	if (header[0] != STALLION_TRACE_SIG) {
+		return;
+	}
+
+	offset = header[2];
+	if (offset >= STALLION_TRACE_MAX - 1) {
+		return;
+	}
+
+	/* A zero byte would end the log for every reader that treats it as text. */
+	data[offset] = (byte == '\0') ? ' ' : (uint8_t)byte;
+	header[1] = 0;
+	header[2] = offset + 1;
+	__asm__ volatile ("dsb sy" ::: "memory");
+}
+
+void
+stallion_log_putc (char byte)
+{
+	struct stallion_log_record *r = &stallion_log_buffer;
+	uint64_t interrupts = stallion_log_mask ();
+	uint32_t free = 0;
+	uint64_t total;
+
+	/*
+	 * One writer at a time, and never a wait: a core that cannot have the
+	 * buffer counts the byte as lost and returns. A spin here would be a
+	 * deadlock the moment an exception handler logged anything.
+	 */
+	if (!__atomic_compare_exchange_n (&r->writer, &free, 1, 0,
+	                                  __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+		__atomic_fetch_add (&r->dropped, 1, __ATOMIC_RELAXED);
+		stallion_log_flush (&r->dropped, sizeof (r->dropped));
+		stallion_log_unmask (interrupts);
+		return;
+	}
+
+	total = r->total;
+	if (total < STALLION_LOG_PREFIX) {
+		r->prefix[total] = (uint8_t)byte;
+		stallion_log_flush (&r->prefix[total], 1);
+	}
+	r->tail[total % STALLION_LOG_TAIL] = (uint8_t)byte;
+	stallion_log_flush (&r->tail[total % STALLION_LOG_TAIL], 1);
+	__atomic_store_n (&r->total, total + 1, __ATOMIC_RELEASE);
+
+	__atomic_store_n (&r->writer, 0, __ATOMIC_RELEASE);
+	stallion_log_flush (r, 128);
+	stallion_log_mirror (byte);
+	stallion_log_unmask (interrupts);
+}
+
+/*
+ * Called from the kernel's first C function, before anything else. It
+ * records where the kernel was actually placed, which the firmware only
+ * knows as an intention, and it marks the buffer as belonging to this run.
+ * If the firmware finds the state still at zero next time, the kernel never
+ * reached C at all, which is itself the answer to a question.
+ */
+void
+stallion_log_begin (uint64_t physical_base, uint64_t virtual_base, const void *header)
+{
+	struct stallion_log_record *r = &stallion_log_buffer;
+	static const char hello[] = "stallion: kernel reached arm_init\n";
+	unsigned index;
+
+	r->physical_base = physical_base;
+	r->virtual_base  = virtual_base;
+	r->image_header  = (uint64_t)(uintptr_t)header;
+	__atomic_store_n (&r->state, 1, __ATOMIC_RELEASE);
+	stallion_log_flush (r, 128);
+
+	for (index = 0; hello[index] != '\0'; index++) {
+		stallion_log_putc (hello[index]);
+	}
+}
+
+/*
+ * The panic text, recorded before the kernel's own panic machinery runs. By
+ * the time that machinery has finished it may have stopped every other core,
+ * taken over the display and given up on returning, so the message is
+ * written here where it cannot be lost.
+ */
+void
+stallion_log_panic (uint64_t caller, const char *message)
+{
+	struct stallion_log_record *r = &stallion_log_buffer;
+	static const char label[] = "\nstallion: panic: ";
+	unsigned index;
+
+	r->panic_caller = caller;
+	__atomic_store_n (&r->state, 2, __ATOMIC_RELEASE);
+	stallion_log_flush (r, 128);
+
+	for (index = 0; label[index] != '\0'; index++) {
+		stallion_log_putc (label[index]);
+	}
+	for (index = 0; (message != 0) && (message[index] != '\0') && (index < 512); index++) {
+		stallion_log_putc (message[index]);
+	}
+	stallion_log_putc ('\n');
+}
+
+}

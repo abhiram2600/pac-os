@@ -1,0 +1,108 @@
+Keep the kernel's console output where the next boot can read it.
+
+This board has no serial port, so everything the kernel says during startup
+goes nowhere. The video console is no better during early boot: it is not
+running yet when the interesting part happens, and a phone screen cannot be
+scrolled back. The firmware's own log does survive and can be read from the
+host, but the kernel takes over that memory long before it has anything to
+say.
+
+So the kernel keeps its own console output in a buffer inside its image.
+The image is always mapped, so writing to it needs no driver, no allocation
+and no mapping, and works from the first line of C and from inside an
+exception. A warm reset does not clear DRAM, so the firmware that runs next
+can find the buffer and hand the text to the host.
+
+Four call sites. Two are the console: the serial writer, which is where
+kprintf goes when a port exists, and the shared console writer, which is
+where it goes when one does not. Only one of the two records any given
+byte, so nothing is stored twice. The third is the kernel's first C
+function, which records where the kernel was actually placed and leaves a
+mark proving it got that far. The fourth is panic, taken before the kernel's
+own panic machinery runs, because by the time that has finished it may have
+stopped the other cores and taken the display, and the message is the one
+thing worth not losing.
+
+The buffer and the writer are in the board's own hooks archive, not here.
+The Snapdragon port arrived at the same four call sites for the same
+reasons.
+
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -358,6 +358,9 @@
+ 
+ 	arm_slide_rebase_and_sign_image();
+ 
++	/* First point at which the kernel can say anything at all. */
++	stallion_log_begin(args->physBase, args->virtBase, &_mh_execute_header);
++
+ 	arm_static_if_init(args);
+ 
+ 	/* If kernel integrity is supported, use a constant copy of the boot args. */
+--- a/osfmk/console/serial_console.c
++++ b/osfmk/console/serial_console.c
+@@ -41,6 +41,7 @@
+ #include <vm/vm_map.h>
+ #include <console/video_console.h>
+ #include <console/serial_protos.h>
++#include <pexpert/pexpert.h>
+ #include <kern/startup.h>
+ #include <kern/thread.h>
+ #include <kern/cpu_data.h>
+@@ -258,6 +259,11 @@
+ 
+ 	if (c == '\n') {
+ 		_cnputc('\r', poll);
++	}
++
++	/* The serial writer already recorded this one; do not store it twice. */
++	if (idx == VC_CONS_OPS) {
++		stallion_log_putc(c);
+ 	}
+ 
+ 	cons_ops[idx].putc(c, poll);
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1253,6 +1253,17 @@
+ {
+ #pragma clang diagnostic pop
+ 
++	/*
++	 * Recorded before the kernel's own panic path, which may never come
++	 * back and may take the display with it.
++	 */
++	char stallion_message[512];
++	va_list stallion_args;
++	va_copy(stallion_args, *panic_args);
++	vsnprintf(stallion_message, sizeof(stallion_message), panic_format_str, stallion_args);
++	va_end(stallion_args);
++	stallion_log_panic(panic_caller, stallion_message);
++
+ #if defined(__x86_64__) && (DEVELOPMENT || DEBUG)
+ 	read_lbr();
+ #endif
+--- a/pexpert/arm/pe_serial.c
++++ b/pexpert/arm/pe_serial.c
+@@ -1081,6 +1081,9 @@
+ MARK_AS_HIBERNATE_TEXT void
+ uart_putc_options(char c, bool poll)
+ {
++	/* Keep a copy in RAM: there is no port on this board to receive it. */
++	stallion_log_putc(c);
++
+ 	struct pe_serial_functions *fns = gPESF;
+ 
+ 	while (fns != NULL) {
+--- a/pexpert/pexpert/pexpert.h
++++ b/pexpert/pexpert/pexpert.h
+@@ -160,6 +160,10 @@
+ 
+ extern void (*PE_kputc)(char c);
+ 
++void stallion_log_putc(char c);
++void stallion_log_begin(uint64_t physical_base, uint64_t virtual_base, const void *header);
++void stallion_log_panic(uint64_t caller, const char *message);
++
+ void PE_init_printf(
+ 	boolean_t vm_initialized);
+ 

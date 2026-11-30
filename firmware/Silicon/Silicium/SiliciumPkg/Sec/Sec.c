@@ -178,6 +178,194 @@ PacTrace (
 }
 
 //
+// The previous kernel's console log.
+//
+// The kernel keeps its output in a buffer inside its own image, and the
+// loader records where that buffer ended up. DRAM survives a warm reset, so
+// the text is still there on the next boot; the problem is who reads it
+// first. The window the kernel is loaded into is memory this firmware also
+// hands to its own driver phase as heap, and that phase has written over it
+// long before any loader runs. So the copy happens here, in the first
+// function of the boot, before anything else has had the chance.
+//
+#define PAC_KLOG_NOTE   (PAC_TRACE_BASE + 0x001F1000ULL)
+#define PAC_KLOG_SIG    0x474C5253U
+#define PAC_KLOG_HEADER 128U
+#define PAC_KLOG_PREFIX 8192U
+#define PAC_KLOG_TAIL   24576U
+#define PAC_KLOG_BYTES  (PAC_KLOG_HEADER + PAC_KLOG_PREFIX + PAC_KLOG_TAIL)
+
+STATIC
+VOID
+PacTraceRaw (
+  IN CONST CHAR8  *Bytes,
+  IN UINTN         Count
+  )
+{
+  volatile UINT32  *Header = (volatile UINT32 *)(UINTN)PAC_TRACE_BASE;
+  volatile UINT8   *Data   = (volatile UINT8 *)(UINTN)(PAC_TRACE_BASE + 12);
+  UINT32            Offset;
+  UINTN             Index;
+
+  if (Header[0] != PAC_TRACE_SIG) {
+    PacTraceInit ();
+  }
+
+  Offset = Header[2];
+  if (Offset > PAC_TRACE_MAX) {
+    return;
+  }
+
+  for (Index = 0; Index < Count; Index++) {
+    if (Offset >= PAC_TRACE_MAX - 1) {
+      break;
+    }
+    // Read as text by everything downstream, and the kernel's buffer is
+    // full of zeroes wherever it has not written yet.
+    Data[Offset++] = (Bytes[Index] == '\0') ? ' ' : (UINT8)Bytes[Index];
+  }
+
+  Header[1] = 0;
+  Header[2] = Offset;
+  WriteBackDataCacheRange ((VOID *)(UINTN)PAC_TRACE_BASE, 12 + Offset);
+}
+
+//
+// Does DRAM survive the reset we actually get?
+//
+// The kernel's log is kept in DRAM and read back by the boot after it, and
+// that only works if the memory is still there. The boot after a kernel run
+// is the one the watchdog forces, which is not the same event as a reboot
+// from Android, and a chip can treat the two differently. This writes a
+// known value into a page nothing else uses and reports what the page held
+// on the way in, so the question is answered by the phone rather than
+// assumed.
+//
+#define PAC_DRAM_PROBE  0x8F0000000ULL
+#define PAC_DRAM_WORD   0x50414350U
+
+STATIC
+VOID
+PacDramRetentionProbe (
+  VOID
+  )
+{
+  volatile UINT32  *Probe = (volatile UINT32 *)(UINTN)PAC_DRAM_PROBE;
+  UINT32            Was[2];
+  CHAR8             Line[160];
+
+  Was[0] = Probe[0];
+  Was[1] = Probe[1];
+
+  Probe[0] = PAC_DRAM_WORD;
+  Probe[1] = 0x5A5A1234U;
+  WriteBackDataCacheRange ((VOID *)(UINTN)PAC_DRAM_PROBE, 8);
+
+  AsciiSPrint (
+    Line, sizeof (Line),
+    "dram: page 0x%lx held %08x %08x on entry (%a)",
+    (UINT64)PAC_DRAM_PROBE, Was[0], Was[1],
+    (Was[0] == PAC_DRAM_WORD) ? "survived the reset" :
+    ((Was[0] == 0) ? "cleared" : "something else owned it")
+    );
+  PacTrace (Line);
+}
+
+VOID
+PacKernelLogRecover (
+  VOID
+  )
+{
+  volatile UINT32  *Note = (volatile UINT32 *)(UINTN)PAC_KLOG_NOTE;
+  UINT64            Address;
+  UINT32            Bytes;
+  UINT32            Stored;
+  CONST UINT8      *Record;
+  UINT64            Total;
+  UINT64            Dropped;
+  UINT32            State;
+  UINT32            Kept;
+  UINT32            Start;
+  CHAR8             Line[220];
+
+  if (Note[0] != PAC_KLOG_SIG || Note[1] != 1) {
+    return;
+  }
+
+  Address = ((UINT64)Note[3] << 32) | Note[2];
+  Bytes   = Note[4];
+  Stored  = Note[5];
+
+  //
+  // The record is consumed whichever way this goes. A boot that never
+  // reached the kernel must not make the boot after it report this one's
+  // text again.
+  //
+  Note[0] = 0;
+  WriteBackDataCacheRange ((VOID *)(UINTN)PAC_KLOG_NOTE, 24);
+
+  if ((Bytes != PAC_KLOG_BYTES) || (Address == 0) || ((Address & 0x3FFF) != 0) ||
+      (Stored != (PAC_KLOG_SIG ^ 1U ^ (UINT32)Address ^ (UINT32)(Address >> 32) ^ Bytes ^ 0xA5A5A5A5U))) {
+    return;
+  }
+
+  Record = (CONST UINT8 *)(UINTN)Address;
+  if (CompareMem (Record, "STLLOG01", 8) != 0) {
+    AsciiSPrint (
+      Line, sizeof (Line),
+      "KERNELLOG: no log at 0x%lx, it now holds %02x%02x%02x%02x %02x%02x%02x%02x",
+      Address, Record[0], Record[1], Record[2], Record[3],
+      Record[4], Record[5], Record[6], Record[7]
+      );
+    PacTrace (Line);
+    return;
+  }
+
+  Total   = ReadUnaligned64 ((CONST UINT64 *)(Record + 24));
+  Dropped = ReadUnaligned64 ((CONST UINT64 *)(Record + 32));
+  State   = ReadUnaligned32 ((CONST UINT32 *)(Record + 44));
+
+  AsciiSPrint (
+    Line, sizeof (Line),
+    "KERNELLOG: %lu bytes, %lu dropped, state %u, phys 0x%lx virt 0x%lx%a",
+    Total, Dropped, State,
+    ReadUnaligned64 ((CONST UINT64 *)(Record + 48)),
+    ReadUnaligned64 ((CONST UINT64 *)(Record + 56)),
+    (State == 2) ? ", PANICKED" : ""
+    );
+  PacTrace (Line);
+
+  if (Total == 0) {
+    PacTrace ("KERNELLOG: reached its first C function and said nothing further");
+    return;
+  }
+
+  PacTrace ("KERNELLOG: ---- first bytes ----");
+  PacTraceRaw ((CONST CHAR8 *)(Record + PAC_KLOG_HEADER), (UINTN)MIN (Total, PAC_KLOG_PREFIX));
+  PacTraceRaw ("\n", 1);
+
+  if (Total > PAC_KLOG_PREFIX) {
+    Kept = (UINT32)MIN (Total - PAC_KLOG_PREFIX, PAC_KLOG_TAIL);
+    if (Total > PAC_KLOG_PREFIX + PAC_KLOG_TAIL) {
+      AsciiSPrint (
+        Line, sizeof (Line), "KERNELLOG: ---- %lu bytes not retained ----",
+        Total - PAC_KLOG_PREFIX - PAC_KLOG_TAIL
+        );
+      PacTrace (Line);
+    }
+    PacTrace ("KERNELLOG: ---- last bytes ----");
+    Start = (UINT32)((Total - Kept) % PAC_KLOG_TAIL);
+    PacTraceRaw ((CONST CHAR8 *)(Record + PAC_KLOG_HEADER + PAC_KLOG_PREFIX + Start), MIN (Kept, PAC_KLOG_TAIL - Start));
+    if (Kept > PAC_KLOG_TAIL - Start) {
+      PacTraceRaw ((CONST CHAR8 *)(Record + PAC_KLOG_HEADER + PAC_KLOG_PREFIX), Kept - (PAC_KLOG_TAIL - Start));
+    }
+    PacTraceRaw ("\n", 1);
+  }
+
+  PacTrace ("KERNELLOG: ---- end ----");
+}
+
+//
 // Watchdog, properly armed this time.
 //
 // Writing WTCON/WTDAT/WTCNT alone does nothing on this SoC: the counter is
@@ -1342,6 +1530,12 @@ SecEntry (VOID)
   // Android boot's console log, which we do not want to append to.
   PacTraceInit ();
   PacTrace ("sec: vector table installed");
+
+  PacDramRetentionProbe ();
+
+  // Before the driver phase gets the memory the kernel was loaded into and
+  // writes its heap over the kernel's log.
+  PacKernelLogRecover ();
 
   // Tripwire A. Nothing of ours has touched hardware yet, so if this one
   // trips the SError came in from the bootloader.

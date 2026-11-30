@@ -14,6 +14,7 @@
   LoaderInputs.h
   BootArgs.h
   BootVideo.h
+  RetainedLog.h
   DiagFont.h
   Entry.S
 
@@ -24,6 +25,7 @@
 [LibraryClasses]
   BaseLib
   BaseMemoryLib
+  CacheMaintenanceLib
   DebugLib
   MemoryAllocationLib
   PrintLib
