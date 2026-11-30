@@ -30,7 +30,7 @@ live values in that range.
 
 --- a/osfmk/arm64/start.s
 +++ b/osfmk/arm64/start.s
-@@ -38,6 +38,112 @@
+@@ -38,6 +38,144 @@
  #endif
  #include <arm64/exception_asm.h>
  
@@ -86,6 +86,22 @@ live values in that range.
 +	str		wzr, [x9, #4]
 +	str		w12, [x9, #8]
 +	dsb		sy
++	/*
++	 * Push it out of the caches. Before translation is on these stores go
++	 * straight to memory; after it they are cacheable, and the next thing
++	 * that happens is a reset, which loses anything still in a dirty line.
++	 * That alone is enough to make a working report look like an
++	 * instruction that never ran.
++	 */
++	dc		civac, x9
++	sub		x10, x14, #128
++	bic		x10, x10, #63
++5:
++	dc		civac, x10
++	add		x10, x10, #64
++	cmp		x10, x14
++	b.ls	5b
++	dsb		sy
 +3:
 +.endm
 +
@@ -137,13 +153,29 @@ live values in that range.
 +	str		wzr, [x9, #4]
 +	str		w12, [x9, #8]
 +	dsb		sy
++	/*
++	 * Push it out of the caches. Before translation is on these stores go
++	 * straight to memory; after it they are cacheable, and the next thing
++	 * that happens is a reset, which loses anything still in a dirty line.
++	 * That alone is enough to make a working report look like an
++	 * instruction that never ran.
++	 */
++	dc		civac, x9
++	sub		x10, x14, #128
++	bic		x10, x10, #63
++5:
++	dc		civac, x10
++	add		x10, x10, #64
++	cmp		x10, x14
++	b.ls	5b
++	dsb		sy
 +3:
 +.endm
 +
  #if __ARM_KERNEL_PROTECT__
  #include <arm/pmap.h>
  #endif /* __ARM_KERNEL_PROTECT__ */
-@@ -473,6 +579,12 @@
+@@ -473,6 +611,12 @@
  	.align 2
  	.globl EXT(start_first_cpu)
  LEXT(start_first_cpu)
@@ -156,27 +188,35 @@ live values in that range.
  
  	// The debug unlock is deliberately skipped: the level above this one
  	// can trap it, and early boot uses no hardware breakpoints or
-@@ -628,6 +740,19 @@
+@@ -628,6 +772,27 @@
  	lsr		x5,  x24, #(ARM_TT_L2_SHIFT)
  	create_bootstrap_mapping x14, x15, x5, x3, x2, x9, x10, x11, x12, x13
  
 +
 +	/*
-+	 * One more block, identity mapped: the region this kernel writes its
-+	 * progress into. Without it every report stops at the instruction
-+	 * that turns translation on, because the address stops being a
-+	 * physical one there and nothing else maps it until the kernel has
-+	 * built its real tables.
++	 * Two more blocks, identity mapped: the region this kernel writes
++	 * its progress into. Without them every report ends at the
++	 * instruction that turns translation on, because the address stops
++	 * being a physical one there and nothing else maps it until the
++	 * kernel has built its real tables.
++	 *
++	 * Two, not one. The region begins just inside one block and runs on
++	 * into the next, and by the time this kernel runs the firmware has
++	 * already filled the first few kilobytes, so everything the kernel
++	 * writes lands in the second block. Mapping only the first makes the
++	 * header readable and every write a fault, which is a failure that
++	 * reports itself as the boot vanishing: the fault handler is written
++	 * in the same way and cannot report either.
 +	 */
 +	movz	x16, #0xFD40, lsl #16
 +	mov		x17, x16
-+	mov		x5, #1
++	mov		x5, #2
 +	create_bootstrap_mapping x16, x17, x5, x1, x2, x6, x10, x11, x12, x13
 +
  	b Lbootstrap_tables_ready
  Lbootstrap_tables_exhausted:
  	// MMU is still off. Stop with the offending cursor/end preserved for
-@@ -638,6 +763,13 @@
+@@ -638,6 +803,13 @@
  	dsb		ish
  
  
@@ -190,42 +230,92 @@ live values in that range.
  	b		common_start
  
  /*
-@@ -761,10 +893,38 @@
+@@ -761,11 +933,34 @@
  	PAC_INIT_KEY_STATE tmp=x0, tmp2=x1
  #endif /* HAS_APPLE_PAC */
  
 +	b		Lstallion_mmu_end
 +Lstallion_mmu:
-+	.asciz	"kernel: about to enable the MMU, then TCR TTBR0 TTBR1 MAIR VBAR SCTLR and PC\n"
++	.asciz	"kernel: about to enable the MMU\n"
 +	.align	2
 +Lstallion_mmu_end:
 +	STALLION_MARK Lstallion_mmu
-+	mrs		x8, TCR_EL1
-+	STALLION_HEX x8
-+	mrs		x8, TTBR0_EL1
-+	STALLION_HEX x8
-+	mrs		x8, TTBR1_EL1
-+	STALLION_HEX x8
-+	mrs		x8, MAIR_EL1
-+	STALLION_HEX x8
-+	mrs		x8, VBAR_EL1
-+	STALLION_HEX x8
-+	MOV64	x8, SCTLR_EL1_DEFAULT
-+	STALLION_HEX x8
-+	adr		x8, .
-+	STALLION_HEX x8
++
++	/* Ours until the kernel is past this; it gets its own back after. */
++	mrs		x19, VBAR_EL1
++	adr		x8, Lstallion_vectors
++	msr		VBAR_EL1, x8
++	isb
 +
  	// Enable caches, MMU, ROP and JOP
  	MOV64   x0, SCTLR_EL1_DEFAULT
  	MSR_SCTLR_EL1_X0
  	isb		sy
-+
+ 
 +	b		Lstallion_on_end
 +Lstallion_on:
 +	.asciz	"kernel: translation is on\n"
 +	.align	2
 +Lstallion_on_end:
 +	STALLION_MARK Lstallion_on
- 
++	msr		VBAR_EL1, x19
++	isb
++
++
  #if !VMAPPLE
  	MOV64	x1, SCTLR_EL1_DEFAULT
+ 	cmp		x0, x1
+@@ -894,6 +1089,53 @@
+ //#include	"globals_asm.h"
+ 
+ /* vim: set ts=4: */
++
++	.text
++
++/*
++ * An exception handler for the one instruction that keeps killing the boot.
++ *
++ * Enabling translation either works or takes the boot somewhere unknowable.
++ * The kernel's own vectors are no help there: they are installed at a
++ * kernel virtual address, and if the fault is about translation then the
++ * handler is as unreachable as the code that faulted, so the boot dies
++ * without saying anything. This one is placed in the identity-mapped part
++ * of the image and installed just before the instruction runs, so it is
++ * reachable whether or not the kernel's own mapping works.
++ *
++ * It reports the syndrome, the faulting address and the return address,
++ * then stops. Not recovery: the boot is over either way, and the three
++ * values are the whole reason for being here. The handler only has to be
++ * right once.
++ *
++ * This replaces the kernel's own vector base for the length of that one
++ * instruction and hands it back immediately afterwards, so nothing later in
++ * the boot sees a different handler than it expects.
++ */
++	.align	11
++Lstallion_vectors:
++	.rept	16
++	b		Lstallion_fault
++	.align	7
++	.endr
++
++Lstallion_fault:
++	b		Lstallion_fault_text_end
++Lstallion_fault_text:
++	.asciz	"kernel: EXCEPTION, then ESR FAR ELR and SPSR\n"
++	.align	2
++Lstallion_fault_text_end:
++	STALLION_MARK Lstallion_fault_text
++	mrs		x8, ESR_EL1
++	STALLION_HEX x8
++	mrs		x8, FAR_EL1
++	STALLION_HEX x8
++	mrs		x8, ELR_EL1
++	STALLION_HEX x8
++	mrs		x8, SPSR_EL1
++	STALLION_HEX x8
++Lstallion_fault_stop:
++	b		Lstallion_fault_stop
+ 
+ #if HAS_NATIVE_PAC
+ 	/* Key set of PAC_INIT_KEY_STATE and its ready word; written with the MMU off. */

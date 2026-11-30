@@ -164,10 +164,7 @@ ASM_FUNC(DarwinEnterFromEl2)
 // this point any exception at all is the end of the boot and the only
 // question is what it was.
 .macro DARWIN_TRAP_ENTRY
-  mrs  x0, esr_el2
-  mrs  x1, elr_el2
-  bl   ASM_PFX(DarwinTrapReport)
-  b    .
+  b    DarwinTrapCommon
 .balign 0x80
 .endm
 
@@ -176,3 +173,130 @@ ASM_FUNC(DarwinTrapVectors)
   .rept 16
   DARWIN_TRAP_ENTRY
   .endr
+
+// Write the registers straight into the log region, in the layout the
+// Android side expects: a signature, a read cursor held at zero so the log
+// stays linear, a length, then the text.
+//
+// This used to call a C function that printed them. That was a mistake: by
+// the time a trap can happen here, boot services have been shut down, and a
+// print goes through machinery that may no longer be there. A handler that
+// cannot report is indistinguishable from an exception that never happened,
+// and the difference between those two is the whole question. So this
+// touches nothing but the region itself.
+//
+// x9 to x16 are used. Nothing is preserved and nothing returns: any
+// exception arriving here is the end of the boot.
+DarwinTrapCommon:
+  adr  x15, DarwinTrapBanner
+  bl   DarwinTrapString
+  mrs  x8, esr_el2
+  bl   DarwinTrapHex
+  mrs  x8, far_el2
+  bl   DarwinTrapHex
+  mrs  x8, elr_el2
+  bl   DarwinTrapHex
+  mrs  x8, spsr_el2
+  bl   DarwinTrapHex
+  mrs  x8, hcr_el2
+  bl   DarwinTrapHex
+DarwinTrapStop:
+  b    DarwinTrapStop
+
+DarwinTrapBanner:
+  .asciz "kernel: TRAPPED TO EL2, then ESR FAR ELR SPSR and HCR\n"
+  .balign 4
+
+// x15 points at a nul-terminated string. Appends it.
+DarwinTrapString:
+  movz x9, #0xFD5F, lsl #16
+  movk x9, #0xF000
+  ldr  w10, [x9]
+  movz w11, #0x4244
+  movk w11, #0x4347, lsl #16
+  cmp  w10, w11
+  b.ne 3f
+  ldr  w12, [x9, #8]
+  movz w13, #0x001F, lsl #16
+  sub  w13, w13, #64
+  cmp  w12, w13
+  b.hs 3f
+  add  x14, x9, #12
+  add  x14, x14, x12
+1:
+  ldrb w16, [x15], #1
+  cbz  w16, 2f
+  strb w16, [x14], #1
+  add  w12, w12, #1
+  b    1b
+2:
+  str  wzr, [x9, #4]
+  str  w12, [x9, #8]
+  dsb  sy
+  // Push it out of the caches: the next thing that happens is a reset, and
+  // anything still in a dirty line is lost. A report that never reaches
+  // memory is indistinguishable from an exception that never happened.
+  dc   civac, x9
+  sub  x10, x14, #128
+  bic  x10, x10, #63
+5:
+  dc   civac, x10
+  add  x10, x10, #64
+  cmp  x10, x14
+  b.ls 5b
+  dsb  sy
+3:
+  ret
+
+// x8 holds the value. Appends sixteen hex digits and a newline.
+DarwinTrapHex:
+  movz x9, #0xFD5F, lsl #16
+  movk x9, #0xF000
+  ldr  w10, [x9]
+  movz w11, #0x4244
+  movk w11, #0x4347, lsl #16
+  cmp  w10, w11
+  b.ne 3f
+  ldr  w12, [x9, #8]
+  movz w13, #0x001F, lsl #16
+  sub  w13, w13, #64
+  cmp  w12, w13
+  b.hs 3f
+  add  x14, x9, #12
+  add  x14, x14, x12
+  mov  x15, x8
+  mov  w16, #16
+1:
+  lsr  x17, x15, #60
+  cmp  w17, #10
+  b.lo 2f
+  add  w17, w17, #87
+  b    4f
+2:
+  add  w17, w17, #48
+4:
+  strb w17, [x14], #1
+  add  w12, w12, #1
+  lsl  x15, x15, #4
+  subs w16, w16, #1
+  b.ne 1b
+  mov  w17, #10
+  strb w17, [x14], #1
+  add  w12, w12, #1
+  str  wzr, [x9, #4]
+  str  w12, [x9, #8]
+  dsb  sy
+  // Push it out of the caches: the next thing that happens is a reset, and
+  // anything still in a dirty line is lost. A report that never reaches
+  // memory is indistinguishable from an exception that never happened.
+  dc   civac, x9
+  sub  x10, x14, #128
+  bic  x10, x10, #63
+5:
+  dc   civac, x10
+  add  x10, x10, #64
+  cmp  x10, x14
+  b.ls 5b
+  dsb  sy
+3:
+  ret
