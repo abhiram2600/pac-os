@@ -38,21 +38,19 @@ void (*arm64_platform_sleep_hook)(boolean_t boot_cpu) = 0;
 
 /*
  * Asked whether the device the kernel has chosen as its root is one this
- * board vouches for, after the kernel's own checks have already passed.
+ * board vouches for, after the kernel's own checks have already failed.
  *
- * The answer is no, and it should stay no until this board has a storage
- * driver that reads the disk and can authenticate what it read. Returning
- * yes here would not make the root trustworthy, it would only stop anyone
- * noticing that nothing had checked it. The kernel will refuse the root and
- * say so, which is the correct outcome for a board whose storage driver
- * does not exist yet.
+ * The answer used to be a flat no, and it had to be: a board with no way to
+ * read its disk cannot say anything about what is on it, and saying yes
+ * would not have made the root trustworthy, only stopped anyone noticing
+ * that nothing had checked it.
+ *
+ * It is answered properly now, and elsewhere: in SourceRootBinding.cpp,
+ * which has the signed policy for the volume, the hash table that policy
+ * covers, and a record of whether every block read so far matched. The
+ * answer there is a measurement. This note is what remains here so that the
+ * absence is not mistaken for an omission.
  */
-int
-native_verified_block_root_authorized(dev_t device)
-{
-	(void)device;
-	return 0;
-}
 
 }
 

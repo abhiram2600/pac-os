@@ -53,6 +53,8 @@ extern "C" {
 int stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination);
 int stallion_ufs_find_partition (const char *wanted, uint64_t *firstLba, uint64_t *lastLba);
 void stallion_log_text (const char *text);
+int stallion_root_check_block (uint64_t windowByteBase, uint64_t blockIndex, const void *data);
+int stallion_root_bind (uint64_t imageBytes, uint64_t windowByteBase, uint64_t tableByteBase);
 }
 
 namespace {
@@ -281,6 +283,29 @@ NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt
 			break;
 		}
 
+		/*
+		 * Every sector checked against what was signed, before any of it
+		 * is handed up.
+		 *
+		 * This is the whole point of the exercise: the kernel asks later
+		 * whether its root volume is the one it was signed to boot, and
+		 * the only honest way to answer is to have compared the bytes.
+		 * Sectors here are exactly the blocks the policy covers, so the
+		 * index is simply the sector's distance from the start of the
+		 * image.
+		 */
+		for (uint32_t index = 0; index < sectors; index++) {
+			const uint64_t block = (sector + index) - byteBase / kSectorBytes;
+
+			if (!stallion_root_check_block (byteBase, block, scratch + index * size_t (kSectorBytes))) {
+				result = kIOReturnNotPermitted;
+				break;
+			}
+		}
+		if (result != kIOReturnSuccess) {
+			break;
+		}
+
 		uint64_t chunk = uint64_t (sectors) * kSectorBytes - within;
 		if (chunk > wantBytes - done) {
 			chunk = wantBytes - done;
@@ -410,6 +435,36 @@ stallion_publish_root_windows (IOService *provider)
 		// IOKit owns it from here; the reference from allocation is given up.
 		device->release ();
 		published++;
+
+		/*
+		 * The root image is also the one that has to answer for itself, so
+		 * its policy and its hash table are bound as soon as it exists. The
+		 * table is the entry of the same name with ".vroot" appended, which
+		 * is how the image was written.
+		 */
+		if (strcmp (name, "OS") == 0) {
+			char tableName[40];
+			uint64_t tableOffset = 0;
+
+			snprintf (tableName, sizeof (tableName), "%s.vroot", name);
+			for (uint32_t other = 0; other < count; other++) {
+				const uint8_t *row = header + kEntriesAt + other * kEntryBytes;
+				char rowName[32];
+
+				memcpy (rowName, row, 31);
+				rowName[31] = 0;
+				if (strcmp (rowName, tableName) == 0) {
+					memcpy (&tableOffset, row + 32, 8);
+					break;
+				}
+			}
+			if (tableOffset == 0) {
+				stallion_log_text ("disk: the root image has no hash table beside it");
+			} else {
+				stallion_root_bind (size, regionFirst * kSectorBytes + offset,
+				                    regionFirst * kSectorBytes + tableOffset);
+			}
+		}
 	}
 
 	IOFree (header, kHeaderBytes);

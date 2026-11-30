@@ -1,15 +1,15 @@
 === getting to fastboot ===
 === flashing ===
 Sending 'boot_a' (524 KB)                          OKAY [  0.013s]
-Writing 'boot_a'                                   OKAY [  0.010s]
-Finished. Total time: 0.027s
-outcome: fastboot:436
+Writing 'boot_a'                                   OKAY [  0.011s]
+Finished. Total time: 0.028s
+outcome: fastboot:435
 === recovering to stock Android ===
-Sending 'boot_a' (65536 KB)                        OKAY [  1.561s]
-Writing 'boot_a'                                   OKAY [  0.201s]
-Finished. Total time: 1.766s
+Sending 'boot_a' (65536 KB)                        OKAY [  1.562s]
+Writing 'boot_a'                                   OKAY [  0.205s]
+Finished. Total time: 1.772s
 stock restored
 android up
-firmware log:    63156 bytes
+firmware log:    69793 bytes
 
 done. /Users/abhiram/Documents/pac/pac-os/notes/capture-result.txt

@@ -46,7 +46,10 @@ extern const struct vr_crypto vr_xnu_crypto;
 extern vm_offset_t ml_static_ptovirt (vm_offset_t);
 
 int stallion_root_policies_load (void);
-int stallion_root_policy_for_volume (const uint8_t uuid[16], struct vr_view *view);
+int stallion_root_policy_for_volume (const uint8_t uuid[16], struct vr_view *view,
+                                     uint8_t tableDigest[32]);
+int stallion_root_policy_for_size (uint64_t imageBytes, struct vr_view *view,
+                                   uint8_t tableDigest[32]);
 
 }
 
@@ -69,8 +72,17 @@ constexpr unsigned kMaxPolicies = 4;
 
 struct Authenticated {
 	struct vr_view view;
+	// The digest the signed header records for the hash table. Kept here
+	// because the view does not carry it: a header-only check leaves no
+	// hashes, and this is the only thing that makes the table on the disk
+	// trustworthy later.
+	uint8_t        tableDigest[32];
 	bool           valid;
 };
+
+// Where that digest sits inside the signed header, whose layout the verifier
+// fixes and whose contents the signature covers.
+constexpr uint32_t kTableDigestAt = 88;
 
 Authenticated gPolicies[kMaxPolicies];
 unsigned gCount;
@@ -192,6 +204,7 @@ stallion_root_policies_load (void)
 		}
 
 		gPolicies[passed].view = view;
+		memcpy (gPolicies[passed].tableDigest, bundle + offset + kTableDigestAt, 32);
 		gPolicies[passed].valid = true;
 		describe (&view, passed);
 		passed++;
@@ -212,17 +225,51 @@ stallion_root_policies_load (void)
  * that passed its signature check can answer for it.
  */
 int
-stallion_root_policy_for_volume (const uint8_t uuid[16], struct vr_view *view)
+stallion_root_policy_for_volume (const uint8_t uuid[16], struct vr_view *view,
+                                 uint8_t tableDigest[32])
 {
-	if ((uuid == nullptr) || (view == nullptr)) {
+	if ((uuid == nullptr) || (view == nullptr) || (tableDigest == nullptr)) {
 		return 0;
 	}
 	for (unsigned index = 0; index < gCount; index++) {
 		if (gPolicies[index].valid &&
 		    (memcmp (gPolicies[index].view.volume_uuid, uuid, 16) == 0)) {
 			*view = gPolicies[index].view;
+			memcpy (tableDigest, gPolicies[index].tableDigest, 32);
 			return 1;
 		}
 	}
 	return 0;
+}
+
+/*
+ * The authenticated policy for an image of a given size.
+ *
+ * Used when an image is published, before anything has read far enough into
+ * it to know what volume is inside. The three images differ in size by
+ * orders of magnitude, so the size names one of them without ambiguity, and
+ * a size matching none of them is refused rather than guessed at.
+ */
+int
+stallion_root_policy_for_size (uint64_t imageBytes, struct vr_view *view,
+                               uint8_t tableDigest[32])
+{
+	unsigned found = 0;
+	unsigned at = 0;
+
+	if ((view == nullptr) || (tableDigest == nullptr) || !imageBytes) {
+		return 0;
+	}
+	for (unsigned index = 0; index < gCount; index++) {
+		if (gPolicies[index].valid && (gPolicies[index].view.image_bytes == imageBytes)) {
+			found++;
+			at = index;
+		}
+	}
+	if (found != 1) {
+		return 0;
+	}
+	*view = gPolicies[at].view;
+	memcpy (tableDigest, gPolicies[at].tableDigest, 32);
+	return 1;
 }
