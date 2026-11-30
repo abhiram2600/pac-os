@@ -45,6 +45,7 @@ int stallion_storage_register (void);
 void stallion_log_text (const char *text);
 bool stallion_publish_root_windows (IOService *provider);
 int stallion_root_policies_load (void);
+void stallion_watchdog_keep_alive (void);
 
 // The three detached initialisers, named as the linker knows them. They have
 // to be reached through an assembler name because the names the compiler
@@ -104,6 +105,14 @@ stallion_storage_register (void)
 	if (done) {
 		return 1;
 	}
+
+	/*
+	 * Before anything else at all: take over feeding the firmware's
+	 * watchdog. It is armed with the longest period its registers allow,
+	 * which is less than macOS needs to start, and everything below here
+	 * takes time.
+	 */
+	stallion_watchdog_keep_alive ();
 
 	/*
 	 * Bring Apple's storage family up before anything else, and ask for

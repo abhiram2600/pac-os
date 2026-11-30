@@ -23,12 +23,17 @@ fb 90 flash boot $U/Mu-stallion.img >>$LOG 2>&1 || { say "flash failed"; exit 1;
 
 START=$(date +%s); fb 20 reboot >/dev/null 2>&1; pkill -9 -f "^fastboot" 2>/dev/null
 OUT=""
-for i in $(seq 1 160); do
+# Long enough for a boot that works. The kernel now feeds the firmware's
+# watchdog for five minutes before letting go, and the bootloader takes its
+# own time to give up afterwards, so a healthy boot can take well past ten
+# minutes to land anywhere this can see. The earlier limit of 640 seconds
+# expired first and left the phone in fastboot with nothing restored.
+for i in $(seq 1 300); do
   sleep 4
   if adb devices 2>/dev/null | grep -qw device; then OUT="android:$(( $(date +%s)-START ))"; break; fi
   if timeout 8 fastboot devices 2>/dev/null | grep -q fastboot; then OUT="fastboot:$(( $(date +%s)-START ))"; break; fi
 done
-say "outcome: ${OUT:-nothing within 640s}"
+say "outcome: ${OUT:-nothing within 1200s}"
 
 say "=== recovering to stock Android ==="
 if [ "${OUT%%:*}" = "fastboot" ]; then

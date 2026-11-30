@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Each source becomes one object in the archive. They are compiled with the
 # flags the kernel itself was built with, taken from a compile record the
 # kernel build leaves behind, so they cannot disagree with it about its ABI.
-SOURCES = ['StallionBoardHooks.cpp', 'StallionUfs.cpp']
+SOURCES = ['StallionBoardHooks.cpp', 'StallionUfs.cpp', 'StallionWatchdog.cpp']
 # The build tree links this board's package under a name taken from the board
 # description, and that name is not ours to choose freely: the step that
 # publishes volumes searches one fixed name. So the sources are looked for
