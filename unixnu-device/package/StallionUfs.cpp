@@ -39,6 +39,7 @@
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOLib.h>
+#include <IOKit/IOLocks.h>
 #include <stdint.h>
 
 extern "C" void stallion_log_text (const char *text);
@@ -122,6 +123,17 @@ void report (const char *what)
 namespace {
 
 struct Transport {
+	/*
+	 * One command slot, one transfer area, and now one lock.
+	 *
+	 * Everything that reads this disk shares this: the worker thread that
+	 * serves the storage stack, the verification that reads the hash table,
+	 * and the startup code that reads the partition table. They do not all
+	 * run on the same thread, and before this lock existed two of them
+	 * could be building a command in the same descriptor at once and
+	 * ringing the same doorbell. Nothing about that fails cleanly.
+	 */
+	IOLock                    *lock;
 	uintptr_t                  hc;
 	IOMemoryMap               *registerMap;
 	IOBufferMemoryDescriptor  *dma;
@@ -136,6 +148,12 @@ bool transportStart (char *line, size_t lineSize)
 {
 	if (gTransport.ready) {
 		return true;
+	}
+	if (gTransport.lock == nullptr) {
+		gTransport.lock = IOLockAlloc ();
+		if (gTransport.lock == nullptr) {
+			return false;
+		}
 	}
 
 	IODeviceMemory *registers = IODeviceMemory::withRange (kControllerBase, kControllerSize);
@@ -345,6 +363,11 @@ stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination)
 	}
 
 	uint8_t *out = reinterpret_cast<uint8_t *> (destination);
+
+	// Held across the whole request, not each command: a command's
+	// descriptor and its data both live in the one transfer area, so the
+	// bytes have to be copied out before anything else may use it.
+	IOLockLock (gTransport.lock);
 	while (sectors) {
 		const uint32_t chunk = sectors > uint32_t (kDataSectors) ? uint32_t (kDataSectors) : sectors;
 		uint32_t outcome = 0;
@@ -357,6 +380,7 @@ stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination)
 			          "UFS: read of %u sectors at %llu failed, outcome %u, status %02x, short by %u",
 			          chunk, (unsigned long long)lba, outcome, scsiStatus, shortBy);
 			report (line);
+			IOLockUnlock (gTransport.lock);
 			return 0;
 		}
 		memcpy (out, gTransport.area + kData, chunk * size_t (kSectorBytes));
@@ -364,6 +388,7 @@ stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination)
 		lba += chunk;
 		sectors -= chunk;
 	}
+	IOLockUnlock (gTransport.lock);
 	return 1;
 }
 

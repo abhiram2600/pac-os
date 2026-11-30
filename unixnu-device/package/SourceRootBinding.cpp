@@ -29,10 +29,18 @@
  */
 
 #include <IOKit/IOLib.h>
+#include <IOKit/IOService.h>
+#include <IOKit/IOBSD.h>
+#include <libkern/c++/OSIterator.h>
+#include <libkern/c++/OSNumber.h>
+#include <libkern/c++/OSString.h>
+#include <libkern/c++/OSDictionary.h>
 #include <libkern/crypto/sha2.h>
 #include <string.h>
 #include <stdint.h>
 #include <sys/types.h>
+#include <sys/param.h>
+#include <sys/conf.h>
 
 #include "verified_root.h"
 
@@ -47,6 +55,8 @@ extern const struct vr_crypto vr_xnu_crypto;
 int stallion_root_bind (uint64_t imageBytes, uint64_t windowByteBase, uint64_t tableByteBase);
 int stallion_root_check_block (uint64_t windowByteBase, uint64_t blockIndex, const void *data);
 int native_verified_block_root_authorized (dev_t device);
+int native_verified_block_volume_device (const char *volume, dev_t *device,
+                                         char *path, size_t pathBytes);
 
 }
 
@@ -231,4 +241,79 @@ native_verified_block_root_authorized (dev_t device)
 	          (unsigned long long)gRoot.checked);
 	stallion_log_text (line);
 	return 1;
+}
+
+/*
+ * Find a volume by its identifier, and say which device it is.
+ *
+ * The kernel asks this when it wants to mount something before there is any
+ * userspace to do it: the cryptex carrying the dynamic linker's shared
+ * cache, which the first process cannot start without. It knows which
+ * volume it wants and needs the device that volume turned out to be.
+ *
+ * Answered out of the registry rather than from anything remembered here.
+ * The filesystem publishes each volume it finds along with its identifier,
+ * so this looks for the one that matches and reads back the device numbers
+ * and name the kernel's own device layer gave it. That way the answer
+ * describes what actually exists, not what was expected to.
+ */
+int
+native_verified_block_volume_device (const char *volume, dev_t *device,
+                                     char *path, size_t pathBytes)
+{
+	char line[200];
+
+	if (!volume || !device || !path || (pathBytes < 16)) {
+		return 0;
+	}
+	*device = (dev_t)-1;   // no device yet; the kernel reads this as none
+	path[0] = 0;
+
+	OSDictionary *wanted = IOService::serviceMatching ("IOMedia");
+	if (wanted == nullptr) {
+		return 0;
+	}
+	// Matched on the identifier itself, so the filesystem's own answer
+	// decides which device this is.
+	OSString *identifier = OSString::withCString (volume);
+	OSDictionary *properties = OSDictionary::withCapacity (1);
+	if (!identifier || !properties || !properties->setObject ("UUID", identifier)) {
+		OSSafeReleaseNULL (identifier);
+		OSSafeReleaseNULL (properties);
+		wanted->release ();
+		return 0;
+	}
+	wanted->setObject (gIOPropertyMatchKey, properties);
+	identifier->release ();
+	properties->release ();
+
+	OSIterator *found = IOService::getMatchingServices (wanted);
+	wanted->release ();
+	if (found == nullptr) {
+		return 0;
+	}
+
+	int answered = 0;
+	while (IOService *media = OSDynamicCast (IOService, found->getNextObject ())) {
+		OSNumber *major = OSDynamicCast (OSNumber, media->getProperty (kIOBSDMajorKey));
+		OSNumber *minor = OSDynamicCast (OSNumber, media->getProperty (kIOBSDMinorKey));
+		OSString *name = OSDynamicCast (OSString, media->getProperty (kIOBSDNameKey));
+
+		if (!major || !minor || !name) {
+			continue;   // published, but the device layer has not named it yet
+		}
+		*device = makedev (major->unsigned32BitValue (), minor->unsigned32BitValue ());
+		snprintf (path, pathBytes, "/dev/%s", name->getCStringNoCopy ());
+		answered = 1;
+		break;
+	}
+	found->release ();
+
+	if (answered) {
+		snprintf (line, sizeof (line), "volume: %s is %s", volume, path);
+	} else {
+		snprintf (line, sizeof (line), "volume: %s is not among the volumes this phone published", volume);
+	}
+	stallion_log_text (line);
+	return answered;
 }

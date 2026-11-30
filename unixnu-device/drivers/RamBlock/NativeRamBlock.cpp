@@ -319,11 +319,27 @@ struct Request {
 
 constexpr unsigned kQueueDepth = 64;
 
-Request  gQueue[kQueueDepth];
-unsigned gQueued;          // next free slot
-unsigned gServed;          // next slot to serve
-IOLock  *gQueueLock;
-bool     gWorkerStarted;
+Request        gQueue[kQueueDepth];
+unsigned       gQueued;    // next free slot
+unsigned       gServed;    // next slot to serve
+IOSimpleLock  *gRingLock;
+bool           gWorkerStarted;
+
+/*
+ * A spin lock, not a mutex, and the distinction is the whole point.
+ *
+ * A read can be handed to this driver by code that has disabled preemption,
+ * and such code must not block. Taking a mutex may block, and when it did
+ * the kernel noticed: it declares a timeout if preemption stays off for
+ * more than about five milliseconds, and it fired at nine. A spin lock held
+ * for the few instructions it takes to add an entry to a ring cannot block
+ * anyone.
+ *
+ * The worker cannot wait on a spin lock, so it does not: it declares its
+ * intent to sleep while holding the lock, releases it, and then sleeps,
+ * which is the ordering that makes a wake-up from the producer impossible
+ * to miss.
+ */
 
 void
 worker (void *, wait_result_t)
@@ -331,13 +347,19 @@ worker (void *, wait_result_t)
 	for (;;) {
 		Request request;
 
-		IOLockLock (gQueueLock);
-		while (gQueued == gServed) {
-			IOLockSleep (gQueueLock, &gQueue, THREAD_UNINT);
+		for (;;) {
+			const bool held = IOSimpleLockLockDisableInterrupt (gRingLock) != 0;
+
+			if (gQueued != gServed) {
+				request = gQueue[gServed % kQueueDepth];
+				gServed++;
+				IOSimpleLockUnlockEnableInterrupt (gRingLock, held);
+				break;
+			}
+			assert_wait (reinterpret_cast<event_t> (&gQueue), THREAD_UNINT);
+			IOSimpleLockUnlockEnableInterrupt (gRingLock, held);
+			thread_block (THREAD_CONTINUE_NULL);
 		}
-		request = gQueue[gServed % kQueueDepth];
-		gServed++;
-		IOLockUnlock (gQueueLock);
 
 		UInt64 done = 0;
 		const IOReturn result = request.device->serve (request.buffer, request.block,
@@ -357,8 +379,8 @@ startWorker (void)
 	if (gWorkerStarted) {
 		return true;
 	}
-	gQueueLock = IOLockAlloc ();
-	if (gQueueLock == nullptr) {
+	gRingLock = IOSimpleLockAlloc ();
+	if (gRingLock == nullptr) {
 		return false;
 	}
 	if (kernel_thread_start (worker, nullptr, &thread) != KERN_SUCCESS) {
@@ -397,20 +419,24 @@ NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt
 		return kIOReturnSuccess;
 	}
 
-	IOLockLock (gQueueLock);
+	// Retained before the lock is taken, because retaining can be slow and
+	// nothing may be slow while this lock is held.
+	buffer->retain ();
+
+	const bool held = IOSimpleLockLockDisableInterrupt (gRingLock) != 0;
 	if ((gQueued - gServed) >= kQueueDepth) {
 		// Refused rather than waited for. The caller may have preemption
 		// disabled, where waiting is exactly what must not happen, and a
 		// storage request that is declined is retried.
-		IOLockUnlock (gQueueLock);
+		IOSimpleLockUnlockEnableInterrupt (gRingLock, held);
+		buffer->release ();
 		return kIOReturnBusy;
 	}
-	buffer->retain ();
 	gQueue[gQueued % kQueueDepth] = Request{this, buffer, block, count, *completion};
 	gQueued++;
-	IOLockWakeup (gQueueLock, &gQueue, true);
-	IOLockUnlock (gQueueLock);
+	IOSimpleLockUnlockEnableInterrupt (gRingLock, held);
 
+	thread_wakeup (reinterpret_cast<event_t> (&gQueue));
 	return kIOReturnSuccess;
 }
 

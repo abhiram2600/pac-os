@@ -41,6 +41,28 @@ CONFIG_XNU_NATIVE_RAM_BLOCK=y
 CONFIG_XNU_OWNER_ROOT_AUDIT=y
 CONFIG_XNU_OWNER_ROOT_TRUST=y
 
+# Mount the cryptex that carries the dynamic linker's shared cache, and let
+# the kernel choose the linker out of it.
+#
+# This is where macOS stops without them. The first user process starts,
+# prints its own arguments, and then waits forever: every library it needs
+# lives in a shared cache on the SystemOS cryptex, and nothing has mounted
+# it. These two options are the generic machinery for doing that offline,
+# without a userspace that is not running yet. The mount needs the
+# independent root enforcement above, and the linker selection needs the
+# mount.
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+# macOS has no /private/preboot — that mountpoint is an iOS path, and mounting
+# there failed with ENOENT. The union form puts the SystemOS cryptex over "/"
+# instead, which is what the other macOS board does.
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+
+# Which volume that cryptex is. It has to be the identifier in the signed
+# policy rather than whatever happens to be mounted, so that the cache comes
+# from an image that was verified.
+CONFIG_XNU_OWNER_CACHE_VOLUME_UUID="6678E466-2F88-4C56-9408-DC7361BAA0BA"
+
 # The handful of symbols a board is expected to define itself.
 CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/stallion-hooks/libStallionHooks.a"
 
