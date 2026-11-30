@@ -66,11 +66,54 @@ Worth knowing: this store is an *overlay*. The base disk stays in RAM, so it
 cannot serve an 11 GB root. It is how writes survive a reboot, not how the
 root is read.
 
+## Which of the two paths this build offers, and why only one is open
+
+The build can put a block device in the kernel two ways, and the choice is
+not free.
+
+**Linked into the kernel.** The simpler one, and the one the RAM-backed
+device uses on boards that are not running macOS. It was tried and it is
+closed: linking that device in requires the qualified storage closure, which
+requires the software cipher, which requires the crypto bootstrap to be the
+prelinked one. This board deliberately uses the source bootstrap, because in
+the prelinked mode an entry point is compiled out of one file while the kext
+startup path still refers to it and the kernel does not link. That was
+settled earlier for a good reason, and unwinding it to gain a block device
+would trade a problem that is solved for one that is not.
+
+**Apple's storage family, loaded at runtime.** The other path, the one this
+board's configuration already selects, and the one macOS needs anyway: its
+authenticated root path refers to globals that only exist in Apple's own
+family. Nothing published a disk because this path also expects the device
+to supply the runtime that starts one, and that runtime is nine files in the
+Snapdragon board's own package, none of which are here.
+
+That is the work, and it is now a list rather than a question. Three files do
+the real job:
+
+- `SourceStorage.cpp` — loads Apple's storage family and APFS, checks the
+  original base class is the size it was compiled against, registers the
+  classes and starts the device.
+- `SourceRootPolicies.cpp` — the root policy tables.
+- `SourceRootBinding.cpp` — binds the published volumes to the root.
+
+Six more are named by the same build step and have nothing to do with
+storage — a boot log, a reset path, a launchd job policy, a diagnostic
+export, and wifi and bluetooth firmware loaders. On this board they can be
+the smallest thing that satisfies the link, and saying so is part of the
+estimate.
+
+The block device itself is already written, in `drivers/RamBlock`. It stands
+in for the RAM-backed one by name, finds the partition carved for macOS,
+skips the part the firmware uses to hold the kernel, and serves the rest
+read-only from flash. This path compiles that same file, so it is not wasted
+work: it is the piece that was ready first.
+
 ## Order of work
 
-1. Stand in for the Snapdragon storage driver with a local module, so a
-   block device of ours can be published at all. The transport underneath it
-   already works.
+1. Write the storage runtime: the three files that load Apple's family and
+   start a device, and the smallest stubs that satisfy the rest of the link.
+   The block device and the transport beneath it are done.
 2. Put the images on the disk.
 3. Publish the windows and let the kernel match the volume it is waiting for.
 
