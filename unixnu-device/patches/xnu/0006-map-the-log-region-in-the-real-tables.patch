@@ -1,0 +1,60 @@
+Map the log region again once the kernel has its own tables.
+
+The kernel's reports stop partway through memory initialisation, where the
+tables it builds for real replace the bootstrap ones. The bootstrap tables
+map the log region; the real ones map it nowhere, so from that point a
+report would be a fault instead, and reporting is deliberately turned off
+there.
+
+Almost everything worth reading is after that point. Every startup
+subsystem, the whole of the BSD startup, mounting a root volume and deciding
+whether to trust it: all already instrumented, all on the far side of that
+line.
+
+So the region is mapped again as soon as the kernel is able to map anything,
+which is the instant memory initialisation returns. Its physical map is
+bootstrapped by the end of that call, and the early mapping path needs
+nothing more: before the virtual memory system exists it takes an address
+from the boot allocator and installs the mapping directly, which is the same
+path the framebuffer takes on a machine that has one.
+
+Device memory, not cacheable, so a write reaches memory on its own. That is
+not a detail: the next thing to happen may be the reset that ends the boot,
+this region is the only one that survives it, and a report still sitting in
+a dirty cache line is a report that was never made.
+
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -586,6 +586,22 @@
+ 
+ 	boot_progress_stage("arm_vm_init enter");
+ 	arm_vm_init(xmaxmem, args);
++	/*
++	 * The log region is reachable again from here.
++	 *
++	 * It stopped being reachable partway through the call above, when the
++	 * tables the kernel builds for real replaced the bootstrap ones, which
++	 * do not map it. This is the first point at which the kernel can make a
++	 * mapping of its own: its physical map is bootstrapped by the end of
++	 * that call, and the early allocator this goes through needs nothing
++	 * more than that.
++	 *
++	 * Mapped as device memory, so a write reaches memory by itself. That
++	 * matters because the next thing to happen may be the reset that ends
++	 * the boot, and this region is the only one that survives it.
++	 */
++	stallion_log_reattach(ml_io_map_unmappable(0xFD5FF000, 0x200000, VM_WIMG_IO));
++
+ 	boot_progress_stage("arm_vm_init returned");
+ 
+ 	if (debug_boot_arg) {
+--- a/pexpert/pexpert/pexpert.h
++++ b/pexpert/pexpert/pexpert.h
+@@ -164,6 +164,7 @@
+ void stallion_log_begin(uint64_t physical_base, uint64_t virtual_base, const void *header);
+ void stallion_log_panic(uint64_t caller, const char *message);
+ void stallion_log_detach(void);
++void stallion_log_reattach(uintptr_t address);
+ 
+ void PE_init_printf(
+ 	boolean_t vm_initialized);

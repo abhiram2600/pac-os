@@ -1,0 +1,171 @@
+kernel: start_first_cpu
+kernel: bootstrap tables built
+kernel: about to enable the MMU
+kernel: translation is on
+stallion: kernel reached arm_init
+tunables
+timeouts
+locks
+arm_vm_init enter
+arm_vm_init returned
+kprintf
+Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
+vm_mem_bootstrap
+pmap_steal
+pmap_startup() init/release time: 18325 microsec
+pmap_startup() 93820 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 93820 free pages, 37252 wired pages
+VM bootstrap: 30 maps, 128 entries and 16 nodes available
+Enable all vm_debug options with boot-arg vm_debug=1
+kmem
+Maximum number of VM swap files: 5
+bsd_pageable            : 0xfffffff0380e5000 - 0xfffffff03a227000 (33M)
+compressor              : 0xfffffff03a227000 - 0xfffffff19a2d8000 (5G)
+mb                      : 0xfffffff19a2d8000 - 0xfffffff19e2d8000 (64M)
+kmem_data_private_range : 0xfffffff19e2d8000 - 0xfffffff3872c8000 (7G)
+ipc_kernel_map          : 0xfffffff3872c8000 - 0xfffffff3892c8000 (32M)
+zone_meta               : 0xfffffff3892c8000 - 0xfffffff38d400000 (65M)
+kmem_data_shared_range  : 0xfffffff38d400000 - 0xfffffff5763f0000 (7G)
+ipc_kernel_copy_map     : 0xfffffff5763f0000 - 0xfffffff576bf0000 (8M)
+kmem_io                 : 0xfffffff576bf0000 - 0xfffffff5b6bf0000 (1024M)
+zones                   : 0xfffffff5b6bf0000 - 0xfffffff9b6bf0000 (16G)
+kmem_ptr_range_0        : 0xfffffff9b6bf0000 - 0xfffffffb9fbe0000 (7G)
+bufferhdr               : 0xfffffffb9fbe0000 - 0xfffffffb9fcfc000 (1136K)
+gIOKitPageableFixed     : 0xfffffffb9fcfc000 - 0xfffffffbffcfc000 (1536M)
+vm: "vm_compressor_mode" is 4
+zalloc
+Unable to find vm tag  for btlog
+zone_init: map VM    0xfffffff5b6bf0000:0xfffffff650588000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff650588000:0xfffffff6838c5000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff6838c5000:0xfffffff71d25e000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff71d25e000:0xfffffff7b6bf7000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff7b6bf7000:0xfffffff850590000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff850590000:0xfffffff8e9f29000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff8e9f29000:0xfffffff9b6bf0000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff3892d8000:0xfffffff38d2d8000 (64M)
+zone_init: metabits  0xfffffff38d2d8000:0xfffffff38d3f0000 (1120K)
+zone_init: extra     0:0 (0B)
+VM bootstrap done: 28 maps, 104 entries and 12 nodes left
+atm_init
+ktrace
+percpu
+sched
+standard timeslicing quantum is 10000 us
+standard background quantum is 2500 us
+event
+codesigning
+oslog
+Long logs support configured: size: 16384
+Firehose configured: 16 chunks, 8 io pages
+OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+OSLog stream verification: 0
+Log queues configured: slot count: 72, per-slot size: 32768, total size: 2359296
+UBSan minimal runtime init
+trap_telemetry_init
+[trap_telemetry] trap_telemetry_init
+console_init
+stackshot_init
+mac_policy_init
+mach_ipc
+mig_table_max_displ = 90 mach_kobj_count = 381
+PMAP_ACTIVATE_KERNEL
+mapping_free_prime
+machine_init
+debug_log_init: Error!! gPanicBase is still not initialized
+thread_machine_init_template
+clock_init
+thread_group_init
+coalitions_init
+code_signing_init
+task_init
+thread_init
+restartable_init
+workq_init
+turnstiles_init
+page_worker_init
+mach_init_activity_id
+exception_init
+sfi_init
+kernel_thread_create
+load_context - done
+idle_thread_create
+sched_startup
+thread_daemon_init
+thread_call
+thread_bind
+mapping_adjust
+clock_service_create
+kdp_init
+debug_log_init: Error!! gPanicBase is still not initialized
+Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+sysctl
+PE_init_iokit
+iBoot version: 
+iBoot Stage 2 version: 
+IONVRAM.cpp:start:1447 - ...
+IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
+IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
+IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x800, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
+IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x800, _systemSize 0
+IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
+early_boot
+memory outside the span: 0 pages adopted, 0 refused
+vm: creating swapout thread
+vm: creating swapfile creation thread
+vm: creating swapfile GC thread
+lockdown_mode: lockdown mode in nvram is off
+mac_policy_initmach
+Darwin Image4 Extension Version 7.0.0: Fri Oct 30 01:13:25 PDT 2026; root:AppleImage4-374~17088/AppleImage4/RELEASE_ARM64E
+calling mpo_policy_init for AppleImage4
+Security policy loaded: AppleImage4 hooks (AppleImage4)
+AppleImage4: no legacy blob present
+AppleImage4: magazine[pdmg]: failed to read nonce slot data: 2
+AppleImage4: magazine[cptx]: failed to read nonce slot data: 2
+AppleImage4: magazine[dvdi]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1bt]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ab]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1gn]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1sm]: failed to read nonce slot data: 2
+AppleImage4: magazine[d1ma]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ge]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1er]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ai]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1al]: failed to read nonce slot data: 2
+AppleImage4: root power domain not yet available: 19
+AMFI: UDID support enabled: 2
+AMFI: queried model name from device tree: Mac17,11
+calling mpo_policy_init for AMFI
+Security policy loaded: Apple Mobile File Integrity (AMFI)
+calling mpo_policy_init for Sandbox
+Security policy loaded: Seatbelt sandbox policy (Sandbox)
+calling mpo_policy_init for Quarantine
+Security policy loaded: Quarantine policy (Quarantine)
+ASP: initializing bastion sandbox callback
+calling mpo_policy_init for EndpointSecurity
+Security policy loaded: Endpoint Security Kernel Extension (EndpointSecurity)
+vnguard_policy_init
+calling mpo_policy_init for vnguard
+Security policy loaded: Guarded vnode policy (vnguard)
+dtrace_early_init
+trust_cache_init
+no external trust caches found (segment length is zero)
+OSKextRemoveKextBootstrap
+machine_lockdown
+
+stallion: panic: arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffff9b6c589e0)
+	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff0166d3000
+	  x4:  0x0000000000000001 x5:  0xfffffff9b6c58e08  x6:  0xfffffff0166d3cf8  x7:  0xfffffff9b6c58e08
+	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff00
+panic(cpu 0 caller 0xfffffff00c295778): arm_vm_init.c:1376 Assertion failed: !kva_active || (ppte[i] == ARM_PTE_EMPTY) || ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT)) at pc 0xfffffff00c295068, lr 0xfffffff00bb8f308 (saved state: 0xfffffff9b6c589e0)
+	  x0:  0xfffffff00719f000 x1:  0x00600008801a0683  x2:  0x00000008801a0000  x3:  0xfffffff0166d3000
+	  x4:  0x0000000000000001 x5:  0xfffffff9b6c58e08  x6:  0xfffffff0166d3cf8  x7:  0xfffffff9b6c58e08
+	  x8:  0xfffffff007ebb024 x9:  0xfffffff007200000  x10: 0x0000000000000000  x11: 0xfffffff007200000
+	  x12: 0x0000000000008000 x13: 0x0000000880004000  x14: 0xfffffff007004000  x15: 0x0000000000000001
+	  x16: 0x00000010146a3fb8 x17: 0x0000000000002abe  x18: 0x0000000000000000  x19: 0x0000001879000000
+	  x20: 0x0000000000000060 x21: 0xfffffff00700c000  x22: 0xfffffff0166d3000  x23: 0xfffffff9b6c58df8
+	  x24: 0xfffffff0166d3d00 x25: 0xfffffff0071a0000  x26: 0x0060000000000683  x27: 0xfffffff007010000
+	  x28: 0xfffffff007200000 fp:  0xfffffff9b6c58db0  lr:  0xfffffff00bb8f308  sp:  0xfffffff9b6c58d30
+	  pc:  0xfffffff00c295068 cpsr: 0x80400204         esr: 0x00000000f200bffc  far: 0xfffffffb9fd0b018
+
+MACH Reboot
+PAC-OS trace: SecEntry reached

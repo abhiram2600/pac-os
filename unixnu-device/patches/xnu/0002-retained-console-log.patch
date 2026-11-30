@@ -13,15 +13,15 @@ and no mapping, and works from the first line of C and from inside an
 exception. A warm reset does not clear DRAM, so the firmware that runs next
 can find the buffer and hand the text to the host.
 
-Four call sites. Two are the console: the serial writer, which is where
-kprintf goes when a port exists, and the shared console writer, which is
-where it goes when one does not. Only one of the two records any given
-byte, so nothing is stored twice. The third is the kernel's first C
-function, which records where the kernel was actually placed and leaves a
-mark proving it got that far. The fourth is panic, taken before the kernel's
-own panic machinery runs, because by the time that has finished it may have
-stopped the other cores and taken the display, and the message is the one
-thing worth not losing.
+Three call sites. The first is the serial writer, which is where every
+console character on this board ends up: the kernel is asked to draw its log
+on the panel, and that setting also mirrors each character to the serial
+writer, so one hook there catches both paths and catches each byte once. The
+second is the kernel's first C function, which records where the kernel was
+actually placed and leaves a mark proving it got that far. The third is
+panic, taken before the kernel's own panic machinery runs, because by the
+time that has finished it may have stopped the other cores and taken the
+display, and the message is the one thing worth not losing.
 
 The buffer and the writer are in the board's own hooks archive, not here.
 The Snapdragon port arrived at the same four call sites for the same
@@ -39,28 +39,6 @@ reasons.
  	arm_static_if_init(args);
  
  	/* If kernel integrity is supported, use a constant copy of the boot args. */
---- a/osfmk/console/serial_console.c
-+++ b/osfmk/console/serial_console.c
-@@ -41,6 +41,7 @@
- #include <vm/vm_map.h>
- #include <console/video_console.h>
- #include <console/serial_protos.h>
-+#include <pexpert/pexpert.h>
- #include <kern/startup.h>
- #include <kern/thread.h>
- #include <kern/cpu_data.h>
-@@ -258,6 +259,11 @@
- 
- 	if (c == '\n') {
- 		_cnputc('\r', poll);
-+	}
-+
-+	/* The serial writer already recorded this one; do not store it twice. */
-+	if (idx == VC_CONS_OPS) {
-+		stallion_log_putc(c);
- 	}
- 
- 	cons_ops[idx].putc(c, poll);
 --- a/osfmk/kern/debug.c
 +++ b/osfmk/kern/debug.c
 @@ -1253,6 +1253,17 @@

@@ -213,15 +213,36 @@ stallion_log_unmask (uint64_t state)
 #define STALLION_TRACE_MAX  0x001F0000U
 
 /*
- * Set while the region is still mapped. Cleared by the kernel immediately
- * before it installs the translation tables that no longer map it.
+ * Set while the region is still mapped, and where to find it.
+ *
+ * It starts out as the physical address, which is what the region is before
+ * the kernel's translation is on and what its bootstrap tables map it to
+ * afterwards. That holds until the kernel installs the tables it has built
+ * for real, which map it nowhere; the kernel says when, and reporting stops
+ * there rather than becoming a fault.
+ *
+ * It resumes as soon as the kernel can make a mapping of its own, which is
+ * the moment its memory initialisation returns. Then the address is a
+ * kernel one and the region is device memory, so a write goes straight out
+ * and needs no cache maintenance to survive a reset.
  */
 volatile uint32_t stallion_mirror_live = 1;
+static uintptr_t stallion_trace_at = STALLION_TRACE_BASE;
 
 void
 stallion_log_detach (void)
 {
 	__atomic_store_n (&stallion_mirror_live, 0, __ATOMIC_RELEASE);
+}
+
+void
+stallion_log_reattach (uintptr_t address)
+{
+	if (address == 0) {
+		return;
+	}
+	stallion_trace_at = address;
+	__atomic_store_n (&stallion_mirror_live, 1, __ATOMIC_RELEASE);
 }
 
 static void
@@ -235,8 +256,8 @@ stallion_log_mirror (char byte)
 		return;
 	}
 
-	header = (volatile uint32_t *)STALLION_TRACE_BASE;
-	data = (volatile uint8_t *)(STALLION_TRACE_BASE + 12);
+	header = (volatile uint32_t *)stallion_trace_at;
+	data = (volatile uint8_t *)(stallion_trace_at + 12);
 	if (header[0] != STALLION_TRACE_SIG) {
 		return;
 	}
