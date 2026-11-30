@@ -86,6 +86,13 @@ volume = "STALLION"
 size_mib = 192
 loader = "firmware"
 title = "PAC-OS"
+
+# Hold the menu rather than booting straight into the kernel. The kernel
+# clears the memory the firmware log lives in, so a boot that reaches it
+# comes back with nothing but the fault. Waiting instead lets the full log
+# survive, which is the only way to learn which firmware component an
+# address belongs to. Set back to a few seconds once that is known.
+timeout = 3
 # -v asks the kernel to narrate its startup. vc-text=1 makes it draw that
 # narration on the panel as text, which is the only way to read it on this
 # board: there is no serial port, and the kernel clears the memory our

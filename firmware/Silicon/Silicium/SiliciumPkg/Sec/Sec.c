@@ -56,20 +56,77 @@ UINTN  mPacBootFdt = 0;
 
 #define PAC_FDT_MAGIC   0xD00DFEED
 
-#define PAC_TRACE_BASE  0xFD5FF000ULL
+//
+// Where the log is written, and where it is read from.
+//
+// It is written to memory nothing else owns, so that the kernel cannot
+// erase it, and copied into Android's crash store when something fails,
+// because that store is the only region a later Android boot can read.
+//
+#define PAC_TRACE_BASE  0x9FFE00000ULL
+#define PAC_TRACE_READABLE 0xFD5FF000ULL
 #define PAC_TRACE_SIG   0x43474244U
-#define PAC_TRACE_MAX   0x8000U
+// The same size the serial writer uses, so publishing copies the whole log
+// rather than the first thirty-two kilobytes of it.
+#define PAC_TRACE_MAX   0x001F0000U
 
 VOID
 PacTraceInit (VOID)
 {
   volatile UINT32 *Header = (volatile UINT32 *)(UINTN)PAC_TRACE_BASE;
 
-  Header[0] = PAC_TRACE_SIG;
-  Header[1] = 0;
-  Header[2] = 0;
+  //
+  // Keep what earlier attempts in this power cycle wrote.
+  //
+  // The bootloader retries a failing boot several times before giving up,
+  // and each attempt used to clear this buffer, so what came back was
+  // whichever attempt happened to be last. That made a kernel that ran and
+  // faulted indistinguishable from one that never started, because the
+  // interesting attempt had already been overwritten by a later one.
+  //
+  // Only the first attempt after a cold start clears it, recognised by the
+  // signature being absent. Every attempt marks itself so the boundaries
+  // are readable.
+  //
+  if (Header[0] != PAC_TRACE_SIG) {
+    Header[0] = PAC_TRACE_SIG;
+    Header[1] = 0;
+    Header[2] = 0;
+    WriteBackDataCacheRange ((VOID *)(UINTN)PAC_TRACE_BASE, 12);
+  }
 
-  WriteBackDataCacheRange ((VOID *)(UINTN)PAC_TRACE_BASE, 12);
+  PacTrace ("---- boot attempt ----");
+}
+
+/**
+  Copy the log into the region a later Android boot can read.
+
+  Called when the firmware is about to give up, because until then the log
+  lives where nothing can reach it.
+**/
+VOID
+PacTracePublish (VOID)
+{
+  volatile UINT32  *From = (volatile UINT32 *)(UINTN)PAC_TRACE_BASE;
+  volatile UINT8   *Src  = (volatile UINT8  *)(UINTN)PAC_TRACE_BASE;
+  volatile UINT8   *Dst  = (volatile UINT8  *)(UINTN)PAC_TRACE_READABLE;
+  UINT32            Used;
+  UINT32            Index;
+
+  if (From[0] != PAC_TRACE_SIG) {
+    return;
+  }
+
+  Used = From[1] + 12;
+  if (Used > PAC_TRACE_MAX) {
+    Used = PAC_TRACE_MAX;
+  }
+
+  for (Index = 0; Index < Used; Index++) {
+    Dst[Index] = Src[Index];
+  }
+
+  WriteBackDataCacheRange ((VOID *)(UINTN)PAC_TRACE_READABLE, Used);
 }
 
 VOID
@@ -264,6 +321,10 @@ PacReset (VOID)
   // fire on this SoC, with a count worth roughly a second. A count of 1 with
   // a different divider was not reliably resetting, and falling through to
   // PSCI below scrubs DRAM and loses the log.
+  // Make the log readable before the phone resets; until now it has been
+  // in memory nothing outside the firmware can see.
+  PacTracePublish ();
+
   PacArmWatchdog (750, PAC_WDT_DEADLINE_PRESCALE, PAC_WDT_DEADLINE_DIV);
 
   // Give the watchdog a long time to do its job before considering PSCI.

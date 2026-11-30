@@ -54,7 +54,20 @@ gMemoryDescriptor[] = {
   // above the four gigabyte line, with no vendor reservation anywhere in
   // them. Every carve-out on this phone sits in the low bank, which is left
   // alone.
-  {"DXE Heap High", 0x880000000, 0x180000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+  {"DXE Heap High", 0x880000000, 0x17FE00000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+
+  // Two megabytes at the very top of memory that nothing else may use.
+  //
+  // The firmware's log lives in the region Android's crash store occupies,
+  // which is the only place a later Android boot can read it back from. The
+  // kernel clears that region long before it has anything to say, so a boot
+  // that reaches the kernel returns the fault and nothing leading up to it.
+  //
+  // The log is kept here instead, outside both the firmware's heap and the
+  // memory the kernel is told it owns, and copied into the readable region
+  // only when something goes wrong. The kernel's range in the board device
+  // tree is shortened by the same two megabytes.
+  {"PAC Trace", 0x9FFE00000, 0x00200000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
 
   // Register Regions
   {"Watchdog Timer", 0x10060000, 0x1000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},

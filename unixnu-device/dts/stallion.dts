@@ -25,11 +25,15 @@
      * vendor carve-out. Every reservation on this phone, the bootloader's own
      * region, the debug buffers and the framebuffer among them, sits in the
      * low bank. The three high banks are adjacent and clean, so they are
-     * handed over as one 6 GiB block and the low bank is left alone.
+     * handed over as one block and the low bank is left alone.
+     *
+     * Two megabytes short of six gigabytes, because the top of that range
+     * holds the firmware's log. The kernel clears whatever it is given, and
+     * a log cleared before the kernel has anything to say is no use.
      */
     memory@880000000 {
         device_type = "memory";
-        reg = <0x8 0x80000000 0x1 0x80000000>;
+        reg = <0x8 0x80000000 0x1 0x7fe00000>;
         status = "okay";
     };
 

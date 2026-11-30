@@ -40,3 +40,4 @@
 
 [Guids]
   gEfiEndOfDxeEventGroupGuid
+  gEfiEventExitBootServicesGuid

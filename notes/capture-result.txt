@@ -11,42 +11,108 @@ flashed
 outcome: fastboot:196
 
 === recovering to stock Android ===
-Sending 'boot_a' (65536 KB)                        OKAY [  1.562s]
-Writing 'boot_a'                                   OKAY [  0.200s]
-Finished. Total time: 1.767s
+Sending 'boot_a' (65536 KB)                        OKAY [  1.565s]
+Writing 'boot_a'                                   OKAY [  0.213s]
+Finished. Total time: 1.781s
 stock restored
 android up
 
 === OUR SEC TRACE (pmsg zone) ===
-pmsg-ramoops-0:      271 bytes
+pmsg-ramoops-0:    79630 bytes
 full UEFI log saved to pac-os/notes/uefi-debug-log.txt
 --- last 70 lines ---
-code at fault: F81F852A B5FFFFB3 1400001B AA1F03E8
-Synchronous Exception LR 0xFFFFFFF00BB9E624 ELR 0xF4D4E244 SPSR 0x40000205 ESR 0x0 EC 0x0 FAR 0x0
-sec: EXCEPTION ---
-Synchronous Exception LR 0xFFFFFFF00BB9E624 ELR 0xF4D4E244 SPSR 0x40000205 ESR 0x0 EC 0x0 FAR 0x0
+ End LBA : 9
+ Partition size: 2
+ Start : 8000 End : 9000
+InstallProtocolInterface: 09576E91-6D3F-11D2-8E39-00A0C969723B F3234598
+InstallProtocolInterface: 964E5B21-6459-11D2-8E39-00A0C969723B F31F1030
+InstallProtocolInterface: 8CF2F62C-BC9B-4821-808D-EC9EC421A1A0 F31F10E8
+InstallProtocolInterface: EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 0
+ Index : 2
+ Start LBA : A
+ End LBA : B
+ Partition size: 2
+ Start : A000 End : B000
+InstallProtocolInterface: 09576E91-6D3F-11D2-8E39-00A0C969723B F31F1B98
+InstallProtocolInterface: 964E5B21-6459-11D2-8E39-00A0C969723B F31F12B0
+InstallProtocolInterface: 8CF2F62C-BC9B-4821-808D-EC9EC421A1A0 F31F1368
+InstallProtocolInterface: EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 0
+ Index : 3
+ Start LBA : C
+ End LBA : 33F
+ Partition size: 334
+ Start : C000 End : 33F000
+InstallProtocolInterface: 09576E91-6D3F-11D2-8E39-00A0C969723B F31F1818
+InstallProtocolInterface: 964E5B21-6459-11D2-8E39-00A0C969723B F31F15B0
+InstallProtocolInterface: 8CF2F62C-BC9B-4821-808D-EC9EC421A1A0 F31F1668
+InstallProtocolInterface: EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 0
+Prepare to Free Pool
+InstallProtocolInterface: CE345171-BA0B-11D2-8E4F-00A0C969723B F3234C20
+ BlockSize : 4096 
+ LastBlock : 1 
+InstallProtocolInterface: CE345171-BA0B-11D2-8E4F-00A0C969723B F31F0E20
+ BlockSize : 4096 
+ LastBlock : 1 
+InstallProtocolInterface: CE345171-BA0B-11D2-8E4F-00A0C969723B F31F06A0
+ BlockSize : 4096 
+ LastBlock : 1 
+InstallProtocolInterface: CE345171-BA0B-11D2-8E4F-00A0C969723B F31F03A0
+ BlockSize : 4096 
+ LastBlock : 333 
+ BlockSize : 512 
+ LastBlock : 2CF 
+FSOpen: Open '\EFI\UniXNU\unixnu.toml' Success
+UNIXNU: config: loaded \EFI\UniXNU\unixnu.toml
+UNIXNU: config: 3 entries, 0 drivers, 0 dt patches, 0 acpi tables, 0 slices, 0 kits loaded, 0 skipped
+UNIXNU: ui: graphics 360x808, scale 1, portrait layout, default theme
+UNIXNU: menu: shown 3 entries, default 0 'xnu', timeout 3000 ms, input yes, rotate 0 ms
+Connect ConIn in first WaitForKey in Lazy ConIn mode.
+UNIXNU: menu: timeout, booting default 0
+UNIXNU: boot: entry 'xnu' (PAC-OS)
+UNIXNU: xnu: handing off 0 staged kext(s) to loader
+FSOpen: Open '\EFI\UniXNU\Payloads\kernel.macho' Success
+FSOpen: Open '\EFI\UniXNU\Payloads\kernel.macho.adt' Success
+DARWINBOOT: hand-off to the kernel
+kernel   va 0xFFFFFFF007004000  pa 0x880004000
+entry    pa 0x884B97488
+args     pa 0x888AC8000  window 0x80000000 bytes
+video    base 0xFAC00000  360x808  row 1440 bytes  32 bpp
+entry words 140006F5 D503201F D503201F D503201F
+CurrentEL 1  SCTLR_EL1 0x30D0198D  TCR_EL1 0x280803518
+ID_AA64MMFR0_EL1 0x2100022200101122  (PARange 2, 4 KiB granule supported)
+ID_AA64PFR0_EL1  0x1201111123111111
+Exiting boot services. A green bar across the top
+marks the loader handoff before the kernel branch.
+ 2, 4 KiB granule supported)
+ID_AA64PFR0_EL1  0x1201111123111111
+Exiting boot services. A green bar across the top
+marks the loader handoff before the kerndl branch.
+SecurityDock::LOckType: SOFTWARE_DOCK, Module: 42857F0A-13F2-4B21-8A23-53D3F714B840, Function8 HoCkBapsuleInterface, Output: Lock Capsule Interface
+Capsule InterfAce Locked!!
+MU_CHANGE 161994
+Synchronous Exception LR 0xFFFFFFF00BB9E624 ELR 0xF54450C4 SPSR 0x20000205 ESR 0x0 EC 0x0 FAR 0x0
 
 === BOOTLOADER LOG (console zone), tail ===
-console-ramoops-0:    42245 bytes
-[   7.983166] [I] [AND] padding prepended: 0
-[   7.984445] [I] [AND] vendor ramdisk copy
-[   7.984478] [I] [AND] ramdisk dst addr: 0xffff00008664f20b src addr: 0xffff0000a5931000 size: 0x263baca(40090314)
-[   7.984554] [I] [AND] padding prepended: 5
-[   7.991986] [I] [AND] ramdisk copy
-[   7.992017] [I] [AND] ramdisk dst addr: 0xffff000088c8acda src addr: 0xffff0000a4011000 size: 0x23f7a3(2357155)
-[   7.992097] [I] [AND] padding prepended: 6
-[   7.992568] [I] [AND] Ramdisk load size with padding: 49063043
-[   8.007837] [I] [AND] dpm not merged
-[   8.009339] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
-[   8.020312] [I] [AND] bootmode:
-[   8.020360] [I] [AND] DDR size: 8GiB
-[   8.020388] [I] [AND] DDR Manufacturer: Hynix
-[   8.020557] [I] [AND] ro.misctrl.16kb_before=0
-[   8.020603] [I] [AND] console is disabled
-[   8.020777] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
-[   8.020841] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
-[   8.024127] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
-[   8.050644] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
-[   8.065935] [I] [AND] linux,initrd-start: 0x86000000, linux,initrd-end: 0x88ecb424
+console-ramoops-0:    42301 bytes
+[   7.985128] [I] [AND] padding prepended: 0
+[   7.986409] [I] [AND] vendor ramdisk copy
+[   7.986440] [I] [AND] ramdisk dst addr: 0xffff00008664f20b src addr: 0xffff0000a5931000 size: 0x263baca(40090314)
+[   7.986515] [I] [AND] padding prepended: 5
+[   7.993964] [I] [AND] ramdisk copy
+[   7.993995] [I] [AND] ramdisk dst addr: 0xffff000088c8acda src addr: 0xffff0000a4011000 size: 0x23f7a3(2357155)
+[   7.994070] [I] [AND] padding prepended: 6
+[   7.994543] [I] [AND] Ramdisk load size with padding: 49063043
+[   8.009789] [I] [AND] dpm not merged
+[   8.011289] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
+[   8.022108] [I] [AND] bootmode:
+[   8.022155] [I] [AND] DDR size: 8GiB
+[   8.022183] [I] [AND] DDR Manufacturer: Hynix
+[   8.022354] [I] [AND] ro.misctrl.16kb_before=0
+[   8.022398] [I] [AND] console is disabled
+[   8.022573] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
+[   8.022641] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
+[   8.025712] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
+[   8.052489] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
+[   8.067961] [I] [AND] linux,initrd-start: 0x86000000, linux,initrd-end: 0x88ecb424
 
 done. /Users/abhiram/Documents/pac/pac-os/notes/capture-result.txt

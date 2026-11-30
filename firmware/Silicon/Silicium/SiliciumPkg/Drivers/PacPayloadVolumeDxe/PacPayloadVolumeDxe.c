@@ -322,6 +322,27 @@ PacConnectVolume (
     ));
 }
 
+VOID EFIAPI RamoopsPublishLog (VOID);
+
+/**
+  Make the firmware log readable just before control leaves the firmware.
+
+  Everything the firmware records lives in memory the kernel is not given,
+  so a kernel cannot erase it; but nothing outside the firmware can read
+  that memory either. This is the last moment the firmware runs, so it is
+  where the log gets copied somewhere a later Android boot can retrieve it.
+**/
+STATIC
+VOID
+EFIAPI
+PacExitBootServices (
+  IN EFI_EVENT  Event,
+  IN VOID      *Context
+  )
+{
+  RamoopsPublishLog ();
+}
+
 STATIC
 VOID
 EFIAPI
@@ -432,6 +453,22 @@ PacPayloadVolumeEntry (
                   );
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR, "payload: no end of dxe event! %r\n", Status));
+  }
+
+  //
+  // Publish the log when the firmware is about to hand over, so that a boot
+  // which succeeds in leaving the firmware still leaves its record behind.
+  //
+  Status = gBS->CreateEventEx (
+                  EVT_NOTIFY_SIGNAL,
+                  TPL_NOTIFY,
+                  PacExitBootServices,
+                  NULL,
+                  &gEfiEventExitBootServicesGuid,
+                  &Event
+                  );
+  if (EFI_ERROR (Status)) {
+    DEBUG ((EFI_D_ERROR, "payload: no exit boot services event! %r\n", Status));
   }
 
   return EFI_SUCCESS;

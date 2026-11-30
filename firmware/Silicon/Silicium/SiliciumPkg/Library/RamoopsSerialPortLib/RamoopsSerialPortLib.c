@@ -39,7 +39,12 @@
 // writes its own log there and runs after us on every boot retry, so we
 // must stay in pmsg or our output gets overwritten before it is read.
 //
-#define PAC_TRACE_BASE  0xFD5FF000ULL
+// The same protected region the rest of the firmware logs into, outside
+// both the firmware heap and the memory the kernel is given, so that a boot
+// which reaches the kernel still comes back with everything before the
+// fault. It is copied into the readable region when the firmware gives up.
+#define PAC_TRACE_BASE  0x9FFE00000ULL
+#define PAC_TRACE_READABLE 0xFD5FF000ULL
 #define PAC_TRACE_SIG   0x43474244U
 
 //
@@ -151,4 +156,39 @@ EFIAPI
 SerialPortInitialize ()
 {
   return EFI_SUCCESS;
+}
+
+
+/**
+  Copy the log into the region a later Android boot can read.
+
+  The log is written to memory nothing else owns, so that a kernel cannot
+  erase it. Nothing outside the firmware can read that memory, though, so it
+  has to be copied into the crash store before the firmware hands over or
+  gives up. Copying is cheap and safe to repeat.
+**/
+VOID
+EFIAPI
+RamoopsPublishLog (VOID)
+{
+  volatile UINT32  *Header = (volatile UINT32 *)(UINTN)PAC_TRACE_BASE;
+  volatile UINT8   *Source = (volatile UINT8  *)(UINTN)PAC_TRACE_BASE;
+  volatile UINT8   *Target = (volatile UINT8  *)(UINTN)PAC_TRACE_READABLE;
+  UINT32            Bytes;
+  UINT32            Index;
+
+  if (Header[0] != PAC_TRACE_SIG) {
+    return;
+  }
+
+  Bytes = Header[2] + 12;
+  if (Bytes > PAC_TRACE_MAX) {
+    Bytes = PAC_TRACE_MAX;
+  }
+
+  for (Index = 0; Index < Bytes; Index++) {
+    Target[Index] = Source[Index];
+  }
+
+  WriteBackDataCacheRange ((VOID *)(UINTN)PAC_TRACE_READABLE, Bytes);
 }
