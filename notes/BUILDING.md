@@ -96,3 +96,23 @@ A payload that wrote short is a boot that fails for no visible reason.
 
 Always restore the stock boot image afterwards. The phone has no other way
 back.
+
+## The trust cache
+
+macOS will not run a binary off its own system volume unless that binary is
+in a trust cache. The installer ships one per volume, and the loader does not
+take them as they come: it wants them bundled, a count and then each module
+copied byte for byte, which is what `bundle-ipsw-trust.py` produces.
+
+    python3 scripts/bundle-ipsw-trust.py out.trustcache \
+        out/ipsw/<build>/<os>.dmg.aea.trustcache \
+        out/ipsw/<build>/<systemos>.dmg.aea.trustcache \
+        out/ipsw/<build>/<app>.dmg.trustcache
+
+Then pass the bundle to the payload with `--trust-cache`. Handing the raw
+installer file over instead gets as far as the loader and no further: it
+refuses the whole boot with "Compromised Data" and, before this was written
+down, without saying which of a dozen checks had refused it.
+
+The first module is the static cache; the kernel loads the rest as
+engineering modules. For this build they hold 18568, 144 and 87 binaries.

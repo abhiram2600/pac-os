@@ -1176,6 +1176,19 @@ Boot (
   CpuDeadLoop ();
   return EFI_ABORTED;
 Fail:
+  //
+  // Say why, where a host can read it.
+  //
+  // Everything in this function reports failure by jumping here, and the
+  // reason is in one variable. Without this line a refusal looks exactly
+  // like the kernel never being entered, which is what it looked like.
+  //
+  {
+    CHAR8  Why[160];
+
+    AsciiSPrint (Why, sizeof (Why), "LOADER: giving up with %r", Status);
+    RetainedTraceLine (Why);
+  }
   if (Root != NULL) { Root->Close (Root); }
   if (Image != NULL) { FreePool (Image); }
   if (Tree != NULL) { FreePool (Tree); }
