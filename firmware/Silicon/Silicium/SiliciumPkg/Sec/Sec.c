@@ -63,7 +63,7 @@ UINTN  mPacBootFdt = 0;
 // erase it, and copied into Android's crash store when something fails,
 // because that store is the only region a later Android boot can read.
 //
-#define PAC_TRACE_BASE  0x9FFE00000ULL
+#define PAC_TRACE_BASE  0xFD5FF000ULL
 #define PAC_TRACE_READABLE 0xFD5FF000ULL
 #define PAC_TRACE_SIG   0x43474244U
 // The same size the serial writer uses, so publishing copies the whole log
@@ -113,7 +113,7 @@ PacTracePublish (VOID)
   UINT32            Used;
   UINT32            Index;
 
-  if (From[0] != PAC_TRACE_SIG) {
+  if (From[0] != PAC_TRACE_SIG || PAC_TRACE_BASE == PAC_TRACE_READABLE) {
     return;
   }
 

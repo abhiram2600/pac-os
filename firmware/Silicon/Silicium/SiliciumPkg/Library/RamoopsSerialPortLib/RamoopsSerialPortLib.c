@@ -43,7 +43,7 @@
 // both the firmware heap and the memory the kernel is given, so that a boot
 // which reaches the kernel still comes back with everything before the
 // fault. It is copied into the readable region when the firmware gives up.
-#define PAC_TRACE_BASE  0x9FFE00000ULL
+#define PAC_TRACE_BASE  0xFD5FF000ULL
 #define PAC_TRACE_READABLE 0xFD5FF000ULL
 #define PAC_TRACE_SIG   0x43474244U
 
@@ -177,7 +177,7 @@ RamoopsPublishLog (VOID)
   UINT32            Bytes;
   UINT32            Index;
 
-  if (Header[0] != PAC_TRACE_SIG) {
+  if (Header[0] != PAC_TRACE_SIG || PAC_TRACE_BASE == PAC_TRACE_READABLE) {
     return;
   }
 

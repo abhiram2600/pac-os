@@ -1125,8 +1125,10 @@ Boot (
       CpuDeadLoop ();
     }
     Status = gBS->ExitBootServices (mImage, Key);
+    DEBUG ((DEBUG_ERROR, "DARWINBOOT: exit boot services returned %r\n", Status));
     if (!EFI_ERROR (Status)) {
       if (Excluded == NULL) {
+        DEBUG ((DEBUG_ERROR, "DARWINBOOT: entering the kernel, no excluded ranges\n"));
         DarwinEnter (ArgsAddress, Address + Kernel.Entry - Kernel.Base, Address, WindowSize, Video[0], Video[2] * Video[4]);
         CpuDeadLoop ();
       }
@@ -1138,6 +1140,7 @@ Boot (
         Cursor = DarwinRangeBase (Excluded, Index) + DarwinRangeSize (Excluded, Index);
       }
       if (Address + WindowSize > Cursor) { DarwinFlush (Cursor, Address + WindowSize - Cursor); }
+      DEBUG ((DEBUG_ERROR, "DARWINBOOT: flushed %u excluded range(s), entering the kernel\n", (UINT32)ExcludedCount));
       DarwinEnter (ArgsAddress, Address + Kernel.Entry - Kernel.Base, Address, HeadSize, Video[0], Video[2] * Video[4]);
       CpuDeadLoop ();
     }

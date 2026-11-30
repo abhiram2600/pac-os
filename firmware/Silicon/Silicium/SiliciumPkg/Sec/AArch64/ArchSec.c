@@ -13,7 +13,7 @@ SecCommonExceptionEntry (
   IN UINT32 Type,
   IN UINTN  LR)
 {
-  CHAR8 Buffer[100];
+  CHAR8 Buffer[200];
   UINTN CharCount;
 
   // Set Exception Message
@@ -32,41 +32,45 @@ SecCommonExceptionEntry (
         UINT64  Elr;
         UINT64  Spsr;
 
-        __asm__ volatile ("mrs %0, esr_el1"  : "=r" (Esr));
-        __asm__ volatile ("mrs %0, far_el1"  : "=r" (Far));
-        __asm__ volatile ("mrs %0, elr_el1"  : "=r" (Elr));
-        __asm__ volatile ("mrs %0, spsr_el1" : "=r" (Spsr));
+        UINT64  Level;
 
         //
-        // What is actually at the faulting address. An undefined instruction
-        // can mean the processor does not implement it, or that execution
-        // reached memory holding no code at all, and the two look identical
-        // until the bytes are read. Zeroes mean the jump was the mistake,
-        // not the instruction.
+        // Read the registers of the level the exception was taken at.
         //
-        {
-          UINT32  *At = (UINT32 *)(UINTN)Elr;
-          CHAR8    Words[96];
+        // An exception from EL1 can be routed to EL2, and then the EL1
+        // copies hold whatever was left in them from some earlier event.
+        // Reading those gave a syndrome of zero, a fault address of zero
+        // and an instruction pointer aimed at an instruction that cannot
+        // fault, and every one of those readings was believed for a while.
+        //
+        UINT64  Mpidr;
 
-          AsciiSPrint (
-            Words,
-            sizeof (Words),
-            "code at fault: %08x %08x %08x %08x\n",
-            At[0], At[1], At[2], At[3]
-            );
-          PacTrace (Words);
+        __asm__ volatile ("mrs %0, CurrentEL" : "=r" (Level));
+        __asm__ volatile ("mrs %0, mpidr_el1" : "=r" (Mpidr));
+
+        if (((Level >> 2) & 3) == 2) {
+          __asm__ volatile ("mrs %0, esr_el2"  : "=r" (Esr));
+          __asm__ volatile ("mrs %0, far_el2"  : "=r" (Far));
+          __asm__ volatile ("mrs %0, elr_el2"  : "=r" (Elr));
+          __asm__ volatile ("mrs %0, spsr_el2" : "=r" (Spsr));
+        } else {
+          __asm__ volatile ("mrs %0, esr_el1"  : "=r" (Esr));
+          __asm__ volatile ("mrs %0, far_el1"  : "=r" (Far));
+          __asm__ volatile ("mrs %0, elr_el1"  : "=r" (Elr));
+          __asm__ volatile ("mrs %0, spsr_el1" : "=r" (Spsr));
         }
 
         CharCount = AsciiSPrint (
                       Buffer,
                       sizeof (Buffer),
-                      "Synchronous Exception LR 0x%llx ELR 0x%llx SPSR 0x%llx ESR 0x%llx EC 0x%x FAR 0x%llx\n",
-                      LR,
+                      "Sync at EL%u core 0x%llx: ELR 0x%llx ESR 0x%llx EC 0x%x FAR 0x%llx SPSR 0x%llx\n",
+                      (UINT32)((Level >> 2) & 3),
+                      Mpidr & 0xFFFFFF,
                       Elr,
-                      Spsr,
                       Esr,
                       (UINT32)((Esr >> 26) & 0x3F),
-                      Far
+                      Far,
+                      Spsr
                       );
       }
 

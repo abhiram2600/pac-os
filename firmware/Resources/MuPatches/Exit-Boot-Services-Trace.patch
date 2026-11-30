@@ -1,0 +1,62 @@
+Say which step of leaving boot services was reached.
+
+Leaving boot services is several distinct actions, and when one of them
+faults the firmware stops with nothing to say: the call never returns, so
+the caller cannot report it either. These lines name each step as it
+completes, turning a silent stop into a location.
+
+Diagnostic only, for bring-up on a board where the firmware is the only
+thing that can still speak.
+
+--- a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
++++ b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+@@ -793,14 +793,17 @@
+ 
+   //
+   // Disable Timer
+   //
++  DEBUG ((DEBUG_ERROR, "EBS: timer off\n"));
+   gTimer->SetTimerPeriod (gTimer, 0);
++  DEBUG ((DEBUG_ERROR, "EBS: timer off done\n"));
+ 
+   //
+   // Terminate memory services if the MapKey matches
+   //
+   Status = CoreTerminateMemoryMap (MapKey);
++  DEBUG ((DEBUG_ERROR, "EBS: memory map terminated %r\n", Status));
+   if (EFI_ERROR (Status)) {
+     //
+     // Notify other drivers that ExitBootServices fail
+     //
+@@ -813,8 +816,9 @@
+   //
+   // Notify other drivers that we are exiting boot services.
+   //
+   CoreNotifySignalList (&gEfiEventExitBootServicesGuid);
++  DEBUG ((DEBUG_ERROR, "EBS: drivers notified\n"));
+ 
+   //
+   // Report that ExitBootServices() has been called
+   //
+@@ -823,8 +827,9 @@
+     (EFI_SOFTWARE_EFI_BOOT_SERVICE | EFI_SW_BS_PC_EXIT_BOOT_SERVICES)
+     );
+ 
+   MemoryProtectionExitBootServicesCallback ();
++  DEBUG ((DEBUG_ERROR, "EBS: memory protection settled\n"));
+ 
+   //
+   // Disable interrupt of Debug timer.
+   //
+@@ -832,9 +837,11 @@
+ 
+   //
+   // Disable CPU Interrupts
+   //
++  DEBUG ((DEBUG_ERROR, "EBS: disabling interrupts\n"));
+   gCpu->DisableInterrupt (gCpu);
++  DEBUG ((DEBUG_ERROR, "EBS: interrupts off\n"));
+ 
+   //
+   // Clear the non-runtime values of the EFI System Table
+   //

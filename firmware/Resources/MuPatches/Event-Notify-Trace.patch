@@ -1,0 +1,24 @@
+Name each event callback as it is called.
+
+A callback that faults takes the firmware down with it and leaves no
+indication of which one it was: the caller never returns, so nothing
+further is printed. Printing the address before and after each call
+turns that into a name, because the address can be matched against the
+driver load addresses already in the log.
+
+Diagnostic only, for bring-up.
+
+--- a/MdeModulePkg/Core/Dxe/Event/Event.c
++++ b/MdeModulePkg/Core/Dxe/Event/Event.c
+@@ -190,9 +190,11 @@
+         DEBUG ((DEBUG_EVENT, "Run Event Group Notify: %g (%p)\n", &Event->EventGroup, Event->NotifyFunction));
+       }
+     }
+ 
++    DEBUG ((DEBUG_ERROR, "EVT: calling %p\n", Event->NotifyFunction));
+     Event->NotifyFunction (Event, Event->NotifyContext);
++    DEBUG ((DEBUG_ERROR, "EVT: returned from %p\n", Event->NotifyFunction));
+ 
+     //
+     // Check for next pending event
+     //

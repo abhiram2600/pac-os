@@ -68,4 +68,8 @@ ASM_FUNC(DarwinEnter)
   tlbi vmalle1
   dsb sy
   isb
+  // Read the counter the kernel reads first, from here, with translation
+  // already off. If this traps, the loss of permission happens inside this
+  // routine; if it does not, the kernel loses it after the branch.
+  mrs x9, cntpct_el0
   br x1

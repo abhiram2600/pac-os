@@ -340,6 +340,22 @@ PacExitBootServices (
   IN VOID      *Context
   )
 {
+  //
+  // Can this level still read the counter the kernel reads first?
+  //
+  // Permission for it is granted once, on the way down from EL2, and the
+  // firmware can read it immediately afterwards. The kernel cannot. This
+  // narrows where it is lost: if the read works here it survives all of
+  // the firmware and is lost at the handoff, and if it traps here the
+  // firmware itself loses it somewhere earlier.
+  //
+  {
+    UINT64  Counter;
+
+    __asm__ volatile ("isb; mrs %0, cntpct_el0" : "=r" (Counter));
+    DEBUG ((EFI_D_ERROR, "ebs: counter still readable here, 0x%lx\n", Counter));
+  }
+
   RamoopsPublishLog ();
 }
 
