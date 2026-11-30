@@ -74,7 +74,10 @@ enum : uint32_t {
 	kRegionTable    = 1024,  // within the descriptor
 	kData           = 8192,
 	kSectorBytes    = 4096,
-	kTotalBytes     = 16384,
+	// How many sectors one command carries. Eight keeps the whole area
+	// inside a single allocation and is more than anything here asks for.
+	kDataSectors    = 8,
+	kTotalBytes     = kData + kDataSectors * kSectorBytes,
 };
 
 // The logical unit the system volume lives on. The stock Android kernel is
@@ -108,111 +111,156 @@ void report (const char *what)
 }
 
 /*
- * Read one sector and say what happened.
+ * The controller, once, and the one command this needs.
  *
- * Called once, from the point in startup where the kernel has a virtual
- * memory system and IOKit but has not yet started looking for a root
- * volume. Nothing here is on a path anything else depends on, so a failure
- * reports itself and returns rather than stopping the boot: the question
- * being asked is whether this works at all.
+ * Kept in one place rather than set up per read: the controller is mapped
+ * once, the transfer area is allocated once, and every read reuses the same
+ * command slot. One slot is enough for everything here, which all happens
+ * before the system is doing anything else, and it keeps the part that has
+ * to be right small.
  */
-extern "C" void
-stallion_ufs_probe (void)
+namespace {
+
+struct Transport {
+	uintptr_t                  hc;
+	IOMemoryMap               *registerMap;
+	IOBufferMemoryDescriptor  *dma;
+	uint8_t                   *area;
+	uint64_t                   areaPhysical;
+	bool                       ready;
+};
+
+Transport gTransport;
+
+bool transportStart (char *line, size_t lineSize)
 {
-	char line[220];
+	if (gTransport.ready) {
+		return true;
+	}
 
 	IODeviceMemory *registers = IODeviceMemory::withRange (kControllerBase, kControllerSize);
 	if (registers == nullptr) {
 		report ("UFS: could not describe the controller registers");
-		return;
+		return false;
 	}
-	IOMemoryMap *registerMap = registers->map ();
+	gTransport.registerMap = registers->map ();
 	registers->release ();
-	if (registerMap == nullptr) {
+	if (gTransport.registerMap == nullptr) {
 		report ("UFS: could not map the controller registers");
-		return;
+		return false;
 	}
-	const uintptr_t hc = registerMap->getVirtualAddress ();
+	gTransport.hc = gTransport.registerMap->getVirtualAddress ();
 
-	const uint32_t capabilities = read32 (hc, kRegCapabilities);
-	const uint32_t version = read32 (hc, kRegVersion);
-	const uint32_t status = read32 (hc, kRegHostStatus);
-	const uint32_t enabled = read32 (hc, kRegHostEnable);
+	const uint32_t capabilities = read32 (gTransport.hc, kRegCapabilities);
+	const uint32_t version = read32 (gTransport.hc, kRegVersion);
+	const uint32_t status = read32 (gTransport.hc, kRegHostStatus);
+	const uint32_t enabled = read32 (gTransport.hc, kRegHostEnable);
 
-	snprintf (line, sizeof (line),
+	snprintf (line, lineSize,
 	          "UFS: kernel sees version %x.%x, enable %u, status %08x, capabilities %08x",
 	          (version >> 8) & 0xFF, (version >> 4) & 0xF, enabled & 1, status, capabilities);
 	report (line);
 
-	// Device present, request list ready, and the controller enabled. The
-	// firmware leaves all three standing; if any is missing then something
-	// between it and here has taken the controller down, and that is a
-	// different problem from anything this code could work around.
+	// Device present, request list ready, controller enabled. The firmware
+	// leaves all three standing; if any is missing then something between
+	// it and here has taken the controller down, which is a different
+	// problem from anything this code could work around.
 	if (((enabled & 1) == 0) || ((status & 1) == 0) || ((status & 2) == 0)) {
 		report ("UFS: the controller is not in the state the firmware left it in");
-		registerMap->release ();
-		return;
+		return false;
 	}
 
 	// One contiguous, page-aligned area for the request list, the command
-	// descriptor and the data. The controller addresses it physically and
-	// this chip's controller is coherent with the caches, so there is no
-	// cache maintenance to do around a transfer.
-	IOBufferMemoryDescriptor *dma =
+	// descriptor and the data. The controller addresses it physically, and
+	// this controller is coherent with the caches, so there is no cache
+	// maintenance to do around a transfer.
+	gTransport.dma =
 		IOBufferMemoryDescriptor::inTaskWithPhysicalMask (kernel_task,
 		                                                  uint32_t (kIOMemoryPhysicallyContiguous) |
 		                                                  uint32_t (kIODirectionInOut),
 		                                                  kTotalBytes, ~4095ULL);
-	if (dma == nullptr) {
+	if (gTransport.dma == nullptr) {
 		report ("UFS: could not allocate a transfer area");
-		registerMap->release ();
-		return;
+		return false;
 	}
-	if (dma->prepare () != kIOReturnSuccess) {
+	if (gTransport.dma->prepare () != kIOReturnSuccess) {
 		report ("UFS: could not prepare the transfer area");
-		dma->release ();
-		registerMap->release ();
-		return;
+		return false;
 	}
 
-	uint8_t *const area = reinterpret_cast<uint8_t *> (dma->getBytesNoCopy ());
+	gTransport.area = reinterpret_cast<uint8_t *> (gTransport.dma->getBytesNoCopy ());
 	IOByteCount segmentLength = 0;
-	const uint64_t areaPhysical = dma->getPhysicalSegment (0, &segmentLength, 0);
-	if ((area == nullptr) || (areaPhysical == 0) || (segmentLength < kTotalBytes)) {
+	gTransport.areaPhysical = gTransport.dma->getPhysicalSegment (0, &segmentLength, 0);
+	if ((gTransport.area == nullptr) || (gTransport.areaPhysical == 0) || (segmentLength < kTotalBytes)) {
 		report ("UFS: the transfer area is not one contiguous piece");
-		dma->complete ();
-		dma->release ();
-		registerMap->release ();
-		return;
+		return false;
 	}
-	memset (area, 0, kTotalBytes);
+	memset (gTransport.area, 0, kTotalBytes);
 
-	const uint64_t descriptorPhysical = areaPhysical + kDescriptor;
-	const uint64_t dataPhysical = areaPhysical + kData;
+	// Point the controller at a request list of our own. It has to be
+	// stopped while the base changes, and the slot cleared, or it may act on
+	// whatever the previous owner left behind.
+	write32 (gTransport.hc, kRegListRunStop, 0);
+	write32 (gTransport.hc, kRegListBaseLow, uint32_t (gTransport.areaPhysical));
+	write32 (gTransport.hc, kRegListBaseHigh, uint32_t (gTransport.areaPhysical >> 32));
+	write32 (gTransport.hc, kRegListClear, ~1U);
+	write32 (gTransport.hc, kRegListRunStop, 1);
+	write32 (gTransport.hc, kRegInterruptStat, read32 (gTransport.hc, kRegInterruptStat));
 
-	// The command packet: read, on the system's logical unit, expecting one
-	// sector, with a ten-byte command block addressing sector zero.
-	uint8_t *const descriptor = area + kDescriptor;
+	snprintf (line, lineSize, "UFS: request list installed at 0x%llx",
+	          (unsigned long long)gTransport.areaPhysical);
+	report (line);
+
+	gTransport.ready = true;
+	return true;
+}
+
+// One command: read `sectors` sectors starting at `lba` into the transfer
+// area. Returns the controller's outcome and the device's status through
+// `outcome` and `scsiStatus`, and true only when both say the transfer
+// happened.
+bool transportReadOnce (uint64_t lba, uint32_t sectors, uint32_t *outcome, uint32_t *scsiStatus,
+                        uint32_t *shortBy, unsigned *microseconds)
+{
+	*outcome = 0xFF;
+	*scsiStatus = 0xFF;
+	*shortBy = 0;
+	*microseconds = 0;
+
+	if (!gTransport.ready || !sectors || (sectors > kDataSectors) || (lba > 0xFFFFFFFFULL)) {
+		return false;
+	}
+
+	const uint32_t bytes = sectors * uint32_t (kSectorBytes);
+	const uint64_t descriptorPhysical = gTransport.areaPhysical + kDescriptor;
+	const uint64_t dataPhysical = gTransport.areaPhysical + kData;
+	uint8_t *const descriptor = gTransport.area + kDescriptor;
+
+	memset (descriptor, 0, kDescriptorSize);
 	descriptor[0] = 0x01;            // a command
 	descriptor[1] = 0x40;            // data comes from the device
 	descriptor[2] = kLogicalUnit;
 	descriptor[3] = 0;               // task tag: our only slot
-	putBigEndian32 (descriptor + 12, kSectorBytes);
+	putBigEndian32 (descriptor + 12, bytes);
 	descriptor[16] = 0x28;           // READ(10)
-	descriptor[16 + 7] = 0;          // one sector
-	descriptor[16 + 8] = 1;
+	descriptor[16 + 2] = uint8_t (lba >> 24);
+	descriptor[16 + 3] = uint8_t (lba >> 16);
+	descriptor[16 + 4] = uint8_t (lba >> 8);
+	descriptor[16 + 5] = uint8_t (lba);
+	descriptor[16 + 7] = uint8_t (sectors >> 8);
+	descriptor[16 + 8] = uint8_t (sectors);
 
 	// One region of memory for the data to land in.
 	uint32_t *const table = reinterpret_cast<uint32_t *> (descriptor + kRegionTable);
 	table[0] = uint32_t (dataPhysical);
 	table[1] = uint32_t (dataPhysical >> 32);
 	table[2] = 0;
-	table[3] = kSectorBytes - 1;     // the hardware counts the last byte, not the length
+	table[3] = bytes - 1;            // the hardware counts the last byte, not the length
 
-	// The request descriptor. Field order here follows a working driver for
-	// this standard rather than the specification's prose, which reads the
-	// other way round for the two packed pairs below.
-	uint32_t *const request = reinterpret_cast<uint32_t *> (area + kListOffset);
+	// The request descriptor. Field order follows a working driver for this
+	// standard rather than the specification's prose, which reads the other
+	// way round for the two packed pairs below.
+	uint32_t *const request = reinterpret_cast<uint32_t *> (gTransport.area + kListOffset);
 	request[0] = 0x10000000U | (2U << 25);   // a storage command, data to the host
 	request[1] = 0;
 	request[2] = 0x0F;                       // the controller overwrites this with the outcome
@@ -223,67 +271,249 @@ stallion_ufs_probe (void)
 	request[7] = 1U | ((kRegionTable >> 2) << 16);
 	__asm__ volatile ("dsb sy" ::: "memory");
 
-	// Point the controller at our list. It has to be stopped while the base
-	// changes, and the slot cleared, or it may act on whatever the previous
-	// owner left behind.
-	write32 (hc, kRegListRunStop, 0);
-	write32 (hc, kRegListBaseLow, uint32_t (areaPhysical));
-	write32 (hc, kRegListBaseHigh, uint32_t (areaPhysical >> 32));
-	write32 (hc, kRegListClear, ~1U);
-	write32 (hc, kRegListRunStop, 1);
-	write32 (hc, kRegInterruptStat, read32 (hc, kRegInterruptStat));
+	write32 (gTransport.hc, kRegListDoorbell, 1);
 
-	snprintf (line, sizeof (line), "UFS: request list installed at 0x%llx, data at 0x%llx",
-	          (unsigned long long)areaPhysical, (unsigned long long)dataPhysical);
-	report (line);
-
-	write32 (hc, kRegListDoorbell, 1);
-
-	// Wait for the slot to clear. Polling, not interrupts: this runs once,
-	// early, and a command on this controller takes microseconds.
+	// Polling, not interrupts: these reads all happen before the system is
+	// doing anything else, and a command on this controller takes tens of
+	// microseconds.
 	unsigned waited = 0;
-	while ((read32 (hc, kRegListDoorbell) & 1) != 0) {
+	while ((read32 (gTransport.hc, kRegListDoorbell) & 1) != 0) {
 		if (waited >= 2000000) {
-			snprintf (line, sizeof (line),
-			          "UFS: the command never completed, status %08x, interrupts %08x",
-			          read32 (hc, kRegHostStatus), read32 (hc, kRegInterruptStat));
-			report (line);
-			// The controller may still own the memory, so it is not freed.
-			registerMap->release ();
-			return;
+			return false;
 		}
 		IODelay (10);
 		waited += 10;
 	}
+	*microseconds = waited;
 
-	const uint32_t outcome = reinterpret_cast<volatile uint32_t *> (area + kListOffset)[2] & 0xFF;
+	*outcome = reinterpret_cast<volatile uint32_t *> (gTransport.area + kListOffset)[2] & 0xFF;
 	const uint8_t *const response = descriptor + kResponse;
-	const uint8_t *const sector = area + kData;
+	*scsiStatus = response[7];
 
-	snprintf (line, sizeof (line),
-	          "UFS: command done in %u us, outcome %u, response %02x, status %02x",
-	          waited, outcome, response[0], response[7]);
-	report (line);
+	// What the device says it did not transfer. A command can succeed and
+	// still move less than was asked for, and a caller that only looks at
+	// the status sees a short read as a good one, with whatever was already
+	// in the buffer standing in for the rest.
+	const uint32_t residual = (uint32_t (response[12]) << 24) | (uint32_t (response[13]) << 16) |
+	                          (uint32_t (response[14]) << 8) | response[15];
+	*shortBy = residual;
 
-	snprintf (line, sizeof (line),
-	          "UFS: sector 0 begins %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x",
-	          sector[0], sector[1], sector[2], sector[3],
-	          sector[4], sector[5], sector[6], sector[7],
-	          sector[8], sector[9], sector[10], sector[11],
-	          sector[12], sector[13], sector[14], sector[15]);
-	report (line);
+	return (*outcome == 0) && (*scsiStatus == 0) && (response[0] == 0x21) && (residual == 0);
+}
 
-	// The partition table of this phone starts with a protective record
-	// whose last two bytes are fixed, and the sector after it names itself.
-	// Saying so here turns "a command succeeded" into "the right bytes
-	// arrived", which is the only version of this worth believing.
-	if ((outcome == 0) && (response[7] == 0) && (sector[510] == 0x55) && (sector[511] == 0xAA)) {
-		report ("UFS: this is the phone's own partition table. The kernel can read the disk.");
-	} else if (outcome == 0) {
-		report ("UFS: the command succeeded but the bytes are not a partition table");
+}
+
+/*
+ * Read sectors from the disk into a caller's buffer.
+ *
+ * Sectors are 4096 bytes here, which is what this phone's partition table is
+ * written in. The caller's buffer need not be contiguous or aligned: the
+ * transfer lands in this driver's own area and is copied out, which costs a
+ * copy and removes every question about what the controller is allowed to
+ * write into.
+ */
+extern "C" int
+stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination)
+{
+	char line[200];
+
+	if (!destination || !sectors) {
+		return 0;
+	}
+	if (!transportStart (line, sizeof (line))) {
+		return 0;
 	}
 
-	dma->complete ();
-	dma->release ();
-	registerMap->release ();
+	uint8_t *out = reinterpret_cast<uint8_t *> (destination);
+	while (sectors) {
+		// One sector per command, for now.
+		//
+		// Asking for several in one command does not work yet: the device
+		// reports that it transferred all of them and leaves nothing
+		// outstanding, and only the first arrives. Something about how
+		// several sectors are described to it is wrong, and until that is
+		// understood a command that carries one sector is correct, which
+		// matters more here than it is slow. Everything this reads today is
+		// a handful of sectors.
+		const uint32_t chunk = 1;
+		uint32_t outcome = 0;
+		uint32_t scsiStatus = 0;
+		uint32_t shortBy = 0;
+		unsigned microseconds = 0;
+
+		if (!transportReadOnce (lba, chunk, &outcome, &scsiStatus, &shortBy, &microseconds)) {
+			snprintf (line, sizeof (line),
+			          "UFS: read of %u sectors at %llu failed, outcome %u, status %02x, short by %u",
+			          chunk, (unsigned long long)lba, outcome, scsiStatus, shortBy);
+			report (line);
+			return 0;
+		}
+		memcpy (out, gTransport.area + kData, chunk * size_t (kSectorBytes));
+		out += chunk * size_t (kSectorBytes);
+		lba += chunk;
+		sectors -= chunk;
+	}
+	return 1;
+}
+
+/*
+ * Find a partition by name.
+ *
+ * The root volume has to be read from somewhere, and the only thing that
+ * says where is the partition table on the disk. This reads it the way
+ * anything else would: the header, checked by its signature, then the entry
+ * array it points at, and the names are compared as the table stores them,
+ * sixteen bits to a character.
+ *
+ * Deliberately not a general parser. It does not check the table's
+ * checksums or fall back to the copy at the end of the disk, because the
+ * firmware has already read this disk successfully several times by the
+ * point this runs; if the table were damaged that would have failed first.
+ */
+extern "C" int
+stallion_ufs_find_partition (const char *wanted, uint64_t *firstLba, uint64_t *lastLba)
+{
+	// The largest entry array this will look at: the table on this phone
+	// holds thirty five entries of a hundred and twenty eight bytes.
+	constexpr uint32_t kHeaderLba = 1;
+	constexpr uint32_t kMaxEntrySectors = 4;
+
+	uint8_t header[kSectorBytes];
+	char line[200];
+
+	if (!wanted || !firstLba || !lastLba) {
+		return 0;
+	}
+	if (!stallion_ufs_read (kHeaderLba, 1, header)) {
+		return 0;
+	}
+	if (memcmp (header, "EFI PART", 8) != 0) {
+		report ("UFS: no partition table header where one should be");
+		return 0;
+	}
+
+	uint64_t entriesLba = 0;
+	uint32_t entryCount = 0;
+	uint32_t entrySize = 0;
+	memcpy (&entriesLba, header + 72, 8);
+	memcpy (&entryCount, header + 80, 4);
+	memcpy (&entrySize, header + 84, 4);
+
+	if (!entryCount || (entrySize < 128) || (entrySize > kSectorBytes) ||
+	    (entryCount > (kMaxEntrySectors * uint32_t (kSectorBytes)) / entrySize)) {
+		snprintf (line, sizeof (line), "UFS: partition table has %u entries of %u bytes, which this will not read",
+		          entryCount, entrySize);
+		report (line);
+		return 0;
+	}
+
+	const uint32_t entryBytes = entryCount * entrySize;
+	const uint32_t entrySectors = (entryBytes + uint32_t (kSectorBytes) - 1) / uint32_t (kSectorBytes);
+	uint8_t *entries = reinterpret_cast<uint8_t *> (IOMallocZero (entrySectors * size_t (kSectorBytes)));
+	if (entries == nullptr) {
+		return 0;
+	}
+	if (!stallion_ufs_read (entriesLba, entrySectors, entries)) {
+		IOFree (entries, entrySectors * size_t (kSectorBytes));
+		return 0;
+	}
+
+	snprintf (line, sizeof (line),
+	          "UFS: table has %u entries of %u bytes at sector %llu",
+	          entryCount, entrySize, (unsigned long long)entriesLba);
+	report (line);
+	for (uint32_t probe = 0; probe < entryCount; probe += 8) {
+		// A few entries spread across the array, as plain text. The first
+		// sector of it arrived correctly on the first attempt at this, so
+		// what matters is whether the later ones did too.
+		const uint8_t *entry = entries + probe * entrySize;
+		char name[20];
+		unsigned at = 0;
+		for (; at < sizeof (name) - 1; at++) {
+			const uint8_t low = entry[56 + at * 2];
+			if (!low || entry[57 + at * 2]) break;
+			name[at] = char (low);
+		}
+		name[at] = 0;
+		snprintf (line, sizeof (line), "UFS: entry %u is \"%s\" at sector %llu",
+		          probe + 1, name,
+		          (unsigned long long)*reinterpret_cast<const uint64_t *> (entry + 32));
+		report (line);
+	}
+
+	int found = 0;
+	for (uint32_t index = 0; index < entryCount; index++) {
+		const uint8_t *entry = entries + index * entrySize;
+		// The name is stored as sixteen-bit characters. Everything being
+		// looked for here is plain, so the high half of each one has to be
+		// zero for the character to match.
+		unsigned at = 0;
+		bool same = true;
+		for (; at < 36; at++) {
+			const uint8_t low = entry[56 + at * 2];
+			const uint8_t high = entry[57 + at * 2];
+			const char expected = wanted[at];
+			if (high || (low != uint8_t (expected))) {
+				same = false;
+				break;
+			}
+			if (!expected) {
+				break;
+			}
+		}
+		if (!same || (at == 36)) {
+			continue;
+		}
+		memcpy (firstLba, entry + 32, 8);
+		memcpy (lastLba, entry + 40, 8);
+		found = 1;
+		break;
+	}
+
+	IOFree (entries, entrySectors * size_t (kSectorBytes));
+	return found;
+}
+
+/*
+ * Say whether the kernel can read this phone's disk, and where the volume
+ * it was given will be found.
+ *
+ * Called once, from the point in startup just before the kernel goes looking
+ * for something to boot from. Nothing else depends on it, so a failure
+ * reports itself and returns rather than stopping the boot: the question
+ * being asked is whether this works at all.
+ */
+extern "C" void
+stallion_ufs_probe (void)
+{
+	uint8_t sector[kSectorBytes];
+	uint64_t first = 0;
+	uint64_t last = 0;
+	char line[200];
+
+	if (!stallion_ufs_read (0, 1, sector)) {
+		report ("UFS: the kernel could not read sector zero");
+		return;
+	}
+
+	// The first sector of this phone holds a protective partition record,
+	// which ends in two fixed bytes. Checking them turns "a command
+	// succeeded" into "the right bytes arrived", which is the only version
+	// of this worth believing.
+	if ((sector[510] != 0x55) || (sector[511] != 0xAA)) {
+		report ("UFS: sector zero came back but it is not a partition record");
+		return;
+	}
+	report ("UFS: the kernel can read this phone's disk");
+
+	if (!stallion_ufs_find_partition ("macosroot", &first, &last)) {
+		report ("UFS: the partition carved for macOS is not in the table");
+		return;
+	}
+
+	snprintf (line, sizeof (line),
+	          "UFS: macosroot is sectors %llu to %llu, %llu MiB",
+	          (unsigned long long)first, (unsigned long long)last,
+	          (unsigned long long)(((last - first + 1) * uint64_t (kSectorBytes)) >> 20));
+	report (line);
 }
