@@ -1,22 +1,56 @@
-Give userspace the whole 512 GiB this page size can address
+Give userspace the address space macOS expects
 
-The board builds with 4 KiB pages, and the configuration it borrows asks
-for a half-page first-level table. With 4 KiB pages each first-level entry
-covers a gigabyte, so half a page of them covers 256 GiB and the pmap
-refuses any address above that. iOS never asks for one. macOS does: dyld
-maps the shared cache and then places libraries well past the quarter
-terabyte mark, and the first such mapping ended the boot with
+This board builds with 4 KiB pages, and the configuration it borrows gives
+userspace a 38-bit address space: a half-page of first-level entries, each
+covering a gigabyte. iOS never asks for more. macOS does, and in two ways.
+
+The first is simply reach: dyld maps the shared cache and places libraries
+past the quarter terabyte mark, and the first such mapping ended the boot
+with
 
   pmap_enter_options_internal: attempt to map illegal VA 0x75ea004000
 
-right after launchd started and mapped the shared region. A full page of
-first-level entries covers 512 GiB, which is the whole span a 4 KiB page
-table walk can reach and comfortably more than macOS asks for. The cost is
-one extra page per address space.
+The second is subtler and cost far more to find. An Objective-C object's
+class is stored in its first word together with other bits, and the mask
+that recovers it -- 0x00007ffffffffff8 -- keeps everything below bit 47.
+That is sound when userspace addresses are 47 bits wide, because then the
+pointer authentication code the kernel writes into such a word sits at bit
+47 and above, where the mask clears it. Narrow the address space and the
+signature moves down inside the field the mask preserves: the class pointer
+comes out of the mask with a signature still attached, and the first use of
+it faults on an address no table can translate. That is exactly what
+launchd died on, every boot, in the same instruction:
 
+  ldr x8, [x19] / and x0, x8, #0x7ffffffffff8 / bl ...
+  far 0x502006fcbd8, class pointer 0x2006fcbd8, remnant in bits 39..42
+
+So give userspace the 47 bits it is written for. T0SZ of 17 does that, and
+the page table walk gains a level to reach it, which the pmap already
+derives from this same value: its root level is (T0SZ_BOOT - 16) / 9, one
+for the 39-bit space and zero -- a four-level walk -- for this one. The
+kernel's own space follows, because this board has no independent TnSZ and
+the two are defined together.
+
+--- a/osfmk/arm64/proc_reg.h
++++ b/osfmk/arm64/proc_reg.h
+@@ -1098,7 +1098,13 @@
+ #else /* __ARM_16K_PG__ */
+ #if __ARM64_PMAP_SUBPAGE_L1__
+ #define T0SZ_BOOT 26ULL
+ #else /* __ARM64_PMAP_SUBPAGE_L1__ */
+-#define T0SZ_BOOT 25ULL
++/*
++ * 47 bits, as the 16 KiB configuration above also chooses, and for the same
++ * reason: it is the width macOS userspace is written for. 25 would give 39
++ * bits with one less level of page table, which is cheaper and does not
++ * work -- see the message of this patch.
++ */
++#define T0SZ_BOOT 17ULL
+ #endif /* __ARM64_PMAP_SUBPAGE_L1__ */
+ #endif /* __ARM_16K_PG__ */
 --- a/pexpert/pexpert/arm64/BCM2837.h
 +++ b/pexpert/pexpert/arm64/BCM2837.h
-@@ -14,9 +14,13 @@
+@@ -14,9 +14,21 @@
  #define __ARM_ARCH__              8
  #define __ARM_VMSA__              8
  #define __ARM_VFP__               4
@@ -24,10 +58,48 @@ one extra page per address space.
  #define __ARM_DEBUG__             7
 -#define __ARM64_PMAP_SUBPAGE_L1__ 1
 +/*
-+ * A full page of first-level entries, not half of one: see the message of
-+ * this patch. 4 KiB pages make each entry a gigabyte, so a full page is
-+ * 512 GiB of address space and half a page is only 256 GiB.
++ * A full first-level table, not half of one, and with the address space
++ * width chosen in proc_reg.h for this page size. See the message of this
++ * patch.
++ *
++ * The two halves of the address space are sized separately here, which the
++ * architecture has always allowed -- TCR_EL1 carries T0SZ and T1SZ as
++ * independent fields. Userspace needs 47 bits and so gains a fourth level
++ * of page table; the kernel keeps the three levels its bootstrap tables are
++ * built with, because widening both at once leaves the walk looking for a
++ * level that start.s never wrote and the boot ends at the MMU.
 + */
++#define HAS_ARM_INDEPENDENT_TNSZ  1
  
  /* Native ARMv8.1+ targets select PAN explicitly; the original A53 target has none. */
  #if defined(XNU_NATIVE_PAN) && XNU_NATIVE_PAN
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -126,6 +126,24 @@
+-#define PMAP_L1_MAX_ENTRY (ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT) >> ARM_TT_L1_SHIFT)
+-#define PMAP_ROOT_ALLOC_SIZE ((PMAP_L1_MAX_ENTRY + 1) * sizeof(tt_entry_t))
++/*
++ * The size of a root translation table, which depends on which level the
++ * root is. The walk gains a level as the address space widens, and the
++ * pmap works that out from the same value the hardware is given: its root
++ * level is (T0SZ_BOOT - 16) / 9, so zero means the root is an L0 table and
++ * one means it is an L1 table. This used to assume the latter.
++ */
++#if ((T0SZ_BOOT - 16) / 9) == 0
++#define PMAP_ROOT_SHIFT ARM_TT_L0_SHIFT
++#else
++#define PMAP_ROOT_SHIFT ARM_TT_L1_SHIFT
++#endif
++
++#define PMAP_L1_MAX_ENTRY (ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT) >> PMAP_ROOT_SHIFT)
++#define PMAP_ROOT_ALLOC_SIZE ((PMAP_L1_MAX_ENTRY + 1) * sizeof(tt_entry_t))
+ 
+ #ifndef __ARM64_PMAP_SUBPAGE_L1__
+-_Static_assert(ARM_PGBYTES == PMAP_ROOT_ALLOC_SIZE, "Unexpected L1 Size");
++/*
++ * A root table has to fit in a page; it need not fill one. An L0 root for a
++ * 47-bit address space is 256 entries, which is half a page, and the
++ * allocator rounds such a root up to a page of its own.
++ */
++_Static_assert(PMAP_ROOT_ALLOC_SIZE <= ARM_PGBYTES, "Unexpected root table size");
+ #endif

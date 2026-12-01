@@ -16,3 +16,5 @@ device:patches/xnu/0016-slide-the-whole-page-then-keep-the-part.patch
 device:patches/xnu/0017-say-which-pointer-failed-to-authenticate.patch
 device:patches/xnu/0019-list-every-slid-mapping.patch
 device:patches/xnu/0020-a-switch-for-the-cache-signing-alone.patch
+device:patches/xnu/0021-widen-the-user-half-after-the-kernel-is-on-its-own-tables.patch
+device:patches/xnu/0022-give-the-kernel-its-own-page-table-geometry.patch

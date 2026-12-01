@@ -1,0 +1,78 @@
+Give the kernel its own page table geometry
+
+The two halves of the address space are now different sizes: userspace has
+47 bits and four levels of page table, the kernel keeps 39 and three. One
+description of the geometry served both, and its root level is worked out
+from T0SZ, so the kernel pmap came to believe its root was a level-0 table
+while its tables are rooted at level 1. The boot got as far as turning
+translation on and no further.
+
+So describe the kernel's geometry separately where the two differ: same
+page size, same level sizes, same protections, but the root level and the
+span of valid addresses taken from T1SZ instead of T0SZ. The kernel pmap
+uses that one; every user pmap keeps the wide one.
+
+That needs each pmap to carry which geometry it uses, which is what
+ARM_PARAMETERIZED_PMAP already does -- Apple turns it on for its own
+processors and this board had it off, so one description served everything
+and the kernel got the wide one whatever it was told.
+
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -326,7 +326,39 @@
+ 	.pta_page_size  = 4096,
+ 	.pta_pagezero_size = 4096,
+ 	.pta_page_shift = 12,
+ 	.pta_va_valid_mask = ARM_PTE_T0_REGION_MASK(TCR_EL1_4KB),
+ };
+ 
++#if HAS_ARM_INDEPENDENT_TNSZ && !__ARM_16K_PG__
++/*
++ * The same geometry for the kernel's half of the address space, which on
++ * this configuration is narrower than userspace's and so is rooted one
++ * level further down. Everything else about it is identical.
++ */
++const struct page_table_attr pmap_pt_attr_4k_kernel = {
++	.pta_level_info = pmap_table_level_info_4k,
++	.pta_root_level = (T1SZ_BOOT - 16) / 9,
++	.pta_commpage_level = PMAP_TT_L1_LEVEL,
++	.pta_max_level  = PMAP_TT_L3_LEVEL,
++	.pta_ops = &native_pt_ops,
++	.ap_ro = ARM_PTE_AP(AP_RORO),
++	.ap_rw = ARM_PTE_AP(AP_RWRW),
++	.ap_rona = ARM_PTE_AP(AP_RONA),
++	.ap_rwna = ARM_PTE_AP(AP_RWNA),
++	.ap_xn = ARM_PTE_PNX | ARM_PTE_NX,
++	.ap_x = ARM_PTE_PNX,
++#if __ARM_MIXED_PAGE_SIZE__
++	.pta_tcr_value  = TCR_EL1_4KB,
++#endif /* __ARM_MIXED_PAGE_SIZE__ */
++	.pta_page_size  = 4096,
++	.pta_pagezero_size = 4096,
++	.pta_page_shift = 12,
++	.pta_va_valid_mask = ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT),
++};
++
++#define NATIVE_KERNEL_PT_ATTR (&pmap_pt_attr_4k_kernel)
++#else /* !(HAS_ARM_INDEPENDENT_TNSZ && !__ARM_16K_PG__) */
++#define NATIVE_KERNEL_PT_ATTR native_pt_attr
++#endif /* !(HAS_ARM_INDEPENDENT_TNSZ && !__ARM_16K_PG__) */
++
+ const struct page_table_attr pmap_pt_attr_16k = {
+@@ -2303,3 +2303,3 @@
+ #if ARM_PARAMETERIZED_PMAP
+-	kernel_pmap->pmap_pt_attr = native_pt_attr;
++	kernel_pmap->pmap_pt_attr = NATIVE_KERNEL_PT_ATTR;
+ #endif /* ARM_PARAMETERIZED_PMAP */
+--- a/pexpert/pexpert/arm64/BCM2837.h
++++ b/pexpert/pexpert/arm64/BCM2837.h
+@@ -31,2 +31,9 @@
+ #define HAS_ARM_INDEPENDENT_TNSZ  1
++
++/*
++ * Each pmap carries which page table geometry it uses, because the two
++ * halves of the address space no longer share one: see the kernel's own
++ * description in pmap.c.
++ */
++#define ARM_PARAMETERIZED_PMAP    1
+ 

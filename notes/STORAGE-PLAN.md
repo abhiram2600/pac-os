@@ -429,3 +429,50 @@ in the seventeen gigabytes. The cache is stored compressed by the file
 system, so its bytes are only itself once APFS has read them. Getting at it
 needs an APFS reader or the image attached read-only, which is the owner's
 disk to lend.
+
+## Userspace runs
+
+The pointer that nothing authenticated was not a pointer anyone had signed
+wrongly. An Objective-C object keeps its class in its first word alongside
+other bits, and recovers it by masking off everything above bit 46. That is
+right when userspace addresses are 47 bits wide, because the signature the
+kernel writes then sits at bit 47 and above, where the mask clears it. This
+board gave userspace 39 bits, so the signature landed inside the field the
+mask keeps, and every class pointer came out of the mask still carrying one.
+The caller's own instructions said so:
+
+    ldr x8, [x19] / and x0, x8, #0x7ffffffffff8 / bl ...
+
+Widening userspace to 47 bits took four steps, because the width decides
+how many levels the page table walk has:
+
+- T0SZ of 17, which the pmap already turns into a root level of zero;
+- the root-table size macro, which assumed the root was always level one;
+- separate sizes for the two halves of the address space, which the
+  architecture allows and this board had not used, so the kernel can keep
+  the three levels its bootstrap tables are built with;
+- the MMU turned on with the narrow half and widened at the end of
+  arm_vm_init, because the tables it is turned on with have three levels;
+- and each pmap carrying which geometry it uses, which is what
+  ARM_PARAMETERIZED_PMAP does, because the kernel's and userspace's now
+  differ.
+
+With that, launchd runs. It says hello, reports the boot arguments, engages
+System Integrity Protection, and runs its boot tasks: exclaves-boot, then
+fsck, which checks the system cryptex and finds it clean, then mount-phase-1.
+
+## What stops it now: no Data volume
+
+    mount_by_role:451: failed to find volume with role = 8 in APFS container
+        with volcnt = 0 for root device /dev/disk1s1
+    wait_for_node:266: APFS IOKit node lookup timed out...
+    panic: userspace panic: boot task failure: mount-phase-1 - exited due to SIGABRT
+
+Role 8 is the Data volume, and there is not one: the images served are the
+system volume and the two cryptexes, all read-only. macOS keeps everything
+writable on a separate Data volume and will not finish booting without it.
+
+The generic machinery for this is the owner Data mount, which the other
+board uses with a packed Data seed carried in the payload
+(CONFIG_XNU_OWNER_DATA_MOUNT, scripts/make-data-seed.py, and a data-uuid
+telling the kernel which volume to expect). That is the next thing to build.

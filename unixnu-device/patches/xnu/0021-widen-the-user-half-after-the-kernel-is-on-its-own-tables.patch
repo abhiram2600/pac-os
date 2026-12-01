@@ -1,0 +1,77 @@
+Widen the user half after the kernel is on its own tables
+
+Userspace needs 47 bits, which takes four levels of page table. The
+bootstrap tables start.s builds have three, for both halves of the address
+space, and they are what the MMU is turned on with -- so asking the
+hardware for 47 bits at that moment makes the very first translation look
+for a level that was never written, and the boot ends at the MMU with
+nothing more to say.
+
+The two moments can be separated. Turn the MMU on with the narrow address
+space the bootstrap tables are built for, and widen it once the kernel is
+running on the tables it made for itself, at the end of arm_vm_init, before
+anything has a user address space at all. Nothing translates through the
+low half in between: the identity map has done its job by then, and the
+first process is a long way off.
+
+Upstream has the same shape under its own configuration -- a TCR for boot
+and a TCR for afterwards -- so this adds the second value for this one and
+the write that installs it.
+
+--- a/osfmk/arm64/proc_reg.h
++++ b/osfmk/arm64/proc_reg.h
+@@ -1152,9 +1152,26 @@
+ #define TCR_EL1_BASE \
+ 	(TCR_IPS_VALUE | TCR_SH0_OUTER | TCR_ORGN0_WRITEBACK |         \
+ 	 TCR_IRGN0_WRITEBACK | (T0SZ_BOOT << TCR_T0SZ_SHIFT) |          \
+ 	 TCR_SH1_OUTER | TCR_ORGN1_WRITEBACK | \
+ 	 TCR_IRGN1_WRITEBACK | (TCR_TG1_GRANULE_SIZE) |                 \
+ 	 TCR_TBI0_TOPBYTE_IGNORED | (TCR_TBID0_ENABLE) | TCR_E0PD_VALUE | \
+ 	 TCR_EL1_DTBI | TCR_EL1_ASID | TCR_EL1_EXTRA)
+ 
++/*
++ * The same, with the user half narrow enough for the three levels of page
++ * table the bootstrap tables have. The MMU is turned on with this one and
++ * widened to TCR_EL1_BASE afterwards: see arm_vm_init().
++ */
++#define TCR_T0SZ_BOOTSTRAP 25ULL
++#define TCR_EL1_BASE_NARROW_USER \
++	(TCR_IPS_VALUE | TCR_SH0_OUTER | TCR_ORGN0_WRITEBACK |         \
++	 TCR_IRGN0_WRITEBACK | (TCR_T0SZ_BOOTSTRAP << TCR_T0SZ_SHIFT) | \
++	 TCR_SH1_OUTER | TCR_ORGN1_WRITEBACK | \
++	 TCR_IRGN1_WRITEBACK | (TCR_TG1_GRANULE_SIZE) |                 \
++	 TCR_TBI0_TOPBYTE_IGNORED | (TCR_TBID0_ENABLE) | TCR_E0PD_VALUE | \
++	 TCR_EL1_DTBI | TCR_EL1_ASID | TCR_EL1_EXTRA)
++
++#define TCR_EL1_BOOT_NARROW_USER \
++	(TCR_EL1_BASE_NARROW_USER | (T1SZ_BOOT << TCR_T1SZ_SHIFT) | (TCR_TG0_GRANULE_SIZE))
++
+ #if __ARM64_PMAP_SUBPAGE_L1__ && CONFIG_SPTM
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -839,3 +839,3 @@
+ 	// Set the translation control register.
+-	MOV64	x1, TCR_EL1_BOOT
++	MOV64	x1, TCR_EL1_BOOT_NARROW_USER
+ 	MSR_TCR_EL1_X1
+--- a/osfmk/arm64/arm_vm_init.c
++++ b/osfmk/arm64/arm_vm_init.c
+@@ -2790,2 +2790,18 @@
+ 	patch_low_glo_static_region(args->topOfKernelData, avail_start - args->topOfKernelData);
++
++	/*
++	 * The user half of the address space was kept narrow until now, because
++	 * the tables the MMU was turned on with have three levels and a wider
++	 * one needs four. The kernel is on its own tables now and no process
++	 * exists yet, so nothing is translating through the low half: widen it
++	 * before anything does.
++	 */
++	{
++		uint64_t tcr = __builtin_arm_rsr64("TCR_EL1");
++
++		tcr &= ~((uint64_t)TCR_TSZ_MASK << TCR_T0SZ_SHIFT);
++		tcr |= ((uint64_t)T0SZ_BOOT << TCR_T0SZ_SHIFT);
++		__builtin_arm_wsr64("TCR_EL1", tcr);
++		__builtin_arm_isb(ISB_SY);
++	}
+ 	enable_preemption();

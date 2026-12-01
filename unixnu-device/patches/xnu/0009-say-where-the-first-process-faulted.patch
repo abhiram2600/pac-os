@@ -13,7 +13,7 @@ once, and the boot ends there anyway.
 
 --- a/osfmk/arm64/sleh.c
 +++ b/osfmk/arm64/sleh.c
-@@ -2164,8 +2164,41 @@
+@@ -2164,8 +2164,58 @@
  		thread_exception_return();
  		__builtin_unreachable();
  	}
@@ -43,6 +43,23 @@ once, and the boot ends there anyway.
 +		printf("initproc fault instr: %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x [%08x] %08x\n",
 +		    around[0], around[1], around[2], around[3], around[4], around[5],
 +		    around[6], around[7], around[8], around[9], around[10], around[11]);
++		/*
++		 * And the caller's code, which is where the value came from. The
++		 * link register carries a signature, and this board gives
++		 * userspace thirty-nine bits of address, so the address is what
++		 * is left after masking those off.
++		 */
++		{
++			uint32_t caller[10] = {0};
++			const user_addr_t ret = (user_addr_t)(get_saved_state_lr(state) & 0x7FFFFFFFFFULL);
++
++			COPYIN(ret - 32, (char *)caller, sizeof(caller));
++			printf("initproc caller 0x%llx: %08x %08x %08x %08x %08x %08x %08x %08x [ret] %08x %08x\n",
++			    (unsigned long long)ret,
++			    caller[0], caller[1], caller[2], caller[3], caller[4],
++			    caller[5], caller[6], caller[7], caller[8], caller[9]);
++		}
++
 +		printf("initproc fault regs: x16 0x%llx x17 0x%llx x18 0x%llx x19 0x%llx x20 0x%llx "
 +		    "x21 0x%llx x22 0x%llx x23 0x%llx x24 0x%llx\n",
 +		    (unsigned long long)user->x[16], (unsigned long long)user->x[17],
