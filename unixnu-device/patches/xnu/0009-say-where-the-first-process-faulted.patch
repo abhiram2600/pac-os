@@ -13,7 +13,7 @@ once, and the boot ends there anyway.
 
 --- a/osfmk/arm64/sleh.c
 +++ b/osfmk/arm64/sleh.c
-@@ -2164,8 +2164,19 @@
+@@ -2164,8 +2164,41 @@
  		thread_exception_return();
  		__builtin_unreachable();
  	}
@@ -24,10 +24,32 @@ once, and the boot ends there anyway.
 +	 * boot. Say where it happened while there is still a console.
 +	 */
 +	if (task_pid(current_task()) == 1) {
++		uint32_t around[12] = {0};
++		const user_addr_t pc = (user_addr_t)get_saved_state_pc(state);
++		arm_saved_state64_t *user = saved_state64(state);
++
++		/*
++		 * The instructions on either side of the one that faulted say what
++		 * the code believed it was holding. A plain load means nothing ever
++		 * meant to authenticate this pointer; an authentication a few
++		 * instructions earlier means something did, and with which key.
++		 */
++		COPYIN(pc - 40, (char *)around, sizeof(around));
++
 +		printf("initproc fault: far 0x%llx pc 0x%llx lr 0x%llx esr 0x%llx code 0x%llx\n",
 +		    (unsigned long long)fault_addr, (unsigned long long)get_saved_state_pc(state),
 +		    (unsigned long long)get_saved_state_lr(state), (unsigned long long)esr,
 +		    (unsigned long long)codes[0]);
++		printf("initproc fault instr: %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x [%08x] %08x\n",
++		    around[0], around[1], around[2], around[3], around[4], around[5],
++		    around[6], around[7], around[8], around[9], around[10], around[11]);
++		printf("initproc fault regs: x16 0x%llx x17 0x%llx x18 0x%llx x19 0x%llx x20 0x%llx "
++		    "x21 0x%llx x22 0x%llx x23 0x%llx x24 0x%llx\n",
++		    (unsigned long long)user->x[16], (unsigned long long)user->x[17],
++		    (unsigned long long)user->x[18], (unsigned long long)user->x[19],
++		    (unsigned long long)user->x[20], (unsigned long long)user->x[21],
++		    (unsigned long long)user->x[22], (unsigned long long)user->x[23],
++		    (unsigned long long)user->x[24]);
 +	}
 +
  	exception_triage(exc, codes, numcodes);

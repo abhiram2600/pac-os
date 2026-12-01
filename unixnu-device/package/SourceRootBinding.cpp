@@ -73,13 +73,36 @@ struct Bound {
 	bool           tableAuthentic;
 	bool           failed;
 	uint64_t       checked;
+
+	// One sector of this image's hash table, so a run of blocks needs one
+	// read of it.
+	uint8_t        cacheSector[kSectorBytes];
+	uint64_t       cacheIndex;
 };
 
-Bound gRoot;
+/*
+ * One of these per image that answers for itself. There are three such
+ * images -- the system volume, the system cryptex and the app cryptex --
+ * and until this was an array only the first of them was ever checked,
+ * so every byte of the other two was taken on trust. The cryptex holds
+ * the dyld shared cache, which is the one thing in the system that must
+ * be right to the bit: a single wrong byte there is a pointer that was
+ * not a pointer.
+ */
+constexpr uint32_t kBoundMax = 4;
+Bound    gBound[kBoundMax];
+uint32_t gBoundCount;
 
-// One sector of the hash table, so a run of blocks needs one read of it.
-uint8_t  gCacheSector[kSectorBytes];
-uint64_t gCacheIndex = ~0ull;
+Bound *
+boundFor (uint64_t windowByteBase)
+{
+	for (uint32_t index = 0; index < gBoundCount; index++) {
+		if (gBound[index].windowByteBase == windowByteBase) {
+			return &gBound[index];
+		}
+	}
+	return nullptr;
+}
 
 }
 
@@ -149,13 +172,20 @@ stallion_root_bind (uint64_t imageBytes, uint64_t windowByteBase, uint64_t table
 		return 0;
 	}
 
-	gRoot.view = view;
-	gRoot.windowByteBase = windowByteBase;
-	gRoot.tableByteBase = tableByteBase;
-	gRoot.tableAuthentic = true;
-	gRoot.failed = false;
-	gRoot.checked = 0;
-	gCacheIndex = ~0ull;
+	if (gBoundCount == kBoundMax) {
+		stallion_log_text ("root: no room left to answer for another image");
+		return 0;
+	}
+
+	Bound *bound = &gBound[gBoundCount++];
+
+	bound->view = view;
+	bound->windowByteBase = windowByteBase;
+	bound->tableByteBase = tableByteBase;
+	bound->tableAuthentic = true;
+	bound->failed = false;
+	bound->checked = 0;
+	bound->cacheIndex = ~0ull;
 
 	snprintf (line, sizeof (line), "root: the hash table of %llu blocks is the one that was signed",
 	          (unsigned long long)view.block_count);
@@ -172,42 +202,44 @@ stallion_root_bind (uint64_t imageBytes, uint64_t windowByteBase, uint64_t table
 int
 stallion_root_check_block (uint64_t windowByteBase, uint64_t blockIndex, const void *data)
 {
-	if (!gRoot.tableAuthentic || (windowByteBase != gRoot.windowByteBase)) {
-		return 1;        // not the volume this answers for
+	Bound *bound = boundFor (windowByteBase);
+
+	if (bound == nullptr || !bound->tableAuthentic) {
+		return 1;        // no image here answers for itself
 	}
-	if (gRoot.failed) {
+	if (bound->failed) {
 		return 0;
 	}
-	if (blockIndex >= gRoot.view.block_count) {
-		gRoot.failed = true;
+	if (blockIndex >= bound->view.block_count) {
+		bound->failed = true;
 		return 0;
 	}
 
 	const uint64_t sector = blockIndex / kHashesPerSector;
-	if (sector != gCacheIndex) {
-		if (!stallion_ufs_read (gRoot.tableByteBase / kSectorBytes + sector, 1, gCacheSector)) {
-			gRoot.failed = true;
+	if (sector != bound->cacheIndex) {
+		if (!stallion_ufs_read (bound->tableByteBase / kSectorBytes + sector, 1, bound->cacheSector)) {
+			bound->failed = true;
 			stallion_log_text ("root: the hash table became unreadable");
 			return 0;
 		}
-		gCacheIndex = sector;
+		bound->cacheIndex = sector;
 	}
 
 	uint8_t digest[kHashBytes];
 	if (!vr_xnu_crypto.sha256 (data, kSectorBytes, digest)) {
-		gRoot.failed = true;
+		bound->failed = true;
 		return 0;
 	}
-	if (memcmp (digest, gCacheSector + (blockIndex % kHashesPerSector) * kHashBytes, kHashBytes) != 0) {
-		char line[160];
+	if (memcmp (digest, bound->cacheSector + (blockIndex % kHashesPerSector) * kHashBytes, kHashBytes) != 0) {
+		char line[180];
 
-		gRoot.failed = true;
-		snprintf (line, sizeof (line), "root: block %llu is not what was signed",
-		          (unsigned long long)blockIndex);
+		bound->failed = true;
+		snprintf (line, sizeof (line), "root: block %llu of the image at 0x%llx is not what was signed",
+		          (unsigned long long)blockIndex, (unsigned long long)windowByteBase);
 		stallion_log_text (line);
 		return 0;
 	}
-	gRoot.checked++;
+	bound->checked++;
 	return 1;
 }
 
@@ -227,18 +259,26 @@ native_verified_block_root_authorized (dev_t device)
 
 	(void)device;
 
-	if (!gRoot.tableAuthentic) {
+	uint64_t checked = 0;
+
+	if (gBoundCount == 0) {
 		stallion_log_text ("root: nothing authenticated answers for the mounted volume");
 		return 0;
 	}
-	if (gRoot.failed) {
-		stallion_log_text ("root: the mounted volume did not match what was signed");
-		return 0;
+	for (uint32_t index = 0; index < gBoundCount; index++) {
+		if (!gBound[index].tableAuthentic || gBound[index].failed) {
+			snprintf (line, sizeof (line),
+			          "root: the image at 0x%llx did not match what was signed",
+			          (unsigned long long)gBound[index].windowByteBase);
+			stallion_log_text (line);
+			return 0;
+		}
+		checked += gBound[index].checked;
 	}
 
 	snprintf (line, sizeof (line),
-	          "root: authorised; %llu blocks read so far all matched what was signed",
-	          (unsigned long long)gRoot.checked);
+	          "root: authorised; %u images, %llu blocks read so far all matched what was signed",
+	          gBoundCount, (unsigned long long)checked);
 	stallion_log_text (line);
 	return 1;
 }

@@ -11,8 +11,7 @@ device:patches/xnu/0010-let-the-boot-decide-who-signs-user-pointers.patch
 device:patches/xnu/0011-report-the-shared-cache-slide-once.patch
 device:patches/xnu/0012-say-whether-the-cache-has-authenticated-sections.patch
 device:patches/xnu/0013-say-whether-the-authenticated-sections-are-remapped.patch
-device:patches/xnu/0014-report-the-first-signature-the-kernel-makes.patch
 device:patches/xnu/0015-split-the-two-signers-apart.patch
-device:patches/xnu/0016-walk-the-whole-chain-for-every-part.patch
+device:patches/xnu/0016-slide-the-whole-page-then-keep-the-part.patch
 device:patches/xnu/0017-say-which-pointer-failed-to-authenticate.patch
-device:patches/xnu/0018-report-the-signing-key-and-processor.patch
+device:patches/xnu/0019-list-every-slid-mapping.patch

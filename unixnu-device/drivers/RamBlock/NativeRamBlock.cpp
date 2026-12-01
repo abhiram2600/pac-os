@@ -581,12 +581,15 @@ stallion_publish_root_windows (IOService *provider)
 		published++;
 
 		/*
-		 * The root image is also the one that has to answer for itself, so
-		 * its policy and its hash table are bound as soon as it exists. The
-		 * table is the entry of the same name with ".vroot" appended, which
-		 * is how the image was written.
+		 * Every image that has a hash table beside it answers for itself,
+		 * not just the root. The table is the entry of the same name with
+		 * ".vroot" appended, which is how the images were written.
+		 *
+		 * This used to bind the root alone, which left the two cryptexes
+		 * unchecked -- and the system cryptex holds the dyld shared cache,
+		 * where one wrong byte is a pointer that was never a pointer.
 		 */
-		if (strcmp (name, "OS") == 0) {
+		{
 			char tableName[40];
 			uint64_t tableOffset = 0;
 
@@ -603,7 +606,8 @@ stallion_publish_root_windows (IOService *provider)
 				}
 			}
 			if (tableOffset == 0) {
-				stallion_log_text ("disk: the root image has no hash table beside it");
+				snprintf (line, sizeof (line), "disk: %s has no hash table beside it", name);
+				stallion_log_text (line);
 			} else {
 				stallion_root_bind (size, regionFirst * kSectorBytes + offset,
 				                    regionFirst * kSectorBytes + tableOffset);

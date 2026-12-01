@@ -1,0 +1,164 @@
+Slide the whole page, then keep the part we need
+
+The shared cache's authenticated pointers are signed by the kernel, and
+everything about that signing has been checked: the keys are enabled and
+shared with userspace, the format decode matches the one Apple's own
+whole-page code uses, and every signature authenticates back to the value
+that went in. Yet launchd dies on a value that looks exactly like one of
+these signed pointers, which is what a sound signature written into the
+wrong place looks like.
+
+The rebases of a page are threaded as a chain, and this board walked that
+chain in four pieces, because its pages are 4 KiB where the cache describes
+its slides in 16 KiB pages. Getting a piece's entry point wrong does not
+corrupt a pointer: it rebases and signs eight bytes that were never a
+pointer, and since a rebase takes the low thirty-four bits and adds the
+cache base, the result always looks like a plausible signed pointer into
+the cache. Code that loads those bytes as ordinary data and follows them
+faults on an address with a signature still in its high bits.
+
+So stop walking the chain here at all. Reassemble the whole 16 KiB slide
+page from the file, hand it to the slide the rest of the kernel uses -- the
+one that walks the chain from its start with the page's own address -- and
+then keep the 4 KiB of it that was asked for. It costs four reads and three
+quarters of the work is thrown away, which is the price of using the code
+that is known to be right.
+
+--- a/osfmk/vm/vm_shared_region_pager.c
++++ b/osfmk/vm/vm_shared_region_pager.c
+@@ -573,97 +573,60 @@
+ 	const vm_object_offset_t offset_in_sliding_range = offset_in_backing_object - si->si_start;
+ 	const uint32_t page_index = (uint32_t)(offset_in_sliding_range / v5->page_size);
+ 	const uint32_t part = (uint32_t)((offset_in_sliding_range % v5->page_size) / PAGE_SIZE);
+-	if (page_index >= v5->page_starts_count || parts > 4) {
++
++	if (page_index >= v5->page_starts_count || parts > 4 || parts == 0) {
+ 		return KERN_FAILURE;
+ 	}
+ 
+-	uint16_t *starts = os_atomic_load(&pager->srp_part_starts, acquire);
+-	if (starts == NULL) {
+-		const vm_size_t bytes = (vm_size_t)v5->page_starts_count * parts * sizeof(uint16_t);
+-		uint16_t *fresh = kalloc_data(bytes, Z_WAITOK);
+-		if (fresh == NULL) {
+-			return KERN_RESOURCE_SHORTAGE;
+-		}
+-		for (vm_size_t i = 0; i < bytes / sizeof(uint16_t); ++i) {
+-			fresh[i] = SRP_PART_UNKNOWN;
+-		}
+-		pager->srp_part_bytes = bytes;
+-		if (os_atomic_cmpxchg(&pager->srp_part_starts, NULL, fresh, acq_rel)) {
+-			starts = fresh;
+-		} else {
+-			kfree_data(fresh, bytes);
+-			starts = os_atomic_load(&pager->srp_part_starts, acquire);
+-		}
+-	}
+-	uint16_t *mine = starts + (vm_size_t)page_index * parts;
+-
+-	/* Every walk resolves the parts from its own up to the one that holds the next rebase (or to the end of the page). */
+-#define SRP_RESOLVE(from, next_start) do { \
+-	const uint32_t __next = (next_start); \
+-	const uint32_t __to = __next == VM_SR_PART_NONE ? parts : __next / PAGE_SIZE; \
+-	for (uint32_t __p = (from); __p < parts && __p <= __to; ++__p) { \
+-	        uint16_t __v = (__p == __to && __next != VM_SR_PART_NONE) ? (uint16_t)__next : VM_SR_PART_NONE; \
+-	        os_atomic_store(&mine[__p], __v, relaxed); \
+-	} \
+-} while (0)
+-
+-	if (os_atomic_load(&mine[0], relaxed) == SRP_PART_UNKNOWN) {
+-		const uint16_t first = v5->page_starts[page_index];
+-		if (first != DYLD_CACHE_SLIDE_V5_PAGE_ATTR_NO_REBASE && (first >= v5->page_size || (first & 7))) {
+-			return KERN_FAILURE;
+-		}
+-		SRP_RESOLVE(0, first == DYLD_CACHE_SLIDE_V5_PAGE_ATTR_NO_REBASE ? VM_SR_PART_NONE : first);
++	/*
++	 * Reassemble the whole slide page and slide it with the code the rest of
++	 * the kernel uses, rather than walking a quarter of its rebase chain
++	 * here. The chain is threaded through the whole 16 KiB page, and the
++	 * signatures of its authenticated pointers are over the addresses those
++	 * pointers will have, so a walk that starts anywhere but the beginning
++	 * has to be right about where the chain crosses into the piece it cares
++	 * about. When it is not, eight bytes that were never a pointer are
++	 * rebased and signed, and because a rebase takes the low thirty-four
++	 * bits and adds the cache base, the result looks like a perfectly good
++	 * signed pointer into the cache -- until something follows it.
++	 */
++	void *whole = kalloc_data(v5->page_size, Z_WAITOK);
++	if (whole == NULL) {
++		return KERN_RESOURCE_SHORTAGE;
+ 	}
++
++	const vm_object_offset_t page_base = si->si_start +
++	    (vm_object_offset_t)page_index * v5->page_size;
+ 	kern_return_t kr = KERN_SUCCESS;
+-	if (os_atomic_load(&mine[part], relaxed) == SRP_PART_UNKNOWN) {
+-		void *buffer = kalloc_data(PAGE_SIZE, Z_WAITOK);
+-		if (buffer == NULL) {
+-			return KERN_RESOURCE_SHORTAGE;
+-		}
+-		while (kr == KERN_SUCCESS && os_atomic_load(&mine[part], relaxed) == SRP_PART_UNKNOWN) {
+-			/* The last resolved part before this one holds a rebase whose chain leads further. */
+-			uint32_t known = part;
+-			while (known > 0 && os_atomic_load(&mine[known], relaxed) == SRP_PART_UNKNOWN) {
+-				--known;
+-			}
+-			const uint16_t start = os_atomic_load(&mine[known], relaxed);
+-			if (start == VM_SR_PART_NONE || start == SRP_PART_UNKNOWN) {
+-				kr = KERN_FAILURE;
+-				break;
+-			}
+-			kr = shared_region_pager_peek(pager,
+-			    si->si_start + (vm_object_offset_t)page_index * v5->page_size + (vm_object_offset_t)known * PAGE_SIZE,
+-			    buffer, fault_info);
+-			if (kr == KERN_SUCCESS) {
+-				uint32_t next;
+-				kr = vm_shared_region_slide_part_v5(si, (vm_offset_t)buffer, 0, known, start, false, &next, 0);
+-				if (kr == KERN_SUCCESS) {
+-					SRP_RESOLVE(known + 1, next);
+-				}
+-			}
+-		}
+-		kfree_data(buffer, PAGE_SIZE);
++
++	for (uint32_t p = 0; p < parts; ++p) {
++		kr = shared_region_pager_peek(pager,
++		    page_base + (vm_object_offset_t)p * PAGE_SIZE,
++		    (char *)whole + (size_t)p * PAGE_SIZE, fault_info);
+ 		if (kr != KERN_SUCCESS) {
++			kfree_data(whole, v5->page_size);
+ 			return kr;
+ 		}
+ 	}
+-	const uint16_t start = os_atomic_load(&mine[part], relaxed);
+-	if (start == VM_SR_PART_NONE) {
+-		return KERN_SUCCESS;
+-	}
+-	uint32_t next;
+-	kr = vm_shared_region_slide_part_v5(si, dst_vaddr, (mach_vm_offset_t)(offset_in_sliding_range + slide_start_address), part, start,
+-	    true, &next,
++
++	/*
++	 * slide_start_address is where the sliding range begins in the process,
++	 * so this page begins that much further on.
++	 */
++	kr = vm_shared_region_slide_page(si, (vm_offset_t)whole,
++	    slide_start_address + (mach_vm_offset_t)page_index * v5->page_size,
++	    page_index,
+ #if __has_feature(ptrauth_calls)
+ 	    si->si_ptrauth ? pager->srp_jop_key : 0
+ #else /* __has_feature(ptrauth_calls) */
+ 	    0
+ #endif /* __has_feature(ptrauth_calls) */
+ 	    );
+-	if (kr == KERN_SUCCESS && part + 1 < parts && os_atomic_load(&mine[part + 1], relaxed) == SRP_PART_UNKNOWN) {
+-		SRP_RESOLVE(part + 1, next);
++	if (kr == KERN_SUCCESS) {
++		memcpy((void *)dst_vaddr, (const char *)whole + (size_t)part * PAGE_SIZE, PAGE_SIZE);
+ 	}
+-#undef SRP_RESOLVE
++
++	kfree_data(whole, v5->page_size);
+ 	return kr;
+ }
+ #endif

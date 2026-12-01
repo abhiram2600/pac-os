@@ -1,0 +1,32 @@
+List every slid mapping
+
+With the slide done by the kernel's own whole-page code, the signatures it
+makes are exactly the ones a machine with 16 KiB pages would make, and the
+authentications that go through the shared cache's own tables now succeed.
+What is left is a pointer that carries a signature and that nothing
+authenticates: the faulting instruction is a plain load of a function's
+first argument, and the caller passed it already signed.
+
+A pointer is signed only if the mapping it lives in is one of the cache's
+authenticated ones. So list the mappings as they are set up -- the file
+range, the address they take in the process, and whether they are
+authenticated. Fourteen lines, once, and the faulting address then says
+which mapping it came from and whether anything should have signed it.
+
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -2726,5 +2726,14 @@
+ #endif /* __has_feature(ptrauth_calls) */
+ 
++	printf("slid mapping: file 0x%llx..0x%llx at 0x%llx slide 0x%x authenticated %d\n",
++	    (unsigned long long)si->si_start, (unsigned long long)si->si_end,
++	    (unsigned long long)si->si_slid_address, si->si_slide,
++#if __has_feature(ptrauth_calls)
++	    si->si_ptrauth ? 1 : 0);
++#else /* __has_feature(ptrauth_calls) */
++	    0);
++#endif /* __has_feature(ptrauth_calls) */
++
+ 	/*
+ 	 * find the pre-existing shared region's map entry to slide
+ 	 */

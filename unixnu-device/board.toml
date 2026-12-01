@@ -128,7 +128,16 @@ timeout = 3
 # with it off it raises a pointer authentication exception. So userspace does
 # authenticate and the signature simply does not match. Left off while the
 # slide report says what address the kernel signs for.
-kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "dyld-pager-jop-disable=1"]
+#
+# sched_preemption_disable_debug_mode=0 turns off the scheduler's preemption
+# hygiene check. It is a debugging aid, not a correctness requirement: the
+# kernel panics when any code keeps preemption disabled for longer than about
+# five milliseconds, which Apple enables on phone platforms and this board
+# inherits. Something in the APFS mount here takes nine, in the same place
+# every time, and about half of all boots died there and nowhere else. Serving
+# reads from a high priority thread did not change it, so the time is not
+# spent waiting for this board's disk.
+kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0"]
 
 # The signed root policy headers the payload carries to the kernel.
 #

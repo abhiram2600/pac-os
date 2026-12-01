@@ -321,3 +321,60 @@ kernel probes and rejects is a different and much more informative failure
 than no disk at all. A small APFS container made locally would take it
 further still, and would test the whole path end to end for a hundred
 megabytes instead of fourteen gigabytes.
+
+## Where this stands: launchd and the shared cache
+
+The storage stack is finished and the system boots to userspace. The root
+volume mounts, the trust cache is accepted, the SystemOS cryptex mounts as
+a read-only union over `/`, and `launchd` runs and maps the dyld shared
+cache. Every image that has a hash table beside it now verifies every
+block it serves -- the root, the system cryptex and the app cryptex, three
+tables, all authentic -- and not one block has ever failed to match.
+
+One thing stops the boot. `launchd` faults on a pointer that carries a
+pointer-authentication signature in the bits above its address, at a plain
+load, in a function whose first argument it is:
+
+    instr ... mov x19, x0 / cbz x0 / ... / [ldr x8, [x19]]
+    x24 = 0x0f007ffffffffff8      (an Objective-C isa mask)
+
+So a caller passed an object pointer it had read from somewhere and never
+authenticated, and the value it read was signed. Everything about the
+signing has been checked and is right:
+
+- the shared region's processor subtype is arm64e, so the cache's six
+  authenticated mappings out of fourteen are recognised as such;
+- they are remapped into the process's own map, onto a pager holding the
+  signing key, from the original file-backed object, so nothing is slid
+  twice;
+- the kernel and every process share one architectural key set here, the
+  keys are enabled in `SCTLR_EL1`, and the signing and faulting sides
+  report the same key on the same processor;
+- the sliding is done by the kernel's own whole-page code, not by anything
+  written for this board: the 16 KiB slide page is reassembled from the
+  file and slid in one piece, and only the 4 KiB of it that was asked for
+  is kept;
+- the address each slot is signed for reproduces, bit for bit, the
+  discriminator userspace computes in `x17` for the pointers that *are*
+  authenticated -- those now authenticate successfully, which is how the
+  address arithmetic was confirmed;
+- the bytes themselves are verified against the signed hash tables.
+
+What that leaves is a slot the cache marks authenticated but whose consumer
+treats as plain. The faulting pointer's target lies in one of the six
+authenticated mappings, and the caller's `x20` is the base of a mapping
+that is *not* authenticated, so the next thing to find out is which mapping
+the slot itself is in. The authenticated mappings are not listed yet,
+because the code that sets them up returns early before the line that
+prints them; printing them from the other branch is the next step, and then
+the slot's address can be placed.
+
+## The testing loop
+
+Each change costs a boot: build the kernel, build the payload with its seed
+and trust cache, write 192 MiB over adb, flash, wait out three boot
+attempts, restore stock Android, read the retained log back. That is about
+twenty minutes, and the capture script now restores stock on its way out if
+it is interrupted, because it has been -- repeatedly, by this machine
+running out of memory, which killed roughly half of all runs and twice left
+the phone running our firmware until it was recovered by hand.
