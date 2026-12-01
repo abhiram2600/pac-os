@@ -1,0 +1,35 @@
+Say where the first process faulted
+
+launchd is killed by a segmentation fault just after dyld maps the shared
+cache, and the kernel's report of that says only the signal number. The
+address and the instruction that asked for it are the whole question: a
+null tells one story, an address with a signature in its high bits tells
+another entirely.
+
+So when the process taking a fatal fault is the first one, print the
+faulting address, the program counter, the link register and the syndrome
+before delivering the exception. Nothing else is affected: pid 1 faults
+once, and the boot ends there anyway.
+
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -2164,8 +2164,19 @@
+ 		thread_exception_return();
+ 		__builtin_unreachable();
+ 	}
+ #endif /* HAS_MTE */
+ 
++	/*
++	 * The first process is launchd, and a fault it cannot survive ends the
++	 * boot. Say where it happened while there is still a console.
++	 */
++	if (task_pid(current_task()) == 1) {
++		printf("initproc fault: far 0x%llx pc 0x%llx lr 0x%llx esr 0x%llx code 0x%llx\n",
++		    (unsigned long long)fault_addr, (unsigned long long)get_saved_state_pc(state),
++		    (unsigned long long)get_saved_state_lr(state), (unsigned long long)esr,
++		    (unsigned long long)codes[0]);
++	}
++
+ 	exception_triage(exc, codes, numcodes);
+ 	__builtin_unreachable();
+ }

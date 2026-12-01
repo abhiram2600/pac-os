@@ -1,0 +1,33 @@
+Give userspace the whole 512 GiB this page size can address
+
+The board builds with 4 KiB pages, and the configuration it borrows asks
+for a half-page first-level table. With 4 KiB pages each first-level entry
+covers a gigabyte, so half a page of them covers 256 GiB and the pmap
+refuses any address above that. iOS never asks for one. macOS does: dyld
+maps the shared cache and then places libraries well past the quarter
+terabyte mark, and the first such mapping ended the boot with
+
+  pmap_enter_options_internal: attempt to map illegal VA 0x75ea004000
+
+right after launchd started and mapped the shared region. A full page of
+first-level entries covers 512 GiB, which is the whole span a 4 KiB page
+table walk can reach and comfortably more than macOS asks for. The cost is
+one extra page per address space.
+
+--- a/pexpert/pexpert/arm64/BCM2837.h
++++ b/pexpert/pexpert/arm64/BCM2837.h
+@@ -14,9 +14,13 @@
+ #define __ARM_ARCH__              8
+ #define __ARM_VMSA__              8
+ #define __ARM_VFP__               4
+ #define __ARM_COHERENT_CACHE__    1
+ #define __ARM_DEBUG__             7
+-#define __ARM64_PMAP_SUBPAGE_L1__ 1
++/*
++ * A full page of first-level entries, not half of one: see the message of
++ * this patch. 4 KiB pages make each entry a gigabyte, so a full page is
++ * 512 GiB of address space and half a page is only 256 GiB.
++ */
+ 
+ /* Native ARMv8.1+ targets select PAN explicitly; the original A53 target has none. */
+ #if defined(XNU_NATIVE_PAN) && XNU_NATIVE_PAN

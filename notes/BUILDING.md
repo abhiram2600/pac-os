@@ -70,10 +70,14 @@ Run the kernel build with `env -u GITHUB_TOKEN -u GH_TOKEN`.
     cd firmware
     python3 build_uefi.py -d stallion          # produces Mu-stallion.img
 
+    # config, then kernel and payload
+    ./unixnu defconfig stallion_macos_defconfig
+
     # kernel and payload
     cd ../../UniXNU
     ./unixnu kernel
-    UNIXNU_UNIQUE_CHIP_ID=<the board's seed> ./unixnu payload
+    UNIXNU_UNIQUE_CHIP_ID=<the board's seed> ./unixnu payload \
+        --trust-cache ../pac-os/notes/stallion.trustcache
 
 The chip id is in `unixnu-device/unique-chip-id`; the payload build asks for
 it on the command line rather than reading it, so it has to be passed.
@@ -116,3 +120,23 @@ down, without saying which of a dozen checks had refused it.
 
 The first module is the static cache; the kernel loads the rest as
 engineering modules. For this build they hold 18568, 144 and 87 binaries.
+
+## The config trap, twice over
+
+`.config` is a snapshot. Editing `configs/stallion_macos_defconfig` changes
+nothing until it is applied, and applying it means naming it:
+
+    ./unixnu defconfig stallion_macos_defconfig
+
+`./unixnu defconfig` with no argument prints the list of available defconfigs
+and exits successfully, having applied none of them. It cost a whole boot to
+notice: the kernel built, the payload wrote, the phone booted, and the new
+option had never reached the compiler. If a config change appears to have no
+effect, check that the option is in `out/<board>/<os>/<board>/.config` before
+looking anywhere else.
+
+Neither the seed nor the trust cache is remembered between runs: both are
+command-line arguments, and a payload built without the trust cache boots as
+far as launchd and then has AMFI refuse it, with `trust_cache_init` reporting
+`no external trust caches found (segment length is zero)` hundreds of lines
+earlier. Check that line before suspecting the trust cache's contents.
