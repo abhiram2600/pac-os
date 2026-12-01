@@ -1,0 +1,49 @@
+Split the two signers apart
+
+Two separate parts of the kernel sign pointers into this process's pages:
+the shared region pager, for the cache's authenticated sections, and the
+dyld pager, for the chained fixups of each image. Both are gated by the
+same question, so turning signing off turns off both and says nothing
+about which one launchd dies on.
+
+The shared region's signing has now been shown sound: it round-trips
+through the hardware with the keys enabled, for the address and
+discriminator it computes. That leaves the dyld pager, which deserves its
+own switch:
+
+    dyld-pager-jop-disable=1
+
+With it, the cache's sections are still signed and only the images' fixups
+are left plain. If the fault survives unchanged, the shared region is to
+blame after all; if it changes, the dyld pager is.
+
+--- a/osfmk/vm/vm_dyld_pager.c
++++ b/osfmk/vm/vm_dyld_pager.c
+@@ -585,9 +585,26 @@
+ 	switch (key) {
+ 	case ptrauth_key_asia:
+ 	case ptrauth_key_asda:
+-		if (pager->dyld_a_key == 0 || arm_user_jop_disabled()) {
++		/*
++		 * Read once, from the fixup path, which runs for every chained
++		 * pointer on every page of every image.
++		 */
++		static int dyld_pager_jop_disabled = -1;
++
++		if (__improbable(dyld_pager_jop_disabled < 0)) {
++			uint32_t disable = 0;
++
++			if (PE_parse_boot_argn("dyld-pager-jop-disable", &disable, sizeof(disable))) {
++				dyld_pager_jop_disabled = (disable != 0);
++			} else {
++				dyld_pager_jop_disabled = 0;
++			}
++		}
++
++		if (pager->dyld_a_key == 0 || arm_user_jop_disabled() ||
++		    dyld_pager_jop_disabled != 0) {
+ 			*signedAddr = unsignedAddr;
+ 		} else {
+ 			*signedAddr = (uintptr_t)pmap_sign_user_ptr((void *)unsignedAddr, key, extendedDiscriminator, pager->dyld_a_key);
+ 		}
+ 		break;

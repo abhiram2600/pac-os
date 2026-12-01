@@ -128,7 +128,7 @@ timeout = 3
 # with it off it raises a pointer authentication exception. So userspace does
 # authenticate and the signature simply does not match. Left off while the
 # slide report says what address the kernel signs for.
-kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0"]
+kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "dyld-pager-jop-disable=1"]
 
 # The signed root policy headers the payload carries to the kernel.
 #

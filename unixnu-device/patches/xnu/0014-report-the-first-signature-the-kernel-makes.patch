@@ -1,0 +1,76 @@
+Check every signature the kernel makes
+
+Both ways of answering the previous question failed, and together they say
+what the problem is. With the kernel signing, launchd faults on a pointer
+that still carries a signature; with the kernel leaving those pointers
+plain, dyld raises a pointer authentication exception. The second half
+proves dyld does authenticate these slots. So the signature the kernel
+makes is simply not the one dyld computes.
+
+The key cannot differ -- one architectural key set here -- and the key
+choice comes from the slot's own bits, so what is left is the
+discriminator. Most of these pointers blend the address the value will
+live at into it, and this board reaches that code through a path written
+for a 4 KiB kernel paging a cache whose slide pages are 16 KiB.
+
+So print the inputs of the first signature: the address the kernel signs
+for, the offset within the part, the diversity from the slot, whether the
+address is blended in at all, which key, and the value before and after.
+The faulting address can then be matched against the value written, and
+the address the kernel assumed against the address dyld used.
+
+
+The report it now carries verifies each signature instead of showing one.
+A slot signed once authenticates back to the value that went in. A slot
+signed twice does not: the second signature covers a value that already
+had one, so a single authentication in userspace strips one layer and
+leaves junk above a valid address -- which is exactly the address launchd
+dies on. Sliding a 16 KiB slide page as four separate 4 KiB parts is the
+one thing here that could apply a part twice, so count the slots signed
+and the ones whose signature does not round-trip, and name the first
+failure.
+
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -3654,9 +3654,41 @@
+ 				if (jop_key != 0 && si->si_ptrauth && !arm_user_jop_disabled()) {
+ #if CONFIG_SPTM
+ 					pmap_batch_sign_user_ptr(rebaseLocation, (void *)value, key, discriminator, jop_key);
+ #else /* CONFIG_SPTM */
++					const uint64_t plain = value;
++
+ 					value = (uintptr_t)pmap_sign_user_ptr((void *)value, key, discriminator, jop_key);
+ 					memcpy(rebaseLocation, &value, sizeof(value));
++					{
++						static uint64_t signed_count = 0;
++						static uint64_t broken_count = 0;
++						static bool named = false;
++						uint64_t back;
++
++						if (key == ptrauth_key_asda) {
++							back = (uintptr_t)ptrauth_auth_data ((void *)value, ptrauth_key_asda, discriminator);
++						} else {
++							back = (uintptr_t)ptrauth_auth_data ((void *)value, ptrauth_key_asia, discriminator);
++						}
++						signed_count++;
++						if (__improbable(back != plain)) {
++							broken_count++;
++							if (!named) {
++								named = true;
++								printf("signature does not round-trip: slot 0x%llx plain 0x%llx "
++								    "signed 0x%llx back 0x%llx discriminator 0x%llx key %d "
++								    "part %u start 0x%x after %llu good\n",
++								    (unsigned long long)((uintptr_t)uservaddr + (uintptr_t)(rebaseLocation - page_content)),
++								    (unsigned long long)plain, (unsigned long long)value,
++								    (unsigned long long)back, (unsigned long long)discriminator,
++								    (int)key, part, start, signed_count - 1);
++							}
++						}
++						if ((signed_count % 0x40000) == 0) {
++							printf("signatures: %llu made, %llu did not round-trip\n",
++							    signed_count, broken_count);
++						}
++					}
+ #endif /* CONFIG_SPTM */
+ 				} else {
+ 					memcpy(rebaseLocation, &value, sizeof(value));

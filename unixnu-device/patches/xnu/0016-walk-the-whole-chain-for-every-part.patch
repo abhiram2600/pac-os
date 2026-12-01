@@ -1,0 +1,294 @@
+Walk the whole chain for every part
+
+The shared cache's authenticated pointers are signed by the kernel, and
+everything about that signing has now been checked: the keys are enabled,
+the key set is shared with userspace, the format decode matches the one
+Apple's own whole-page code uses, and every signature the kernel makes
+authenticates back to the value that went in. Yet launchd dies on a value
+that looks exactly like one of these signed pointers.
+
+A signature that is sound but written into the wrong place explains that.
+The rebases of a page are threaded as a chain, and this board walks that
+chain in four pieces, because its pages are 4 KiB and the cache describes
+its slides in 16 KiB pages. The walk resolved each piece's entry point
+once and remembered it per pager. Getting that wrong does not corrupt a
+pointer: it rebases and signs eight bytes that were never a pointer, and
+since the rebase takes the low thirty-four bits and adds the cache base,
+the result always looks like a plausible signed pointer into the cache.
+Code that loads those eight bytes expecting ordinary data and follows them
+faults on an address with a signature still in its high bits, which is
+precisely the fault.
+
+So stop being clever. Walk the chain from the page's first rebase every
+time, and apply only the slots that fall in the part being produced. Slots
+in the other parts are read from the file, where they are still unslid;
+slots in this part are read from the page being produced, which holds a
+fresh unslid copy, and the walk only moves forward, so every slot is read
+before it is written. There is no state left to be wrong about.
+
+--- a/osfmk/vm/vm_shared_region_internal.h
++++ b/osfmk/vm/vm_shared_region_internal.h
+@@ -53,6 +53,20 @@
+ 	bool                          apply,
+ 	uint32_t                      *next,
+ 	uint64_t                      jop_key);
++/*
++ * One slot of a v5 chain. Reads the threaded value at `slot`, reports the byte
++ * delta to the next slot in the chain, and when `apply` is set writes the
++ * rebased (and, for an authenticated slot, signed) value back. `slot_uservaddr`
++ * is the address the slot will have in the process, which an authenticated slot
++ * may blend into its signature.
++ */
++extern kern_return_t vm_shared_region_slide_one_v5(
++	vm_shared_region_slide_info_t si,
++	vm_offset_t                   slot,
++	mach_vm_offset_t              slot_uservaddr,
++	bool                          apply,
++	uint32_t                      *delta,
++	uint64_t                      jop_key);
+ #endif
+ 
+ #endif /* MACH_KERNEL_PRIVATE */
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -3714,6 +3714,64 @@
+ 		pmap_batch_sign_user_ptr(NULL, NULL, 0, 0, 0);
+ 	}
+ #endif /* CONFIG_SPTM */
++	return KERN_SUCCESS;
++}
++
++/*
++ * One slot of a v5 chain, in the format documented in
++ * vm_shared_region_slide_page_v5(). The caller owns the walk and so knows
++ * where every slot of the chain lies, which slots belong to the page it is
++ * producing, and what address each will have in the process.
++ */
++kern_return_t
++vm_shared_region_slide_one_v5(
++	vm_shared_region_slide_info_t si,
++	vm_offset_t slot,
++	__unused mach_vm_offset_t slot_uservaddr,
++	bool apply,
++	uint32_t *delta,
++#if !__has_feature(ptrauth_calls)
++	__unused
++#endif /* !__has_feature(ptrauth_calls) */
++	uint64_t jop_key)
++{
++	vm_shared_region_slide_info_entry_v5_t s_info = &si->si_slide_info_entry->v5;
++	const uint32_t slide_amount = si->si_slide;
++	const uint64_t value_add = s_info->value_add;
++	uint64_t value;
++
++	memcpy(&value, (const void *)slot, sizeof(value));
++	*delta = (uint32_t)(((value & 0x7FF0000000000000ULL) >> 52) * sizeof(uint64_t));
++
++	if (!apply) {
++		return KERN_SUCCESS;
++	}
++
++#if __has_feature(ptrauth_calls)
++	bool        addrDiv = ((value & (1ULL << 50)) != 0);
++	bool        keyIsData = ((value & (1ULL << 51)) != 0);
++	ptrauth_key key = keyIsData ? ptrauth_key_asda : ptrauth_key_asia;
++	uint16_t    diversity = (uint16_t)((value >> 34) & 0xFFFF);
++#endif /* __has_feature(ptrauth_calls) */
++	uint64_t    high8 = (value << 22) & 0xFF00000000000000ULL;
++	bool        isAuthenticated = (value & (1ULL << 63)) != 0;
++
++	value = (value & 0x3FFFFFFFFULL) + value_add + slide_amount;
++	if (isAuthenticated) {
++#if __has_feature(ptrauth_calls)
++		uint64_t discriminator = diversity;
++
++		if (addrDiv) {
++			discriminator = __builtin_ptrauth_blend_discriminator((void *)(uintptr_t)slot_uservaddr, discriminator);
++		}
++		if (jop_key != 0 && si->si_ptrauth && !arm_user_jop_disabled()) {
++			value = (uintptr_t)pmap_sign_user_ptr((void *)value, key, discriminator, jop_key);
++		}
++#endif /* __has_feature(ptrauth_calls) */
++	} else {
++		value += high8;
++	}
++	memcpy((void *)slot, &value, sizeof(value));
+ 	return KERN_SUCCESS;
+ }
+ #endif
+--- a/osfmk/vm/vm_shared_region_pager.c
++++ b/osfmk/vm/vm_shared_region_pager.c
+@@ -577,93 +577,97 @@
+ 		return KERN_FAILURE;
+ 	}
+ 
+-	uint16_t *starts = os_atomic_load(&pager->srp_part_starts, acquire);
+-	if (starts == NULL) {
+-		const vm_size_t bytes = (vm_size_t)v5->page_starts_count * parts * sizeof(uint16_t);
+-		uint16_t *fresh = kalloc_data(bytes, Z_WAITOK);
+-		if (fresh == NULL) {
+-			return KERN_RESOURCE_SHORTAGE;
+-		}
+-		for (vm_size_t i = 0; i < bytes / sizeof(uint16_t); ++i) {
+-			fresh[i] = SRP_PART_UNKNOWN;
+-		}
+-		pager->srp_part_bytes = bytes;
+-		if (os_atomic_cmpxchg(&pager->srp_part_starts, NULL, fresh, acq_rel)) {
+-			starts = fresh;
+-		} else {
+-			kfree_data(fresh, bytes);
+-			starts = os_atomic_load(&pager->srp_part_starts, acquire);
+-		}
++	const uint16_t first = v5->page_starts[page_index];
++	if (first == DYLD_CACHE_SLIDE_V5_PAGE_ATTR_NO_REBASE) {
++		return KERN_SUCCESS;
+ 	}
+-	uint16_t *mine = starts + (vm_size_t)page_index * parts;
+-
+-	/* Every walk resolves the parts from its own up to the one that holds the next rebase (or to the end of the page). */
+-#define SRP_RESOLVE(from, next_start) do { \
+-	const uint32_t __next = (next_start); \
+-	const uint32_t __to = __next == VM_SR_PART_NONE ? parts : __next / PAGE_SIZE; \
+-	for (uint32_t __p = (from); __p < parts && __p <= __to; ++__p) { \
+-	        uint16_t __v = (__p == __to && __next != VM_SR_PART_NONE) ? (uint16_t)__next : VM_SR_PART_NONE; \
+-	        os_atomic_store(&mine[__p], __v, relaxed); \
+-	} \
+-} while (0)
+-
+-	if (os_atomic_load(&mine[0], relaxed) == SRP_PART_UNKNOWN) {
+-		const uint16_t first = v5->page_starts[page_index];
+-		if (first != DYLD_CACHE_SLIDE_V5_PAGE_ATTR_NO_REBASE && (first >= v5->page_size || (first & 7))) {
+-			return KERN_FAILURE;
+-		}
+-		SRP_RESOLVE(0, first == DYLD_CACHE_SLIDE_V5_PAGE_ATTR_NO_REBASE ? VM_SR_PART_NONE : first);
++	if (first >= v5->page_size || (first & 7)) {
++		return KERN_FAILURE;
+ 	}
++
++	/*
++	 * Walk the whole chain of the 16 KiB slide page, from its first rebase,
++	 * and apply only the slots that fall in the 4 KiB part being produced.
++	 *
++	 * The walk is stateless on purpose. An earlier version resolved each
++	 * part's entry point once and cached it per pager, which is less work
++	 * but has to be right about where every chain crosses a part boundary;
++	 * when it was not, slots that are not pointers were rebased and signed,
++	 * and the result is a value that looks exactly like a signed pointer
++	 * into the cache. Walking from the start cannot land off the chain.
++	 *
++	 * Slots outside this part are read from the file, where they are still
++	 * unslid. Slots inside it are read from the page being produced, which
++	 * holds a fresh unslid copy: the walk only ever moves forward, so each
++	 * slot is read before it is written.
++	 */
++	const vm_object_offset_t page_base = si->si_start + (vm_object_offset_t)page_index * v5->page_size;
++	void *buffer = NULL;
++	uint32_t buffered = UINT32_MAX;
+ 	kern_return_t kr = KERN_SUCCESS;
+-	if (os_atomic_load(&mine[part], relaxed) == SRP_PART_UNKNOWN) {
+-		void *buffer = kalloc_data(PAGE_SIZE, Z_WAITOK);
+-		if (buffer == NULL) {
+-			return KERN_RESOURCE_SHORTAGE;
+-		}
+-		while (kr == KERN_SUCCESS && os_atomic_load(&mine[part], relaxed) == SRP_PART_UNKNOWN) {
+-			/* The last resolved part before this one holds a rebase whose chain leads further. */
+-			uint32_t known = part;
+-			while (known > 0 && os_atomic_load(&mine[known], relaxed) == SRP_PART_UNKNOWN) {
+-				--known;
+-			}
+-			const uint16_t start = os_atomic_load(&mine[known], relaxed);
+-			if (start == VM_SR_PART_NONE || start == SRP_PART_UNKNOWN) {
+-				kr = KERN_FAILURE;
+-				break;
++	uint32_t location = first;
++
++	/*
++	 * slide_start_address is the user address of this part, so the user
++	 * address of the start of the 16 KiB page it belongs to is that minus
++	 * the part's own offset within the page.
++	 */
++	const mach_vm_offset_t slide_page_uservaddr = slide_start_address - (mach_vm_offset_t)part * PAGE_SIZE;
++
++	for (;;) {
++		const uint32_t p = location / (uint32_t)PAGE_SIZE;
++		vm_offset_t slot;
++
++		if (p >= parts) {
++			kr = KERN_FAILURE;
++			break;
++		}
++		if (p == part) {
++			slot = dst_vaddr + (location - part * (uint32_t)PAGE_SIZE);
++		} else {
++			if (buffer == NULL) {
++				buffer = kalloc_data(PAGE_SIZE, Z_WAITOK);
++				if (buffer == NULL) {
++					kr = KERN_RESOURCE_SHORTAGE;
++					break;
++				}
+ 			}
+-			kr = shared_region_pager_peek(pager,
+-			    si->si_start + (vm_object_offset_t)page_index * v5->page_size + (vm_object_offset_t)known * PAGE_SIZE,
+-			    buffer, fault_info);
+-			if (kr == KERN_SUCCESS) {
+-				uint32_t next;
+-				kr = vm_shared_region_slide_part_v5(si, (vm_offset_t)buffer, 0, known, start, false, &next, 0);
+-				if (kr == KERN_SUCCESS) {
+-					SRP_RESOLVE(known + 1, next);
++			if (buffered != p) {
++				kr = shared_region_pager_peek(pager,
++				    page_base + (vm_object_offset_t)p * PAGE_SIZE, buffer, fault_info);
++				if (kr != KERN_SUCCESS) {
++					break;
+ 				}
++				buffered = p;
+ 			}
++			slot = (vm_offset_t)buffer + (location - p * (uint32_t)PAGE_SIZE);
+ 		}
+-		kfree_data(buffer, PAGE_SIZE);
+-		if (kr != KERN_SUCCESS) {
+-			return kr;
+-		}
+-	}
+-	const uint16_t start = os_atomic_load(&mine[part], relaxed);
+-	if (start == VM_SR_PART_NONE) {
+-		return KERN_SUCCESS;
+-	}
+-	uint32_t next;
+-	kr = vm_shared_region_slide_part_v5(si, dst_vaddr, (mach_vm_offset_t)(offset_in_sliding_range + slide_start_address), part, start,
+-	    true, &next,
++
++		uint32_t delta = 0;
++		kr = vm_shared_region_slide_one_v5(si, slot,
++		    slide_page_uservaddr + location, p == part, &delta,
+ #if __has_feature(ptrauth_calls)
+-	    si->si_ptrauth ? pager->srp_jop_key : 0
++		    si->si_ptrauth ? pager->srp_jop_key : 0
+ #else /* __has_feature(ptrauth_calls) */
+-	    0
++		    0
+ #endif /* __has_feature(ptrauth_calls) */
+-	    );
+-	if (kr == KERN_SUCCESS && part + 1 < parts && os_atomic_load(&mine[part + 1], relaxed) == SRP_PART_UNKNOWN) {
+-		SRP_RESOLVE(part + 1, next);
++		    );
++		if (kr != KERN_SUCCESS || delta == 0) {
++			break;
++		}
++		if (delta & 7) {
++			kr = KERN_FAILURE;
++			break;
++		}
++		location += delta;
++		if (location >= v5->page_size) {
++			break;
++		}
+ 	}
+-#undef SRP_RESOLVE
++
++	if (buffer != NULL) {
++		kfree_data(buffer, PAGE_SIZE);
++	}
+ 	return kr;
+ }
+ #endif
