@@ -7,3 +7,7 @@ device:patches/xnu/0006-map-the-log-region-in-the-real-tables.patch
 device:patches/xnu/0007-ask-the-disk-for-a-sector.patch
 device:patches/xnu/0008-a-user-address-space-macos-can-use.patch
 device:patches/xnu/0009-say-where-the-first-process-faulted.patch
+device:patches/xnu/0010-let-the-boot-decide-who-signs-user-pointers.patch
+device:patches/xnu/0011-report-the-shared-cache-slide-once.patch
+device:patches/xnu/0012-say-whether-the-cache-has-authenticated-sections.patch
+device:patches/xnu/0013-say-whether-the-authenticated-sections-are-remapped.patch

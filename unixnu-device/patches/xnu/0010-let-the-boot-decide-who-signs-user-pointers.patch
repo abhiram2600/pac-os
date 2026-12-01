@@ -1,0 +1,50 @@
+Let the boot decide who signs user pointers
+
+The shared cache carries authenticated pointers, and someone has to sign
+them once the cache is slid. The kernel does it, from the page fault, with
+the faulting process's keys. launchd then dereferences one and the first
+such dereference faults at an address some forty-five bits wide, which is
+what a pointer still carrying its signature looks like on a board whose
+userspace address space is thirty-nine bits.
+
+Whether that is the kernel signing with keys userspace does not share, or
+userspace never authenticating because the keys are off, is one experiment
+away, and the experiment is cheap: stop signing and see. Upstream's answer
+to this question is a constant FALSE, so there is nothing to turn. Give it
+the boot argument Apple's own development kernels had instead, so a boot
+can be asked either way without rebuilding:
+
+    user-jop-disable=1
+
+It gates the kernel's signing of rebased user pointers in both the shared
+region and the dyld pager, which are the only two callers.
+
+--- a/osfmk/arm64/pcb.c
++++ b/osfmk/arm64/pcb.c
+@@ -1733,7 +1733,25 @@
+ #if __has_feature(ptrauth_calls)
+ boolean_t
+ arm_user_jop_disabled(void)
+ {
+-	return FALSE;
++	/*
++	 * Read once: this is asked from the page fault path, for every
++	 * authenticated pointer on every page of the shared cache that is
++	 * faulted in, and parsing the boot arguments each time would be
++	 * absurd.
++	 */
++	static int answer = -1;
++
++	if (__improbable(answer < 0)) {
++		uint32_t disable = 0;
++
++		if (PE_parse_boot_argn("user-jop-disable", &disable, sizeof(disable))) {
++			answer = (disable != 0);
++		} else {
++			answer = 0;
++		}
++	}
++
++	return answer != 0;
+ }
+ #endif /* __has_feature(ptrauth_calls) */

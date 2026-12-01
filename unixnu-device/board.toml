@@ -121,6 +121,13 @@ timeout = 3
 # pages, so the boundaries the kernel protects fall inside them where on
 # Apple's hardware they would not. The cost is some address translation
 # efficiency and nothing else.
+#
+# user-jop-disable=1 would stop the kernel signing the authenticated pointers
+# it rebases into the shared cache's pages. Both ways fail, differently: with
+# the signing on launchd faults on a pointer that still carries a signature,
+# with it off it raises a pointer authentication exception. So userspace does
+# authenticate and the signature simply does not match. Left off while the
+# slide report says what address the kernel signs for.
 kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0"]
 
 # The signed root policy headers the payload carries to the kernel.

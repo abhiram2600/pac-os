@@ -1,0 +1,26 @@
+Say whether the authenticated sections are remapped
+
+Six of the shared cache's fourteen slid mappings hold authenticated
+pointers, and those are signed only once they have been remapped into the
+process's own map, onto a pager that knows the signing key. One function
+does that remapping, and exactly one caller invokes it: the check that asks
+where the shared region starts. The first process calls that check before
+there is a shared region to find, and it fails.
+
+If nothing calls the remap afterwards, the authenticated slots keep the raw
+threaded values the cache ships, and the first one launchd dereferences is
+the forty-five bit address it dies on. So report the remap: that it ran, how
+many sections it handled, and what it returned.
+
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -1393,7 +1393,9 @@
+ 	/*
+ 	 * Mark the region as having it's auth sections remapped.
+ 	 */
+ 	task->shared_region_auth_remapped = TRUE;
++	printf("shared cache auth remap: %d sections, returned 0x%x\n",
++	    sr->sr_num_auth_section, kr);
+ 	vm_shared_region_release(sr);
+ 	return kr;
+ }

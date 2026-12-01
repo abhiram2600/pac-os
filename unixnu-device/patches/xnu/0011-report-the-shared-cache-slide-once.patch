@@ -1,0 +1,44 @@
+Report the shared cache slide once
+
+launchd dies authenticating a pointer the kernel signed into a shared cache
+page. The keys cannot be the disagreement: this board shares one key set
+between the kernel and every process. What is left is the discriminator,
+and most of these pointers blend the address the value will live at into
+it, so if the kernel signs for one address and dyld authenticates at
+another, every address-diversified pointer in the cache is wrong.
+
+The address the kernel signs for comes from the slide information, so print
+it once, with the rest of what the pager is working from: the format
+version, the page size the slide is described in against the page size this
+kernel uses, the range, and whether a signing key arrived at all. A zero
+key would mean nothing was ever signed, which would make the whole question
+a different one.
+
+--- a/osfmk/vm/vm_shared_region_pager.c
++++ b/osfmk/vm/vm_shared_region_pager.c
+@@ -767,6 +767,25 @@
+ 	slide_start_address = pager->srp_slide_info->si_slid_address;
+ 	slide_info_page_size = pager->srp_slide_info->si_slide_info_entry->version == 1 ? PAGE_SIZE_FOR_SR_SLIDE : pager->srp_slide_info->si_slide_info_entry->page_size;
+ 
++	{
++		static bool said = false;
++
++		if (__improbable(!said && pager->srp_slide_info->si_ptrauth)) {
++			said = true;
++			printf("shared cache slide: version %u slide-page %u kernel-page %u "
++			    "slid-address 0x%llx start 0x%llx end 0x%llx slide 0x%x "
++			    "ptrauth %d key 0x%llx\n",
++			    pager->srp_slide_info->si_slide_info_entry->version,
++			    slide_info_page_size, (unsigned int)PAGE_SIZE,
++			    (unsigned long long)slide_start_address,
++			    (unsigned long long)pager->srp_slide_info->si_start,
++			    (unsigned long long)pager->srp_slide_info->si_end,
++			    pager->srp_slide_info->si_slide,
++			    pager->srp_slide_info->si_ptrauth ? 1 : 0,
++			    (unsigned long long)pager->srp_jop_key);
++		}
++	}
++
+ 	fault_info.lo_offset += pager->srp_backing_offset;
+ 	fault_info.hi_offset += pager->srp_backing_offset;
+ 

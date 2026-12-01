@@ -1,0 +1,30 @@
+Say whether the cache has authenticated sections
+
+The slide report came back saying the pager had no authenticated pointers
+and no signing key, which means nothing in the shared cache was ever
+signed: the authenticated slots keep the raw threaded value the cache ships
+them with, and the first one launchd dereferences is the forty-five bit
+address it dies on.
+
+Whether a slid mapping counts as authenticated turns on one comparison --
+the shared region's processor subtype against arm64e -- and if this board
+reports anything else, every authenticated section quietly becomes a plain
+one. Print the subtype and the count of sections, once, where that decision
+is made.
+
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -2047,7 +2047,13 @@
+ 	if (shared_region->sr_num_auth_section > 0) {
+ 		shared_region->sr_auth_section =
+ 		    kalloc_type(vm_shared_region_slide_info_t, shared_region->sr_num_auth_section,
+ 		    Z_WAITOK | Z_ZERO);
+ 	}
++	printf("shared cache auth: cputype %d subtype %d (arm64 %d arm64e %d) "
++	    "authenticated %d of %d slid mappings\n",
++	    shared_region->sr_cpu_type, shared_region->sr_cpu_subtype,
++	    CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64E,
++	    shared_region->sr_num_auth_section, mappings_to_slide_cnt);
++
+ #endif /* __has_feature(ptrauth_calls) */
+ 	for (i = 0; i < mappings_to_slide_cnt; ++i) {

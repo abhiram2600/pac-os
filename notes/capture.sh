@@ -9,6 +9,31 @@ LOG=$N/capture-result.txt
 say(){ echo "$@" | tee -a $LOG; }
 fb(){ pkill -9 -f "^fastboot" 2>/dev/null; sleep 1; timeout "$1" fastboot "${@:2}"; }
 
+# If this script is interrupted — and it has been, twice, by the machine
+# running low on memory and killing it — the phone must not be left in
+# fastboot with our firmware still in the boot partition. Restore stock on
+# the way out. A SIGKILL cannot be caught, but everything else can.
+restore(){
+  say "=== interrupted: restoring stock ==="
+  # The phone may still be running our firmware and may take minutes to give
+  # up and fall back to fastboot. Wait for it rather than flashing into the
+  # void: the first version of this gave up immediately and left our boot
+  # image in place.
+  for i in $(seq 1 70); do
+    pkill -9 -f "^fastboot" 2>/dev/null; sleep 1
+    if adb devices 2>/dev/null | grep -qw device; then say "already on Android"; exit 1; fi
+    if timeout 10 fastboot getvar current-slot 2>&1 | grep -qE "current-slot: *[ab]"; then
+      timeout 120 fastboot flash boot $STOCK >>$LOG 2>&1 && say "stock restored"
+      timeout 20 fastboot reboot >/dev/null 2>&1
+      exit 1
+    fi
+    sleep 4
+  done
+  say "could not reach the phone to restore it"
+  exit 1
+}
+trap restore INT TERM HUP
+
 say "=== getting to fastboot ==="
 if adb devices 2>/dev/null | grep -qw device; then timeout 20 adb reboot bootloader >/dev/null 2>&1; fi
 for i in $(seq 1 40); do
