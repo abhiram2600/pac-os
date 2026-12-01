@@ -420,3 +420,12 @@ things worth trying, in order:
 - check whether dyld patches these slots itself for the cache's own
   images, which would make the kernel's signature the wrong one to have
   written.
+
+Reading the cache out of the image was tried and does not work. The image
+holds real subcache headers -- `dyld_v1  arm64e` with a mapping table
+behind it -- but none of them sits on a block boundary, and the exact
+forty-eight bytes of instructions the fault reported do not appear anywhere
+in the seventeen gigabytes. The cache is stored compressed by the file
+system, so its bytes are only itself once APFS has read them. Getting at it
+needs an APFS reader or the image attached read-only, which is the owner's
+disk to lend.
