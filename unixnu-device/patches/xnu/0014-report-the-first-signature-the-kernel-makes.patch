@@ -32,7 +32,7 @@ failure.
 
 --- a/osfmk/vm/vm_shared_region.c
 +++ b/osfmk/vm/vm_shared_region.c
-@@ -3654,9 +3654,41 @@
+@@ -3654,9 +3654,50 @@
  				if (jop_key != 0 && si->si_ptrauth && !arm_user_jop_disabled()) {
  #if CONFIG_SPTM
  					pmap_batch_sign_user_ptr(rebaseLocation, (void *)value, key, discriminator, jop_key);
@@ -53,6 +53,15 @@ failure.
 +							back = (uintptr_t)ptrauth_auth_data ((void *)value, ptrauth_key_asia, discriminator);
 +						}
 +						signed_count++;
++						if (signed_count == 1) {
++							printf("first signature: slot 0x%llx discriminator 0x%llx "
++							    "apdakey 0x%llx:0x%llx cpu %d\n",
++							    (unsigned long long)((uintptr_t)uservaddr + (uintptr_t)(rebaseLocation - page_content)),
++							    (unsigned long long)discriminator,
++							    (unsigned long long)__builtin_arm_rsr64("APDAKeyLo_EL1"),
++							    (unsigned long long)__builtin_arm_rsr64("APDAKeyHi_EL1"),
++							    cpu_number());
++						}
 +						if (__improbable(back != plain)) {
 +							broken_count++;
 +							if (!named) {

@@ -1,0 +1,48 @@
+Say which pointer failed to authenticate
+
+With the chain walked from its start, launchd no longer faults on an
+address with a signature in it; the hardware now traps a real
+authentication failure instead, and reports the instruction that failed.
+That instruction is autda x16, x17: a data-key authentication whose
+discriminator userspace has computed into x17.
+
+That register is the answer to the question this has been circling. For a
+pointer whose signature blends in the address it lives at, x17 holds that
+address with the diversity above it -- so it says, directly, which address
+userspace believes the slot has, and it can be compared with the address
+the kernel signed for. x16 holds the signed pointer itself.
+
+Print both, with the instruction, the syndrome, the data-A key the hardware
+holds and which processor is running, for the first process only. It faults
+once and the boot ends there.
+
+The key and the processor are there because this board assumes the kernel
+and every process share one key set for the whole boot, derived by the
+first processor through the startup path and loaded by every later one. If
+a processor ends up with its own set instead, a pointer signed on one and
+authenticated on another cannot match, however correct both sides are --
+which is exactly the state this has reached.
+
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -2978,5 +2978,20 @@
+ 	codes[1] = instr;
+ 
++	if (task_pid(current_task()) == 1) {
++		arm_saved_state64_t *user = saved_state64(state);
++
++		printf("initproc pac fail: instr 0x%08x key %d pc 0x%llx lr 0x%llx esr 0x%llx "
++		    "x16 0x%llx x17 0x%llx apdakey 0x%llx:0x%llx cpu %d\n",
++		    instr, (int)(esr & 0x3),
++		    (unsigned long long)get_saved_state_pc(state),
++		    (unsigned long long)get_saved_state_lr(state),
++		    (unsigned long long)esr,
++		    (unsigned long long)user->x[16], (unsigned long long)user->x[17],
++		    (unsigned long long)__builtin_arm_rsr64("APDAKeyLo_EL1"),
++		    (unsigned long long)__builtin_arm_rsr64("APDAKeyHi_EL1"),
++		    cpu_number());
++	}
++
+ 	exception_triage(exception, codes, numcodes);
+ 	__builtin_unreachable();
+ }

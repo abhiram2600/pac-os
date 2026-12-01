@@ -51,6 +51,13 @@
 #include <kern/sched_prim.h>
 #include <stdint.h>
 
+/*
+ * Starting a thread at a chosen priority. Declared here because the
+ * scheduler's own header is private to the scheduler and this file compiles
+ * as a driver; the symbol is in the kernel either way.
+ */
+extern "C" kern_return_t kernel_thread_start_priority (thread_continue_t, void *, integer_t, thread_t *);
+
 extern "C" {
 int stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination);
 int stallion_ufs_find_partition (const char *wanted, uint64_t *firstLba, uint64_t *lastLba);
@@ -383,7 +390,22 @@ startWorker (void)
 	if (gRingLock == nullptr) {
 		return false;
 	}
-	if (kernel_thread_start (worker, nullptr, &thread) != KERN_SUCCESS) {
+	/*
+	 * High priority, because of who waits for it. A read handed to this
+	 * driver is answered on this thread, and the code that asked may be
+	 * waiting for the answer with preemption disabled -- the kernel allows
+	 * about five milliseconds of that before it declares a timeout and
+	 * ends the boot. At an ordinary priority this thread took around nine
+	 * milliseconds to be scheduled on a busy processor, and about half of
+	 * all boots died in the APFS mount for no other reason. The work it
+	 * does is short and never waits for anything but the disk.
+	 */
+	/*
+	 * 92 is BASEPRI_PREEMPT, from the scheduler's own header, which is not
+	 * available here. Named rather than included because this file compiles
+	 * as a driver and that header is private to the scheduler.
+	 */
+	if (kernel_thread_start_priority (worker, nullptr, 92, &thread) != KERN_SUCCESS) {
 		stallion_log_text ("disk: could not start the thread that serves reads");
 		return false;
 	}

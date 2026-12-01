@@ -14,3 +14,5 @@ device:patches/xnu/0013-say-whether-the-authenticated-sections-are-remapped.patc
 device:patches/xnu/0014-report-the-first-signature-the-kernel-makes.patch
 device:patches/xnu/0015-split-the-two-signers-apart.patch
 device:patches/xnu/0016-walk-the-whole-chain-for-every-part.patch
+device:patches/xnu/0017-say-which-pointer-failed-to-authenticate.patch
+device:patches/xnu/0018-report-the-signing-key-and-processor.patch

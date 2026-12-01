@@ -118,7 +118,7 @@ before it is written. There is no state left to be wrong about.
  #endif
 --- a/osfmk/vm/vm_shared_region_pager.c
 +++ b/osfmk/vm/vm_shared_region_pager.c
-@@ -577,93 +577,97 @@
+@@ -577,93 +577,99 @@
  		return KERN_FAILURE;
  	}
  
@@ -203,11 +203,13 @@ before it is written. There is no state left to be wrong about.
 +	uint32_t location = first;
 +
 +	/*
-+	 * slide_start_address is the user address of this part, so the user
-+	 * address of the start of the 16 KiB page it belongs to is that minus
-+	 * the part's own offset within the page.
++	 * slide_start_address is the user address the sliding range starts at,
++	 * so the user address of this 16 KiB slide page is that plus the page's
++	 * own offset. Every slot's address follows from it, and those addresses
++	 * are what the signatures are over.
 +	 */
-+	const mach_vm_offset_t slide_page_uservaddr = slide_start_address - (mach_vm_offset_t)part * PAGE_SIZE;
++	const mach_vm_offset_t slide_page_uservaddr = slide_start_address +
++	    (mach_vm_offset_t)page_index * v5->page_size;
 +
 +	for (;;) {
 +		const uint32_t p = location / (uint32_t)PAGE_SIZE;

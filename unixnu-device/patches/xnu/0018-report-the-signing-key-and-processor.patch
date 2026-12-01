@@ -1,0 +1,35 @@
+Report the signing key and processor
+
+The fault report now says which key the hardware held when the
+authentication failed, and on which processor. The other half of the
+comparison has to come from the signing side, which moved when the chain
+walk did: the instrumentation that used to sit in the part walk is no
+longer on the path.
+
+So report it where the signing now happens, once: the slot, the
+discriminator, the data-A key the hardware holds and the processor. This
+board assumes one key set for the whole boot, derived by the first
+processor through the startup path and loaded by every later one. If the
+two reports disagree about the key, that assumption is the bug, and a
+pointer signed on one processor cannot authenticate on another however
+correct both sides are.
+
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -3776,4 +3776,16 @@
+ 		if (jop_key != 0 && si->si_ptrauth && !arm_user_jop_disabled()) {
++			static bool said = false;
++
++			if (__improbable(!said)) {
++				said = true;
++				printf("first signature: slot 0x%llx discriminator 0x%llx "
++				    "apdakey 0x%llx:0x%llx cpu %d\n",
++				    (unsigned long long)slot_uservaddr,
++				    (unsigned long long)discriminator,
++				    (unsigned long long)__builtin_arm_rsr64("APDAKeyLo_EL1"),
++				    (unsigned long long)__builtin_arm_rsr64("APDAKeyHi_EL1"),
++				    cpu_number());
++			}
+ 			value = (uintptr_t)pmap_sign_user_ptr((void *)value, key, discriminator, jop_key);
+ 		}
+ #endif /* __has_feature(ptrauth_calls) */
