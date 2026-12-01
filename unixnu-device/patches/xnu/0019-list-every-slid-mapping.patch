@@ -10,8 +10,11 @@ first argument, and the caller passed it already signed.
 A pointer is signed only if the mapping it lives in is one of the cache's
 authenticated ones. So list the mappings as they are set up -- the file
 range, the address they take in the process, and whether they are
-authenticated. Fourteen lines, once, and the faulting address then says
-which mapping it came from and whether anything should have signed it.
+authenticated. The authenticated ones are set up through their own branch,
+which returns before the rest of the function, so they need their own line;
+without it only the eight unauthenticated mappings appeared and the
+interesting six did not. Fourteen lines, once, and the faulting address then
+says which mapping it came from and whether anything should have signed it.
 
 --- a/osfmk/vm/vm_shared_region.c
 +++ b/osfmk/vm/vm_shared_region.c
@@ -30,3 +33,10 @@ which mapping it came from and whether anything should have signed it.
  	/*
  	 * find the pre-existing shared region's map entry to slide
  	 */
+@@ -2713,3 +2713,6 @@
+ 		si->si_ptrauth = TRUE;
++		printf("slid mapping: file 0x%llx..0x%llx at 0x%llx slide 0x%x authenticated 1\n",
++		    (unsigned long long)si->si_start, (unsigned long long)si->si_end,
++		    (unsigned long long)si->si_slid_address, si->si_slide);
+ 		sr->sr_auth_section[sr->sr_next_auth_section++] = si;
+ 		/*

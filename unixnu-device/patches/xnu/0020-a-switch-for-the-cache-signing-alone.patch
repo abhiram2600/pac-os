@@ -1,0 +1,54 @@
+A switch for the cache's signing alone
+
+Two parts of the kernel sign pointers into a process's pages: the dyld
+pager, for each image's own chained fixups, and the shared region pager,
+for the cache's authenticated sections. The dyld pager already has its own
+switch. This gives the shared region one:
+
+    shared-region-jop-disable=1
+
+The question it answers is what the cache's authenticated pointers are
+actually used for here. Some are loaded and authenticated, and those now
+work -- the signatures match the discriminators userspace computes. At
+least one is loaded and simply followed, with nothing authenticating it,
+and that is the fault that stops the boot. Leaving the cache's pointers
+plain while every image's own fixups stay signed separates the two: the
+consumers that authenticate will fail loudly and name themselves, and the
+consumers that do not will be happy. Either way the next thing to look at
+stops being a guess.
+
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -3568,13 +3568,32 @@
+ 		if (isAuthenticated) {
+ #if __has_feature(ptrauth_calls)
+ 			uint64_t discriminator = diversity;
+ 			if (addrDiv) {
+ 				// First calculate a new discriminator using the address of where we are trying to store the value
+ 				uintptr_t pageOffset = rebaseLocation - page_content;
+ 				discriminator = __builtin_ptrauth_blend_discriminator((void*)(((uintptr_t)uservaddr) + pageOffset), discriminator);
+ 			}
+ 
++			/*
++			 * Read once, from a path that runs for every authenticated
++			 * pointer on every page of the cache that is faulted in.
++			 */
++			static int cache_jop_disabled = -1;
++
++			if (__improbable(cache_jop_disabled < 0)) {
++				uint32_t disable = 0;
++
++				if (PE_parse_boot_argn("shared-region-jop-disable", &disable, sizeof(disable))) {
++					cache_jop_disabled = (disable != 0);
++				} else {
++					cache_jop_disabled = 0;
++				}
++			}
++			if (cache_jop_disabled) {
++				jop_key = 0;
++			}
++
+ 			if (jop_key != 0 && si->si_ptrauth && !arm_user_jop_disabled()) {
+ #if CONFIG_SPTM
+ 				pmap_batch_sign_user_ptr(rebaseLocation, (void *)value, key, discriminator, jop_key);
+ #else /* CONFIG_SPTM */

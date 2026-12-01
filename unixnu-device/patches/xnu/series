@@ -15,3 +15,4 @@ device:patches/xnu/0015-split-the-two-signers-apart.patch
 device:patches/xnu/0016-slide-the-whole-page-then-keep-the-part.patch
 device:patches/xnu/0017-say-which-pointer-failed-to-authenticate.patch
 device:patches/xnu/0019-list-every-slid-mapping.patch
+device:patches/xnu/0020-a-switch-for-the-cache-signing-alone.patch

@@ -378,3 +378,45 @@ twenty minutes, and the capture script now restores stock on its way out if
 it is interrupted, because it has been -- repeatedly, by this machine
 running out of memory, which killed roughly half of all runs and twice left
 the phone running our firmware until it was recovered by hand.
+
+## The two kinds of pointer
+
+A switch for the cache's signing alone (`shared-region-jop-disable=1`,
+separate from the dyld pager's) settled what these pointers are for, and
+the answer is that there are two kinds and they want opposite things.
+
+With the cache's pointers left plain, launchd's own code fails
+authenticating one immediately:
+
+    autda x16, x17   x16 0x1f75c2da0   x17 0x9abf0001f75c2d58
+
+x16 is the plain value, x17 the discriminator over the slot's own address
+blended with diversity 0x9abf. That is the very first authenticated pointer
+the kernel signs, and when it is signed this authentication succeeds -- it
+is how the signing address was confirmed correct. So signing is right and
+must stay on.
+
+With signing on, the boot gets past that and dies on a different pointer:
+a plain load, in cache text, of a value that carries a signature, passed in
+as a function's first argument with an Objective-C isa mask alongside. Its
+target lies in one of the six authenticated mappings, so the kernel is
+right to sign that region, and the bytes are verified against the signed
+tables, so the data is right too. Caller and callee are 0x21c bytes apart
+in the same stretch of cache text.
+
+So one slot in the cache's authenticated mappings must be signed and
+another must not, and nothing found so far distinguishes them. The next
+things worth trying, in order:
+
+- place the *slot* the second pointer was loaded from, not its target: the
+  fault gives the target and the caller's registers, not the slot, so the
+  loading instruction has to be found in the caller;
+- find that code in the cache. The faulting program counter maps to a file
+  offset: the cache base is 0x180000000 plus the slide the kernel prints,
+  so pc 0x18b7813ec at slide 0xb378000 is file offset 0x4093ec of the
+  first subcache. With the subcache extracted from the SystemOS image the
+  instructions around it can be read directly, which is far cheaper than
+  another boot;
+- check whether dyld patches these slots itself for the cache's own
+  images, which would make the kernel's signature the wrong one to have
+  written.
