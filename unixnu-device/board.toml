@@ -164,6 +164,13 @@ chip_id = "0xa10"
 
 unique_chip_id = "required"
 
+# The Data seed is packed, not a raw image: seed-data-grow.py stores only the
+# blocks that hold data, so a three gigabyte volume travels as twenty
+# megabytes. Without this the tree describes it as a raw ramdisk of its
+# apparent size, and the loader gives up before the kernel with
+# "Bad Buffer Size".
+packed_data_ramdisk = true
+
 # The contiguous window the loader reserves for the kernel, out of the 6 GiB
 # handed over. Two gigabytes to start with; it can grow once the kernel runs.
 owned_memory_size = "0x20000000"
