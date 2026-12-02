@@ -542,3 +542,30 @@ The Data seed is installation state and is regenerated rarely:
 
 Both live in the build tree, not here: they are twenty megabytes each and
 making them again is a documented command.
+
+### A console for launchd: what it taught, and why it is reverted
+
+launchd was given three descriptors onto /dev/console before the exec, on the
+theory that an assertion's message goes to standard error and standard error
+went nowhere. Two things came back.
+
+The first is that it already has descriptors zero, one and two: the opens
+landed on three, four and five. So nothing was being swallowed for want of a
+descriptor.
+
+The second is the interesting one. With a console open, launchd stopped
+aborting silently and refused outright:
+
+    initproc exited -- namespace 7 subcode 0x1
+        description: launchd cannot be run directly (stdout: 1)
+
+It inspects its own standard output and will not run when that looks like a
+terminal, which is what opening /dev/console makes it: the open takes a
+controlling terminal for the session. So the patch is kept in the tree with a
+.rejected suffix rather than deleted, because the lesson is worth keeping --
+do not give the first process a terminal -- and because the message proves
+launchd's refusals do reach this log when it chooses to make one.
+
+Which means the silent abort is silent by launchd's choice, not for want of
+anywhere to write. Reading logd's files is the way to it, and that needs the
+Data volume to outlive the boot.

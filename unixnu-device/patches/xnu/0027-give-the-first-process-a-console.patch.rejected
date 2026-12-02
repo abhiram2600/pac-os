@@ -1,0 +1,54 @@
+Give the first process a console
+
+launchd starts with no file descriptors: nothing in bsd_init or
+load_init_program opens anything for it, so its standard output and standard
+error go nowhere. Its os_log messages still arrive, because without logd
+those reach the kernel's own log and so the buffer that survives the reset --
+which is why its boot tasks are visible.
+
+What is not visible is everything written the other way. An assertion that
+fails prints to standard error and then aborts; so does a Swift runtime
+failure, and launchd links Swift. That matches exactly what this board sees:
+launchd completes every boot task and then calls abort() -- its x16 holds the
+number of __pthread_kill at the exit -- having said nothing at all.
+
+So open /dev/console three times before the exec, which lands on descriptors
+zero, one and two because the table is empty. The syscall is called the way
+the owner mount calls mount() a few hundred lines above: the path is copied
+into the scratch page the caller already owns. A failure is ignored, because
+a first process with no console is how this behaved before.
+
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9849,4 +9849,31 @@
+ 	/*
++	 * Three descriptors onto the console, so that whatever launchd writes
++	 * before it dies can be read. Standard error is where an assertion
++	 * prints, and launchd's descriptors are otherwise closed.
++	 */
++	{
++		static const char console[] = "/dev/console";
++		user_addr_t where = (user_addr_t)scratch_addr + 0xa00;
++
++		if (copyout(console, where, sizeof(console)) == 0) {
++			for (int which = 0; which < 3; which++) {
++				struct open_args console_args = {
++					.path = where, .flags = O_RDWR, .mode = 0
++				};
++				int32_t got = -1;
++
++				if (open(p, &console_args, &got) != 0) {
++					printf("initproc: no console for descriptor %d\n", which);
++					break;
++				}
++				if (got != which) {
++					printf("initproc: console landed on %d, not %d\n", got, which);
++				}
++			}
++		}
++	}
++
++	/*
+ 	 * Set up argument block for fake call to execve.
+ 	 */
+ 	init_exec_args.fname = argv0;
