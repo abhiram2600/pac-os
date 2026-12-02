@@ -50,6 +50,9 @@
 #include <kern/thread.h>
 #include <kern/sched_prim.h>
 #include <stdint.h>
+#include <IOKit/IODeviceTreeSupport.h>
+#include <libkern/crypto/sha2.h>
+#include "SparseDisk.h"
 
 /*
  * Starting a thread at a chosen priority. Declared here because the
@@ -108,8 +111,29 @@ class NativeRamBlock : public IOBlockStorageDevice {
 	IOLock   *gate = nullptr;
 	uint8_t  *scratch = nullptr;
 
+	/*
+	 * A disk is either a window on the flash, read-only and checked against
+	 * what was signed, or the writable Data volume the loader carried in
+	 * memory. The second kind has no bytes on the flash at all: its pages
+	 * live here, allocated as they are first written, which is why a three
+	 * gigabyte volume costs only what is put in it.
+	 */
+	RamSparseDisk seed = {};
+	bool          isSeed = false;
+	uint8_t       seedDigest[32] = {};
+
 public:
 	void configure (uint64_t base, uint64_t length, const char *name);
+	bool configureSeed (const char *name);
+	bool seedIdentity (uint64_t *bytes, uint8_t digest[32]) const
+	{
+		if (!isSeed || !seed.pages) {
+			return false;
+		}
+		*bytes = seed.bytes;
+		memcpy (digest, seedDigest, sizeof (seedDigest));
+		return true;
+	}
 	bool start (IOService *provider) override;
 	void stop (IOService *provider) override;
 	void free () override;
@@ -129,7 +153,8 @@ public:
 	char *getRevisionString () override { return const_cast<char *> ("1.0"); }
 	char *getAdditionalDeviceInfoString () override
 	{
-		return const_cast<char *> ("read-only; the partition carved for macOS");
+		return const_cast<char *> (isSeed ? "writable; the Data volume, in memory"
+		                                 : "read-only; the partition carved for macOS");
 	}
 
 	IOReturn reportBlockSize (UInt64 *value) override { *value = kBlockBytes; return kIOReturnSuccess; }
@@ -144,7 +169,8 @@ public:
 		return kIOReturnSuccess;
 	}
 	IOReturn reportRemovability (bool *value) override { *value = false; return kIOReturnSuccess; }
-	IOReturn reportWriteProtection (bool *value) override { *value = true; return kIOReturnSuccess; }
+	// The Data volume is the one thing here that is written to.
+	IOReturn reportWriteProtection (bool *value) override { *value = !isSeed; return kIOReturnSuccess; }
 
 	IOReturn doSynchronizeCache () override { return kIOReturnSuccess; }
 	IOReturn doSynchronize (UInt64, UInt64, IOOptionBits) override { return kIOReturnSuccess; }
@@ -153,6 +179,90 @@ public:
 };
 
 OSDefineMetaClassAndStructors (NativeRamBlock, IOBlockStorageDevice)
+
+/*
+ * The writable Data volume, from the image the loader carried in memory.
+ *
+ * The loader leaves it at /chosen/memory-map/PackedRAMDisk, packed: only the
+ * blocks that hold anything are stored, so three gigabytes of volume arrive
+ * as twenty megabytes of payload. Unpacking turns that back into pages, one
+ * allocation per page that is not all zeroes, and the rest of the volume
+ * costs nothing until something writes to it.
+ *
+ * The loader's copy is read once, here, and never again; the pages below are
+ * this disk's own. The identity the kernel records for the seed is taken over
+ * the whole logical volume, zeroes included, so it does not depend on which
+ * pages happened to be stored.
+ */
+bool
+NativeRamBlock::configureSeed (const char *name)
+{
+	IORegistryEntry *map = IORegistryEntry::fromPath ("/chosen/memory-map", gIODTPlane);
+
+	if (map == nullptr) {
+		return false;
+	}
+
+	OSData *range = OSDynamicCast (OSData, map->getProperty ("PackedRAMDisk"));
+	uint64_t physical = 0;
+	uint64_t packedBytes = 0;
+
+	if ((range != nullptr) && (range->getLength () == 16)) {
+		memcpy (&physical, range->getBytesNoCopy (), 8);
+		memcpy (&packedBytes, static_cast<const uint8_t *> (range->getBytesNoCopy ()) + 8, 8);
+	}
+	map->release ();
+
+	if (!packedBytes || (packedBytes > 0x10000000) || (physical & 4095)) {
+		stallion_log_text ("disk: no packed Data volume came with this boot");
+		return false;
+	}
+
+	const uint8_t *packed = reinterpret_cast<const uint8_t *> (ml_static_ptovirt (physical));
+	uint64_t logical = 0;
+
+	if ((packed == nullptr) || !ramPackedLayout (packed, packedBytes, &logical)) {
+		stallion_log_text ("disk: the packed Data volume does not describe itself");
+		return false;
+	}
+
+	seed.bytes = logical;
+	seed.pages = static_cast<uint8_t **> (IOMallocZero ((logical / 4096) * sizeof (uint8_t *)));
+	if (seed.pages == nullptr) {
+		return false;
+	}
+
+	struct Allocate {
+		uint8_t *allocate () { return static_cast<uint8_t *> (IOMallocZero (4096)); }
+	} allocate;
+
+	if (!ramSparseImport (seed, packed, packedBytes, allocate)) {
+		stallion_log_text ("disk: the packed Data volume would not unpack");
+		return false;
+	}
+
+	static const uint8_t zero[4096] = {};
+	SHA256_CTX context;
+
+	SHA256_Init (&context);
+	for (uint64_t index = 0; index < logical / 4096; index++) {
+		SHA256_Update (&context, seed.pages[index] ? seed.pages[index] : zero, 4096);
+	}
+	SHA256_Final (seedDigest, &context);
+
+	isSeed = true;
+	byteBase = 0;
+	byteLength = logical;
+	capacity = logical / kBlockBytes;
+	online = true;
+	strlcpy (label, name, sizeof (label));
+
+	char line[180];
+	snprintf (line, sizeof (line), "disk: Data is %llu MiB, %llu MiB of it resident, writable",
+	          (unsigned long long)(logical >> 20), (unsigned long long)(seed.resident >> 20));
+	stallion_log_text (line);
+	return true;
+}
 
 void
 NativeRamBlock::configure (uint64_t base, uint64_t length, const char *name)
@@ -257,6 +367,39 @@ NativeRamBlock::serve (IOMemoryDescriptor *buffer, UInt64 block, UInt64 count, U
 	const uint64_t wantBytes = count * kBlockBytes;
 	uint64_t done = 0;
 	IOReturn result = kIOReturnSuccess;
+
+	if (isSeed) {
+		/*
+		 * Both directions, against this disk's own pages. A write to a page
+		 * that was never stored allocates it first; a read of one returns
+		 * zeroes without allocating anything.
+		 */
+		struct Transfer {
+			IOMemoryDescriptor *buffer;
+			uint8_t *allocate () { return static_cast<uint8_t *> (IOMallocZero (4096)); }
+			uint64_t read (uint64_t at, void *destination, uint64_t length)
+			{
+				return buffer->readBytes (at, destination, length);
+			}
+			uint64_t copy (uint64_t at, const void *source, uint64_t length)
+			{
+				return buffer->writeBytes (at, source, length);
+			}
+		} transfer = {buffer};
+
+		const bool writing = (buffer->getDirection () == kIODirectionOut);
+		bool noMemory = false;
+
+		IOLockLock (gate);
+		done = ramSparseIO (seed, writing, block * kBlockBytes, wantBytes, transfer, noMemory);
+		IOLockUnlock (gate);
+
+		*doneOut = done;
+		if (done == wantBytes) {
+			return kIOReturnSuccess;
+		}
+		return noMemory ? kIOReturnNoMemory : kIOReturnIOError;
+	}
 
 	IOLockLock (gate);
 	while (done < wantBytes) {
@@ -617,6 +760,28 @@ stallion_publish_root_windows (IOService *provider)
 
 	IOFree (header, kHeaderBytes);
 
+	/*
+	 * And the Data volume, which is not in the image set at all: the loader
+	 * carried it in memory, and it is the one disk here that is written to.
+	 * macOS will not finish booting without it -- launchd looks for the
+	 * volume with role 8 and everything else served here is read-only.
+	 */
+	{
+		NativeRamBlock *data = OSTypeAlloc (NativeRamBlock);
+
+		if ((data != nullptr) && data->init (nullptr)) {
+			if (data->configureSeed ("Data") && data->attach (provider) &&
+			    data->start (provider)) {
+				published++;
+			} else {
+				data->detach (provider);
+			}
+			data->release ();
+		} else if (data != nullptr) {
+			data->release ();
+		}
+	}
+
 	snprintf (line, sizeof (line), "disk: %u of %u entries published as disks", published, count);
 	stallion_log_text (line);
 	return published != 0;
@@ -630,12 +795,106 @@ stallion_publish_root_windows (IOService *provider)
  * Refusing them is honest: neither exists on this board yet, and saying so
  * is better than returning something invented.
  */
+/*
+ * Which device the Data volume is, and what the seed it came from was.
+ *
+ * The kernel asks this before it mounts Data, by the volume identifier it was
+ * built with. The volume is found the way any volume is -- an IOMedia whose
+ * UUID matches -- and then the disk it sits on has to be one of ours and has
+ * to be the one holding the seed, because a writable volume on anything else
+ * would not be the one that was carried in.
+ *
+ * Exactly one match is accepted. Two volumes claiming the same identifier is
+ * not a thing to choose between.
+ */
 extern "C" int
 native_ram_block_volume_seed (const char *uuid, dev_t *device, char *path, size_t size,
                               uint64_t *base, uint64_t *bytes, uint8_t *hash)
 {
-	(void)uuid; (void)device; (void)path; (void)size; (void)base; (void)bytes; (void)hash;
-	return 0;
+	if ((uuid == nullptr) || (device == nullptr) || (path == nullptr) || (size < 16) ||
+	    (base == nullptr) || (bytes == nullptr) || (hash == nullptr)) {
+		return 0;
+	}
+
+	*device = (dev_t)-1;
+	*base = 0;
+	*bytes = 0;
+	path[0] = 0;
+
+	OSDictionary *matching = IOService::serviceMatching ("IOMedia");
+	OSDictionary *properties = OSDictionary::withCapacity (1);
+	OSString *wanted = OSString::withCString (uuid);
+
+	if ((matching == nullptr) || (properties == nullptr) || (wanted == nullptr)) {
+		OSSafeReleaseNULL (wanted);
+		OSSafeReleaseNULL (properties);
+		OSSafeReleaseNULL (matching);
+		return 0;
+	}
+
+	const bool ready = properties->setObject ("UUID", wanted) &&
+	    matching->setObject (gIOPropertyMatchKey, properties);
+
+	wanted->release ();
+	properties->release ();
+
+	OSIterator *found = ready ? IOService::getMatchingServices (matching) : nullptr;
+	matching->release ();
+	if (found == nullptr) {
+		return 0;
+	}
+
+	unsigned matches = 0;
+	int answered = 0;
+
+	while (OSObject *object = found->getNextObject ()) {
+		IOService *media = OSDynamicCast (IOService, object);
+
+		if (media == nullptr) {
+			continue;
+		}
+		if (++matches != 1) {
+			answered = 0;
+			break;
+		}
+
+		OSNumber *major = OSDynamicCast (OSNumber, media->getProperty (gIOBSDMajorKey));
+		OSNumber *minor = OSDynamicCast (OSNumber, media->getProperty (gIOBSDMinorKey));
+		OSString *name = OSDynamicCast (OSString, media->getProperty (gIOBSDNameKey));
+
+		if ((major == nullptr) || (minor == nullptr) || (name == nullptr) ||
+		    (name->getLength () == 0) || (name->getLength () + 6 >= size)) {
+			continue;
+		}
+
+		unsigned depth = 0;
+		for (IOService *provider = media; (provider != nullptr) && (depth++ < 64);
+		     provider = provider->getProvider ()) {
+			NativeRamBlock *disk = OSDynamicCast (NativeRamBlock, provider);
+
+			if (disk == nullptr) {
+				continue;
+			}
+			if (!disk->seedIdentity (bytes, hash)) {
+				continue;
+			}
+			*device = (dev_t)makedev (major->unsigned32BitValue (), minor->unsigned32BitValue ());
+			snprintf (path, size, "/dev/%s", name->getCStringNoCopy ());
+			answered = 1;
+			break;
+		}
+	}
+	found->release ();
+
+	char line[200];
+	if (answered) {
+		snprintf (line, sizeof (line), "disk: Data is %s, %llu MiB", path,
+		          (unsigned long long)(*bytes >> 20));
+	} else {
+		snprintf (line, sizeof (line), "disk: no Data volume answers for %s", uuid);
+	}
+	stallion_log_text (line);
+	return answered;
 }
 
 extern "C" int
