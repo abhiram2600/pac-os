@@ -1,0 +1,32 @@
+Do not dump cores onto a volume made of memory
+
+With integrity protection off the kernel is allowed to write a core file
+when a process dies, and the first process to die is launchd. Its address
+space is four hundred and forty gigabytes across six hundred and sixty
+three segments, and the core goes to /cores on the Data volume -- which on
+this board is made of memory, one page allocated per page written. The dump
+got through about half a million of them before the allocator gave up:
+
+  zalloc: zone map exhausted while allocating from zone [kalloc.type.var5.4096]
+      (1818M, 465520 elements allocated)
+
+so the crash that mattered was buried under a panic about memory. The
+default is a sysctl with no boot argument behind it, so it is changed here
+instead. Cores can come back when the Data volume outlives the boot.
+
+--- a/bsd/kern/kern_core.c
++++ b/bsd/kern/kern_core.c
+@@ -89,5 +89,12 @@
+ #ifdef SECURE_KERNEL
+ __XNU_PRIVATE_EXTERN int do_coredump = 0;       /* default: don't dump cores */
+ #else
+-__XNU_PRIVATE_EXTERN int do_coredump = 1;       /* default: dump cores */
++/*
++ * This board's Data volume is memory: a core file of any size is paid for in
++ * the same memory the system is running out of, and launchd's is enormous.
++ * The kernel's own panic log says what died; a core says it at a cost this
++ * board cannot meet. Raise it with the kern.coredump sysctl if a particular
++ * process needs dumping.
++ */
++__XNU_PRIVATE_EXTERN int do_coredump = 0;       /* default: don't dump cores */
+ #endif /* SECURE_KERNEL */

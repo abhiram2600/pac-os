@@ -1,0 +1,52 @@
+Say where launchd was when it died
+
+launchd exits by SIGABRT immediately after the exclave boot task, in every
+boot, and says nothing. Its early messages reach the console; this one does
+not, and there is no core (a core of its four hundred gigabyte address space
+exhausted memory, which is why cores are off). Everything tried so far --
+replacing that boot task, relaxing the kernel's exclave requirements,
+turning integrity protection off, stopping logd from taking the log -- moved
+nothing: the exit happens at the same instant either way, so the task is
+the last thing before it rather than the cause of it.
+
+So print the registers of the thread that is exiting, when the process is
+the first one. The program counter alone separates the possibilities that
+guessing cannot: a counter inside launchd's own image means launchd decided
+to die, one in the shared cache means a library did, and the offset from
+the cache's slide -- which the kernel already prints -- is the same on every
+boot, so it can be looked up once a copy of the cache can be read.
+
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1665,6 +1665,31 @@
+ 	}
+ #endif
+ 
++	/*
++	 * The first process dying ends the boot, so say where it was. Printed
++	 * here rather than in the signal path because a process can be sent a
++	 * fatal signal from anywhere, and this is where it is known to be over.
++	 */
++	if (proc_getpid(p) == 1) {
++		extern arm_saved_state_t *find_user_regs(thread_t);
++		arm_saved_state_t *state = find_user_regs(self);
++
++		if (state != NULL && is_saved_state64(state)) {
++			arm_saved_state64_t *user = saved_state64(state);
++
++			printf("initproc exit: code 0x%x pc 0x%llx lr 0x%llx sp 0x%llx fp 0x%llx\n",
++			    rv, (unsigned long long)user->pc, (unsigned long long)user->lr,
++			    (unsigned long long)user->sp, (unsigned long long)user->fp);
++			printf("initproc exit regs: x0 0x%llx x1 0x%llx x2 0x%llx x3 0x%llx "
++			    "x8 0x%llx x16 0x%llx\n",
++			    (unsigned long long)user->x[0], (unsigned long long)user->x[1],
++			    (unsigned long long)user->x[2], (unsigned long long)user->x[3],
++			    (unsigned long long)user->x[8], (unsigned long long)user->x[16]);
++		} else {
++			printf("initproc exit: code 0x%x, no user state to report\n", rv);
++		}
++	}
++
+ 	/*
+ 	 * If a thread in this task has already
+ 	 * called exit(), then halt any others

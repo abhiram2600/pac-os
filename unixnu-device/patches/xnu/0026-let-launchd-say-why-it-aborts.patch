@@ -1,0 +1,46 @@
+Let launchd say why it aborts
+
+launchd kills itself: the registers at its exit put the program counter in
+the shared cache and x16 at 0x148, which is the number of __pthread_kill,
+and that is what abort() does. So launchd reached a case it refuses to
+continue from and said why -- through os_log, which writes to a buffer that
+logd drains. logd has not started that early, nothing else reads the
+buffer, and the message is lost with the memory it sits in.
+
+os_log also writes to standard error when the process is asked to, and a
+process started by the kernel gets its environment from the kernel. In the
+union layout that environment is empty, so there is room to ask:
+
+    OS_ACTIVITY_DT_MODE=enable
+    ACTIVITY_LOG_STDERR=1
+
+launchd's standard error is the console, which is the one log that survives
+the reset, so whatever it says before aborting arrives where it can be read.
+This is a diagnostic: it makes the first process noisy and belongs behind
+the same reasoning as the rest of the bring-up switches.
+
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8206,3 +8206,21 @@
+ #else
+-	*envp = USER_ADDR_NULL;
++	/*
++	 * Nothing of the cryptex has to be named in the environment when it is
++	 * a union over "/", so the environment is free for the two variables
++	 * that make os_log write to standard error as well as to its buffer.
++	 * Without them the first process's last words go into a buffer no one
++	 * drains this early and are lost with it.
++	 */
++	{
++		static const char trace[] = "OS_ACTIVITY_DT_MODE=enable";
++		static const char stderr_log[] = "ACTIVITY_LOG_STDERR=1";
++		user64_addr_t log_vector[3] = {scratch + 0x700, scratch + 0x740, USER_ADDR_NULL};
++
++		if ((error = copyout(trace, log_vector[0], sizeof(trace))) != 0 ||
++		    (error = copyout(stderr_log, log_vector[1], sizeof(stderr_log))) != 0 ||
++		    (error = copyout(log_vector, scratch + 0x780, sizeof(log_vector))) != 0) {
++			goto done;
++		}
++		*envp = scratch + 0x780;
++	}
+ #endif

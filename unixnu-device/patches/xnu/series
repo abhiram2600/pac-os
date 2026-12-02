@@ -19,3 +19,6 @@ device:patches/xnu/0020-a-switch-for-the-cache-signing-alone.patch
 device:patches/xnu/0021-widen-the-user-half-after-the-kernel-is-on-its-own-tables.patch
 device:patches/xnu/0022-give-the-kernel-its-own-page-table-geometry.patch
 device:patches/xnu/0023-show-a-replacement-for-the-exclave-boot-task.patch
+device:patches/xnu/0024-do-not-dump-cores-onto-a-volume-made-of-memory.patch
+device:patches/xnu/0025-say-where-launchd-was-when-it-died.patch
+device:patches/xnu/0026-let-launchd-say-why-it-aborts.patch

@@ -30,8 +30,15 @@ kit = "sheng"
 # below Apple's original class belongs to that component. Its source is
 # substituted for this board's with a local module; what it keeps is the
 # machinery, which is generic. See notes/STORAGE-PLAN.md.
+#
+# AppleKeyStore is the service launchd complains it cannot find at startup,
+# and the one every other board needed at this stage: data protection, the
+# keybag and the user manager all ask for it. There is no secure enclave
+# here, so the component keeps the state and answers the selectors in
+# software, with a key derived from an identity this board supplies. It is
+# not hardware data protection and does not pretend to be.
 include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot",
-           "GopFramebuffer", "RamBlock", "ShengUfs"]
+           "GopFramebuffer", "RamBlock", "ShengUfs", "AppleKeyStoreState"]
 
 [kernel]
 # macOS 27.3 is an arm64e target, which this board's processors satisfy: the
