@@ -137,7 +137,15 @@ timeout = 3
 # every time, and about half of all boots died there and nowhere else. Serving
 # reads from a high priority thread did not change it, so the time is not
 # spent waiting for this board's disk.
-kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0"]
+#
+# apfs-boot-shim=1 shows the replacement apfs_boot_util, carried in the
+# loader's addon, over the one in apfs.fs. The original mounts the role
+# volumes of the root container and creates the VM volume when it is missing;
+# this container is the signed OS image, holds the system volume alone and
+# cannot be written, so creating it fails and launchd ends the boot. The
+# kernel has already mounted Data and pointed /System/Volumes/VM into it, so
+# there is nothing left for that program to do.
+kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0", "apfs-boot-shim=1"]
 
 # The signed root policy headers the payload carries to the kernel.
 #

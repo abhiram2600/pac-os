@@ -897,9 +897,58 @@ native_ram_block_volume_seed (const char *uuid, dev_t *device, char *path, size_
 	return answered;
 }
 
+/*
+ * The addon the loader placed after the trust caches.
+ *
+ * It is named for the graphics bundle it was invented to carry, and this
+ * board has no graphics yet -- but the same addon carries the replacement
+ * apfs_boot_util that a read-only root container needs, which the kernel
+ * shows over the original when asked with apfs-boot-shim=1. Without it the
+ * boot stops: launchd runs mount-phase-1, the original tries to create a VM
+ * volume in a container that cannot be written, and fails.
+ *
+ * Boot memory, like the seed: it belongs to the loader and is never freed
+ * here.
+ */
 extern "C" int
 native_ram_block_gpu_addon (const uint8_t **data, uint64_t *bytes)
 {
-	(void)data; (void)bytes;
-	return 0;
+	if ((data == nullptr) || (bytes == nullptr)) {
+		return 0;
+	}
+	*data = nullptr;
+	*bytes = 0;
+
+	IORegistryEntry *map = IORegistryEntry::fromPath ("/chosen/memory-map", gIODTPlane);
+	if (map == nullptr) {
+		return 0;
+	}
+
+	OSData *range = OSDynamicCast (OSData, map->getProperty ("GpuAddon"));
+	uint64_t physical = 0;
+	uint64_t size = 0;
+
+	if ((range != nullptr) && (range->getLength () == 16)) {
+		memcpy (&physical, range->getBytesNoCopy (), 8);
+		memcpy (&size, static_cast<const uint8_t *> (range->getBytesNoCopy ()) + 8, 8);
+	}
+	map->release ();
+
+	if (!size || (size > (uint64_t (64) << 20)) || (physical & 4095)) {
+		return 0;
+	}
+
+	const uint8_t *at = reinterpret_cast<const uint8_t *> (ml_static_ptovirt (physical));
+	if (at == nullptr) {
+		return 0;
+	}
+
+	char line[160];
+	snprintf (line, sizeof (line), "disk: the loader carried a %llu KiB addon",
+	          (unsigned long long)(size >> 10));
+	stallion_log_text (line);
+
+	*data = at;
+	*bytes = size;
+	return 1;
 }
