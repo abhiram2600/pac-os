@@ -122,7 +122,18 @@ native_aks_device_id (uint8_t *out, size_t capacity)
 void
 native_aks_opened (void)
 {
-	stallion_log_text ("keystore: a client opened it");
+	/*
+	 * Hundreds of processes open this during a boot that gets as far as the
+	 * audio drivers, and each one printing filled the console ring and cost
+	 * the end of the log. The first open is the one that says the service
+	 * works; the rest say it is popular.
+	 */
+	static bool said = false;
+
+	if (!said) {
+		said = true;
+		stallion_log_text ("keystore: a client opened it (further opens are not printed)");
+	}
 }
 
 void
@@ -134,10 +145,14 @@ native_keyevents_open_refused (void)
 void
 native_aks_call (uint32_t selector, int32_t result)
 {
-	// Only the refusals, because the successful ones are many and dull.
-	if (result != 0) {
+	// Only the refusals, because the successful ones are many and dull, and
+	// only the first few of those: a client that is refused asks again.
+	static unsigned printed = 0;
+
+	if (result != 0 && printed < 8) {
 		char line[120];
 
+		printed++;
 		snprintf (line, sizeof (line), "keystore: selector %u answered %d", selector, result);
 		stallion_log_text (line);
 	}

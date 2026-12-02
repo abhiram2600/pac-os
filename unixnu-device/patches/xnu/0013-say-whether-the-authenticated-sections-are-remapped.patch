@@ -12,15 +12,33 @@ threaded values the cache ships, and the first one launchd dereferences is
 the forty-five bit address it dies on. So report the remap: that it ran, how
 many sections it handled, and what it returned.
 
+Only the first few times, though. Every process that starts remaps, and a
+boot that now reaches the audio drivers starts enough of them to print this
+fifteen hundred times and push the end of the boot out of the console ring.
+A failure is always printed.
+
 --- a/osfmk/vm/vm_shared_region.c
 +++ b/osfmk/vm/vm_shared_region.c
-@@ -1393,7 +1393,9 @@
+@@ -1393,7 +1393,22 @@
  	/*
  	 * Mark the region as having it's auth sections remapped.
  	 */
  	task->shared_region_auth_remapped = TRUE;
-+	printf("shared cache auth remap: %d sections, returned 0x%x\n",
-+	    sr->sr_num_auth_section, kr);
++	/*
++	 * Every process that starts does this, so a boot that reaches the audio
++	 * drivers prints it fifteen hundred times and the console ring loses its
++	 * own ending. The first few say the remap works; a failure says more, and
++	 * those are all printed.
++	 */
++	{
++		static unsigned said = 0;
++
++		if (kr != KERN_SUCCESS || said < 4) {
++			said++;
++			printf("shared cache auth remap: %d sections, returned 0x%x\n",
++			    sr->sr_num_auth_section, kr);
++		}
++	}
  	vm_shared_region_release(sr);
  	return kr;
  }

@@ -1,0 +1,29 @@
+Stop the unnest notice from eating the log
+
+Every process that starts unnests part of the shared region, and the kernel
+says so in two hundred and thirty characters. Throttled, that was still four
+hundred and eighty-six lines -- a hundred and twelve kilobytes of a console
+ring that holds about six hundred, in a boot that now runs long enough to
+start the audio drivers. The end of the boot is what we are trying to read,
+and this is what pushes it out.
+
+The message is advice about memory footprint on a machine that is being
+brought up, there is nothing to act on, and the level is a sysctl that can
+turn it back on at any time. So its default here is off.
+
+--- a/bsd/vm/vm_unix.c
++++ b/bsd/vm/vm_unix.c
+@@ -749,7 +749,12 @@
+  * 2	- unthrottled logging of unexpected unnesting events
+  * 3+	- unthrottled logging of all unnesting events
+  */
+-int shared_region_unnest_logging = 1;
++/*
++ * Off on this board: every process that starts prints this, and the console
++ * ring is the only way we see the boot. vm.shared_region_unnest_logging=1
++ * puts it back.
++ */
++int shared_region_unnest_logging = 0;
+ 
+ SYSCTL_INT(_vm, OID_AUTO, shared_region_unnest_logging, CTLFLAG_RW | CTLFLAG_LOCKED,
+     &shared_region_unnest_logging, 0, "");

@@ -53,14 +53,27 @@ OUT=""
 # own time to give up afterwards, so a healthy boot can take well past ten
 # minutes to land anywhere this can see. The earlier limit of 640 seconds
 # expired first and left the phone in fastboot with nothing restored.
-for i in $(seq 1 300); do
+for i in $(seq 1 600); do
   sleep 4
   if adb devices 2>/dev/null | grep -qw device; then OUT="android:$(( $(date +%s)-START ))"; break; fi
   if timeout 8 fastboot devices 2>/dev/null | grep -q fastboot; then OUT="fastboot:$(( $(date +%s)-START ))"; break; fi
 done
-say "outcome: ${OUT:-nothing within 1200s}"
+say "outcome: ${OUT:-nothing within 2400s}"
 
 say "=== recovering to stock Android ==="
+# A boot that outlives the window above is the good case now, and it leaves
+# the phone running our firmware with no way to see it. Wait for it to give up
+# -- the kernel lets the watchdog have it eventually -- rather than declaring
+# the run lost, which is what this did and what then needed doing by hand.
+if [ -z "$OUT" ]; then
+  for i in $(seq 1 140); do
+    pkill -9 -f "^fastboot" 2>/dev/null; sleep 1
+    if adb devices 2>/dev/null | grep -qw device; then OUT="android:late"; break; fi
+    if timeout 10 fastboot getvar current-slot 2>&1 | grep -qE "current-slot: *[ab]"; then OUT="fastboot:late"; break; fi
+    sleep 5
+  done
+  say "late outcome: ${OUT:-still gone}"
+fi
 if [ "${OUT%%:*}" = "fastboot" ]; then
   fb 120 flash boot $STOCK >>$LOG 2>&1 && say "stock restored"
   fb 20 reboot >/dev/null 2>&1; pkill -9 -f "^fastboot" 2>/dev/null
