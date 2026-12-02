@@ -23,3 +23,4 @@ device:patches/xnu/0024-do-not-dump-cores-onto-a-volume-made-of-memory.patch
 device:patches/xnu/0025-say-where-launchd-was-when-it-died.patch
 device:patches/xnu/0026-let-launchd-say-why-it-aborts.patch
 device:patches/xnu/0027-point-only-launchd-s-standard-error-at-the-console.patch
+device:patches/xnu/0028-the-sysctl-lockdown-mode-is-read-through-now.patch

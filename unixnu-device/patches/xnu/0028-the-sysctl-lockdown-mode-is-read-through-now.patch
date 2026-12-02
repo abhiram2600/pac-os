@@ -1,0 +1,45 @@
+The sysctl lockdown mode is read through now
+
+This is what ends the boot, and it is one missing name.
+
+launchd aborts at the end of early boot having logged nothing. The frames at
+its exit, named against the shared cache's own image list, say where:
+
+    libsystem_c       abort
+    libsystem_darwin  os_lockdown_mode_enabled_block_invoke, lockdown_mode.c
+    libdispatch       a dispatch worker
+    launchd           its logging path
+
+and the string beside that function is the sysctl it reads:
+
+    security.mac.lockdown_mode_state_public
+
+This kernel does not have it. It registers security.mac.lockdown_mode_state,
+without the suffix, because this XNU is older than the userspace it is
+booting: macOS 27 asks for the public name. The read fails, libsystem_darwin
+treats that as impossible and asserts, and the assertion goes to os_log_fault
+which only logd drains -- and logd does not start until after early boot. So
+the first process dies in the middle of writing a log line, silently, every
+time.
+
+The same value under the name userspace asks for is enough. It is read-only,
+as the original is, and reports the same state.
+
+--- a/bsd/kern/lockdown_mode.c
++++ b/bsd/kern/lockdown_mode.c
+@@ -39,3 +39,15 @@
+ SYSCTL_DECL(_security_mac);
+ SYSCTL_INT(_security_mac, OID_AUTO, lockdown_mode_state, CTLFLAG_RD | CTLFLAG_LOCKED, &lockdown_mode_state, 0, "Lockdown Mode state");
++
++/*
++ * The same state under the name macOS 27's libsystem_darwin asks for.
++ *
++ * os_lockdown_mode_enabled() reads security.mac.lockdown_mode_state_public
++ * and asserts when it is absent, which is fatal to anything that logs --
++ * the check sits behind os_log. Newer XNU publishes both names; this one
++ * predates the public one, so it is added here rather than renaming the
++ * original, which other readers still use.
++ */
++SYSCTL_INT(_security_mac, OID_AUTO, lockdown_mode_state_public, CTLFLAG_RD | CTLFLAG_LOCKED,
++    &lockdown_mode_state, 0, "Lockdown Mode state, as userspace asks for it");
+ 
