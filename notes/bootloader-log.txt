@@ -1,65 +1,65 @@
 [   0.000000] [I] [GS] secure payload loading took 0ms
 [   0.000000] [I] [GS] platform info binded: true
 [   0.000000] [I] [GS] platform info: 061306010000
-[   7.568273] [I] [MAIN] 
+[   7.569551] [I] [MAIN] 
 welcome to lk/MP
 
-[   7.568307] [I] [MAIN] boot args 0x1 0x0 0x0 0x0
+[   7.569584] [I] [MAIN] boot args 0x1 0x0 0x0 0x0
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   7.568975] [I] [GS] WXN has been enabled.
-[   7.569019] [I] [GS] acpm locks regulators
-[   7.569076] [I] [GS] Soc Product ID: 0x09875
-[   7.569114] [I] [GS] Soc rev: A1
-[   7.569145] [I] [GS] Soc ID: 0x120c4c8db7c8
-[   7.569183] [I] [GS] DVFS version: 2
-[   7.569220] [E] [LNXDBG] vendor magic_number must be 0xcceeddff but 0x00000000
-[   7.569282] [E] [LNXDBG] magic_number must be 0xcceeddff but 0x00000000
-[   7.569370] [I] [PMIC] S2MPG_M CHIPID read: 0x10
-[   7.569437] [I] [PMIC] S2MPG_S CHIPID read: 0x10
-[   7.569512] [I] [PMIC] S2MPG_M PWRONSRC read: 0x4
-[   7.569583] [I] [PMIC] S2MPG_M OFFSRC1 read: 0x10
-[   7.569653] [I] [PMIC] S2MPG_M OFFSRC2 read: 0x0
-[   7.569726] [I] [PMIC] S2MPG_M RTC_WTSR read: 0x7e
-[   7.569772] [I] [PMIC] S2MPG_M INT1: 0x30
-[   7.569811] [I] [PMIC] S2MPG_M INT2: 0x0
-[   7.569842] [I] [PMIC] S2MPG_M INT3: 0x0
-[   7.569877] [I] [PMIC] S2MPG_M INT4: 0x0
-[   7.569907] [I] [PMIC] S2MPG_M INT5: 0x0
-[   7.569971] [I] [PMIC] S2MPG_S OFFSRC1 read: 0x11
-[   7.570018] [I] [PMIC] S2MPG_S INT1: 0x83
-[   7.570050] [I] [PMIC] S2MPG_S INT2: 0x80
-[   7.570086] [I] [PMIC] S2MPG_S INT3: 0x0
-[   7.570116] [I] [PMIC] S2MPG_S INT4: 0x0
-[   7.570151] [I] [PMIC] S2MPG_S INT5: 0x0
+[   7.570250] [I] [GS] WXN has been enabled.
+[   7.570288] [I] [GS] acpm locks regulators
+[   7.570346] [I] [GS] Soc Product ID: 0x09875
+[   7.570383] [I] [GS] Soc rev: A1
+[   7.570416] [I] [GS] Soc ID: 0x120c4c8db7c8
+[   7.570454] [I] [GS] DVFS version: 2
+[   7.570487] [E] [LNXDBG] vendor magic_number must be 0xcceeddff but 0x00000000
+[   7.570545] [E] [LNXDBG] magic_number must be 0xcceeddff but 0x00000000
+[   7.570634] [I] [PMIC] S2MPG_M CHIPID read: 0x10
+[   7.570702] [I] [PMIC] S2MPG_S CHIPID read: 0x10
+[   7.570777] [I] [PMIC] S2MPG_M PWRONSRC read: 0x4
+[   7.570847] [I] [PMIC] S2MPG_M OFFSRC1 read: 0x10
+[   7.570918] [I] [PMIC] S2MPG_M OFFSRC2 read: 0x0
+[   7.570991] [I] [PMIC] S2MPG_M RTC_WTSR read: 0x7e
+[   7.571036] [I] [PMIC] S2MPG_M INT1: 0x30
+[   7.571075] [I] [PMIC] S2MPG_M INT2: 0x0
+[   7.571106] [I] [PMIC] S2MPG_M INT3: 0x0
+[   7.571140] [I] [PMIC] S2MPG_M INT4: 0x0
+[   7.571171] [I] [PMIC] S2MPG_M INT5: 0x0
+[   7.571231] [I] [PMIC] S2MPG_S OFFSRC1 read: 0x11
+[   7.571278] [I] [PMIC] S2MPG_S INT1: 0x83
+[   7.571310] [I] [PMIC] S2MPG_S INT2: 0x80
+[   7.571341] [I] [PMIC] S2MPG_S INT3: 0x0
+[   7.571372] [I] [PMIC] S2MPG_S INT4: 0x0
+[   7.571406] [I] [PMIC] S2MPG_S INT5: 0x0
 APC Bootmetrics:
-  BL1: MT:1 / DT:ENTRY / 104120 us
+  BL1: MT:1 / DT:ENTRY / 103912 us
   BL1: MT:2 / DT:LOAD  / 7344 us
-  BL1: MT:F / DT:EXIT  / 143312 us
-  PBL: MT:1 / DT:ENTRY / 143448 us
+  BL1: MT:F / DT:EXIT  / 142304 us
+  PBL: MT:1 / DT:ENTRY / 142440 us
   PBL: MT:2 / DT:LOAD  / 19496 us
-  PBL: MT:F / DT:EXIT  / 208520 us
-  BL2: MT:1 / DT:ENTRY / 210088 us
+  PBL: MT:F / DT:EXIT  / 207520 us
+  BL2: MT:1 / DT:ENTRY / 209088 us
   BL2: MT:2 / DT:LOAD  / 160 us
   BL2: MT:3 / DT:LOAD  / 152 us
-  BL2: MT:4 / DT:CHECK / 338184 us
+  BL2: MT:4 / DT:CHECK / 337232 us
   BL2: MT:5 / DT:CHECK / 2096 us
-  BL2: MT:6 / DT:LOAD  / 6812112 us
-  BL2: MT:7 / DT:CHECK / 6907608 us
-  BL2: MT:8 / DT:CHECK / 6907752 us
-  BL2: MT:9 / DT:LOAD  / 44336 us
-  BL2: MT:A / DT:LOAD  / 31136 us
-  BL2: MT:B / DT:LOAD  / 320536 us
+  BL2: MT:6 / DT:LOAD  / 6815048 us
+  BL2: MT:7 / DT:CHECK / 6910608 us
+  BL2: MT:8 / DT:CHECK / 6910744 us
+  BL2: MT:9 / DT:LOAD  / 44368 us
+  BL2: MT:A / DT:LOAD  / 31336 us
+  BL2: MT:B / DT:LOAD  / 320256 us
   BL2: MT:C / DT:LOAD  / 8 us
-  BL2: MT:F / DT:EXIT  / 7353072 us
-  PBL: MT:3 / DT:LOAD  / 86160 us
-  PBL: MT:4 / DT:LOAD  / 27864 us
+  BL2: MT:F / DT:EXIT  / 7356024 us
+  PBL: MT:3 / DT:LOAD  / 86272 us
+  PBL: MT:4 / DT:LOAD  / 27880 us
   PBL: MT:5 / DT:LOAD  / 6040 us
-  PBL: MT:6 / DT:CHECK / 7488256 us
-  PBL: MT:7 / DT:CHECK / 7488392 us
-  EL3: MT:1 / DT:ENTRY / 7491168 us
-  EL3: MT:D / DT:CHECK / 7506760 us
-  EL3: MT:E / DT:CHECK / 7557104 us
-  EL3: MT:F / DT:EXIT  / 7557144 us
+  PBL: MT:6 / DT:CHECK / 7491368 us
+  PBL: MT:7 / DT:CHECK / 7491504 us
+  EL3: MT:1 / DT:ENTRY / 7494280 us
+  EL3: MT:D / DT:CHECK / 7509880 us
+  EL3: MT:E / DT:CHECK / 7558376 us
+  EL3: MT:F / DT:EXIT  / 7558416 us
 APC Breadcrumbs(v2.4):
  stages(S): 0000404F / 0000404F
   flags(S): 000022C0 / 000022C0
@@ -69,93 +69,93 @@ stages(NS): 00005004 / 00005004
     device: 00000001 / 00000001
    tmutrip: 00000000 / 00000000
      reset: 00180000 / 00180000
-[   7.571153] [E] [DBGC] GSA Breadcrumb:
+[   7.572407] [E] [DBGC] GSA Breadcrumb:
 00000000 0000000d 00000000 00000000  |................|
 00000000 00000000 00000001           |............    |
-[   7.571295] [I] [DPM] SBDP initialized: chipid allowed=0, dpm_state=0x0000
-[   7.571357] [E] [DPM] check header failed
-[   7.571492] [I] [dev] initializing device i2c:usi00
-[   7.571535] [I] [I2C] usi00: version 2.2
-[   7.571586] [I] [dev] initializing device i2c:usi04
-[   7.571631] [I] [I2C] usi04: version 2.2
-[   7.571679] [I] [dev] initializing device i2c:usi06
-[   7.571724] [I] [I2C] usi06: version 2.2
-[   7.571772] [I] [dev] initializing device i2c:usi09
-[   7.571813] [I] [I2C] usi09: version 2.2
-[   7.571866] [I] [dev] initializing device i2cm:i2cm0
-[   7.571908] [I] DVFS init
-[   7.574151] [I] DVFS init done
-[   7.574184] [I] [UFS] UFS EVT version 0
-[   7.574233] [I] [UFS] controller version 3.0 found
-[   7.574274] [I] [UFS] capabilities 0x1383ff1f
-[   7.574446] [I] [UFS] UFS device found
+[   7.572550] [I] [DPM] SBDP initialized: chipid allowed=0, dpm_state=0x0000
+[   7.572607] [E] [DPM] check header failed
+[   7.572741] [I] [dev] initializing device i2c:usi00
+[   7.572785] [I] [I2C] usi00: version 2.2
+[   7.572835] [I] [dev] initializing device i2c:usi04
+[   7.572881] [I] [I2C] usi04: version 2.2
+[   7.572930] [I] [dev] initializing device i2c:usi06
+[   7.572974] [I] [I2C] usi06: version 2.2
+[   7.573023] [I] [dev] initializing device i2c:usi09
+[   7.573067] [I] [I2C] usi09: version 2.2
+[   7.573119] [I] [dev] initializing device i2cm:i2cm0
+[   7.573165] [I] DVFS init
+[   7.575397] [I] DVFS init done
+[   7.575431] [I] [UFS] UFS EVT version 0
+[   7.575477] [I] [UFS] controller version 3.0 found
+[   7.575518] [I] [UFS] capabilities 0x1383ff1f
+[   7.575727] [I] [UFS] UFS device found
 zuma_ufs_device_init_done
-[   7.574491] [E] [UFS] ufshc_notify done
-[   7.574566] [I] [UFS] ufshc_power_mode_change HS gear 4
-[   7.584759] [I] [UFS] ufshc: bBootLunEn 0x1
-[   7.584879] [I] [UFS] UFS device SKhynix HN8T05DEHKX073 version 3.1
-[   7.584927] [I] [UFS] Enabled LUNs found 4
-[   7.584988] [I] [UFS] UFS device total size 127984992256
-[   7.585074] [I] [UFS] Temp too high enabled
-[   7.585150] [I] [UFS] Temp too low enabled
-[   7.585604] [I] [UFS] Write Booster: available buffer=0x0 lifetime=0x1 current buffer=0x1e00
-[   7.585695] [I] [RIPCURRENTPRO] boot slot: a
-[   7.587497] [I] [A/B] slot data a: 0x00001c00
-[   7.587532] [I] [A/B] slot data b: 0x00001803
-[   7.588130] [I] [RIPCURRENTPRO] platform info: 061306010000
-[   7.588313] [I] [dev] initializing device cs40l2x:cs40l26
-[   7.598802] [I] [CS40L2x] CS40L26 found
-[   7.600470] [I] [dev] initializing device nfc:st21nfc
-[   7.602351] [I] [MAX77759] tcpc vendor id 56
-[   7.603259] [BMS] found 77779 on usi6
-[   7.603291] [BMS] bms_init init usi10 as sec_i2c
-[   7.603328] [I] [dev] initializing device i2c:usi10
-[   7.603368] [I] [I2C] usi10: version 2.2
-[   7.603569] [I] [MAX77779fg] FG device name 0x5100
-[   7.604081] [I] [BMS] [max77779fg] SOC(99), VCELL(4402), INOW(-282), IAVG(-312)
-[   7.604662] [I] [BMS] fship 0x0
-[   7.604783] [I] [BMS] master disconnect reason 0x0
+[   7.575778] [E] [UFS] ufshc_notify done
+[   7.575850] [I] [UFS] ufshc_power_mode_change HS gear 4
+[   7.586048] [I] [UFS] ufshc: bBootLunEn 0x1
+[   7.586164] [I] [UFS] UFS device SKhynix HN8T05DEHKX073 version 3.1
+[   7.586212] [I] [UFS] Enabled LUNs found 4
+[   7.586271] [I] [UFS] UFS device total size 127984992256
+[   7.586358] [I] [UFS] Temp too high enabled
+[   7.586436] [I] [UFS] Temp too low enabled
+[   7.586889] [I] [UFS] Write Booster: available buffer=0x0 lifetime=0x1 current buffer=0x1e00
+[   7.586982] [I] [RIPCURRENTPRO] boot slot: a
+[   7.588836] [I] [A/B] slot data a: 0x00001c00
+[   7.588871] [I] [A/B] slot data b: 0x00001803
+[   7.589548] [I] [RIPCURRENTPRO] platform info: 061306010000
+[   7.589733] [I] [dev] initializing device cs40l2x:cs40l26
+[   7.600222] [I] [CS40L2x] CS40L26 found
+[   7.601891] [I] [dev] initializing device nfc:st21nfc
+[   7.603760] [I] [MAX77759] tcpc vendor id 56
+[   7.604699] [BMS] found 77779 on usi6
+[   7.604729] [BMS] bms_init init usi10 as sec_i2c
+[   7.604766] [I] [dev] initializing device i2c:usi10
+[   7.604805] [I] [I2C] usi10: version 2.2
+[   7.605005] [I] [MAX77779fg] FG device name 0x5100
+[   7.605517] [I] [BMS] [max77779fg] SOC(100), VCELL(4377), INOW(-411), IAVG(-304)
+[   7.606092] [I] [BMS] fship 0x0
+[   7.606220] [I] [BMS] master disconnect reason 0x0
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   7.607722] [I] [FUSE] LCS state:PRODUCTION
-[   7.607939] [I] [RIPCURRENTPRO] saving ddr training data
-[   7.609180] [I] [FFU] no valid file
+[   7.609099] [I] [FUSE] LCS state:PRODUCTION
+[   7.609316] [I] [RIPCURRENTPRO] saving ddr training data
+[   7.610562] [I] [FFU] no valid file
 [TMU:0] 55
 [TMU:1] 53
-[   7.615153] [I] [DSIM] dsim_probe dsim0+
-[   7.615195] [I] [DSIM] using data lane count(4)
-[   7.631400] [E] [DSIM] dsim0 wait phy pll stable
-[   7.648513] [I] [DPU] Succeeded to read panel product id : 0x3500a040
-[   7.648561] [E] [DPU] is_compatible is not defined!
-[   7.648601] [I] [DPU] panel_rev: 0x1000
-[   7.648734] [I] [DSIM] use panel google-staea for dsim0
-[   7.648773] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
-[   7.648825] [I] [DSIM] dsim_probe dsim1+
-[   7.648861] [I] [DSIM] using data lane count(4)
-[   7.648931] [E] [DSIM] dsim1 wait phy pll stable
-[   7.699958] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
-[   7.700028] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
-[   7.700067] [E] [DSIM] dsim fail to get panel operation
-[   7.700147] [E] [DSIM] dsim has error.
-[   7.700183] [E] [DSIM] dsim_probe -: dsim1 probe failed.
-[   7.700226] [I] [DSIM] dsim1 probe was failed
-[   7.700264] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
-[   7.724797] [E] [DSIM] dsim0 wait phy pll stable
-[   7.739884] [I] [DPP] dpp_probe +
-[   7.739912] [I] [DPP] dpp-0's attr is (0x004d0047)
-[   7.739948] [I] [DPP] dpp(0) init resources.
-[   7.740006] [I] [DPP] dpp_probe -: dpp0 is probed successfully
-[   7.740053] [I] [DECON] decon-int: max win6, command mode, hw trigger
-[   7.740103] [I] [DECON] single dsi mode
-[   7.740139] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
-[   7.740247] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
-[   7.740293] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
-[   7.786726] [E] [RIPCURRENTPRO] [   8.688354] [I] [DSS] -------------------- DSS LOGS START --------------------
+[   7.616431] [I] [DSIM] dsim_probe dsim0+
+[   7.616472] [I] [DSIM] using data lane count(4)
+[   7.632678] [E] [DSIM] dsim0 wait phy pll stable
+[   7.649798] [I] [DPU] Succeeded to read panel product id : 0x3500a040
+[   7.649847] [E] [DPU] is_compatible is not defined!
+[   7.649887] [I] [DPU] panel_rev: 0x1000
+[   7.650020] [I] [DSIM] use panel google-staea for dsim0
+[   7.650060] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
+[   7.650111] [I] [DSIM] dsim_probe dsim1+
+[   7.650147] [I] [DSIM] using data lane count(4)
+[   7.650216] [E] [DSIM] dsim1 wait phy pll stable
+[   7.701222] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
+[   7.701293] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
+[   7.701337] [E] [DSIM] dsim fail to get panel operation
+[   7.701416] [E] [DSIM] dsim has error.
+[   7.701449] [E] [DSIM] dsim_probe -: dsim1 probe failed.
+[   7.701491] [I] [DSIM] dsim1 probe was failed
+[   7.701528] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
+[   7.726149] [E] [DSIM] dsim0 wait phy pll stable
+[   7.741236] [I] [DPP] dpp_probe +
+[   7.741264] [I] [DPP] dpp-0's attr is (0x004d0047)
+[   7.741300] [I] [DPP] dpp(0) init resources.
+[   7.741359] [I] [DPP] dpp_probe -: dpp0 is probed successfully
+[   7.741406] [I] [DECON] decon-int: max win6, command mode, hw trigger
+[   7.741455] [I] [DECON] single dsi mode
+[   7.741491] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
+[   7.741597] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
+[   7.741643] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
+[   7.787898] [E] [RIPCURRENTPRO] [   8.677727] [I] [DSS] -------------------- DSS LOGS START --------------------
 [PRE] reset message: APC Watchdog Early
 [PRE] RST_STAT: 0x1 - CLUSTER0_NONCPU_WDTRESET
 [PRE] GSA_RESET_STATUS: 0x10 - GSA_INTERMEDIATE_RESET
 [PRE] Reboot reason: 0xcbea - APC Watchdog Early
 [PRE] Reboot mode: 0x0 - Normal Boot
-[   8.690751] [DSS] APC Breadcrumbs(v2.4):
+[   8.680121] [DSS] APC Breadcrumbs(v2.4):
  stages(S): 0000404F / 00004030
   flags(S): 000022C0 / 000022C0
 stages(NS): 00005004 / 00005004
@@ -164,25 +164,25 @@ stages(NS): 00005004 / 00005004
     device: 00000001 / 00000001
    tmutrip: 00000000 / 00000000
      reset: 00180000 / 00000001
-[   8.692827] [E] [DBGC] GSA Breadcrumb:
+[   8.682198] [E] [DBGC] GSA Breadcrumb:
 00000000 fffd000d 00000000 00000000  |................|
 00000000 00000000 00000010           |............    |
-[   8.694509] [I] [DBGC] ACPM GPR DUMP - NOT AVAILABLE
-STATES_MIF|TOP - 0x27fb9951 | 0x2ce60fd2
+[   8.683882] [I] [DBGC] ACPM GPR DUMP - NOT AVAILABLE
+STATES_MIF|TOP - 0x2ffb9951 | 0x3ce60f50
 
-          pd-apm - 0xea9e09e8	          pd-cmu - 0xea25926c	       pd-cpucl0 - 0xa75f0213	       pd-cpucl1 - 0x6820e57f	
-       pd-cpucl2 - 0xefff480e	          pd-g3d - 0xa10b93fe	pd-embedded_cpucl0 - 0x348862c0	pd-embedded_cpucl1 - 0x40d7bfce	
-pd-embedded_cpucl2 - 0xe7ec0f31	 pd-embedded_g3d - 0xa14d39e	         pd-dpub - 0x32130945	        pd-dpuf0 - 0x9b80682c	
-        pd-dpuf1 - 0x9fc6c172	          pd-g2d - 0x9130d405	          pd-gdc - 0x21ef080a	          pd-gse - 0x666fedb	
-         pd-mcsc - 0x3e96e38a	          pd-mfc - 0x1c02d37f	         pd-rgbp - 0x3fab5835	          pd-tnr - 0x44f4f374	
-         pd-yuvp - 0x53ffb408	          pd-aoc - 0x4400de6b	          pd-aur - 0xe1b3ac50	           pd-bw - 0x6148eb35	
-           pd-eh - 0xadf8d4ec	        pd-ispfe - 0x463478bf	          pd-tpu - 0x7ed9015c	         pd-mif0 - 0xa0008a6f	
-         pd-mif1 - 0xf3f530b7	         pd-mif2 - 0x90b4de	         pd-mif3 - 0x8ac62274	         pd-misc - 0x5068e08d	
-        pd-nocl0 - 0xf1d1405c	       pd-nocl1a - 0x56c1bc7	       pd-nocl1b - 0x8c27a873	      pd-nocl2aa - 0x2913fe0	
-      pd-nocl2ab - 0x75432529	         pd-hsi0 - 0xb1f293ce	         pd-hsi1 - 0xc6cbca03	         pd-hsi2 - 0x22863e3e	
-       pd-peric0 - 0xf9b74663	       pd-peric1 - 0x3c2a74f2	          pd-s2d - 0xccbf4028	
+          pd-apm - 0xea8e19a8	          pd-cmu - 0xea25924c	       pd-cpucl0 - 0xb35f0313	       pd-cpucl1 - 0x78e8e17e	
+       pd-cpucl2 - 0xefff400e	          pd-g3d - 0xa14bbafe	pd-embedded_cpucl0 - 0x3c5862c0	pd-embedded_cpucl1 - 0x95bfce	
+pd-embedded_cpucl2 - 0xf5ec1f35	 pd-embedded_g3d - 0x1a94db9a	         pd-dpub - 0x32531945	        pd-dpuf0 - 0x9b806c6d	
+        pd-dpuf1 - 0xdfc6c172	          pd-g2d - 0x91b0d00d	          pd-gdc - 0x21ef0a0b	          pd-gse - 0x676fed3	
+         pd-mcsc - 0x3e96e28a	          pd-mfc - 0x1002d37f	         pd-rgbp - 0x2febf835	          pd-tnr - 0x44f4f375	
+         pd-yuvp - 0x53ffb40c	          pd-aoc - 0x44008e6b	          pd-aur - 0xe1f3ec58	           pd-bw - 0x6148fb15	
+           pd-eh - 0xadd054e4	        pd-ispfe - 0x63479b6	          pd-tpu - 0x7ef90144	         pd-mif0 - 0xa8008a6f	
+         pd-mif1 - 0xd1953097	         pd-mif2 - 0x208ab4de	         pd-mif3 - 0xaae60254	         pd-misc - 0x5068e88d	
+        pd-nocl0 - 0xf1d1005c	       pd-nocl1a - 0x5683f47	       pd-nocl1b - 0xcd65b853	      pd-nocl2aa - 0x42912fe0	
+      pd-nocl2ab - 0x75432129	         pd-hsi0 - 0xb152d3ce	         pd-hsi1 - 0xc6ca4f03	         pd-hsi2 - 0x6686bb3f	
+       pd-peric0 - 0xf9b74a63	       pd-peric1 - 0x3c2a74f3	          pd-s2d - 0xcdbf4028	
 
-[UP] CUR_SEQ0 - 457466543
+[UP] CUR_SEQ0 - 457037722
 [DOWN] CUR_SEQ0 - DONE
 APSOC_CNT - 86837
 APSOC|MIF_CNT_SLEEP- 96861 | 29081
@@ -190,109 +190,109 @@ APSOC|MIF_CNT_SICD - 0 | 909456689
 CURR_POWERMODE - 825243186
 CPU_STAT - cpu0:on, cpu1:off, cpu2:off, cpu3:off, cpu4:on, cpu5:off, cpu6:off, cpu7:off
 SEQ_STAT - APSOC_SEQ_down, MIF_SEQ_down, CL0_off, CL1_off, CL2_off
-[UP] CUR_SEQ0 - 457466543
+[UP] CUR_SEQ0 - 457037722
 [DOWN] CUR_SEQ0 - DONE
-access_type: CUR_SEQ1 - 923722801, index: 0
+access_type: CUR_SEQ1 - 923399251, index: 0
 hotplug_flag - cpu0:out, cpu1:in, cpu2:out, cpu3:in, cpu4:out, cpu5:in, cpu6:out, cpu7:in, 
 MIF REF_COUNT:0
 MIF REQ_MASTER - 
 CURR_POWERMODE - 825243186
-[   8.710968] [DSS] Core stat at previous(KERNEL)
-[   8.711390] [DSS] Core0: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.711925] [DSS] Core1: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.712461] [DSS] Core2: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.712995] [DSS] Core3: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.713529] [DSS] Core4: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.714064] [DSS] Core5: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.714598] [DSS] Core6: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.715134] [DSS] Core7: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.715668] [I] [DSS] ***** S2D Info Block ********************************************************
-[   8.716616] [I] [DSS] S2D Magic didn't detect - s2d validity check failed!
-[   8.717208] [I] [DSS] Additional information:
-[   8.717724] [I] [DSS]    S2D status: Not triggered
-[   8.718166] [I] [DSS] *****************************************************************************
-[   8.718917] [I] [DSS] Core reg status and PC:
-[   8.719314] [I] [DSS]        /- Power state  - +:On -:Off
-[   8.719793] [I] [DSS]        |/- Recorded by - P:panic A:arraydump S:s2d _:none
-[   8.720415] [I] [DSS]        ||/- IRQ        - O:enabled X:disabled _:n/a
-[   8.721002] [I] [DSS]        |||/- FIQ       - O:enabled X:disabled _:n/a
-[   8.721580] [I] [DSS] core#  ||||
-[   8.721930] [I] [DSS]   0    -___ PC=0x0000000000000000 ESR_EL1=0x56000000 EL0
-[   8.722731] [I] [DSS]   1    -___ PC=0x0000000000000000 ESR_EL1=0x4517dc4d EL0
-[   8.723532] [I] [DSS]   2    -___ PC=0x0000000000000000 ESR_EL1=0xf6576dcf EL0
-[   8.724336] [I] [DSS]   3    -___ PC=0x0000000000000000 ESR_EL1=0x6c7e4abe EL0
-[   8.725134] [I] [DSS]   4    -___ PC=0x0000000000000000 ESR_EL1=0x100001e146ab1 EL0
-[   8.725966] [I] [DSS]   5    -___ PC=0x0000000000000000 ESR_EL1=0xf97dde97 EL0
-[   8.726767] [I] [DSS]   6    -___ PC=0x0000000000000000 ESR_EL1=0xbfb5fea5 EL0
-[   8.727568] [I] [DSS]   7    -___ PC=0x0000000000000000 ESR_EL1=0x10626e90 EL0
-[   8.728392] [LNXDBG] PCSR iteration magic is invalid: 000000
-[   8.728956] [I] [DSS] Watchdog or Long Press Power Key Detected.
-[   8.729483] [I] [DSS] Core[0]: Initial policy - cache flush level 0
-[   8.730055] [I] [DSS] Core[1]: Initial policy - cache flush level 0
-[   8.730627] [I] [DSS] Core[2]: Initial policy - cache flush level 0
-[   8.731200] [I] [DSS] Core[3]: Initial policy - cache flush level 0
-[   8.731771] [I] [DSS] Core[4]: Initial policy - cache flush level 0
-[   8.732344] [I] [DSS] Core[5]: Initial policy - cache flush level 0
-[   8.732915] [I] [DSS] Core[6]: Initial policy - cache flush level 0
-[   8.733486] [I] [DSS] Core[7]: Initial policy - cache flush level 0
-[   8.734055] [I] [DSS] Core[0]: Cache flush level changed => 3
-[   8.734900] [I] [DSS] try to get arraydump for cores 0x1
-[   8.735498] [I] [DSS] Array dump response 0x0
-[   8.745068] [E] [DSIM] dsim0 wait phy pll stable
-[   8.762784] [I] [DPU] Succeeded to read panel product id : 0x3500a040
-[   8.763258] [E] [DPU] is_compatible is not defined!
-[   8.763666] [I] [DPU] panel_rev: 0x1000
-[   8.764294] [I] [DSIM] use panel google-staea for dsim0
-[   8.764703] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
-[   8.765241] [I] [DSIM] dsim_probe dsim1+
-[   8.765592] [I] [DSIM] using data lane count(4)
-[   8.766127] [E] [DSIM] dsim1 wait phy pll stable
-[   8.816900] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
-[   8.817470] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
-[   8.817966] [E] [DSIM] dsim fail to get panel operation
-[   8.818511] [E] [DSIM] dsim has error.
-[   8.818814] [E] [DSIM] dsim_probe -: dsim1 probe failed.
-[   8.819227] [I] [DSIM] dsim1 probe was failed
-[   8.819566] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
-[   8.836561] [E] [DSIM] dsim0 wait phy pll stable
-[   8.852181] [I] [DPP] dpp_probe +
-[   8.852516] [I] [DPP] dpp-0's attr is (0x004d0047)
-[   8.852981] [I] [DPP] dpp(0) init resources.
-[   8.853414] [I] [DPP] dpp_probe -: dpp0 is probed successfully
-[   8.853973] [I] [DECON] decon-int: max win6, command mode, hw trigger
-[   8.854578] [I] [DECON] single dsi mode
-[   8.854962] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
-[   8.855606] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
-[   8.856079] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
-[   8.869127] [I] [TCPM] port connected
-[   9.000357] [I] [DECON] decon0 registered successfully
-[   9.714112] [E] Discarding ramdump file gsa_sram_key.lst flag 0
-[   9.714669] [E] [GSA] fail to add gsa_sram_key.lst to ramdump sub-file, -8
-[   9.715523] [E] [BL31] Invalid bl31 log reserved region: bypass
+[   8.700349] [DSS] Core stat at previous(KERNEL)
+[   8.700768] [DSS] Core0: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.701304] [DSS] Core1: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.701837] [DSS] Core2: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.702371] [DSS] Core3: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.702906] [DSS] Core4: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.703443] [DSS] Core5: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.703977] [DSS] Core6: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.704512] [DSS] Core7: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.705047] [I] [DSS] ***** S2D Info Block ********************************************************
+[   8.705995] [I] [DSS] S2D Magic didn't detect - s2d validity check failed!
+[   8.706585] [I] [DSS] Additional information:
+[   8.707078] [I] [DSS]    S2D status: Not triggered
+[   8.707522] [I] [DSS] *****************************************************************************
+[   8.708273] [I] [DSS] Core reg status and PC:
+[   8.708669] [I] [DSS]        /- Power state  - +:On -:Off
+[   8.709149] [I] [DSS]        |/- Recorded by - P:panic A:arraydump S:s2d _:none
+[   8.709772] [I] [DSS]        ||/- IRQ        - O:enabled X:disabled _:n/a
+[   8.710359] [I] [DSS]        |||/- FIQ       - O:enabled X:disabled _:n/a
+[   8.710937] [I] [DSS] core#  ||||
+[   8.711286] [I] [DSS]   0    -___ PC=0x0000000000000000 ESR_EL1=0x56000000 EL0
+[   8.712088] [I] [DSS]   1    -___ PC=0x0000000000000000 ESR_EL1=0x4557dcc5 EL0
+[   8.712889] [I] [DSS]   2    -___ PC=0x0000000000000000 ESR_EL1=0xd65767cf EL0
+[   8.713691] [I] [DSS]   3    -___ PC=0x0000000000000000 ESR_EL1=0x6c7e4a9e EL0
+[   8.714490] [I] [DSS]   4    -___ PC=0x0000000000000000 ESR_EL1=0x1e1c6ab1 EL0
+[   8.715290] [I] [DSS]   5    -___ PC=0x0000000000000000 ESR_EL1=0xf97dde97 EL0
+[   8.716091] [I] [DSS]   6    -___ PC=0x0000000000000000 ESR_EL1=0xbfb5febf EL0
+[   8.716892] [I] [DSS]   7    -___ PC=0x0000000000000000 ESR_EL1=0x0c226c80 EL0
+[   8.717720] [LNXDBG] PCSR iteration magic is invalid: 000000
+[   8.718284] [I] [DSS] Watchdog or Long Press Power Key Detected.
+[   8.718812] [I] [DSS] Core[0]: Initial policy - cache flush level 0
+[   8.719384] [I] [DSS] Core[1]: Initial policy - cache flush level 0
+[   8.719957] [I] [DSS] Core[2]: Initial policy - cache flush level 0
+[   8.720531] [I] [DSS] Core[3]: Initial policy - cache flush level 0
+[   8.721104] [I] [DSS] Core[4]: Initial policy - cache flush level 0
+[   8.721676] [I] [DSS] Core[5]: Initial policy - cache flush level 0
+[   8.722248] [I] [DSS] Core[6]: Initial policy - cache flush level 0
+[   8.722819] [I] [DSS] Core[7]: Initial policy - cache flush level 0
+[   8.723389] [I] [DSS] Core[0]: Cache flush level changed => 3
+[   8.724242] [I] [DSS] try to get arraydump for cores 0x1
+[   8.724842] [I] [DSS] Array dump response 0x0
+[   8.735415] [E] [DSIM] dsim0 wait phy pll stable
+[   8.753131] [I] [DPU] Succeeded to read panel product id : 0x3500a040
+[   8.753609] [E] [DPU] is_compatible is not defined!
+[   8.754015] [I] [DPU] panel_rev: 0x1000
+[   8.754647] [I] [DSIM] use panel google-staea for dsim0
+[   8.755056] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
+[   8.755592] [I] [DSIM] dsim_probe dsim1+
+[   8.755945] [I] [DSIM] using data lane count(4)
+[   8.756480] [E] [DSIM] dsim1 wait phy pll stable
+[   8.807251] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
+[   8.807816] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
+[   8.808317] [E] [DSIM] dsim fail to get panel operation
+[   8.808860] [E] [DSIM] dsim has error.
+[   8.809162] [E] [DSIM] dsim_probe -: dsim1 probe failed.
+[   8.809571] [I] [DSIM] dsim1 probe was failed
+[   8.809910] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
+[   8.826901] [E] [DSIM] dsim0 wait phy pll stable
+[   8.842523] [I] [DPP] dpp_probe +
+[   8.842860] [I] [DPP] dpp-0's attr is (0x004d0047)
+[   8.843325] [I] [DPP] dpp(0) init resources.
+[   8.843759] [I] [DPP] dpp_probe -: dpp0 is probed successfully
+[   8.844319] [I] [DECON] decon-int: max win6, command mode, hw trigger
+[   8.844925] [I] [DECON] single dsi mode
+[   8.845314] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
+[   8.845961] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
+[   8.846432] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
+[   8.859476] [I] [TCPM] port connected
+[   8.990604] [I] [DECON] decon0 registered successfully
+[   9.703793] [E] Discarding ramdump file gsa_sram_key.lst flag 0
+[   9.704350] [E] [GSA] fail to add gsa_sram_key.lst to ramdump sub-file, -8
+[   9.705205] [E] [BL31] Invalid bl31 log reserved region: bypass
 
-[   9.716029] [E] [PBLLOG] Invalid pbl log reserved region: bypass
+[   9.705710] [E] [PBLLOG] Invalid pbl log reserved region: bypass
 
-[   9.716557] [DSS] PSCI Breadcrumbs(v2.0):
-[   9.716962] [DSS] Core0: 00000000 / 00000000
-[   9.717478] [DSS] Core1: 00000000 / 00000000
-[   9.717992] [DSS] Core2: 00000000 / 00000000
-[   9.718507] [DSS] Core3: 00000000 / 00000000
-[   9.719022] [DSS] Core4: 00000000 / 00000000
-[   9.719535] [DSS] Core5: 00000000 / 00000000
-[   9.720049] [DSS] Core6: 00000000 / 00000000
-[   9.720562] [DSS] Core7: 00000000 / 00000000
-[   9.721077] [LNXDBG] WDT FIQ info:
-[   9.721360] [LNXDBG] core# type    raw-magic   elr
-[   9.721718] [LNXDBG]     0-7   N/A
-[   9.722030] [I] [DSS] linux debug info is not valid
-[   9.722475] [E] [LNXDBG] cdd_param is out of boundary
-[   9.722857] [I] [DSS] Last AVB: avb_ret=ERROR_VERIFICATION
-[   9.723372] [I] [DSS] Last AVB: avb_veritymode=enforcing
-[   9.723905] [I] [DSS] Last AVB: avb_error_parts=boot,init_boot
-[   9.724995] [I] [LNXDBG] build info set by ABL google/stallion/stallion:16/CP1A.260505.005/15081906:user/release-keys
+[   9.706242] [DSS] PSCI Breadcrumbs(v2.0):
+[   9.706648] [DSS] Core0: 00000000 / 00000000
+[   9.707163] [DSS] Core1: 00000000 / 00000000
+[   9.707680] [DSS] Core2: 00000000 / 00000000
+[   9.708196] [DSS] Core3: 00000000 / 00000000
+[   9.708708] [DSS] Core4: 00000000 / 00000000
+[   9.709222] [DSS] Core5: 00000000 / 00000000
+[   9.709735] [DSS] Core6: 00000000 / 00000000
+[   9.710248] [DSS] Core7: 00000000 / 00000000
+[   9.710764] [LNXDBG] WDT FIQ info:
+[   9.711046] [LNXDBG] core# type    raw-magic   elr
+[   9.711403] [LNXDBG]     0-7   N/A
+[   9.711714] [I] [DSS] linux debug info is not valid
+[   9.712157] [E] [LNXDBG] cdd_param is out of boundary
+[   9.712537] [I] [DSS] Last AVB: avb_ret=ERROR_VERIFICATION
+[   9.713050] [I] [DSS] Last AVB: avb_veritymode=enforcing
+[   9.713576] [I] [DSS] Last AVB: avb_error_parts=boot,init_boot
+[   9.714658] [I] [LNXDBG] build info set by ABL google/stallion/stallion:16/CP1A.260505.005/15081906:user/release-keys
 RAMDUMP_MSG.txt:
   reset message: APC Watchdog Early
-  UUID: 8fc10b12-1410-c04e-bab1-ce8714976df0
+  UUID: 57ffaf68-1ba6-344a-8b3a-0b24b1dbbe20
   last kernel version: N/A
   aosp kernel version: N/A
   build: google/stallion/stallion:16/CP1A.260505.005/15081906:user/release-keys
@@ -300,85 +300,85 @@ RAMDUMP_MSG.txt:
   GSA_RESET_STATUS: 0x10 - GSA_INTERMEDIATE_RESET
   Reboot reason: 0xcbea - APC Watchdog Early
   Reboot mode: 0x0 - Normal Boot
-[   9.728826] [I] [DSS] -------------------- DSS LOGS END --------------------
+[   9.718497] [I] [DSS] -------------------- DSS LOGS END --------------------
 
 Reboot Info:
   RST_STAT: 0x180000 - PIN_RESET | PO_RESET
   GSA_RESET_STATUS: 0x1 - GSA_PINRESET
   Reboot reason: 0xcbea - APC Watchdog Early
   Reboot mode: 0x0 - Normal Boot
-[   7.811537] [E] [EUSB] failed to get eUSB revision -62
-[   7.811584] [I] [FB] Set EUSB Ref clock auto
-[   7.811830] [I] [TCPM] port connected
-[   7.812427] [I] LK build date: Jan 28 2026, time: 07:11:15
-[   7.812470] [I] BL version: stallion-16.4-14791556
-[   7.812507] [I] BL type: official build
+[   7.812538] [E] [EUSB] failed to get eUSB revision -62
+[   7.812584] [I] [FB] Set EUSB Ref clock auto
+[   7.812833] [I] [TCPM] port connected
+[   7.813435] [I] LK build date: Jan 28 2026, time: 07:11:15
+[   7.813479] [I] BL version: stallion-16.4-14791556
+[   7.813515] [I] BL type: official build
 starting app pixel_loader
-[   7.812948] [I] [PXL] sota: empty signature.
-[   7.812984] [I] [PXL] ABL start time (METRICS_BL3): 7557ms
-[   7.813026] [I] [PXL] AB Decision: decrement active slot boot retry
-[   7.813079] [I] [PXL] AB Decisions: 21011111
-[   7.813318] [I] [MAX77759] TCPC BC1.2, type: 2 val:2
-[   7.813537] [I] [PXL] boot voltage threshold=3400mV
-[   7.813727] [I] [PXL] bootloader message:
-[   7.814062] [I] [MAX77759] TCPC BC1.2, type: 2 val:2
-[   7.814258] [I] [PXL] boot voltage threshold=3400mV
+[   7.813962] [I] [PXL] sota: empty signature.
+[   7.814000] [I] [PXL] ABL start time (METRICS_BL3): 7558ms
+[   7.814042] [I] [PXL] AB Decision: decrement active slot boot retry
+[   7.814095] [I] [PXL] AB Decisions: 21011111
+[   7.814336] [I] [MAX77759] TCPC BC1.2, type: 2 val:2
+[   7.814555] [I] [PXL] boot voltage threshold=3400mV
+[   7.814747] [I] [PXL] bootloader message:
+[   7.815077] [I] [MAX77759] TCPC BC1.2, type: 2 val:2
+[   7.815274] [I] [PXL] boot voltage threshold=3400mV
 avb_slot_verify.c:443: ERROR: boot_a: Hash of data does not match digest in descriptor.
 avb_slot_verify.c:443: ERROR: init_boot_a: Hash of data does not match digest in descriptor.
-[   7.883206] [I] [DECON] decon0 registered successfully
-[   7.958013] [I] [AVB] boot_state: 160000:20260505:20260505
+[   7.884558] [I] [DECON] decon0 registered successfully
+[   7.959336] [I] [AVB] boot_state: 160000:20260505:20260505
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   7.959611] [I] [AND] using init_boot ramdisk
-[   7.959652] [I] [AND] using vendor_kernel_boot ramdisk
-[   7.959737] [I] [AND] kernel: addr:0xffff0000a0011000, size:7f9c8
-[   7.960801] [I] [AND] kernel: total_time:1
-[   7.960839] [I] [AND] vendor kernel ramdisk copy
-[   7.960878] [I] [AND] ramdisk dst addr: 0xffff000086000000 src addr: 0xffff0000a9931000 size: 0x64f20b(6615563)
-[   7.960960] [I] [AND] padding prepended: 0
-[   7.962261] [I] [AND] vendor ramdisk copy
-[   7.962297] [I] [AND] ramdisk dst addr: 0xffff00008664f20b src addr: 0xffff0000a5931000 size: 0x263baca(40090314)
-[   7.962376] [I] [AND] padding prepended: 5
-[   7.969668] [I] [AND] ramdisk copy
-[   7.969700] [I] [AND] ramdisk dst addr: 0xffff000088c8acda src addr: 0xffff0000a4011000 size: 0x23f7a3(2357155)
-[   7.969774] [I] [AND] padding prepended: 6
-[   7.970260] [I] [AND] Ramdisk load size with padding: 49063043
-[   7.970325] [I] [DTBO] rev: 09875.00.00
-[   7.970367] [I] [DTBO] rev: 09875.00.00
-[   7.970405] [I] [DTBO] rev: 09875.00.00
-[   7.970438] [I] [DTBO] rev: 09875.00.01
-[   7.970479] [I] [DTBO] rev: 09875.00.00
-[   7.970512] [I] [DTBO] rev: 09875.00.01
-[   7.970542] [I] [DTBO] SOC DTB: index:3
-[   7.970581] [I] [DTBO] DTBO match: id 0x61306, rev 0x10000
-[   7.985323] [I] [AND] dpm not merged
-[   7.986818] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
-[   7.997589] [I] [AND] bootmode:
-[   7.997635] [I] [AND] DDR size: 8GiB
-[   7.997663] [I] [AND] DDR Manufacturer: Hynix
-[   7.997838] [I] [AND] ro.misctrl.16kb_before=0
-[   7.997889] [I] [AND] console is disabled
-[   7.998044] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
-[   7.998107] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
-[   8.001165] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
-[   8.010339] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d path not found (-1)
-[   8.010481] [I] [FDT] device: /reserved-memory/debug_snapshot/log_array_reset path not found (-1)
-[   8.010639] [I] [FDT] device: /reserved-memory/debug_snapshot/log_kevents path not found (-1)
-[   8.010775] [I] [FDT] device: /reserved-memory/debug_snapshot/log_itmon path not found (-1)
-[   8.010930] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d_extract path not found (-1)
-[   8.012061] [I] [FDT] device: /google,mitigation enabled ret=0
-[   8.026322] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
+[   7.960854] [I] [AND] using init_boot ramdisk
+[   7.960894] [I] [AND] using vendor_kernel_boot ramdisk
+[   7.960979] [I] [AND] kernel: addr:0xffff0000a0011000, size:7f9c8
+[   7.962049] [I] [AND] kernel: total_time:1
+[   7.962083] [I] [AND] vendor kernel ramdisk copy
+[   7.962120] [I] [AND] ramdisk dst addr: 0xffff000086000000 src addr: 0xffff0000a9931000 size: 0x64f20b(6615563)
+[   7.962207] [I] [AND] padding prepended: 0
+[   7.963506] [I] [AND] vendor ramdisk copy
+[   7.963538] [I] [AND] ramdisk dst addr: 0xffff00008664f20b src addr: 0xffff0000a5931000 size: 0x263baca(40090314)
+[   7.963619] [I] [AND] padding prepended: 5
+[   7.970904] [I] [AND] ramdisk copy
+[   7.970933] [I] [AND] ramdisk dst addr: 0xffff000088c8acda src addr: 0xffff0000a4011000 size: 0x23f7a3(2357155)
+[   7.971011] [I] [AND] padding prepended: 6
+[   7.971496] [I] [AND] Ramdisk load size with padding: 49063043
+[   7.971559] [I] [DTBO] rev: 09875.00.00
+[   7.971600] [I] [DTBO] rev: 09875.00.00
+[   7.971641] [I] [DTBO] rev: 09875.00.00
+[   7.971674] [I] [DTBO] rev: 09875.00.01
+[   7.971715] [I] [DTBO] rev: 09875.00.00
+[   7.971748] [I] [DTBO] rev: 09875.00.01
+[   7.971778] [I] [DTBO] SOC DTB: index:3
+[   7.971813] [I] [DTBO] DTBO match: id 0x61306, rev 0x10000
+[   7.986814] [I] [AND] dpm not merged
+[   7.988313] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
+[   7.999083] [I] [AND] bootmode:
+[   7.999132] [I] [AND] DDR size: 8GiB
+[   7.999160] [I] [AND] DDR Manufacturer: Hynix
+[   7.999329] [I] [AND] ro.misctrl.16kb_before=0
+[   7.999381] [I] [AND] console is disabled
+[   7.999538] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
+[   7.999604] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
+[   8.002971] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
+[   8.009746] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d path not found (-1)
+[   8.009888] [I] [FDT] device: /reserved-memory/debug_snapshot/log_array_reset path not found (-1)
+[   8.010027] [I] [FDT] device: /reserved-memory/debug_snapshot/log_kevents path not found (-1)
+[   8.010182] [I] [FDT] device: /reserved-memory/debug_snapshot/log_itmon path not found (-1)
+[   8.010337] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d_extract path not found (-1)
+[   8.011459] [I] [FDT] device: /google,mitigation enabled ret=0
+[   8.024763] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   8.036639] [I] [DPU] panel settings after overriding: google-staea.3500a040@dsim0 null@dsim1
-[   8.052016] [I] [AND] linux,initrd-start: 0x86000000, linux,initrd-end: 0x88ecb424
-[   8.090673] [E] [AVB] avb_property(com.android.build.microdroid-vendor.root_digest): not found
-[   8.090739] [W] [PKVM_PVMFW] failed to get microdroid vendor hashtree digest from avb property, skip appending value
+[   8.035025] [I] [DPU] panel settings after overriding: google-staea.3500a040@dsim0 null@dsim1
+[   8.050386] [I] [AND] linux,initrd-start: 0x86000000, linux,initrd-end: 0x88ecb424
+[   8.089115] [E] [AVB] avb_property(com.android.build.microdroid-vendor.root_digest): not found
+[   8.089179] [W] [PKVM_PVMFW] failed to get microdroid vendor hashtree digest from avb property, skip appending value
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   8.092054] [W] [PKVM_PVMFW] no avf debug policy, because dpm is NULL
-[  18.145074] [I] [A/B] slot data a: 0x00001c00
-[  18.145110] [I] [A/B] slot data b: 0x00001803
-[  18.595694] [I] [UFS] shutdown complete
-[  18.595900] [E] [PSTORE] unable to get a real pram. create a dummy pram buffer
-[  18.596054] [I] [AND] thread stats (cpu 0): total idle time: 10662924, total busy time: 7933130
+[   8.090474] [W] [PKVM_PVMFW] no avf debug policy, because dpm is NULL
+[  18.147181] [I] [A/B] slot data a: 0x00001c00
+[  18.147216] [I] [A/B] slot data b: 0x00001803
+[  18.599744] [I] [UFS] shutdown complete
+[  18.599953] [E] [PSTORE] unable to get a real pram. create a dummy pram buffer
+[  18.600118] [I] [AND] thread stats (cpu 0): total idle time: 10662914, total busy time: 7937204
 Heap dump (using miniheap):
 	base 0xffff0000f8b8b000, len 0x6cf000
 	free list:
@@ -400,8 +400,8 @@ Heap dump (using miniheap):
 		base 0xffff0000f8ed0ec0, end 0xffff0000f8ed0f70, len 0xb0
 		base 0xffff0000f8ed0ff0, end 0xffff0000f924e7e0, len 0x37d7f0
 		base 0xffff0000f924e820, end 0xffff0000f925a000, len 0xb7e0
-[  18.596895] [I] [AND] WXN has been disabled.
-[  18.596929] [I] [AND] Starting Linux kernel ...
+[  18.600983] [I] [AND] WXN has been disabled.
+[  18.601017] [I] [AND] Starting Linux kernel ...
 
 /************************************/
 /*          No kernel logs          */
@@ -409,65 +409,65 @@ Heap dump (using miniheap):
 [   0.000000] [I] [GS] secure payload loading took 0ms
 [   0.000000] [I] [GS] platform info binded: true
 [   0.000000] [I] [GS] platform info: 061306010000
-[   7.584930] [I] [MAIN] 
+[   7.576168] [I] [MAIN] 
 welcome to lk/MP
 
-[   7.584964] [I] [MAIN] boot args 0x1 0x0 0x0 0x0
+[   7.576201] [I] [MAIN] boot args 0x1 0x0 0x0 0x0
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   7.585637] [I] [GS] WXN has been enabled.
-[   7.585676] [I] [GS] acpm locks regulators
-[   7.585738] [I] [GS] Soc Product ID: 0x09875
-[   7.585778] [I] [GS] Soc rev: A1
-[   7.585809] [I] [GS] Soc ID: 0x120c4c8db7c8
-[   7.585845] [I] [GS] DVFS version: 2
-[   7.585877] [E] [LNXDBG] vendor magic_number must be 0xcceeddff but 0x00000000
-[   7.585938] [E] [LNXDBG] magic_number must be 0xcceeddff but 0x00000000
-[   7.586026] [I] [PMIC] S2MPG_M CHIPID read: 0x10
-[   7.586094] [I] [PMIC] S2MPG_S CHIPID read: 0x10
-[   7.586169] [I] [PMIC] S2MPG_M PWRONSRC read: 0x4
-[   7.586240] [I] [PMIC] S2MPG_M OFFSRC1 read: 0x10
-[   7.586310] [I] [PMIC] S2MPG_M OFFSRC2 read: 0x0
-[   7.586383] [I] [PMIC] S2MPG_M RTC_WTSR read: 0x7e
-[   7.586428] [I] [PMIC] S2MPG_M INT1: 0x30
-[   7.586465] [I] [PMIC] S2MPG_M INT2: 0x0
-[   7.586495] [I] [PMIC] S2MPG_M INT3: 0x0
-[   7.586529] [I] [PMIC] S2MPG_M INT4: 0x0
-[   7.586560] [I] [PMIC] S2MPG_M INT5: 0x0
-[   7.586620] [I] [PMIC] S2MPG_S OFFSRC1 read: 0x11
-[   7.586667] [I] [PMIC] S2MPG_S INT1: 0x83
-[   7.586699] [I] [PMIC] S2MPG_S INT2: 0x0
-[   7.586729] [I] [PMIC] S2MPG_S INT3: 0x0
-[   7.586760] [I] [PMIC] S2MPG_S INT4: 0x0
-[   7.586794] [I] [PMIC] S2MPG_S INT5: 0x0
+[   7.576928] [I] [GS] WXN has been enabled.
+[   7.576968] [I] [GS] acpm locks regulators
+[   7.577025] [I] [GS] Soc Product ID: 0x09875
+[   7.577063] [I] [GS] Soc rev: A1
+[   7.577094] [I] [GS] Soc ID: 0x120c4c8db7c8
+[   7.577132] [I] [GS] DVFS version: 2
+[   7.577170] [E] [LNXDBG] vendor magic_number must be 0xcceeddff but 0x00000000
+[   7.577230] [E] [LNXDBG] magic_number must be 0xcceeddff but 0x00000000
+[   7.577324] [I] [PMIC] S2MPG_M CHIPID read: 0x10
+[   7.577391] [I] [PMIC] S2MPG_S CHIPID read: 0x10
+[   7.577466] [I] [PMIC] S2MPG_M PWRONSRC read: 0x4
+[   7.577536] [I] [PMIC] S2MPG_M OFFSRC1 read: 0x10
+[   7.577603] [I] [PMIC] S2MPG_M OFFSRC2 read: 0x0
+[   7.577677] [I] [PMIC] S2MPG_M RTC_WTSR read: 0x7e
+[   7.577722] [I] [PMIC] S2MPG_M INT1: 0x30
+[   7.577761] [I] [PMIC] S2MPG_M INT2: 0x0
+[   7.577792] [I] [PMIC] S2MPG_M INT3: 0x0
+[   7.577826] [I] [PMIC] S2MPG_M INT4: 0x0
+[   7.577858] [I] [PMIC] S2MPG_M INT5: 0x0
+[   7.577921] [I] [PMIC] S2MPG_S OFFSRC1 read: 0x11
+[   7.577968] [I] [PMIC] S2MPG_S INT1: 0x83
+[   7.578000] [I] [PMIC] S2MPG_S INT2: 0x0
+[   7.578035] [I] [PMIC] S2MPG_S INT3: 0x0
+[   7.578065] [I] [PMIC] S2MPG_S INT4: 0x0
+[   7.578100] [I] [PMIC] S2MPG_S INT5: 0x0
 APC Bootmetrics:
-  BL1: MT:1 / DT:ENTRY / 103888 us
-  BL1: MT:2 / DT:LOAD  / 7344 us
-  BL1: MT:F / DT:EXIT  / 142344 us
+  BL1: MT:1 / DT:ENTRY / 103816 us
+  BL1: MT:2 / DT:LOAD  / 7328 us
+  BL1: MT:F / DT:EXIT  / 142336 us
   PBL: MT:1 / DT:ENTRY / 142472 us
-  PBL: MT:2 / DT:LOAD  / 19496 us
-  PBL: MT:F / DT:EXIT  / 207552 us
-  BL2: MT:1 / DT:ENTRY / 209128 us
+  PBL: MT:2 / DT:LOAD  / 19488 us
+  PBL: MT:F / DT:EXIT  / 207192 us
+  BL2: MT:1 / DT:ENTRY / 208760 us
   BL2: MT:2 / DT:LOAD  / 160 us
   BL2: MT:3 / DT:LOAD  / 152 us
-  BL2: MT:4 / DT:CHECK / 337272 us
+  BL2: MT:4 / DT:CHECK / 336760 us
   BL2: MT:5 / DT:CHECK / 2096 us
-  BL2: MT:6 / DT:LOAD  / 6822640 us
-  BL2: MT:7 / DT:CHECK / 6918168 us
-  BL2: MT:8 / DT:CHECK / 6918304 us
-  BL2: MT:9 / DT:LOAD  / 44216 us
-  BL2: MT:A / DT:LOAD  / 31280 us
-  BL2: MT:B / DT:LOAD  / 326752 us
+  BL2: MT:6 / DT:LOAD  / 6819416 us
+  BL2: MT:7 / DT:CHECK / 6914952 us
+  BL2: MT:8 / DT:CHECK / 6915096 us
+  BL2: MT:9 / DT:LOAD  / 44568 us
+  BL2: MT:A / DT:LOAD  / 31136 us
+  BL2: MT:B / DT:LOAD  / 320584 us
   BL2: MT:C / DT:LOAD  / 8 us
-  BL2: MT:F / DT:EXIT  / 7369800 us
-  PBL: MT:3 / DT:LOAD  / 86192 us
-  PBL: MT:4 / DT:LOAD  / 27872 us
-  PBL: MT:5 / DT:LOAD  / 6048 us
-  PBL: MT:6 / DT:CHECK / 7505056 us
-  PBL: MT:7 / DT:CHECK / 7505192 us
-  EL3: MT:1 / DT:ENTRY / 7507952 us
-  EL3: MT:D / DT:CHECK / 7523544 us
-  EL3: MT:E / DT:CHECK / 7573760 us
-  EL3: MT:F / DT:EXIT  / 7573800 us
+  BL2: MT:F / DT:EXIT  / 7360672 us
+  PBL: MT:3 / DT:LOAD  / 86256 us
+  PBL: MT:4 / DT:LOAD  / 27896 us
+  PBL: MT:5 / DT:LOAD  / 6040 us
+  PBL: MT:6 / DT:CHECK / 7496048 us
+  PBL: MT:7 / DT:CHECK / 7496184 us
+  EL3: MT:1 / DT:ENTRY / 7498944 us
+  EL3: MT:D / DT:CHECK / 7514552 us
+  EL3: MT:E / DT:CHECK / 7564992 us
+  EL3: MT:F / DT:EXIT  / 7565032 us
 APC Breadcrumbs(v2.4):
  stages(S): 0000404F / 0000404F
   flags(S): 000022C0 / 000022C0
@@ -477,84 +477,84 @@ stages(NS): 00005004 / 00005004
     device: 00000001 / 00000001
    tmutrip: 00000000 / 00000000
      reset: 00180000 / 00180000
-[   7.587797] [E] [DBGC] GSA Breadcrumb:
+[   7.579101] [E] [DBGC] GSA Breadcrumb:
 00000000 0000000d 00000000 00000000  |................|
 00000000 00000000 00000001           |............    |
-[   7.587932] [I] [DPM] SBDP initialized: chipid allowed=0, dpm_state=0x0000
-[   7.587995] [E] [DPM] check header failed
-[   7.588131] [I] [dev] initializing device i2c:usi00
-[   7.588178] [I] [I2C] usi00: version 2.2
-[   7.588229] [I] [dev] initializing device i2c:usi04
-[   7.588274] [I] [I2C] usi04: version 2.2
-[   7.588322] [I] [dev] initializing device i2c:usi06
-[   7.588367] [I] [I2C] usi06: version 2.2
-[   7.588415] [I] [dev] initializing device i2c:usi09
-[   7.588459] [I] [I2C] usi09: version 2.2
-[   7.588511] [I] [dev] initializing device i2cm:i2cm0
-[   7.588557] [I] DVFS init
-[   7.590802] [I] DVFS init done
-[   7.590835] [I] [UFS] UFS EVT version 0
-[   7.590883] [I] [UFS] controller version 3.0 found
-[   7.590922] [I] [UFS] capabilities 0x1383ff1f
-[   7.591091] [I] [UFS] UFS device found
+[   7.579240] [I] [DPM] SBDP initialized: chipid allowed=0, dpm_state=0x0000
+[   7.579295] [E] [DPM] check header failed
+[   7.579428] [I] [dev] initializing device i2c:usi00
+[   7.579475] [I] [I2C] usi00: version 2.2
+[   7.579525] [I] [dev] initializing device i2c:usi04
+[   7.579566] [I] [I2C] usi04: version 2.2
+[   7.579614] [I] [dev] initializing device i2c:usi06
+[   7.579659] [I] [I2C] usi06: version 2.2
+[   7.579706] [I] [dev] initializing device i2c:usi09
+[   7.579746] [I] [I2C] usi09: version 2.2
+[   7.579799] [I] [dev] initializing device i2cm:i2cm0
+[   7.579845] [I] DVFS init
+[   7.582092] [I] DVFS init done
+[   7.582125] [I] [UFS] UFS EVT version 0
+[   7.582170] [I] [UFS] controller version 3.0 found
+[   7.582212] [I] [UFS] capabilities 0x1383ff1f
+[   7.582384] [I] [UFS] UFS device found
 zuma_ufs_device_init_done
-[   7.591141] [E] [UFS] ufshc_notify done
-[   7.591212] [I] [UFS] ufshc_power_mode_change HS gear 4
-[   7.601409] [I] [UFS] ufshc: bBootLunEn 0x1
-[   7.601522] [I] [UFS] UFS device SKhynix HN8T05DEHKX073 version 3.1
-[   7.601569] [I] [UFS] Enabled LUNs found 4
-[   7.601627] [I] [UFS] UFS device total size 127984992256
-[   7.601714] [I] [UFS] Temp too high enabled
-[   7.601791] [I] [UFS] Temp too low enabled
-[   7.602240] [I] [UFS] Write Booster: available buffer=0x0 lifetime=0x1 current buffer=0x1e00
-[   7.602332] [I] [RIPCURRENTPRO] boot slot: a
-[   7.604144] [I] [A/B] slot data a: 0x00001c02
-[   7.604179] [I] [A/B] slot data b: 0x00001803
-[   7.604808] [I] [RIPCURRENTPRO] platform info: 061306010000
-[   7.604993] [I] [dev] initializing device cs40l2x:cs40l26
-[   7.615481] [I] [CS40L2x] CS40L26 found
-[   7.617150] [I] [dev] initializing device nfc:st21nfc
-[   7.619010] [I] [MAX77759] tcpc vendor id 56
-[   7.619958] [BMS] found 77779 on usi6
-[   7.619991] [BMS] bms_init init usi10 as sec_i2c
-[   7.620028] [I] [dev] initializing device i2c:usi10
-[   7.620072] [I] [I2C] usi10: version 2.2
-[   7.620267] [I] [MAX77779fg] FG device name 0x5100
-[   7.620784] [I] [BMS] [max77779fg] SOC(100), VCELL(4398), INOW(-429), IAVG(-283)
-[   7.621371] [I] [BMS] fship 0x0
-[   7.621500] [I] [BMS] master disconnect reason 0x0
+[   7.582440] [E] [UFS] ufshc_notify done
+[   7.582507] [I] [UFS] ufshc_power_mode_change HS gear 4
+[   7.592702] [I] [UFS] ufshc: bBootLunEn 0x1
+[   7.592826] [I] [UFS] UFS device SKhynix HN8T05DEHKX073 version 3.1
+[   7.592873] [I] [UFS] Enabled LUNs found 4
+[   7.592932] [I] [UFS] UFS device total size 127984992256
+[   7.593017] [I] [UFS] Temp too high enabled
+[   7.593094] [I] [UFS] Temp too low enabled
+[   7.593551] [I] [UFS] Write Booster: available buffer=0x0 lifetime=0x1 current buffer=0x1e00
+[   7.593639] [I] [RIPCURRENTPRO] boot slot: a
+[   7.595423] [I] [A/B] slot data a: 0x00001c02
+[   7.595459] [I] [A/B] slot data b: 0x00001803
+[   7.596089] [I] [RIPCURRENTPRO] platform info: 061306010000
+[   7.596276] [I] [dev] initializing device cs40l2x:cs40l26
+[   7.606769] [I] [CS40L2x] CS40L26 found
+[   7.608438] [I] [dev] initializing device nfc:st21nfc
+[   7.610294] [I] [MAX77759] tcpc vendor id 56
+[   7.611239] [BMS] found 77779 on usi6
+[   7.611271] [BMS] bms_init init usi10 as sec_i2c
+[   7.611311] [I] [dev] initializing device i2c:usi10
+[   7.611354] [I] [I2C] usi10: version 2.2
+[   7.611554] [I] [MAX77779fg] FG device name 0x5100
+[   7.612064] [I] [BMS] [max77779fg] SOC(100), VCELL(4376), INOW(-379), IAVG(-289)
+[   7.612642] [I] [BMS] fship 0x0
+[   7.612769] [I] [BMS] master disconnect reason 0x0
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   7.624356] [I] [FUSE] LCS state:PRODUCTION
-[   7.624568] [I] [RIPCURRENTPRO] saving ddr training data
-[   7.625776] [I] [FFU] no valid file
-[TMU:0] 54
-[TMU:1] 51
-[   7.664541] [I] [DSIM] dsim_probe dsim0+
-[   7.664582] [I] [DSIM] using data lane count(4)
-[   7.681112] [E] [DSIM] dsim0 wait phy pll stable
-[   7.698289] [I] [DPU] Succeeded to read panel product id : 0x3500a040
-[   7.698338] [E] [DPU] is_compatible is not defined!
-[   7.698378] [I] [DPU] panel_rev: 0x1000
-[   7.698515] [I] [DSIM] use panel google-staea for dsim0
-[   7.698555] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
-[   7.698606] [I] [DSIM] dsim_probe dsim1+
-[   7.698644] [I] [DSIM] using data lane count(4)
-[   7.698714] [E] [DSIM] dsim1 wait phy pll stable
-[   7.749448] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
-[   7.749495] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
-[   7.749535] [E] [DSIM] dsim fail to get panel operation
-[   7.749611] [E] [DSIM] dsim has error.
-[   7.749640] [E] [DSIM] dsim_probe -: dsim1 probe failed.
-[   7.749679] [I] [DSIM] dsim1 probe was failed
-[   7.749712] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
-[   7.765920] [E] [DSIM] dsim0 wait phy pll stable
-[   7.780063] [E] [RIPCURRENTPRO] [   8.680474] [I] [DSS] -------------------- DSS LOGS START --------------------
+[   7.615639] [I] [FUSE] LCS state:PRODUCTION
+[   7.615851] [I] [RIPCURRENTPRO] saving ddr training data
+[   7.617059] [I] [FFU] no valid file
+[TMU:0] 55
+[TMU:1] 52
+[   7.655850] [I] [DSIM] dsim_probe dsim0+
+[   7.655892] [I] [DSIM] using data lane count(4)
+[   7.672491] [E] [DSIM] dsim0 wait phy pll stable
+[   7.689683] [I] [DPU] Succeeded to read panel product id : 0x3500a040
+[   7.689733] [E] [DPU] is_compatible is not defined!
+[   7.689772] [I] [DPU] panel_rev: 0x1000
+[   7.689908] [I] [DSIM] use panel google-staea for dsim0
+[   7.689948] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
+[   7.689999] [I] [DSIM] dsim_probe dsim1+
+[   7.690037] [I] [DSIM] using data lane count(4)
+[   7.690107] [E] [DSIM] dsim1 wait phy pll stable
+[   7.740833] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
+[   7.740881] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
+[   7.740920] [E] [DSIM] dsim fail to get panel operation
+[   7.740996] [E] [DSIM] dsim has error.
+[   7.741025] [E] [DSIM] dsim_probe -: dsim1 probe failed.
+[   7.741064] [I] [DSIM] dsim1 probe was failed
+[   7.741096] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
+[   7.757305] [E] [DSIM] dsim0 wait phy pll stable
+[   7.771374] [E] [RIPCURRENTPRO] [   8.683267] [I] [DSS] -------------------- DSS LOGS START --------------------
 [PRE] reset message: APC Watchdog Early
 [PRE] RST_STAT: 0x1 - CLUSTER0_NONCPU_WDTRESET
 [PRE] GSA_RESET_STATUS: 0x10 - GSA_INTERMEDIATE_RESET
 [PRE] Reboot reason: 0xcbea - APC Watchdog Early
 [PRE] Reboot mode: 0x0 - Normal Boot
-[   8.682873] [DSS] APC Breadcrumbs(v2.4):
+[   8.685664] [DSS] APC Breadcrumbs(v2.4):
  stages(S): 0000404F / 00004030
   flags(S): 000022C0 / 000022C0
 stages(NS): 00005004 / 00005004
@@ -563,25 +563,25 @@ stages(NS): 00005004 / 00005004
     device: 00000001 / 00000001
    tmutrip: 00000000 / 00000000
      reset: 00180000 / 00000001
-[   8.684951] [E] [DBGC] GSA Breadcrumb:
+[   8.687745] [E] [DBGC] GSA Breadcrumb:
 00000000 fffd000d 00000000 00000000  |................|
 00000000 00000000 00000010           |............    |
-[   8.686656] [I] [DBGC] ACPM GPR DUMP - NOT AVAILABLE
-STATES_MIF|TOP - 0x27fb9951 | 0x3cef0f72
+[   8.689446] [I] [DBGC] ACPM GPR DUMP - NOT AVAILABLE
+STATES_MIF|TOP - 0x27fb9951 | 0x3cef0f52
 
-          pd-apm - 0xea9e0988	          pd-cmu - 0xea25924c	       pd-cpucl0 - 0xa35f0213	       pd-cpucl1 - 0x58a0e17d	
-       pd-cpucl2 - 0xefff480e	          pd-g3d - 0xa10bb2fe	pd-embedded_cpucl0 - 0x3cd8e2c0	pd-embedded_cpucl1 - 0x4097bfce	
-pd-embedded_cpucl2 - 0xe5ed0f35	 pd-embedded_g3d - 0x14d3be	         pd-dpub - 0x301a0944	        pd-dpuf0 - 0x1b806c6d	
-        pd-dpuf1 - 0x9dc74172	          pd-g2d - 0x9130da45	          pd-gdc - 0x61fd080b	          pd-gse - 0x676fedb	
-         pd-mcsc - 0x3e86e38a	          pd-mfc - 0x100bd37f	         pd-rgbp - 0x2fabf835	          pd-tnr - 0x44f47374	
-         pd-yuvp - 0x53bfa508	          pd-aoc - 0x4400ce6b	          pd-aur - 0xe1f3ec58	           pd-bw - 0x6148fb35	
-           pd-eh - 0xadf854e4	        pd-ispfe - 0x46b4719f	          pd-tpu - 0x7ef9334c	         pd-mif0 - 0x20008a6f	
-         pd-mif1 - 0xf3953697	         pd-mif2 - 0x2090b4d4	         pd-mif3 - 0xaec62674	         pd-misc - 0x506ae88d	
-        pd-nocl0 - 0xf1d1c0dc	       pd-nocl1a - 0x7681bc7	       pd-nocl1b - 0x8c67a853	      pd-nocl2aa - 0x2912fe8	
-      pd-nocl2ab - 0x75432129	         pd-hsi0 - 0xb0f293ce	         pd-hsi1 - 0xc6cacf0b	         pd-hsi2 - 0x2686ba3f	
-       pd-peric0 - 0xfbb74263	       pd-peric1 - 0x3c2a74f3	          pd-s2d - 0xccbf4028	
+          pd-apm - 0xea9e1be8	          pd-cmu - 0xea25927d	       pd-cpucl0 - 0xb35f0313	       pd-cpucl1 - 0x58a8e57f	
+       pd-cpucl2 - 0xefff0c0e	          pd-g3d - 0xa109b2f6	pd-embedded_cpucl0 - 0x3c886240	pd-embedded_cpucl1 - 0x4095bfcb	
+pd-embedded_cpucl2 - 0xe5cc5f35	 pd-embedded_g3d - 0x4014dbba	         pd-dpub - 0x30131b44	        pd-dpuf0 - 0x9b80686d	
+        pd-dpuf1 - 0x9fc6c172	          pd-g2d - 0x9130d605	          pd-gdc - 0x21ed0a1a	          pd-gse - 0x676dedb	
+         pd-mcsc - 0x3e86e38a	          pd-mfc - 0x1c1a937f	         pd-rgbp - 0x3febf835	          pd-tnr - 0x44f4f374	
+         pd-yuvp - 0x53bf340c	          pd-aoc - 0x44008f6b	          pd-aur - 0xe1b3bc58	           pd-bw - 0x6148fb95	
+           pd-eh - 0xadf854e4	        pd-ispfe - 0x46b4f8f6	          pd-tpu - 0x7ef8215c	         pd-mif0 - 0xa8008a67	
+         pd-mif1 - 0xfb95348f	         pd-mif2 - 0x2088b4fe	         pd-mif3 - 0xaac70254	         pd-misc - 0x506ae88f	
+        pd-nocl0 - 0xf1f3805c	       pd-nocl1a - 0x76c3fc7	       pd-nocl1b - 0xac67a453	      pd-nocl2aa - 0x2913be0	
+      pd-nocl2ab - 0x75432529	         pd-hsi0 - 0xb172d3ce	         pd-hsi1 - 0xc6ce4f0b	         pd-hsi2 - 0x2684ba3f	
+       pd-peric0 - 0xfbb74a63	       pd-peric1 - 0x3c2274f7	          pd-s2d - 0xddbf4028	
 
-[UP] CUR_SEQ0 - 456745370
+[UP] CUR_SEQ0 - 456816469
 [DOWN] CUR_SEQ0 - DONE
 APSOC_CNT - 86837
 APSOC|MIF_CNT_SLEEP- 96861 | 29081
@@ -589,109 +589,109 @@ APSOC|MIF_CNT_SICD - 0 | 909456689
 CURR_POWERMODE - 825243186
 CPU_STAT - cpu0:on, cpu1:off, cpu2:off, cpu3:off, cpu4:on, cpu5:off, cpu6:off, cpu7:off
 SEQ_STAT - APSOC_SEQ_down, MIF_SEQ_down, CL0_off, CL1_off, CL2_off
-[UP] CUR_SEQ0 - 456745370
+[UP] CUR_SEQ0 - 456816469
 [DOWN] CUR_SEQ0 - DONE
-access_type: CUR_SEQ1 - 923051123, index: 0
+access_type: CUR_SEQ1 - 923154693, index: 0
 hotplug_flag - cpu0:out, cpu1:in, cpu2:out, cpu3:in, cpu4:out, cpu5:in, cpu6:out, cpu7:in, 
 MIF REF_COUNT:0
 MIF REQ_MASTER - 
 CURR_POWERMODE - 825243186
-[   8.703107] [DSS] Core stat at previous(KERNEL)
-[   8.703528] [DSS] Core0: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.704063] [DSS] Core1: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.704600] [DSS] Core2: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.705134] [DSS] Core3: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.705688] [DSS] Core4: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.706224] [DSS] Core5: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.706761] [DSS] Core6: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.707297] [DSS] Core7: Power/Emergency Reset: 0x0 (No Lockup)
-[   8.707831] [I] [DSS] ***** S2D Info Block ********************************************************
-[   8.708782] [I] [DSS] S2D Magic didn't detect - s2d validity check failed!
-[   8.709372] [I] [DSS] Additional information:
-[   8.709860] [I] [DSS]    S2D status: Not triggered
-[   8.710301] [I] [DSS] *****************************************************************************
-[   8.711052] [I] [DSS] Core reg status and PC:
-[   8.711450] [I] [DSS]        /- Power state  - +:On -:Off
-[   8.711927] [I] [DSS]        |/- Recorded by - P:panic A:arraydump S:s2d _:none
-[   8.712549] [I] [DSS]        ||/- IRQ        - O:enabled X:disabled _:n/a
-[   8.713134] [I] [DSS]        |||/- FIQ       - O:enabled X:disabled _:n/a
-[   8.713712] [I] [DSS] core#  ||||
-[   8.714059] [I] [DSS]   0    -___ PC=0x0000000000000000 ESR_EL1=0x56000000 EL0
-[   8.714860] [I] [DSS]   1    -___ PC=0x0000000000000000 ESR_EL1=0x4517dc4d EL0
-[   8.715663] [I] [DSS]   2    -___ PC=0x0000000000000000 ESR_EL1=0xf6576dcf EL0
-[   8.716467] [I] [DSS]   3    -___ PC=0x0000000000000000 ESR_EL1=0x6c7e4abe EL0
-[   8.717266] [I] [DSS]   4    -___ PC=0x0000000000000000 ESR_EL1=0x100001e146ab1 EL0
-[   8.718095] [I] [DSS]   5    -___ PC=0x0000000000000000 ESR_EL1=0xf97dde97 EL0
-[   8.718896] [I] [DSS]   6    -___ PC=0x0000000000000000 ESR_EL1=0xbfb5fea5 EL0
-[   8.719695] [I] [DSS]   7    -___ PC=0x0000000000000000 ESR_EL1=0x10626e90 EL0
-[   8.720519] [LNXDBG] PCSR iteration magic is invalid: 000000
-[   8.721082] [I] [DSS] Watchdog or Long Press Power Key Detected.
-[   8.721608] [I] [DSS] Core[0]: Initial policy - cache flush level 0
-[   8.722179] [I] [DSS] Core[1]: Initial policy - cache flush level 0
-[   8.722750] [I] [DSS] Core[2]: Initial policy - cache flush level 0
-[   8.723322] [I] [DSS] Core[3]: Initial policy - cache flush level 0
-[   8.723895] [I] [DSS] Core[4]: Initial policy - cache flush level 0
-[   8.724469] [I] [DSS] Core[5]: Initial policy - cache flush level 0
-[   8.725041] [I] [DSS] Core[6]: Initial policy - cache flush level 0
-[   8.725611] [I] [DSS] Core[7]: Initial policy - cache flush level 0
-[   8.726183] [I] [DSS] Core[0]: Cache flush level changed => 3
-[   8.727033] [I] [DSS] try to get arraydump for cores 0x1
-[   8.727635] [I] [DSS] Array dump response 0x0
-[   8.738207] [E] [DSIM] dsim0 wait phy pll stable
-[   8.755924] [I] [DPU] Succeeded to read panel product id : 0x3500a040
-[   8.756402] [E] [DPU] is_compatible is not defined!
-[   8.756811] [I] [DPU] panel_rev: 0x1000
-[   8.757442] [I] [DSIM] use panel google-staea for dsim0
-[   8.757851] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
-[   8.758393] [I] [DSIM] dsim_probe dsim1+
-[   8.758748] [I] [DSIM] using data lane count(4)
-[   8.759279] [E] [DSIM] dsim1 wait phy pll stable
-[   8.810039] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
-[   8.810603] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
-[   8.811098] [E] [DSIM] dsim fail to get panel operation
-[   8.811643] [E] [DSIM] dsim has error.
-[   8.811945] [E] [DSIM] dsim_probe -: dsim1 probe failed.
-[   8.812356] [I] [DSIM] dsim1 probe was failed
-[   8.812692] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
-[   8.829685] [E] [DSIM] dsim0 wait phy pll stable
-[   8.845307] [I] [DPP] dpp_probe +
-[   8.845643] [I] [DPP] dpp-0's attr is (0x004d0047)
-[   8.846107] [I] [DPP] dpp(0) init resources.
-[   8.846542] [I] [DPP] dpp_probe -: dpp0 is probed successfully
-[   8.847105] [I] [DECON] decon-int: max win6, command mode, hw trigger
-[   8.847711] [I] [DECON] single dsi mode
-[   8.848101] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
-[   8.848744] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
-[   8.849214] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
-[   8.861260] [I] [TCPM] port connected
-[   8.993390] [I] [DECON] decon0 registered successfully
-[   9.706477] [E] Discarding ramdump file gsa_sram_key.lst flag 0
-[   9.707032] [E] [GSA] fail to add gsa_sram_key.lst to ramdump sub-file, -8
-[   9.707886] [E] [BL31] Invalid bl31 log reserved region: bypass
+[   8.705904] [DSS] Core stat at previous(KERNEL)
+[   8.706323] [DSS] Core0: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.706860] [DSS] Core1: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.707397] [DSS] Core2: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.707931] [DSS] Core3: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.708487] [DSS] Core4: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.709021] [DSS] Core5: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.709555] [DSS] Core6: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.710089] [DSS] Core7: Power/Emergency Reset: 0x0 (No Lockup)
+[   8.710624] [I] [DSS] ***** S2D Info Block ********************************************************
+[   8.711573] [I] [DSS] S2D Magic didn't detect - s2d validity check failed!
+[   8.712163] [I] [DSS] Additional information:
+[   8.712650] [I] [DSS]    S2D status: Not triggered
+[   8.713093] [I] [DSS] *****************************************************************************
+[   8.713845] [I] [DSS] Core reg status and PC:
+[   8.714242] [I] [DSS]        /- Power state  - +:On -:Off
+[   8.714721] [I] [DSS]        |/- Recorded by - P:panic A:arraydump S:s2d _:none
+[   8.715344] [I] [DSS]        ||/- IRQ        - O:enabled X:disabled _:n/a
+[   8.715931] [I] [DSS]        |||/- FIQ       - O:enabled X:disabled _:n/a
+[   8.716509] [I] [DSS] core#  ||||
+[   8.716857] [I] [DSS]   0    -___ PC=0x0000000000000000 ESR_EL1=0x56000000 EL0
+[   8.717659] [I] [DSS]   1    -___ PC=0x0000000000000000 ESR_EL1=0x4557dcc5 EL0
+[   8.718459] [I] [DSS]   2    -___ PC=0x0000000000000000 ESR_EL1=0xd65767cf EL0
+[   8.719261] [I] [DSS]   3    -___ PC=0x0000000000000000 ESR_EL1=0x6c7e4a9e EL0
+[   8.720061] [I] [DSS]   4    -___ PC=0x0000000000000000 ESR_EL1=0x1e1c6ab1 EL0
+[   8.720859] [I] [DSS]   5    -___ PC=0x0000000000000000 ESR_EL1=0xf97dde97 EL0
+[   8.721662] [I] [DSS]   6    -___ PC=0x0000000000000000 ESR_EL1=0xbfb5febf EL0
+[   8.722466] [I] [DSS]   7    -___ PC=0x0000000000000000 ESR_EL1=0x0c226c80 EL0
+[   8.723295] [LNXDBG] PCSR iteration magic is invalid: 000000
+[   8.723858] [I] [DSS] Watchdog or Long Press Power Key Detected.
+[   8.724384] [I] [DSS] Core[0]: Initial policy - cache flush level 0
+[   8.724954] [I] [DSS] Core[1]: Initial policy - cache flush level 0
+[   8.725524] [I] [DSS] Core[2]: Initial policy - cache flush level 0
+[   8.726096] [I] [DSS] Core[3]: Initial policy - cache flush level 0
+[   8.726670] [I] [DSS] Core[4]: Initial policy - cache flush level 0
+[   8.727243] [I] [DSS] Core[5]: Initial policy - cache flush level 0
+[   8.727815] [I] [DSS] Core[6]: Initial policy - cache flush level 0
+[   8.728385] [I] [DSS] Core[7]: Initial policy - cache flush level 0
+[   8.728955] [I] [DSS] Core[0]: Cache flush level changed => 3
+[   8.729805] [I] [DSS] try to get arraydump for cores 0x1
+[   8.730406] [I] [DSS] Array dump response 0x0
+[   8.739977] [E] [DSIM] dsim0 wait phy pll stable
+[   8.757693] [I] [DPU] Succeeded to read panel product id : 0x3500a040
+[   8.758169] [E] [DPU] is_compatible is not defined!
+[   8.758578] [I] [DPU] panel_rev: 0x1000
+[   8.759212] [I] [DSIM] use panel google-staea for dsim0
+[   8.759621] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
+[   8.760154] [I] [DSIM] dsim_probe dsim1+
+[   8.760509] [I] [DSIM] using data lane count(4)
+[   8.761048] [E] [DSIM] dsim1 wait phy pll stable
+[   8.811809] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
+[   8.812379] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
+[   8.812880] [E] [DSIM] dsim fail to get panel operation
+[   8.813426] [E] [DSIM] dsim has error.
+[   8.813731] [E] [DSIM] dsim_probe -: dsim1 probe failed.
+[   8.814144] [I] [DSIM] dsim1 probe was failed
+[   8.814483] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
+[   8.831478] [E] [DSIM] dsim0 wait phy pll stable
+[   8.847100] [I] [DPP] dpp_probe +
+[   8.847437] [I] [DPP] dpp-0's attr is (0x004d0047)
+[   8.847902] [I] [DPP] dpp(0) init resources.
+[   8.848334] [I] [DPP] dpp_probe -: dpp0 is probed successfully
+[   8.848895] [I] [DECON] decon-int: max win6, command mode, hw trigger
+[   8.849500] [I] [DECON] single dsi mode
+[   8.849886] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
+[   8.850532] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
+[   8.851008] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
+[   8.864049] [I] [TCPM] port connected
+[   8.995171] [I] [DECON] decon0 registered successfully
+[   9.709132] [E] Discarding ramdump file gsa_sram_key.lst flag 0
+[   9.709686] [E] [GSA] fail to add gsa_sram_key.lst to ramdump sub-file, -8
+[   9.710544] [E] [BL31] Invalid bl31 log reserved region: bypass
 
-[   9.708392] [E] [PBLLOG] Invalid pbl log reserved region: bypass
+[   9.711051] [E] [PBLLOG] Invalid pbl log reserved region: bypass
 
-[   9.708922] [DSS] PSCI Breadcrumbs(v2.0):
-[   9.709326] [DSS] Core0: 00000000 / 00000000
-[   9.709841] [DSS] Core1: 00000000 / 00000000
-[   9.710357] [DSS] Core2: 00000000 / 00000000
-[   9.710873] [DSS] Core3: 00000000 / 00000000
-[   9.711388] [DSS] Core4: 00000000 / 00000000
-[   9.711902] [DSS] Core5: 00000000 / 00000000
-[   9.712416] [DSS] Core6: 00000000 / 00000000
-[   9.712927] [DSS] Core7: 00000000 / 00000000
-[   9.713443] [LNXDBG] WDT FIQ info:
-[   9.713726] [LNXDBG] core# type    raw-magic   elr
-[   9.714084] [LNXDBG]     0-7   N/A
-[   9.714397] [I] [DSS] linux debug info is not valid
-[   9.714841] [E] [LNXDBG] cdd_param is out of boundary
-[   9.715221] [I] [DSS] Last AVB: avb_ret=ERROR_VERIFICATION
-[   9.715735] [I] [DSS] Last AVB: avb_veritymode=enforcing
-[   9.716270] [I] [DSS] Last AVB: avb_error_parts=boot,init_boot
-[   9.717354] [I] [LNXDBG] build info set by ABL google/stallion/stallion:16/CP1A.260505.005/15081906:user/release-keys
+[   9.711583] [DSS] PSCI Breadcrumbs(v2.0):
+[   9.711987] [DSS] Core0: 00000000 / 00000000
+[   9.712503] [DSS] Core1: 00000000 / 00000000
+[   9.713020] [DSS] Core2: 00000000 / 00000000
+[   9.713537] [DSS] Core3: 00000000 / 00000000
+[   9.714051] [DSS] Core4: 00000000 / 00000000
+[   9.714563] [DSS] Core5: 00000000 / 00000000
+[   9.715078] [DSS] Core6: 00000000 / 00000000
+[   9.715591] [DSS] Core7: 00000000 / 00000000
+[   9.716107] [LNXDBG] WDT FIQ info:
+[   9.716390] [LNXDBG] core# type    raw-magic   elr
+[   9.716746] [LNXDBG]     0-7   N/A
+[   9.717060] [I] [DSS] linux debug info is not valid
+[   9.717507] [E] [LNXDBG] cdd_param is out of boundary
+[   9.717888] [I] [DSS] Last AVB: avb_ret=ERROR_VERIFICATION
+[   9.718402] [I] [DSS] Last AVB: avb_veritymode=enforcing
+[   9.718937] [I] [DSS] Last AVB: avb_error_parts=boot,init_boot
+[   9.720020] [I] [LNXDBG] build info set by ABL google/stallion/stallion:16/CP1A.260505.005/15081906:user/release-keys
 RAMDUMP_MSG.txt:
   reset message: APC Watchdog Early
-  UUID: 3a54edec-fffc-7c42-b529-0dfaa4a0a095
+  UUID: 3ff4e4ee-8bb1-514d-81fd-5fa347dd4958
   last kernel version: N/A
   aosp kernel version: N/A
   build: google/stallion/stallion:16/CP1A.260505.005/15081906:user/release-keys
@@ -699,89 +699,89 @@ RAMDUMP_MSG.txt:
   GSA_RESET_STATUS: 0x10 - GSA_INTERMEDIATE_RESET
   Reboot reason: 0xcbea - APC Watchdog Early
   Reboot mode: 0x0 - Normal Boot
-[   9.721196] [I] [DSS] -------------------- DSS LOGS END --------------------
+[   9.723863] [I] [DSS] -------------------- DSS LOGS END --------------------
 
 Reboot Info:
   RST_STAT: 0x180000 - PIN_RESET | PO_RESET
   GSA_RESET_STATUS: 0x1 - GSA_PINRESET
   Reboot reason: 0xcafe - User Reboot(S/W Reboot)
   Reboot mode: 0x0 - Normal Boot
-[   7.805535] [E] [EUSB] failed to get eUSB revision -62
-[   7.805579] [I] [FB] Set EUSB Ref clock auto
-[   7.805658] [I] [DPP] dpp_probe +
-[   7.805695] [I] [DPP] dpp-0's attr is (0x004d0047)
-[   7.805738] [I] [DPP] dpp(0) init resources.
-[   7.805807] [I] [DPP] dpp_probe -: dpp0 is probed successfully
-[   7.805863] [I] [DECON] decon-int: max win6, command mode, hw trigger
-[   7.805915] [I] [DECON] single dsi mode
-[   7.805955] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
-[   7.806072] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
-[   7.806118] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
-[   7.806371] [I] LK build date: Jan 28 2026, time: 07:11:15
-[   7.806418] [I] BL version: stallion-16.4-14791556
-[   7.806454] [I] BL type: official build
+[   7.796533] [E] [EUSB] failed to get eUSB revision -62
+[   7.796575] [I] [FB] Set EUSB Ref clock auto
+[   7.796648] [I] [DPP] dpp_probe +
+[   7.796683] [I] [DPP] dpp-0's attr is (0x004d0047)
+[   7.796726] [I] [DPP] dpp(0) init resources.
+[   7.796796] [I] [DPP] dpp_probe -: dpp0 is probed successfully
+[   7.796852] [I] [DECON] decon-int: max win6, command mode, hw trigger
+[   7.796908] [I] [DECON] single dsi mode
+[   7.796953] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
+[   7.797073] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
+[   7.797120] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
+[   7.797372] [I] LK build date: Jan 28 2026, time: 07:11:15
+[   7.797415] [I] BL version: stallion-16.4-14791556
+[   7.797451] [I] BL type: official build
 starting app pixel_loader
-[   7.806894] [I] [PXL] sota: empty signature.
-[   7.806930] [I] [PXL] ABL start time (METRICS_BL3): 7573ms
-[   7.806972] [I] [PXL] AB Decision: decrement active slot boot retry
-[   7.807022] [I] [PXL] AB Decisions: 11111221
-[   7.807259] [I] [MAX77759] TCPC BC1.2, type: 2 val:2
-[   7.807473] [I] [PXL] boot voltage threshold=3400mV
-[   7.807659] [I] [PXL] bootloader message:
-[   7.807996] [I] [MAX77759] TCPC BC1.2, type: 2 val:2
-[   7.808193] [I] [PXL] boot voltage threshold=3400mV
-[   7.819496] [I] [TCPM] port connected
+[   7.797892] [I] [PXL] sota: empty signature.
+[   7.797930] [I] [PXL] ABL start time (METRICS_BL3): 7565ms
+[   7.797975] [I] [PXL] AB Decision: decrement active slot boot retry
+[   7.798030] [I] [PXL] AB Decisions: 11111221
+[   7.798269] [I] [MAX77759] TCPC BC1.2, type: 2 val:2
+[   7.798489] [I] [PXL] boot voltage threshold=3400mV
+[   7.798680] [I] [PXL] bootloader message:
+[   7.799013] [I] [MAX77759] TCPC BC1.2, type: 2 val:2
+[   7.799210] [I] [PXL] boot voltage threshold=3400mV
+[   7.811500] [I] [TCPM] port connected
 avb_slot_verify.c:443: ERROR: init_boot_a: Hash of data does not match digest in descriptor.
-[   7.949093] [I] [DECON] decon0 registered successfully
-[   7.949964] [I] [AVB] boot_state: 160000:20260505:20260505
+[   7.940192] [I] [DECON] decon0 registered successfully
+[   7.941058] [I] [AVB] boot_state: 160000:20260505:20260505
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   7.951412] [I] [AND] using init_boot ramdisk
-[   7.951449] [I] [AND] using vendor_kernel_boot ramdisk
-[   7.951528] [I] [AND] kernel: addr:0xffff0000a0011000, size:fcf51a
-[   7.988879] [I] [AND] kernel: total_time:37
-[   7.988950] [I] [AND] vendor kernel ramdisk copy
-[   7.988987] [I] [AND] ramdisk dst addr: 0xffff000086000000 src addr: 0xffff0000a9931000 size: 0x64f20b(6615563)
-[   7.989068] [I] [AND] padding prepended: 0
-[   7.990373] [I] [AND] vendor ramdisk copy
-[   7.990404] [I] [AND] ramdisk dst addr: 0xffff00008664f20b src addr: 0xffff0000a5931000 size: 0x263baca(40090314)
-[   7.990484] [I] [AND] padding prepended: 5
-[   7.997845] [I] [AND] ramdisk copy
-[   7.997875] [I] [AND] ramdisk dst addr: 0xffff000088c8acda src addr: 0xffff0000a4011000 size: 0x23f7a3(2357155)
-[   7.997953] [I] [AND] padding prepended: 6
-[   7.998438] [I] [AND] Ramdisk load size with padding: 49063043
-[   7.998499] [I] [DTBO] rev: 09875.00.00
-[   7.998540] [I] [DTBO] rev: 09875.00.00
-[   7.998581] [I] [DTBO] rev: 09875.00.00
-[   7.998614] [I] [DTBO] rev: 09875.00.01
-[   7.998651] [I] [DTBO] rev: 09875.00.00
-[   7.998684] [I] [DTBO] rev: 09875.00.01
-[   7.998714] [I] [DTBO] SOC DTB: index:3
-[   7.998752] [I] [DTBO] DTBO match: id 0x61306, rev 0x10000
-[   8.013491] [I] [AND] dpm not merged
-[   8.014988] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
-[   8.025707] [I] [AND] bootmode:
-[   8.025757] [I] [AND] DDR size: 8GiB
-[   8.025785] [I] [AND] DDR Manufacturer: Hynix
-[   8.025954] [I] [AND] ro.misctrl.16kb_before=0
-[   8.026001] [I] [AND] console is disabled
-[   8.026156] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
-[   8.026220] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
-[   8.029584] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
+[   7.942502] [I] [AND] using init_boot ramdisk
+[   7.942539] [I] [AND] using vendor_kernel_boot ramdisk
+[   7.942618] [I] [AND] kernel: addr:0xffff0000a0011000, size:fcf51a
+[   7.980039] [I] [AND] kernel: total_time:37
+[   7.980105] [I] [AND] vendor kernel ramdisk copy
+[   7.980142] [I] [AND] ramdisk dst addr: 0xffff000086000000 src addr: 0xffff0000a9931000 size: 0x64f20b(6615563)
+[   7.980222] [I] [AND] padding prepended: 0
+[   7.981512] [I] [AND] vendor ramdisk copy
+[   7.981543] [I] [AND] ramdisk dst addr: 0xffff00008664f20b src addr: 0xffff0000a5931000 size: 0x263baca(40090314)
+[   7.981623] [I] [AND] padding prepended: 5
+[   7.988896] [I] [AND] ramdisk copy
+[   7.988926] [I] [AND] ramdisk dst addr: 0xffff000088c8acda src addr: 0xffff0000a4011000 size: 0x23f7a3(2357155)
+[   7.988999] [I] [AND] padding prepended: 6
+[   7.989475] [I] [AND] Ramdisk load size with padding: 49063043
+[   7.989540] [I] [DTBO] rev: 09875.00.00
+[   7.989580] [I] [DTBO] rev: 09875.00.00
+[   7.989621] [I] [DTBO] rev: 09875.00.00
+[   7.989654] [I] [DTBO] rev: 09875.00.01
+[   7.989691] [I] [DTBO] rev: 09875.00.00
+[   7.989724] [I] [DTBO] rev: 09875.00.01
+[   7.989754] [I] [DTBO] SOC DTB: index:3
+[   7.989796] [I] [DTBO] DTBO match: id 0x61306, rev 0x10000
+[   8.004529] [I] [AND] dpm not merged
+[   8.006028] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
+[   8.016334] [I] [AND] bootmode:
+[   8.016381] [I] [AND] DDR size: 8GiB
+[   8.016409] [I] [AND] DDR Manufacturer: Hynix
+[   8.016569] [I] [AND] ro.misctrl.16kb_before=0
+[   8.016616] [I] [AND] console is disabled
+[   8.016791] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
+[   8.016852] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
+[   8.019678] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   8.041057] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d path not found (-1)
-[   8.041205] [I] [FDT] device: /reserved-memory/debug_snapshot/log_array_reset path not found (-1)
-[   8.041344] [I] [FDT] device: /reserved-memory/debug_snapshot/log_kevents path not found (-1)
-[   8.041503] [I] [FDT] device: /reserved-memory/debug_snapshot/log_itmon path not found (-1)
-[   8.041665] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d_extract path not found (-1)
-[   8.042719] [I] [FDT] device: /google,mitigation enabled ret=0
-[   8.056455] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
-[   8.056516] [I] [DPU] panel settings after overriding: google-staea.3500a040@dsim0 null@dsim1
-[   8.071848] [I] [AND] linux,initrd-start: 0x86000000, linux,initrd-end: 0x88ecb424
-[   8.110517] [E] [AVB] avb_property(com.android.build.microdroid-vendor.root_digest): not found
-[   8.110585] [W] [PKVM_PVMFW] failed to get microdroid vendor hashtree digest from avb property, skip appending value
+[   8.031114] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d path not found (-1)
+[   8.031261] [I] [FDT] device: /reserved-memory/debug_snapshot/log_array_reset path not found (-1)
+[   8.031401] [I] [FDT] device: /reserved-memory/debug_snapshot/log_kevents path not found (-1)
+[   8.031556] [I] [FDT] device: /reserved-memory/debug_snapshot/log_itmon path not found (-1)
+[   8.031712] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d_extract path not found (-1)
+[   8.032767] [I] [FDT] device: /google,mitigation enabled ret=0
+[   8.046345] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
+[   8.046407] [I] [DPU] panel settings after overriding: google-staea.3500a040@dsim0 null@dsim1
+[   8.061796] [I] [AND] linux,initrd-start: 0x86000000, linux,initrd-end: 0x88ecb424
+[   8.100483] [E] [AVB] avb_property(com.android.build.microdroid-vendor.root_digest): not found
+[   8.100555] [W] [PKVM_PVMFW] failed to get microdroid vendor hashtree digest from avb property, skip appending value
 trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
-[   8.111902] [W] [PKVM_PVMFW] no avf debug policy, because dpm is NULL
-[  18.176730] [I] [A/B] slot data a: 0x00001c02
-[  18.176765] [I] [A/B] slot data b: 0x00001803
-[  18.615298] [I] [UFS] shutdown complete
-[  18.615506] [E] [PSTORE] unable to get a real pram. create a dummy pram buffer
+[   8.101806] [W] [PKVM_PVMFW] no avf debug policy, because dpm is NULL
+[  18.168545] [I] [A/B] slot data a: 0x00001c02
+[  18.168581] [I] [A/B] slot data b: 0x00001803
+[  18.606155] [I] [UFS] shutdown complete
+[  18.606368] [E] [PSTORE] unable to get a real pram. create a dummy pram buffer

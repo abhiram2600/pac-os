@@ -1,0 +1,59 @@
+Point only launchd's standard error at the console
+
+An earlier attempt opened /dev/console three times for the first process and
+learned two things: it already has descriptors zero, one and two, and giving
+it a console makes it refuse to run at all --
+
+    namespace 7 subcode 0x1: launchd cannot be run directly (stdout: 1)
+
+because opening a console takes a controlling terminal for the session, and
+launchd will not run with one. That attempt is kept beside this one with a
+.rejected suffix.
+
+This is the careful version. O_NOCTTY opens the console without taking it as
+a terminal, and only descriptor two is replaced, so whatever launchd checks
+about its standard output is left exactly as it was. The point is narrow:
+launchd aborts at the end of early boot having logged nothing through
+os_log -- its other messages do arrive, so it is not for want of a path --
+and an assertion that fails prints to standard error before it aborts.
+
+If this produces nothing either, then launchd aborts without a word anywhere
+and only the files logd writes will say why.
+
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9849,4 +9849,34 @@
+ 	/*
++	 * Standard error onto the console, and nothing else touched.
++	 *
++	 * O_NOCTTY because the open would otherwise make the console this
++	 * session's controlling terminal, and launchd refuses to run when it
++	 * has one. Failures are ignored: the first process without a readable
++	 * standard error is how this behaved before.
++	 */
++	{
++		static const char console[] = "/dev/console";
++		user_addr_t where = (user_addr_t)scratch_addr + 0xa00;
++		struct open_args console_args = {
++			.path = where, .flags = O_WRONLY | O_NOCTTY, .mode = 0
++		};
++		int32_t opened = -1;
++
++		if (copyout(console, where, sizeof(console)) == 0 &&
++		    open(p, &console_args, &opened) == 0 && opened >= 0) {
++			kauth_cred_t cred = proc_ucred_unsafe(p);
++			int landed = -1;
++
++			if (dup2(p, cred, opened, 2, &landed) != 0) {
++				printf("initproc: standard error could not be pointed at the console\n");
++			}
++			if (opened != 2) {
++				close_nocancel(p, cred, opened);
++			}
++		}
++	}
++
++	/*
+ 	 * Set up argument block for fake call to execve.
+ 	 */
+ 	init_exec_args.fname = argv0;

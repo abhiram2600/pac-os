@@ -18,7 +18,7 @@ boot, so it can be looked up once a copy of the cache can be read.
 
 --- a/bsd/kern/kern_exit.c
 +++ b/bsd/kern/kern_exit.c
-@@ -1665,6 +1665,31 @@
+@@ -1665,6 +1665,104 @@
  	}
  #endif
  
@@ -42,6 +42,79 @@ boot, so it can be looked up once a copy of the cache can be read.
 +			    (unsigned long long)user->x[0], (unsigned long long)user->x[1],
 +			    (unsigned long long)user->x[2], (unsigned long long)user->x[3],
 +			    (unsigned long long)user->x[8], (unsigned long long)user->x[16]);
++
++			/*
++			 * And the frames above it. abort() says nothing about who
++			 * called it; the return addresses do, and they can be matched
++			 * against the shared cache's own list of images afterwards.
++			 * Each frame is a pair -- the caller's frame pointer and its
++			 * return address -- and the chain is walked while the process
++			 * is still around to be read.
++			 */
++			uint64_t frame = user->fp;
++			char trace[260];
++			size_t used = 0;
++
++			for (unsigned depth = 0; depth < 14; depth++) {
++				uint64_t pair[2] = {0, 0};
++
++				if (frame == 0 || (frame & 7) != 0 ||
++				    copyin((user_addr_t)frame, (char *)pair, sizeof(pair)) != 0) {
++					break;
++				}
++				if (pair[1] == 0 || used + 20 >= sizeof(trace)) {
++					break;
++				}
++				used += scnprintf(trace + used, sizeof(trace) - used, " 0x%llx",
++				    (unsigned long long)pair[1]);
++				if (pair[0] <= frame) {
++					break;          /* stacks grow down; refuse to loop */
++				}
++				frame = pair[0];
++			}
++			printf("initproc exit frames:%s\n", used ? trace : " none");
++
++			/*
++			 * And which images those frames are in. Two of them are not in
++			 * the shared cache, so they belong to something loaded from
++			 * disk, and naming it is the difference between knowing the
++			 * library and guessing it. dyld keeps the list where the task
++			 * says it does.
++			 */
++			struct task_dyld_info dyld = {};
++			mach_msg_type_number_t dyld_count = TASK_DYLD_INFO_COUNT;
++
++			if (task_info(task, TASK_DYLD_INFO, (task_info_t)&dyld, &dyld_count) == KERN_SUCCESS &&
++			    dyld.all_image_info_addr != 0) {
++				uint32_t header[2] = {0, 0};
++				uint64_t array = 0;
++
++				if (copyin((user_addr_t)dyld.all_image_info_addr, (char *)header, sizeof(header)) == 0 &&
++				    copyin((user_addr_t)dyld.all_image_info_addr + 8, (char *)&array, sizeof(array)) == 0) {
++					const uint32_t images = header[1] > 48 ? 48 : header[1];
++
++					printf("initproc images: %u of %u\n", images, header[1]);
++					for (uint32_t which = 0; which < images; which++) {
++						uint64_t entry[2] = {0, 0};
++						char name[96];
++
++						if (copyin((user_addr_t)(array + (uint64_t)which * 24), (char *)entry,
++						    sizeof(entry)) != 0) {
++							break;
++						}
++						name[0] = 0;
++						if (entry[1] != 0) {
++							size_t got = 0;
++
++							if (copyinstr((user_addr_t)entry[1], name, sizeof(name), &got) != 0) {
++								name[0] = 0;
++							}
++						}
++						printf("  image 0x%llx %s\n", (unsigned long long)entry[0],
++						    name[0] ? name : "(unnamed)");
++					}
++				}
++			}
 +		} else {
 +			printf("initproc exit: code 0x%x, no user state to report\n", rv);
 +		}
