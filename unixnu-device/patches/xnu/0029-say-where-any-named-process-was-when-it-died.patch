@@ -1,0 +1,80 @@
+Say where any named process was when it died
+
+The same report that found launchd's abort is now worth pointing at other
+processes, because the boot no longer ends at launchd: it ends with logd
+being started, dying, and being started again, forty times, until the
+watchdog takes the phone. Nothing says why. logd is the only thing that
+drains the log, so the moment it exists launchd stops writing to the
+console, and the one process whose failure would explain the console going
+quiet is the process that made it quiet.
+
+So the block becomes general. It still always reports the first process, and
+otherwise reports any process whose name matches the boot argument
+`watchexit=` and whose exit was not a clean zero -- at most six times, which
+is enough to see whether a restart loop dies the same way each time and
+little enough that it cannot itself flood the log it is trying to read.
+
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1669,18 +1669,29 @@
+ 	 * here rather than in the signal path because a process can be sent a
+ 	 * fatal signal from anywhere, and this is where it is known to be over.
+ 	 */
+-	if (proc_getpid(p) == 1) {
++	static unsigned watched_reports = 0;
++	char watched_name[MAXCOMLEN + 1] = {};
++	const bool watch_this = proc_getpid(p) == 1 ||
++	    (rv != 0 && watched_reports < 6 &&
++	    PE_parse_boot_argn("watchexit", watched_name, sizeof(watched_name)) &&
++	    strncmp(watched_name, p->p_comm, sizeof(watched_name)) == 0);
++
++	if (watch_this) {
+ 		extern arm_saved_state_t *find_user_regs(thread_t);
+ 		arm_saved_state_t *state = find_user_regs(self);
+ 
++		if (proc_getpid(p) != 1) {
++			watched_reports++;
++		}
++
+ 		if (state != NULL && is_saved_state64(state)) {
+ 			arm_saved_state64_t *user = saved_state64(state);
+ 
+-			printf("initproc exit: code 0x%x pc 0x%llx lr 0x%llx sp 0x%llx fp 0x%llx\n",
+-			    rv, (unsigned long long)user->pc, (unsigned long long)user->lr,
++			printf("%s[%d] exit: code 0x%x pc 0x%llx lr 0x%llx sp 0x%llx fp 0x%llx\n",
++			    p->p_comm, proc_getpid(p), rv, (unsigned long long)user->pc, (unsigned long long)user->lr,
+ 			    (unsigned long long)user->sp, (unsigned long long)user->fp);
+-			printf("initproc exit regs: x0 0x%llx x1 0x%llx x2 0x%llx x3 0x%llx "
+-			    "x8 0x%llx x16 0x%llx\n",
++			printf("%s exit regs: x0 0x%llx x1 0x%llx x2 0x%llx x3 0x%llx "
++			    "x8 0x%llx x16 0x%llx\n", p->p_comm,
+ 			    (unsigned long long)user->x[0], (unsigned long long)user->x[1],
+ 			    (unsigned long long)user->x[2], (unsigned long long)user->x[3],
+ 			    (unsigned long long)user->x[8], (unsigned long long)user->x[16]);
+@@ -1714,7 +1725,7 @@
+ 				}
+ 				frame = pair[0];
+ 			}
+-			printf("initproc exit frames:%s\n", used ? trace : " none");
++			printf("%s exit frames:%s\n", p->p_comm, used ? trace : " none");
+ 
+ 			/*
+ 			 * And which images those frames are in. Two of them are not in
+@@ -1735,7 +1746,7 @@
+ 				    copyin((user_addr_t)dyld.all_image_info_addr + 8, (char *)&array, sizeof(array)) == 0) {
+ 					const uint32_t images = header[1] > 48 ? 48 : header[1];
+ 
+-					printf("initproc images: %u of %u\n", images, header[1]);
++					printf("%s images: %u of %u\n", p->p_comm, images, header[1]);
+ 					for (uint32_t which = 0; which < images; which++) {
+ 						uint64_t entry[2] = {0, 0};
+ 						char name[96];
+@@ -1758,7 +1769,7 @@
+ 				}
+ 			}
+ 		} else {
+-			printf("initproc exit: code 0x%x, no user state to report\n", rv);
++			printf("%s[%d] exit: code 0x%x, no user state to report\n", p->p_comm, proc_getpid(p), rv);
+ 		}
+ 	}
+ 

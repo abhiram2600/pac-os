@@ -165,6 +165,13 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
                 "csr-active-config=0x7f", "amfi_get_out_of_my_way=1",
                 "aks=1",
 #
+# logd is now the thing that ends the boot: started, dead, started again,
+# until the watchdog fires. It is also what takes the log away from the
+# console, so its own failure is invisible by construction. This names it to
+# the report in kern_exit, which prints the registers and the stack of a
+# dying process.
+                "watchexit=logd",
+#
 # This board has no exclaves -- the secure side of Apple's own application
 # processors -- and launchd's init_exclavekit is a boot task it will not do
 # without: it dies, and launchd ends the boot. Replacing that program the way
