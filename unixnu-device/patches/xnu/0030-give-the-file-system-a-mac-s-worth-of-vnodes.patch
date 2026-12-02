@@ -1,0 +1,37 @@
+Give the file system a Mac's worth of vnodes
+
+With watchdogd replaced the boot stops panicking and keeps going -- twenty
+minutes on the phone without a reboot, where every boot before this one
+ended in under fifteen. What it does instead is fill the log with
+
+    vnode: table is full
+    1024 desired, 1024 numvnodes, 0 free, 0 dead, 0 async, 0 rage
+
+over and over, forever. A vnode is the kernel's handle on an open file or
+directory, and this kernel is allowed one thousand and twenty-four of them,
+because the configuration it is built from is the one Apple uses for the
+smallest embedded devices -- xsmall, in config/MASTER.arm64.bcm2837 -- while
+the system it is booting is macOS, which opens that many files before it has
+finished starting. Nothing can make progress: every path lookup needs a
+vnode, and there are none free, so the processes doing the work spin and the
+boot stays where it is.
+
+The number Apple uses for a Mac is 263168, and the kernel already works out
+the right figure from memory on its own -- one per 64 KiB of it, plus a
+thousand -- and then clips it to this ceiling. Four gigabytes puts the
+honest answer at about sixty-six thousand, well under the Mac ceiling, so
+raising the ceiling to the Mac's lets the calculation that is already there
+decide, and costs a few tens of megabytes of the four gigabytes this board
+hands the kernel.
+
+--- a/config/MASTER.arm64.bcm2837
++++ b/config/MASTER.arm64.bcm2837
+@@ -113,7 +113,7 @@
+ options     TRASH_VFP_ON_SAVE   # <debug,trash_vfp>
+ options		ALTERNATE_DEBUGGER	# <alternate_debugger>
+ 
+-options   CONFIG_VNODES=1024		# <xsmall>
++options   CONFIG_VNODES=263168		# <xsmall>
+ 
+ options   CONFIG_FREEZE_SUSPENDED_MIN=4		# <xsmall>
+ 
