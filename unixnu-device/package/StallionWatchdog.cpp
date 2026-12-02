@@ -29,6 +29,7 @@
 #include <stdint.h>
 
 extern "C" {
+boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
 void stallion_log_text (const char *text);
 void stallion_watchdog_keep_alive (void);
 }
@@ -58,13 +59,35 @@ constexpr uint32_t kIntervalMs = 15000;
  * there until somebody held a button. This project is worked on without
  * anybody in the room, and a phone in that state costs days.
  *
- * So the feeding stops after a few minutes. A boot that has not finished
- * starting by then is not going to, and when the feeding stops the watchdog
- * does what it always did: resets the phone into a state a host can reach,
- * with the log intact. Generous for a working boot, and bounded for every
- * other kind.
+ * So the feeding stops eventually. When it does the watchdog does what it
+ * always did: resets the phone into a state a host can reach, with the log
+ * intact. Generous for a working boot, and bounded for every other kind --
+ * and what counts as generous has grown, because the boots have.
  */
-constexpr uint32_t kFeedsAllowed = 20;   // 20 x 15 s = five minutes
+constexpr uint32_t kFeedMinutesDefault = 45;
+constexpr uint32_t kFeedMinutesMost    = 180;
+
+uint32_t
+feeds_allowed (void)
+{
+	uint32_t minutes = kFeedMinutesDefault;
+
+	/*
+	 * Five minutes was the original budget, chosen when no boot had ever
+	 * lasted that long. They do now -- the last one was still starting
+	 * daemons at twenty-two minutes, and this is what ended it, not macOS --
+	 * so the budget is forty-five minutes, and wdfeed=<minutes> sets it for
+	 * a run that wants longer or shorter. The limit itself stays: a kernel
+	 * that hangs while still scheduling threads must not be fed forever,
+	 * because then the phone waits for a person.
+	 */
+	if (PE_parse_boot_argn ("wdfeed", &minutes, sizeof (minutes))) {
+		if (minutes == 0 || minutes > kFeedMinutesMost) {
+			minutes = kFeedMinutesDefault;
+		}
+	}
+	return minutes * 4;   // four fifteen-second feeds to the minute
+}
 
 uintptr_t gWatchdog;
 bool      gRunning;
@@ -72,7 +95,9 @@ bool      gRunning;
 void
 feeder (void *, wait_result_t)
 {
-	for (uint32_t fed = 0; fed < kFeedsAllowed; fed++) {
+	const uint32_t allowed = feeds_allowed ();
+
+	for (uint32_t fed = 0; fed < allowed; fed++) {
 		*reinterpret_cast<volatile uint32_t *> (gWatchdog + kCountRegister) = kReload;
 		__asm__ volatile ("dsb sy" ::: "memory");
 		IOSleep (kIntervalMs);
@@ -120,6 +145,6 @@ stallion_watchdog_keep_alive (void)
 
 	snprintf (line, sizeof (line),
 	          "watchdog: fed every %u seconds for the next %u, then left to reset this phone",
-	          kIntervalMs / 1000, (kIntervalMs / 1000) * kFeedsAllowed);
+	          kIntervalMs / 1000, (kIntervalMs / 1000) * feeds_allowed ());
 	stallion_log_text (line);
 }

@@ -171,6 +171,11 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # which still loses it says where.
                 "watchexit=watchdogd",
 #
+# How long the kernel keeps feeding the firmware's watchdog. Thirty-five
+# minutes, so that a boot which simply keeps running ends inside the window
+# the capture script waits, rather than after it and by hand.
+                "wdfeed=35",
+#
 # This board has no exclaves -- the secure side of Apple's own application
 # processors -- and launchd's init_exclavekit is a boot task it will not do
 # without: it dies, and launchd ends the boot. Replacing that program the way
