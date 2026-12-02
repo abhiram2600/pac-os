@@ -163,6 +163,7 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # they are for during bring-up. Both are reversible and neither is how this
 # should ship.
                 "csr-active-config=0x7f", "amfi_get_out_of_my_way=1",
+                "aks=1",
 #
 # This board has no exclaves -- the secure side of Apple's own application
 # processors -- and launchd's init_exclavekit is a boot task it will not do

@@ -44,6 +44,7 @@ const OSMetaClass *native_source_storage_parent (void);
 int stallion_storage_register (void);
 void stallion_log_text (const char *text);
 bool stallion_publish_root_windows (IOService *provider);
+void stallion_keystore_publish (void);
 int stallion_root_policies_load (void);
 void stallion_watchdog_keep_alive (void);
 
@@ -243,6 +244,13 @@ stallion_storage_register (void)
 		stallion_log_text ("storage: there is no platform to attach the disk to");
 		return 0;
 	}
+	/*
+	 * The keystore first, while nothing in userspace has asked for it yet.
+	 * launchd asks as it starts and kills itself at the end of early boot
+	 * when it is not there.
+	 */
+	stallion_keystore_publish ();
+
 	if (!stallion_publish_root_windows (platform)) {
 		return 0;
 	}

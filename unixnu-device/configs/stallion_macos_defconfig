@@ -78,7 +78,10 @@ CONFIG_XNU_OWNER_ROOT_VOLUME_UUID="84581E99-85BE-4957-AC53-2947E887B3E4"
 CONFIG_XNU_OWNER_DATA_VOLUME_UUID="395294DD-6817-458A-A1C7-7D25D00ADEDF"
 
 # The handful of symbols a board is expected to define itself.
-CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/stallion-hooks/libStallionHooks.a"
+# The keystore component builds its own archive and nothing in the kernel
+# refers to it, so it has to be named here beside ours or the linker drops
+# it and the board half cannot find native_keyevents_allocate.
+CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/stallion-hooks/libStallionHooks.a {tree}/build/native-keystore-events/libNativeKeyStoreEvents.a"
 
 # The kernel replaces Apple's own inside a kernel collection, so it has to
 # carry chained fixups and split-segment records for the prelink step to
