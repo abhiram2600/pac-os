@@ -10,9 +10,14 @@ quiet is the process that made it quiet.
 
 So the block becomes general. It still always reports the first process, and
 otherwise reports any process whose name matches the boot argument
-`watchexit=` and whose exit was not a clean zero -- at most six times, which
-is enough to see whether a restart loop dies the same way each time and
-little enough that it cannot itself flood the log it is trying to read.
+`watchexit=`, however it ended -- at most six times, which is enough to see
+whether a restart loop dies the same way each time and little enough that it
+cannot itself flood the log it is trying to read.
+
+A clean exit is reported too, deliberately. logd's own launchd job keeps it
+alive whatever it returns and panics the machine on consecutive crashes; the
+machine does not panic, so logd is likely choosing to leave rather than
+being killed, and the exit worth seeing is the one that looks like success.
 
 --- a/bsd/kern/kern_exit.c
 +++ b/bsd/kern/kern_exit.c
@@ -24,7 +29,7 @@ little enough that it cannot itself flood the log it is trying to read.
 +	static unsigned watched_reports = 0;
 +	char watched_name[MAXCOMLEN + 1] = {};
 +	const bool watch_this = proc_getpid(p) == 1 ||
-+	    (rv != 0 && watched_reports < 6 &&
++	    (watched_reports < 6 &&
 +	    PE_parse_boot_argn("watchexit", watched_name, sizeof(watched_name)) &&
 +	    strncmp(watched_name, p->p_comm, sizeof(watched_name)) == 0);
 +
