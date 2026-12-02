@@ -282,15 +282,19 @@ NativeRamBlock::start (IOService *provider)
 	if (!IOBlockStorageDevice::start (provider)) {
 		return false;
 	}
-	if (!byteLength || (byteLength % kBlockBytes) || (byteBase % kSectorBytes)) {
+	if (!byteLength || (byteLength % kBlockBytes) || (!isSeed && (byteBase % kSectorBytes))) {
 		stallion_log_text ("disk: refusing a window that is not a whole number of blocks");
 		return false;
 	}
 
 	capacity = byteLength / kBlockBytes;
 	gate = IOLockAlloc ();
-	scratch = static_cast<uint8_t *> (IOMallocZero (kReadSectors * size_t (kSectorBytes)));
-	if (!gate || !scratch) {
+	if (!isSeed) {
+		// Only a window on the flash reads through a sector buffer; the Data
+		// volume answers out of its own pages.
+		scratch = static_cast<uint8_t *> (IOMallocZero (kReadSectors * size_t (kSectorBytes)));
+	}
+	if (!gate || (!isSeed && (scratch == nullptr))) {
 		stallion_log_text ("disk: no memory to publish a window");
 		return false;
 	}
@@ -308,9 +312,9 @@ NativeRamBlock::start (IOService *provider)
 
 	online = true;
 
-	snprintf (line, sizeof (line), "disk: %s is %llu MiB at byte %#llx, read-only",
+	snprintf (line, sizeof (line), "disk: %s is %llu MiB at byte %#llx, %s",
 	          label[0] ? label : "window", (unsigned long long)(byteLength >> 20),
-	          (unsigned long long)byteBase);
+	          (unsigned long long)byteBase, isSeed ? "writable" : "read-only");
 	stallion_log_text (line);
 
 	/*
@@ -572,14 +576,16 @@ NativeRamBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt
 	if (buffer->getLength () < count * kBlockBytes) {
 		return kIOReturnBadArgument;
 	}
-	if (!online || !gate || !scratch || !gWorkerStarted) {
+	if (!online || !gate || !gWorkerStarted || (!isSeed && (scratch == nullptr))) {
 		return kIOReturnNotReady;
 	}
 
-	// Writes are refused rather than dropped. Reporting success for a write
-	// that went nowhere would let a filesystem above believe it had made a
-	// change that is not there, which is worse than refusing.
-	if (buffer->getDirection () == kIODirectionOut) {
+	// A window on the flash is what was signed and cannot be altered; a
+	// write to one is refused rather than dropped, because reporting success
+	// for a write that went nowhere would let a filesystem above believe it
+	// had made a change that is not there. The Data volume is the exception:
+	// being written to is its whole purpose.
+	if (!isSeed && (buffer->getDirection () == kIODirectionOut)) {
 		completion->action (completion->target, completion->parameter, kIOReturnNotWritable, 0);
 		return kIOReturnSuccess;
 	}
