@@ -50,6 +50,10 @@ void stallion_log_text (const char *text);
 int stallion_ufs_read (unsigned long long lba, unsigned sectors, void *destination);
 int stallion_root_policy_for_size (uint64_t imageBytes, struct vr_view *view,
                                    uint8_t tableDigest[32]);
+int stallion_root_policy_for_volume (const uint8_t uuid[16], struct vr_view *view,
+                                     uint8_t tableDigest[32]);
+int native_verified_block_manifest_sha384 (dev_t device, const char *volume,
+                                           uint8_t digest[48]);
 extern const struct vr_crypto vr_xnu_crypto;
 
 int stallion_root_bind (uint64_t imageBytes, uint64_t windowByteBase, uint64_t tableByteBase);
@@ -357,3 +361,98 @@ native_verified_block_volume_device (const char *volume, dev_t *device,
 	stallion_log_text (line);
 	return answered;
 }
+
+/*
+ * A digest that stands for one volume of this image set.
+ *
+ * The kernel builds the boot manifest out of these, one per volume, and the
+ * manifest is what mount(8) asks for before it will finish; without one it
+ * exits 66 and the boot ends. So the digest has to mean something: it is
+ * taken over the signed policy of the volume -- the digest of its hash table
+ * and the number of blocks that table covers, both of which arrived inside a
+ * signature this kernel checked -- and not over anything this driver made up.
+ *
+ * The device is checked against the volume as well, so a digest cannot be
+ * produced for one volume and used for another.
+ */
+static int
+parse_uuid (const char *text, uint8_t out[16])
+{
+	unsigned taken = 0;
+	unsigned nibble = 0;
+	uint8_t value = 0;
+
+	if (text == nullptr) {
+		return 0;
+	}
+	for (const char *at = text; *at != 0; at++) {
+		unsigned digit;
+
+		if (*at == '-') {
+			continue;
+		}
+		if ((*at >= '0') && (*at <= '9')) {
+			digit = unsigned (*at - '0');
+		} else if ((*at >= 'a') && (*at <= 'f')) {
+			digit = unsigned (*at - 'a') + 10;
+		} else if ((*at >= 'A') && (*at <= 'F')) {
+			digit = unsigned (*at - 'A') + 10;
+		} else {
+			return 0;
+		}
+		value = uint8_t ((value << 4) | digit);
+		if (++nibble == 2) {
+			if (taken == 16) {
+				return 0;
+			}
+			out[taken++] = value;
+			nibble = 0;
+			value = 0;
+		}
+	}
+	return (taken == 16) && (nibble == 0);
+}
+
+int
+native_verified_block_manifest_sha384 (dev_t device, const char *volume, uint8_t digest[48])
+{
+	static const char domain[] = "VerifiedRoot.OwnerVolume.v1";
+	uint8_t bytes[16];
+	uint8_t tableDigest[32];
+	struct vr_view view;
+	dev_t found = (dev_t)-1;
+	char path[64];
+	char line[200];
+
+	if ((volume == nullptr) || (digest == nullptr) || !parse_uuid (volume, bytes)) {
+		stallion_log_text ("manifest: the volume identifier does not parse");
+		return 0;
+	}
+	if (!native_verified_block_volume_device (volume, &found, path, sizeof (path)) ||
+	    (found != device)) {
+		snprintf (line, sizeof (line), "manifest: %s is not the device that was asked about", volume);
+		stallion_log_text (line);
+		return 0;
+	}
+	if (!stallion_root_policy_for_volume (bytes, &view, tableDigest)) {
+		snprintf (line, sizeof (line), "manifest: no authenticated policy answers for %s", volume);
+		stallion_log_text (line);
+		return 0;
+	}
+
+	const uint64_t blocks = view.block_count;
+	SHA384_CTX context;
+
+	SHA384_Init (&context);
+	SHA384_Update (&context, domain, sizeof (domain));
+	SHA384_Update (&context, bytes, sizeof (bytes));
+	SHA384_Update (&context, tableDigest, sizeof (tableDigest));
+	SHA384_Update (&context, &blocks, sizeof (blocks));
+	SHA384_Final (digest, &context);
+
+	snprintf (line, sizeof (line), "manifest: %s answers for %llu blocks", volume,
+	          (unsigned long long)blocks);
+	stallion_log_text (line);
+	return 1;
+}
+

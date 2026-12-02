@@ -63,6 +63,20 @@ CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
 # from an image that was verified.
 CONFIG_XNU_OWNER_CACHE_VOLUME_UUID="6678E466-2F88-4C56-9408-DC7361BAA0BA"
 
+# A writable Data volume, which is what stops the boot now: launchd's
+# mount-phase-1 looks for the volume with role 8 and there is none, because
+# everything served so far is read-only. The seed travels in the payload and
+# is served from memory.
+#
+# The boot manifest comes with it: the Data mount will not build without one,
+# and it names the volumes the kernel vouches for, so the root and system
+# cryptex volume identifiers have to be written down here too. Both are the
+# ones the log reports when APFS mounts them.
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_DATA_MOUNT=y
+CONFIG_XNU_OWNER_ROOT_VOLUME_UUID="84581E99-85BE-4957-AC53-2947E887B3E4"
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="395294DD-6817-458A-A1C7-7D25D00ADEDF"
+
 # The handful of symbols a board is expected to define itself.
 CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/stallion-hooks/libStallionHooks.a"
 
