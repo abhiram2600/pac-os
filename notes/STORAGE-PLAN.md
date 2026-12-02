@@ -476,3 +476,69 @@ The generic machinery for this is the owner Data mount, which the other
 board uses with a packed Data seed carried in the payload
 (CONFIG_XNU_OWNER_DATA_MOUNT, scripts/make-data-seed.py, and a data-uuid
 telling the kernel which volume to expect). That is the next thing to build.
+
+## Userspace, and where it stops
+
+macOS userspace runs. launchd starts, engages integrity protection (when it
+is left on), and completes its whole early boot: twenty-one boot tasks, then
+endpointsecurityd, tzinit, rootless-init, prng_seedctl and init-exclavekit,
+which its own table says is the last one. fsck checks the system cryptex and
+finds it clean; mount and apfs_boot_util run; the App cryptex mounts; the
+Data volume mounts, takes eighteen firmlinks, and is written to.
+
+It then kills itself, and says nothing. The registers at its exit settle what
+kind of death it is: x16 holds 0x148, the number of __pthread_kill, and the
+program counter is in the shared cache, which is what abort() looks like. So
+launchd reaches a case it refuses to continue from, instead of printing
+"Early boot complete. Continuing system boot.", which its strings show is the
+next thing it would say.
+
+### What has been ruled out
+
+- The exclave boot task. Replacing it with a program that succeeds (the
+  union over /usr/libexec, same mechanism as apfs_boot_util) changes nothing:
+  the abort happens at the same instant either way. Relaxing the kernel's
+  exclave requirements changes nothing either.
+- AppleKeyStore. It was genuinely missing -- launchd said so and carries
+  "failed to create notification port for AKS" -- and it is published now,
+  and the complaint is gone. The abort is unchanged.
+- The Data volume's APFS role. It had none, and launchd asks APFS for the
+  Data volume by role with fsctl(APFSIOC_GET_DEV_BY_ROLE). It has the Data
+  role now (scripts/seed-data-role.py, which needs no root after all) and
+  APFS's complaint moved from "role 0x0 is not a System or Data volume" to
+  "is not in a volume group". The abort is unchanged.
+- Core dumps, which turned the crash into a panic about memory: a core of
+  launchd's four hundred gigabyte address space does not fit in a volume made
+  of memory. They are off now.
+- logd taking the log. It had not started.
+- Memory. The kernel owns four gigabytes of the six it is handed.
+
+### What is left, and what it would take
+
+A volume group. System and Data are in separate containers here, which no
+amount of role-setting makes a group; the generic owner Data mount is built
+for exactly that layout, so this is probably not fatal, but it is the one
+structural difference left.
+
+The way to stop guessing is to read what launchd says. Its messages go to
+os_log; the early ones reach the kernel's log and so the retained buffer,
+but the one before it aborts does not. Giving launchd an environment that
+asks os_log to write to standard error did not produce it either. The
+reliable answer is a Data volume that outlives the boot, so logd's files can
+be read afterwards from Android -- which also happens to be what a usable
+system needs. Upstream has the shape of it: a persistence overlay that
+writes changed pages into a window on the flash, which needs write support
+in the UFS transport this board has only ever read through.
+
+launchd is fully stripped (one symbol), so reverse engineering it is a poor
+second to reading its own words.
+
+### Artifacts that are not in this repository
+
+The Data seed is installation state and is regenerated rarely:
+
+    out/stallion/.../data-seed.img       the seed as built
+    out/stallion/.../data-seed-role.img  the same with the Data role set
+
+Both live in the build tree, not here: they are twenty megabytes each and
+making them again is a documented command.

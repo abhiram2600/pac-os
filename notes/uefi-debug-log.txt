@@ -2,8 +2,8 @@ BOOTATTEMPT build 09:31:55 Nov 30 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
-dram: page 0x8F0000000 held F9404A70 530A7C11 on entry (something else owned it)
-KERNELLOG: no log at 0x8858B4000, it now holds 12297A65 00222363
+dram: page 0x8F0000000 held 722A2770 00281001 on entry (something else owned it)
+KERNELLOG: no log at 0x8858B4000, it now holds 120F4E41 4C485341
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -86,9 +86,9 @@ disp: plane writes clean
 disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
-disp: before  frames=3 te=0x029C029C
+disp: before  frames=3 te=0x027C027C
 disp: dma fetching on 8667 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x02BA02BA
+disp: after   frames=33 te=0x029A029A
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
@@ -99,7 +99,7 @@ sec: FV decompressed
 sync F: just before DXE Core
 sync F: clean
 sec: loading DXE Core
-LOADER: read 145571840 bytes of kernel into 0xE9555018
+LOADER: read 145571840 bytes of kernel into 0xE9549018
 KERNELLOG: watching 0x8858B4000 for the next boot to read
 KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
 UFS: version 3.0, 32 command slots, enable 1, device present, list ready yes, commands running
@@ -118,37 +118,37 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 191060 microsec
-pmap_startup() 992181 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 992181 free pages, 56395 wired pages
+pmap_startup() init/release time: 190978 microsec
+pmap_startup() 992171 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 992171 free pages, 56405 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-mb                      : 0xfffffff124805000 - 0xfffffff12a805000 (96M)
-compressor              : 0xfffffff12a805000 - 0xfffffff36a912000 (9G)
-zones                   : 0xfffffff36a912000 - 0xfffffff76a912000 (16G)
-kmem_io                 : 0xfffffff76a912000 - 0xfffffff7aa912000 (1024M)
-ipc_kernel_map          : 0xfffffff7aa912000 - 0xfffffff7ac912000 (32M)
-ipc_kernel_copy_map     : 0xfffffff7ac912000 - 0xfffffff7ad112000 (8M)
-gIOKitPageableFixed     : 0xfffffff7ad112000 - 0xfffffff80d112000 (1536M)
-kmem_data_shared_range  : 0xfffffff80d112000 - 0xfffffff95ae14000 (5G)
-zone_meta               : 0xfffffff95ae14000 - 0xfffffff95f9bd000 (75M)
-bsd_pageable            : 0xfffffff95f9bd000 - 0xfffffff963b3f000 (65M)
-bufferhdr               : 0xfffffff963b3f000 - 0xfffffff9642f7000 (7M)
-kmem_data_private_range : 0xfffffff9642f7000 - 0xfffffffab1ff9000 (5G)
-kmem_ptr_range_0        : 0xfffffffab1ff9000 - 0xfffffffbffcfc000 (5G)
+mb                      : 0xfffffff1211f5000 - 0xfffffff1271f5000 (96M)
+compressor              : 0xfffffff1271f5000 - 0xfffffff367302000 (9G)
+ipc_kernel_map          : 0xfffffff367302000 - 0xfffffff369302000 (32M)
+ipc_kernel_copy_map     : 0xfffffff369302000 - 0xfffffff369b02000 (8M)
+kmem_ptr_range_0        : 0xfffffff369b02000 - 0xfffffff4b8a0a000 (5G)
+zones                   : 0xfffffff4b8a0a000 - 0xfffffff8b8a0a000 (16G)
+gIOKitPageableFixed     : 0xfffffff8b8a0a000 - 0xfffffff918a0a000 (1536M)
+bufferhdr               : 0xfffffff918a0a000 - 0xfffffff9191c2000 (7M)
+bsd_pageable            : 0xfffffff9191c2000 - 0xfffffff91d344000 (65M)
+kmem_data_private_range : 0xfffffff91d344000 - 0xfffffffa6c24b000 (5G)
+kmem_data_shared_range  : 0xfffffffa6c24b000 - 0xfffffffbbb152000 (5G)
+kmem_io                 : 0xfffffffbbb152000 - 0xfffffffbfb152000 (1024M)
+zone_meta               : 0xfffffffbfb152000 - 0xfffffffbffcfb000 (75M)
 vm: "vm_compressor_mode" is 4
 zalloc
-zone_init: map VM    0xfffffff36a912000:0xfffffff4042aa000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff4042aa000:0xfffffff4375e7000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff4375e7000:0xfffffff4d0f80000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff4d0f80000:0xfffffff56a919000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff56a919000:0xfffffff6042b2000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff6042b2000:0xfffffff69dc4b000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff69dc4b000:0xfffffff76a912000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff95ae24000:0xfffffff95ee24000 (64M)
-zone_init: metabits  0xfffffff95ee24000:0xfffffff95f9ad000 (11M)
+zone_init: map VM    0xfffffff4b8a0a000:0xfffffff5523a2000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff5523a2000:0xfffffff5856df000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff5856df000:0xfffffff61f078000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff61f078000:0xfffffff6b8a11000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff6b8a11000:0xfffffff7523aa000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff7523aa000:0xfffffff7ebd43000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff7ebd43000:0xfffffff8b8a0a000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffffbfb162000:0xfffffffbff162000 (64M)
+zone_init: metabits  0xfffffffbff162000:0xfffffffbffceb000 (11M)
 zone_init: extra     0:0 (0B)
 Unable to find vm tag  for btlog
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
@@ -381,7 +381,7 @@ policies: 3 of 3 authenticated against the owner key
 storage: the block device classes are registered
 keystore: published
 UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x88dc6f000
+UFS: request list installed at 0x88dc85000
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -389,20 +389,20 @@ UFS: entry 17 is "dtbo_a" at sector 204678
 UFS: entry 25 is "vendor_boot_b" at sector 304310
 UFS: entry 33 is "super" at sector 418278
 disk: OS is 13822 MiB at byte 0xdc44fb000, read-only
-apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
-ktriage_register_subsystem_strings: set subsystem 7 strings
 com.apple.AppleFSCompressionTypeDataless kmod start
 com.apple.AppleFSCompressionTypeZlib kmod start
+apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
+ktriage_register_subsystem_strings: set subsystem 7 strings
 com.apple.AppleFSCompressionTypeDataless load succeeded
 com.apple.AppleFSCompressionTypeZlib load succeeded
 Setting up notifier for CoreAnalyticsHub
-cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
 calling mpo_policy_init for ASP
 calling mpo_policy_initbsd for ASP
 ASP: NVRAM pointer initialized
 ASP: No recovery key set
 Security policy loaded: Apple System Policy (ASP)
 apfs_sysctl_register:1328: done registering sysctls.
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
 swcrypto_threadpool_init:1130: Starting ThreadPool
 swcrypto_threadpool_init:1152: 4 threads would be used for the ThreadPool
 specread_work_queue_init:155: number of threads used for specread work queue 3
@@ -441,8 +441,8 @@ cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
 dev_init:296: disk6 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
 dev_init:299: disk6 device_handle block size 4096 block count 786432 features 0 internal 
 nx_mount:1181: disk6 initializing cache w/hash_size 2048 and cache size 8192
-nx_mount:1506: disk6 checkpoint search: largest xid 9, best xid 9 @ 1
-nx_mount:1533: disk6 stable checkpoint indices: desc 0 data 0
+nx_mount:1506: disk6 checkpoint search: largest xid 10, best xid 10 @ 3
+nx_mount:1533: disk6 stable checkpoint indices: desc 2 data 3
 disk: Data claimed
 disk: 4 of 6 entries published as disks
 UFS: the kernel can read this phone's disk
@@ -540,15 +540,15 @@ spec_open : si_devbsdunit initialized to (6), throttle_mask is (0xc0), isssd is 
 dev_init:296: disk7 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
 dev_init:299: disk7 device_handle block size 4096 block count 786432 features 0 internal solidstate
 nx_mount:1181: disk7 initializing cache w/hash_size 2048 and cache size 8192
-nx_mount:1506: disk7 checkpoint search: largest xid 9, best xid 9 @ 1
-nx_mount:1533: disk7 stable checkpoint indices: desc 0 data 0
+nx_mount:1506: disk7 checkpoint search: largest xid 10, best xid 10 @ 3
+nx_mount:1533: disk7 stable checkpoint indices: desc 2 data 3
 spaceman_metazone_init:109: disk7 no metazone for device of size 3221225472 bytes, block_size 4096
-spaceman_fxc_print_stats:475: disk7 smfree 778030/786432 table 0/130 blocks 0 0:0:0 0.00% range 0:0 0.00% scans 0
+spaceman_fxc_print_stats:475: disk7 smfree 778027/786432 table 0/130 blocks 0 0:0:0 0.00% range 0:0 0.00% scans 0
 er_state_obj_get_for_recovery:8480: disk7s1 No ER state object for volume Data - rolling is not happening, nothing to recover.
 apfs_log_op_with_proc:3290: disk7s1 mounting volume Data, requested by: init (pid 1); parent: kernel_task (pid 0)
 handle_mount:893: disk7s1 vol-uuid: 395294DD-6817-458A-A1C7-7D25D00ADEDF block size: 4096 block count: 786432 (unencrypted; flags: 0x1; features: 1.0.2)
 handle_mount:906: disk7s1 setting dev block size to 4096 from 512
-nx_volume_group_update:706: disk7s1 Volume Data role 0x0 is not a System or Data volume
+nx_volume_group_update:712: disk7s1 Volume Data is not in a volume group
 apfs_log_op_with_proc:3290: disk7s1 mount-complete volume Data, requested by: init (pid 1); parent: kernel_task (pid 0)
 owner Data: firmlink /AppleInternal -> /System/Volumes/Data/AppleInternal not set: 2
 owner Data: 18 firmlinks set, 1 skipped, status 0
@@ -577,46 +577,46 @@ owner Data: libexec shim stage 5, status 0
 Data mount returned
 load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
 load_init_program: attempting to load /sbin/launchd
-shared_region: 0x2da933e473467ea1 [1(launchd)] check_np(0x16f2938a8) vm_shared_region_start_address() returned 0x1
-shared_region: 0x2da933e473467ea1 [1(launchd)] check_np(0x16f292f08) vm_shared_region_start_address() returned 0x1
+shared_region: 0x109f5f4d25efc357 [1(launchd)] check_np(0x16f24e8a8) vm_shared_region_start_address() returned 0x1
+shared_region: 0x109f5f4d25efc357 [1(launchd)] check_np(0x16f24df08) vm_shared_region_start_address() returned 0x1
 dyld[1]: result from check_np(): -1, errno 12
 ASP: AMFI pointer initialized
 shared cache auth: cputype 16777228 subtype 2 (arm64 16777228 arm64e 2) authenticated 6 of 14 slid mappings
-slid mapping: file 0x4000..0x1ef0000 at 0x1f5ee8000 slide 0x15d8c000 authenticated 0
-slid mapping: file 0x1ef0000..0x8f94000 at 0x1f7dd4000 slide 0x15d8c000 authenticated 1
-slid mapping: file 0x8f94000..0xb4cc000 at 0x200e78000 slide 0x15d8c000 authenticated 0
-slid mapping: file 0xb4cc000..0xb4f0000 at 0x2033b0000 slide 0x15d8c000 authenticated 0
-slid mapping: file 0xb4f0000..0xd1b8000 at 0x2033d4000 slide 0x15d8c000 authenticated 1
-slid mapping: file 0x4000..0x1540000 at 0x27de58000 slide 0x15d8c000 authenticated 0
-slid mapping: file 0x1540000..0x6bd8000 at 0x27f394000 slide 0x15d8c000 authenticated 1
-slid mapping: file 0x6bd8000..0xa4a4000 at 0x286a2c000 slide 0x15d8c000 authenticated 0
-slid mapping: file 0xa4a4000..0xc210000 at 0x28a2f8000 slide 0x15d8c000 authenticated 1
-slid mapping: file 0x4000..0x299c000 at 0x2eddd8000 slide 0x15d8c000 authenticated 0
-slid mapping: file 0x299c000..0x64fc000 at 0x2f0770000 slide 0x15d8c000 authenticated 1
-slid mapping: file 0x64fc000..0x9418000 at 0x2f62d0000 slide 0x15d8c000 authenticated 0
-slid mapping: file 0x9418000..0x941c000 at 0x2f91ec000 slide 0x15d8c000 authenticated 0
-slid mapping: file 0x941c000..0xa864000 at 0x2f91f0000 slide 0x15d8c000 authenticated 1
-launchd[1] triggered unnest of range 0x1f7c00000->0x1ff000000 of DYLD shared region in VM map 0x2da933e1d99b11a9. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+slid mapping: file 0x4000..0x1ef0000 at 0x1e1f94000 slide 0x1e38000 authenticated 0
+slid mapping: file 0x1ef0000..0x8f94000 at 0x1e3e80000 slide 0x1e38000 authenticated 1
+slid mapping: file 0x8f94000..0xb4cc000 at 0x1ecf24000 slide 0x1e38000 authenticated 0
+slid mapping: file 0xb4cc000..0xb4f0000 at 0x1ef45c000 slide 0x1e38000 authenticated 0
+slid mapping: file 0xb4f0000..0xd1b8000 at 0x1ef480000 slide 0x1e38000 authenticated 1
+slid mapping: file 0x4000..0x1540000 at 0x269f04000 slide 0x1e38000 authenticated 0
+slid mapping: file 0x1540000..0x6bd8000 at 0x26b440000 slide 0x1e38000 authenticated 1
+slid mapping: file 0x6bd8000..0xa4a4000 at 0x272ad8000 slide 0x1e38000 authenticated 0
+slid mapping: file 0xa4a4000..0xc210000 at 0x2763a4000 slide 0x1e38000 authenticated 1
+slid mapping: file 0x4000..0x299c000 at 0x2d9e84000 slide 0x1e38000 authenticated 0
+slid mapping: file 0x299c000..0x64fc000 at 0x2dc81c000 slide 0x1e38000 authenticated 1
+slid mapping: file 0x64fc000..0x9418000 at 0x2e237c000 slide 0x1e38000 authenticated 0
+slid mapping: file 0x9418000..0x941c000 at 0x2e5298000 slide 0x1e38000 authenticated 0
+slid mapping: file 0x941c000..0xa864000 at 0x2e529c000 slide 0x1e38000 authenticated 1
+launchd[1] triggered unnest of range 0x1e3e00000->0x1eb000000 of DYLD shared region in VM map 0x109f5f4bbf71032f. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 dyld[1]: dyld cache mapped system-wide: development, auth GOTs: mapped
 dyld[1]: dyld: simulator status (/ rw: false; kernel: false, platform: false; pthread: false
-shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1f7dd4000 start 0x1ef0000 end 0x8f94000 slide 0x15d8c000 ptrauth 1 key 0x1
-com.apple.xpc.launchd|2026-11-24 03:24:07.270414 <Notice>: boot-mode set by sysctl: main
+shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1e3e80000 start 0x1ef0000 end 0x8f94000 slide 0x1e38000 ptrauth 1 key 0x1
 skip attaching fsw to lo0 using legacy TX model
-com.apple.xpc.launchd|2026-11-24 03:24:07.323323 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
-com.apple.xpc.launchd|2026-11-24 03:24:07.323714 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
-com.apple.xpc.launchd|2026-11-24 03:24:07.323865 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 aks=1 exclaves_relaxed_requirements=0x1fff
-com.apple.xpc.launchd|2026-11-24 03:24:07.339536 (system) <Notice>: entering ondemand mode
-com.apple.xpc.launchd|2026-11-24 03:24:07.340003 (system) <Notice>: created
-com.apple.xpc.launchd|2026-11-24 03:24:07.341799 (exclaves-boot) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.352562 (fsck) <Notice>: Doing boot tasfsck[2] triggered unnest of range 0x1f7c00000->0x1ff000000 of DYLD shared region in VM map 0x2da933e1d99b0e79. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:23:46.734122 <Notice>: boot-mode set by sysctl: main
+com.apple.xpc.launchd|2026-11-24 03:23:46.790350 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
+com.apple.xpc.launchd|2026-11-24 03:23:46.790734 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
+com.apple.xpc.launchd|2026-11-24 03:23:46.790883 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 aks=1 exclaves_relaxed_requirements=0x1fff
+com.apple.xpc.launchd|2026-11-24 03:23:46.794550 (system) <Notice>: entering ondemand mode
+com.apple.xpc.launchd|2026-11-24 03:23:46.795197 (system) <Notice>: created
+com.apple.xpc.launchd|2026-11-24 03:23:46.918970 (exclaves-boot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:46.930537 (fsck) <Notice>: Doing boot task
+fsck[2] triggered unnest of range 0x1e3e00000->0x1eb000000 of DYLD shared region in VM map 0x109f5f4bbf710baf. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
-k
-vnode_create_internal: alias vnode (vid = 723451985) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 723451985), is in state of change (end) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 673828979) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 673828979), is in state of change (end) v_flags = 0x820 v_numoutput = 0
-fsck_apfs[3] triggered unnest of range 0x1f7c00000->0x1ff000000 of DYLD shared region in VM map 0x2da933e1d99b14d9. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+vnode_create_internal: alias vnode (vid = 198904541) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 198904541), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 149118693) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 149118693), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+fsck_apfs[3] triggered unnest of range 0x1e3e00000->0x1eb000000 of DYLD shared region in VM map 0x109f5f4bbf71087f. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 ** Checking the container superblock.
    Checking the checkpoint with transaction ID 23.
@@ -625,127 +625,126 @@ shared cache auth remap: 6 sections, returned 0x0
 ** Checking the APFS volume superblock.
    The volume FizzSeedUpdate26C5035r.arm64eSystemCryptex was formatted by newfs_apfs (2332.120.31.100.1) and last modified by apfs_sealvolume (3288.60.7).
 ** QUICKCHECK ONLY; FILESYSTEM CLEAN
-com.apple.xpc.launchd|2026-11-24 03:24:08.384543 (mount-phase-1) <Notice>: Doing boot task
-mount[4] triggered unnest of range 0x1f7c00000->0x1ff000000 of DYLD shared region in VM map 0x2da933e1d99b1099. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:23:47.792761 (mount-phase-1) <Notice>: Doing boot task
+mount[4] triggered unnest of range 0x1e3e00000->0x1eb000000 of DYLD shared region in VM map 0x109f5f4bbf710cbf. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
-apfs_boot_util[4] triggered unnest of range 0x1f7c00000->0x1ff000000 of DYLD shared region in VM map 0x2da933e1d99b14d9. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+apfs_boot_util[4] triggered unnest of range 0x1e3e00000->0x1eb000000 of DYLD shared region in VM map 0x109f5f4bbf71087f. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 apfs_boot_util (owner): phase 1: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:24:08.538989 (data-protection) <Notice>: Doing boot task
-seputil[5] triggered unnest of range 0x1f7c00000->0x1ff000000 of DYLD shared region in VM map 0x2da933e1d99b1099. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:23:47.949245 (data-protection) <Notice>: Doing boot task
+seputil[5] triggered unnest of range 0x1e3e00000->0x1eb000000 of DYLD shared region in VM map 0x109f5f4bbf710cbf. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 init_data_protection: No SEP present on this device
-com.apple.xpc.launchd|2026-11-24 03:24:08.640296 (detect-installed-roots) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.640570 <Notice>: No cookie from system volume
-com.apple.xpc.launchd|2026-11-24 03:24:08.641286 <Notice>: No cookie: /System/Volumes/Preboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
-com.apple.xpc.launchd|2026-11-24 03:24:08.641481 <Notice>: No cookie: /System/Volumes/iSCPreboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
-com.apple.xpc.launchd|2026-11-24 03:24:08.641545 (select-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.641582 <Notice>: Boot mode forced.
-com.apple.xpc.launchd|2026-11-24 03:24:08.641616 (commit-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.641653 <Notice>: boot-mode committed: main
-com.apple.xpc.launchd|2026-11-24 03:24:08.641702 (auto-pivot-root) <Notice>: Doing boot task
-mount[7] triggered unnest of range 0x1f7c00000->0x1ff000000 of DYLD shared region in VM map 0x2da933e1d99b0e79. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:23:48.051432 (detect-installed-roots) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.051694 <Notice>: No cookie from system volume
+com.apple.xpc.launchd|2026-11-24 03:23:48.052383 <Notice>: No cookie: /System/Volumes/Preboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:23:48.052546 <Notice>: No cookie: /System/Volumes/iSCPreboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:23:48.052676 (select-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.052714 <Notice>: Boot mode forced.
+com.apple.xpc.launchd|2026-11-24 03:23:48.052748 (commit-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.052784 <Notice>: boot-mode committed: main
+com.apple.xpc.launchd|2026-11-24 03:23:48.052832 (auto-pivot-root) <Notice>: Doing boot task
+mount[7] triggered unnest of range 0x1e3e00000->0x1eb000000 of DYLD shared region in VM map 0x109f5f4bbf710baf. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:08.641754 (allow-non-platform-code) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.641790 <Notice>: allowing non-platform code now
-com.apple.xpc.launchd|2026-11-24 03:24:08.641924 (restore-datapartition) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.692811 (restore-datapartition) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:24:08.692887 (mount-phase-2) <Notice>: Doing boot task
-shared cache auth remap: 6 sections, returned 0x0
+com.apple.xpc.launchd|2026-11-24 03:23:48.052931 (allow-non-platform-code) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.052966 <Notice>: allowing non-platform code now
+com.apple.xpc.launchd|2026-11-24 03:23:48.053052 (restore-datapartition) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.104019 (restore-datapartition) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:23:48.104094 (mount-phase-2) <Notice>: Doingshared cache auth remap: 6 sections, returned 0x0
+ boot task
 apfs_boot_util (owner): phase 2: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:24:08.954366 (enable-swap) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.954557 <Notice>: swap enabled
-com.apple.xpc.launchd|2026-11-24 03:24:08.954613 (sandbox-enable-root-translation) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.955455 (init-with-data-volume) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:09.039318 (deferred_install) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:09.063549 (deferred_install) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:24:09.063624 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:09.100451 (fips) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.366334 (enable-swap) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.366508 <Notice>: swap enabled
+com.apple.xpc.launchd|2026-11-24 03:23:48.366563 (sandbox-enable-root-translation) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.367319 (init-with-data-volume) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.451030 (deferred_install) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.475355 (deferred_install) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:23:48.475429 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:48.511137 (fips) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 shared cache auth remap: 6 sections, returned 0x0
 About to call the FIPS_POST function in the corecrypto.dylib
 Tracing: disabled
-FIPSPOST_USER [3633533354] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
-FIPSPOST_USER [3634782745] fipspost_run_post:107: PASSED: (2 ms) - fipspost_post_hmac
-FIPSPOST_USER [3635649539] fipspost_run_post:107: PASSED: (16 ms) - fipspost_post_integrity
-FIPSPOST_USER [3636265859] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_indicator
-FIPSPOST_USER [3636768842] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
-FIPSPOST_USER [3638497082] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cbc
-03:24:09:226: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
-FIPSPOST_USER [3641432074] fipspost_run_post:107: PASSED: (56 ms) - fipspost_post_rsa_sig
-03:24:09:558: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
-03:24:09:606: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
+FIPSPOST_USER [3114290958] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
+FIPSPOST_USER [3115198328] fipspost_run_post:107: PASSED: (11 ms) - fipspost_post_hmac
+FIPSPOST_USER [3116989645] fipspost_run_post:107: PASSED: (61 ms) - fipspost_post_integrity
+FIPSPOST_USER [3117357472] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_indicator
+FIPSPOST_USER [3117612575] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
+FIPSPOST_USER [3117867285] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cbc
+FIPSPOST_USER [3118643676] fipspost_run_post:107: PASSED: (21 ms) - fipspost_post_rsa_sig
+03:23:48:647: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
+FIPSPOST_USER [3123258353] fipspost_run_post:107: PASSED: (133 ms) - fipspost_post_ecdsa
+03:23:49:031: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
+03:23:49:048: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
 
-FIPSPOST_USER [3643311844] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_ecdsa
-03:24:09:633: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
+FIPSPOST_USER [3124746557] fipspost_run_post:107: PASSED: (39 ms) - fipspost_post_ecdh
+03:23:49:075: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
 
-03:24:09:663: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
-03:24:09:677: [MobileAssetEarlyBootTask]: ============================Run completed============================
-FIPSPOST_USER [3644642265] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_ecdh
-FIPSPOST_USER [3645875176] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
-FIPSPOST_USER [3646122498] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
-FIPSPOST_USER [3646371451] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
-FIPSPOST_USER [3646622311] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
-FIPSPOST_USER [3647552608] fipspost_run_post:107: PASSED: (27 ms) - fipspost_post_pbkdf
-FIPSPOST_USER [3647804059] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
-FIPSPOST_USER [3648070037] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
-FIPSPOST_USER [3648322703] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
-FIPSPOST_USER [3648665920] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
-FIPSPOST_USER [3648919162] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
-FIPSPOST_USER [3650084211] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
-FIPSPOST_USER [3650884168] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_rsa_enc_dec
-FIPSPOST_USER [3651231439] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
-FIPSPOST_USER [3651589790] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
-FIPSPOST_USER [3652503515] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
-FIPSPOST_USER [3652758052] fipspost_post:229: all tests PASSED (782 ms)
+03:23:49:104: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
+03:23:49:119: [MobileAssetEarlyBootTask]: ============================Run completed============================
+FIPSPOST_USER [3126160464] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
+FIPSPOST_USER [3127401776] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
+FIPSPOST_USER [3127652237] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
+FIPSPOST_USER [3127904700] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
+FIPSPOST_USER [3128829247] fipspost_run_post:107: PASSED: (27 ms) - fipspost_post_pbkdf
+FIPSPOST_USER [3129083471] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
+FIPSPOST_USER [3129339978] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
+FIPSPOST_USER [3129604784] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
+FIPSPOST_USER [3129949587] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
+FIPSPOST_USER [3130203772] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
+FIPSPOST_USER [3131372959] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
+FIPSPOST_USER [3132168471] fipspost_run_post:107: PASSED: (21 ms) - fipspost_post_rsa_enc_dec
+FIPSPOST_USER [3132515950] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
+FIPSPOST_USER [3132877222] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
+FIPSPOST_USER [3133791543] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
+FIPSPOST_USER [3134046607] fipspost_post:229: all tests PASSED (803 ms)
 Returned from calling the FIPS_POST function in the corecrypto.dylib: result = true
-com.apple.xpc.launchd|2026-11-24 03:24:10.006805 (keystore-init) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:49.438498 (keystore-init) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:10.653179 (cache-start) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:50.063702 (cache-start) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:10.707714 (usermanagerd) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:50.118355 (usermanagerd) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 ****** IN UMD_INIT ****
 ****** DONE UMD_INIT ****
-com.apple.xpc.launchd|2026-11-24 03:24:10.784414 (dirs_cleaner) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:50.195141 (dirs_cleaner) <Notice>: Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.dirs_cleaner | 65285
 shared cache auth remap: 6 sections, returned 0x0
-[System Event] [3673694444] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:10.834895 (dirs_cleaner-usr) <Notice>: Skipping boot-task
-[System Event] [3674413031] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
-[System Event] [3674670168] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
-[System Event] [3675028095] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
-[System Event] [3675392743] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
-[System Event] [3675761044] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
-[System Event] [3676120794] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
-[System Event] [3676481168] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
-[System Event] [3676839077] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
-[System Event] [3677204362] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
-[System Event] [3677567067] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
-[System Event] [3677943797] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
-[System Event] [3678301686] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
-[System Event] [3678660931] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
-[System Event] [3679041103] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
-[System Event] [3679412145] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
-[System Event] [3679779755] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
-[System Event] [3680172885] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
-[System Event] [3680548984] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
-[System Event] [3680813790] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
-[System Event] [3681181415] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
-[System Event] [3681547296] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
-[System Event] [3681915701] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
-[System Event] [3682284005] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
-com.apple.xpc.launchd|2026-11-24 03:24:10.835584 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
+[System Event] [3154466546] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:50.245650 (dirs_cleaner-usr) <Notice>: Skipping boot-task
+[System Event] [3155184607] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
+[System Event] [3155442353] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
+[System Event] [3155801869] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
+[System Event] [3156164156] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
+[System Event] [3156531571] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
+[System Event] [3156891480] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
+[System Event] [3157251335] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
+[System Event] [3157608333] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
+[System Event] [3157972779] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
+[System Event] [3158334683] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
+[System Event] [3158711473] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
+[System Event] [3159069004] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
+[System Event] [3159426606] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
+[System Event] [3159806174] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
+[System Event] [3160176654] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
+[System Event] [3160544063] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
+[System Event] [3160924485] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
+[System Event] [3161300425] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
+[System Event] [3161564930] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
+[System Event] [3161931797] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
+[System Event] [3162295969] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
+[System Event] [3162661756] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
+[System Event] [3163028184] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
+com.apple.xpc.launchd|2026-11-24 03:23:50.246344 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
 shared cache auth remap: 6 sections, returned 0x0
-[System Event] [3684152328] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
+[System Event] [3164876123] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.init_featureflags | 65285
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:11.202085 (xpcroleaccountd) <Notice>: Doing boot task
-attrlistbulk_iterator:19736: disk1s1 Spent too much time (18446744073709)s in iterating, stop iterating
-[System Event] [3690613637] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:11.262027 (init_featureflags) <Notice>: Doing boot task
-[System Event] [3722852341] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:12.836073 (auearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:50.611601 (xpcroleaccountd) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:50.670840 (init_featureflags) <Notice>: D[System Event] [3170466661] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
+oing boot task
+[System Event] [3203104798] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:52.225720 (auearlyboot) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): Starting Early Boot
 auearlyboot: -[AppleFirmwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoot entries (
@@ -754,7 +753,7 @@ auearlyboot: No Early Boot Accessories
 auearlyboot: -[FudEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): End Early Boot
 auearlyboot: Exitng Early Boot
-[System Event] [3739311190] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
+[System Event] [3219538922] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 aidearlyboot: Starting Accessory Firmware Updater Early Boot
 aidearlyboot: -[AIDEarlyBoot run:](): Starting Early Boot
@@ -766,17 +765,17 @@ aidearlyboot: No Early Boot Accessories
 aidearlyboot: -[AIDEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
 aidearlyboot: -[AIDEarlyBoot run:](): End Early Boot
 aidearlyboot: Exitng Early Boot
-com.apple.xpc.launchd|2026-11-24 03:24:13.506093 (aidearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:52.894686 (aidearlyboot) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 endpointsecurityd: Starting early boot task
-endpointsecurityd: Loaded 0 early boot clients from .early_boot.plist
+endpointsecurityd: Loaded 0 
+stallion: panic:  initproc exited -- exit reason namespace 2 subcode 0x6 description: none
+boot clients from .early_boot.plist
 endpointsecurityd: No need to downcall, there are no early boot clients
 AMFI: [non-fatal] unable to accelerate context: com.apple.tzinit | 65285
 shared cache auth remap: 6 sections, returned 0x0
 tzinit: Unable to locate data; resetting to system partition: No such file or directory
-shared cache auth remap: 6 sections, ret
-stallion: panic:  initproc exited -- exit reason namespace 2 subcode 0x6 description: none
-x0
+shared cache auth remap: 6 sections, returned 0x0
 AMFI: [non-fatal] unable to accelerate context: com.apple.rootless-init | 65285
 shared cache auth remap: 6 sections, returned 0x0
 shared cache auth remap: 6 sections, returned 0x0
@@ -788,138 +787,138 @@ failed to load kernel prng seed: (-76) (2) No such file or directory
 failed to load virtual random: (-147) (-536870212)
 shared cache auth remap: 6 sections, returned 0x0
 init_exclavekit (owner): this board has no exclaves; nothing to start
-initproc exit: code 0x6 pc 0x1962dd650 lr 0x196319960 sp 0x16f3168e0 fp 0x16f316900
-initproc exit regs: x0 0x0 x1 0x0 x2 0x0 x3 0x0 x8 0x7913fe8b8a004936 x16 0x148
+initproc exit: code 0x6 pc 0x182389650 lr 0x1823c5960 sp 0x1019c28e0 fp 0x1019c2900
+initproc exit regs: x0 0x0 x1 0x0 x2 0x0 x3 0x0 x8 0x8b6b05f7e349761e x16 0x148
 pid 1 exited -- exit reason namespace 2 subcode 0x6, description none
 Failed to generate core file for pid: 1: error 1, took 0.000 seconds
 panic(cpu 0 caller 0xfffffff00c2d193c):  initproc exited -- exit reason namespace 2 subcode 0x6 description: none
 
-stallion: panic: Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0x7a9957f00b974e94 (saved state: 0xfffffffbffb17d10)
+stallion: panic: Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0x3fa90c700b974e94 (saved state: 0xfffffff4b8767d10)
 	  x0:  0xfffffff0071f2860 x1:  0x0000000000000000  x2:  0x0000000000002020  x3:  0x0000000000000000
 	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x000000000000000a  x7:  0x0000000000000000
-	  x8:  0x0000000000000000 x9:  0xa36a11cb63fe0057  x10: 0x000000000000b9d2  x11: 0x000000000000b9d1
-	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff964884200
+	  x8:  0x0000000000000000 x9:  0x00bf7944a43200f1  x10: 0x000000000000b953  x11: 0x000000000000b952
+	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff91d8d1200
 	  x16
 Nested panic detected - entry count: 2 panic_caller: 0xfffffff00c2a3a94
 Kernel text exec slide: 0x0000000004920000
 Kernel text exec base: 0xfffffff00b924000
-Panicked thread: 0xfffffff6043ce058, backtrace: 0xfffffffbffb175e0, tid: 539
-		  lr: 0xfffffff00b97488c  fp: 0xfffffffbffb17630
-		  lr: 0xfffffff00b975574  fp: 0xfffffffbffb179f0
-		  lr: 0xfffffff00c2619fc  fp: 0xfffffffbffb17a10
-		  lr: 0xfffffff00c2a3a94  fp: 0xfffffffbffb17b90
-		  lr: 0xfffffff00bb9520c  fp: 0xfffffffbffb17c20
-		  lr: 0xfffffff00c2a3e98  fp: 0xfffffffbffb17cf0
-		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffb17d00
-		  lr: 0xfffffff00bba1fa8  fp: 0xfffffffbffb18180
-		  lr: 0xfffffff00b974e94  fp: 0xfffffffbffb18200
-		  lr: 0xfffffff00bbab020  fp: 0xfffffffbffb18220
-		  lr: 0xfffffff00bb95414  fp: 0xfffffffbffb18270
-		  lr: 0xfffffff00c2a3e38  fp: 0xfffffffbffb18340
-		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffb18350
-		  lr: 0xfffffff00b974260  fp: 0xfffffffbffb18820
-		  lr: 0xfffffff00b975788  fp: 0xfffffffbffb18be0
-		  lr: 0xfffffff00c261ac4  fp: 0xfffffffbffb18c00
-		  lr: 0xfffffff00c2d193c  fp: 0xfffffffbffb18c60
-		  lr: 0xfffffff00bee975c  fp: 0xfffffffbffb18da0
-		  lr: 0xfffffff00bee8c4c  fp: 0xfffffffbffb18e30
-		  lr: 0xfffffff00bf08b00  fp: 0xfffffffbffb18e80
-		  lr: 0xfffffff00bf08e4c  fp: 0xfffffffbffb18ec0
-		  lr: 0xfffffff00b9681c8  fp: 0xfffffffbffb18f10
-		  lr: 0xfffffff00bb93d88  fp: 0xfffffffbffb18f20
+Panicked thread: 0xfffffff61f205cf0, backtrace: 0xfffffff4b87675e0, tid: 543
+		  lr: 0xfffffff00b97488c  fp: 0xfffffff4b8767630
+		  lr: 0xfffffff00b975574  fp: 0xfffffff4b87679f0
+		  lr: 0xfffffff00c2619fc  fp: 0xfffffff4b8767a10
+		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff4b8767b90
+		  lr: 0xfffffff00bb9520c  fp: 0xfffffff4b8767c20
+		  lr: 0xfffffff00c2a3e98  fp: 0xfffffff4b8767cf0
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff4b8767d00
+		  lr: 0xfffffff00bba1fa8  fp: 0xfffffff4b8768180
+		  lr: 0xfffffff00b974e94  fp: 0xfffffff4b8768200
+		  lr: 0xfffffff00bbab020  fp: 0xfffffff4b8768220
+		  lr: 0xfffffff00bb95414  fp: 0xfffffff4b8768270
+		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff4b8768340
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff4b8768350
+		  lr: 0xfffffff00b974260  fp: 0xfffffff4b8768820
+		  lr: 0xfffffff00b975788  fp: 0xfffffff4b8768be0
+		  lr: 0xfffffff00c261ac4  fp: 0xfffffff4b8768c00
+		  lr: 0xfffffff00c2d193c  fp: 0xfffffff4b8768c60
+		  lr: 0xfffffff00bee975c  fp: 0xfffffff4b8768da0
+		  lr: 0xfffffff00bee8c4c  fp: 0xfffffff4b8768e30
+		  lr: 0xfffffff00bf08b00  fp: 0xfffffff4b8768e80
+		  lr: 0xfffffff00bf08e4c  fp: 0xfffffff4b8768ec0
+		  lr: 0xfffffff00b9681c8  fp: 0xfffffff4b8768f10
+		  lr: 0xfffffff00bb93d88  fp: 0xfffffff4b8768f20
 		  lr: 0xfffffff00bb93874  fp: 0x0000000000000000
 Nested panic string:
-Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0x7a9957f00b974e94 (saved state: 0xfffffffbffb17d10)
+Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0x3fa90c700b974e94 (saved state: 0xfffffff4b8767d10)
 	  x0:  0xfffffff0071f2860 x1:  0x0000000000000000  x2:  0x0000000000002020  x3:  0x0000000000000000
 	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x000000000000000a  x7:  0x0000000000000000
-	  x8:  0x0000000000000000 x9:  0xa36a11cb63fe0057  x10: 0x000000000000b9d2  x11: 0x000000000000b9d1
-	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff964884200
+	  x8:  0x0000000000000000 x9:  0x00bf7944a43200f1  x10: 0x000000000000b953  x11: 0x000000000000b952
+	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff91d8d1200
 	  x16: 0x000000101caef1b0 x17: 0x000000000000d507  x18: 0x0000000000000000  x19: 0x0000000000002020
 	  x20: 0x0000000000000001 x21: 0xfffffff00c8dc000  x22: 0xfffffff0071f2860  x23: 0xfffffff00c8dc000
 	  x24: 0xfffffff00c884000 x25: 0x0000000000000000  x26: 0xfffffff00c99fbf8  x27: 0xfffffff00c884000
-	  x28: 0xfffffff00c8dc000 fp:  0xfffffffbffb18180  lr:  0x7a9957f00b974e94  sp:  0xfffffffbffb18060
+	  x28: 0xfffffff00c8dc000 fp:  0xfffffff4b8768180  lr:  0x3fa90c700b974e94  sp:  0xfffffff4b8768060
 	  pc:  0xfffffff00bba1fa8 cpsr: 0x224003c4         esr: 0x0000000096000005  far: 0x000000000000000c
 
 <end nested panic string>
 
-stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffffbffb16c30)
-	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffffbffb17170
-	  x4:  0x98edae700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
+stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff4b8766c30)
+	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff4b8767170
+	  x4:  0x6b858a700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
 	  x8:  0xfffffff007ecaabc x9:  0xfffffff007e97560  x10: 0xfffffff00c88c000  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x00000000e1b6ebf3  x14: 0x0000000000000000  x15: 0
+	  x12: 0x0000000000000000 x13: 0x00000000c2a00dd9  x14: 0x0000000000000000  x15: 0
 Nested panic detected - entry count: 3 panic_caller: 0xfffffff00c2a3a94
 Kernel text exec slide: 0x0000000004920000
 Kernel text exec base: 0xfffffff00b924000
-Panicked thread: 0xfffffff6043ce058, backtrace: 0xfffffffbffb16590, tid: 539
-		  lr: 0xfffffff00b97488c  fp: 0xfffffffbffb165e0
-		  lr: 0xfffffff00b975574  fp: 0xfffffffbffb169a0
-		  lr: 0xfffffff00c2619fc  fp: 0xfffffffbffb169c0
-		  lr: 0xfffffff00c2a3a94  fp: 0xfffffffbffb16b40
-		  lr: 0xfffffff00c2a425c  fp: 0xfffffffbffb16c10
-		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffb16c20
-		  lr: 0xfffffff00c32ee34  fp: 0xfffffffbffb16f90
-		  lr: 0xfffffff00b974dc8  fp: 0xfffffffbffb17010
-		  lr: 0xfffffff00bbab020  fp: 0xfffffffbffb17030
-		  lr: 0xfffffff00bb95414  fp: 0xfffffffbffb17080
-		  lr: 0xfffffff00c2a3e38  fp: 0xfffffffbffb17150
-		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffb17160
-		  lr: 0xfffffff00b974260  fp: 0xfffffffbffb17630
-		  lr: 0xfffffff00b975788  fp: 0xfffffffbffb179f0
-		  lr: 0xfffffff00c2619fc  fp: 0xfffffffbffb17a10
-		  lr: 0xfffffff00c2a3a94  fp: 0xfffffffbffb17b90
-		  lr: 0xfffffff00bb9520c  fp: 0xfffffffbffb17c20
-		  lr: 0xfffffff00c2a3e98  fp: 0xfffffffbffb17cf0
-		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffb17d00
-		  lr: 0xfffffff00bba1fa8  fp: 0xfffffffbffb18180
-		  lr: 0xfffffff00b974e94  fp: 0xfffffffbffb18200
-		  lr: 0xfffffff00bbab020  fp: 0xfffffffbffb18220
-		  lr: 0xfffffff00bb95414  fp: 0xfffffffbffb18270
-		  lr: 0xfffffff00c2a3e38  fp: 0xfffffffbffb18340
-		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffb18350
-		  lr: 0xfffffff00b974260  fp: 0xfffffffbffb18820
-		  lr: 0xfffffff00b975788  fp: 0xfffffffbffb18be0
-		  lr: 0xfffffff00c261ac4  fp: 0xfffffffbffb18c00
-		  lr: 0xfffffff00c2d193c  fp: 0xfffffffbffb18c60
-		  lr: 0xfffffff00bee975c  fp: 0xfffffffbffb18da0
-		  lr: 0xfffffff00bee8c4c  fp: 0xfffffffbffb18e30
-		  lr: 0xfffffff00bf08b00  fp: 0xfffffffbffb18e80
-		  lr: 0xfffffff00bf08e4c  fp: 0xfffffffbffb18ec0
-		  lr: 0xfffffff00b9681c8  fp: 0xfffffffbffb18f10
-		  lr: 0xfffffff00bb93d88  fp: 0xfffffffbffb18f20
+Panicked thread: 0xfffffff61f205cf0, backtrace: 0xfffffff4b8766590, tid: 543
+		  lr: 0xfffffff00b97488c  fp: 0xfffffff4b87665e0
+		  lr: 0xfffffff00b975574  fp: 0xfffffff4b87669a0
+		  lr: 0xfffffff00c2619fc  fp: 0xfffffff4b87669c0
+		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff4b8766b40
+		  lr: 0xfffffff00c2a425c  fp: 0xfffffff4b8766c10
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff4b8766c20
+		  lr: 0xfffffff00c32ee34  fp: 0xfffffff4b8766f90
+		  lr: 0xfffffff00b974dc8  fp: 0xfffffff4b8767010
+		  lr: 0xfffffff00bbab020  fp: 0xfffffff4b8767030
+		  lr: 0xfffffff00bb95414  fp: 0xfffffff4b8767080
+		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff4b8767150
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff4b8767160
+		  lr: 0xfffffff00b974260  fp: 0xfffffff4b8767630
+		  lr: 0xfffffff00b975788  fp: 0xfffffff4b87679f0
+		  lr: 0xfffffff00c2619fc  fp: 0xfffffff4b8767a10
+		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff4b8767b90
+		  lr: 0xfffffff00bb9520c  fp: 0xfffffff4b8767c20
+		  lr: 0xfffffff00c2a3e98  fp: 0xfffffff4b8767cf0
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff4b8767d00
+		  lr: 0xfffffff00bba1fa8  fp: 0xfffffff4b8768180
+		  lr: 0xfffffff00b974e94  fp: 0xfffffff4b8768200
+		  lr: 0xfffffff00bbab020  fp: 0xfffffff4b8768220
+		  lr: 0xfffffff00bb95414  fp: 0xfffffff4b8768270
+		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff4b8768340
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff4b8768350
+		  lr: 0xfffffff00b974260  fp: 0xfffffff4b8768820
+		  lr: 0xfffffff00b975788  fp: 0xfffffff4b8768be0
+		  lr: 0xfffffff00c261ac4  fp: 0xfffffff4b8768c00
+		  lr: 0xfffffff00c2d193c  fp: 0xfffffff4b8768c60
+		  lr: 0xfffffff00bee975c  fp: 0xfffffff4b8768da0
+		  lr: 0xfffffff00bee8c4c  fp: 0xfffffff4b8768e30
+		  lr: 0xfffffff00bf08b00  fp: 0xfffffff4b8768e80
+		  lr: 0xfffffff00bf08e4c  fp: 0xfffffff4b8768ec0
+		  lr: 0xfffffff00b9681c8  fp: 0xfffffff4b8768f10
+		  lr: 0xfffffff00bb93d88  fp: 0xfffffff4b8768f20
 		  lr: 0xfffffff00bb93874  fp: 0x0000000000000000
 Nested panic string:
-pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffffbffb16c30)
-	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffffbffb17170
-	  x4:  0x98edae700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
+pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff4b8766c30)
+	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff4b8767170
+	  x4:  0x6b858a700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
 	  x8:  0xfffffff007ecaabc x9:  0xfffffff007e97560  x10: 0xfffffff00c88c000  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x00000000e1b6ebf3  x14: 0x0000000000000000  x15: 0x0000000000000001
+	  x12: 0x0000000000000000 x13: 0x00000000c2a00dd9  x14: 0x0000000000000000  x15: 0x0000000000000001
 	  x16: 0x0000000000000000 x17: 0x8e46fff007e97560  x18: 0x0000000000000000  x19: 0xfffffff00c99f000
 	  x20: 0xfffffff00c8d4730 x21: 0xfffffff00c8dc000  x22: 0xfffffff00c8dc000  x23: 0xfffffff00c8dc000
-	  x24: 0xfffffff00c884000 x25: 0xfffffffbffb17170  x26: 0xfffffff00c8d4730  x27: 0xfffffff00c884000
-	  x28: 0xfffffff00c8dc000 fp:  0xfffffffbffb16f90  lr:  0xfffffff00c1f3454  sp:  0xfffffffbffb16f80
+	  x24: 0xfffffff00c884000 x25: 0xfffffff4b8767170  x26: 0xfffffff00c8d4730  x27: 0xfffffff00c884000
+	  x28: 0xfffffff00c8dc000 fp:  0xfffffff4b8766f90  lr:  0xfffffff00c1f3454  sp:  0xfffffff4b8766f80
 	  pc:  0xfffffff00c32ee34 cpsr: 0x624003c4         esr: 0x00000000f200bffc  far: 0x000000000000000c
 
 <end nested panic string>
 
-stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffffbffb15be0)
-	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffffbffb16120
-	  x4:  0x98edae700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
+stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff4b8765be0)
+	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff4b8766120
+	  x4:  0x6b858a700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
 	  x8:  0xfffffff007ecaabc x9:  0xfffffff007e97560  x10: 0xfffffff00c88c000  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x00000000e27a5dc6  x14: 0x0000000000000000  x15: 0
+	  x12: 0x0000000000000000 x13: 0x00000000c366d45a  x14: 0x0000000000000000  x15: 0
 Nested panic detected - entry count: 4 panic_caller: 0xfffffff00c2a3a94
 Kernel text exec slide: 0x0000000004920000
 Kernel text exec base: 0xfffffff00b924000
-Panicked thread: 0xfffffff6043ce058, backtrace: 0xfffffffbffb15540, tid: 539
+Panicked thread: 0xfffffff61f205cf0, backtrace: 0xfffffff4b8765540, tid: 543
 		  lr: 0xfffffff00b97488c  fp:
-stallion: panic: Invalid kernel stack pointer (probable overflow). at pc 0xfffffff00bb930f0, lr 0xfffffff00bb618dc (saved state: 0xfffffffab20e4cb0)
+stallion: panic: Invalid kernel stack pointer (probable overflow). at pc 0xfffffff00bb930f0, lr 0xfffffff00bb618dc (saved state: 0xfffffff369bf0cb0)
 	  x0:  0x0000000000000001 x1:  0x0000000000000000  x2:  0x0000000000000030  x3:  0x0000000000000000
-	  x4:  0x0000000000000020 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0xfffffff120e00000
-	  x8:  0xfffffff69dc66800 x9:  0xfffffff69dc67400  x10: 0x0000000000000070  x11: 0x0000000000000070
+	  x4:  0x0000000000000020 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0xfffffff11da00000
+	  x8:  0xfffffff7ebd5d800 x9:  0xfffffff7ebd5e400  x10: 0x0000000000000070  x11: 0x0000000000000070
 	  x12: 0x0000000000000030 x13: 0xfffffff00c94b000  x14: 0x0000000000000000 
 
-stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff6043ce058 @lock_ticket.c:155
+stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff61f205cf0 @lock_ticket.c:155
 
-stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff6043ce058 @lock_ticket.c:155
+stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff61f205cf0 @lock_ticket.c:155
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
@@ -1008,7 +1007,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x029D029D
-disp: dma fetching on 5347 of 20000 samples, enable=0x40000004
+disp: dma fetching on 1514 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x02BB02BB
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -1020,7 +1019,7 @@ sec: FV decompressed
 sync F: just before DXE Core
 sync F: clean
 sec: loading DXE Core
-LOADER: read 145571840 bytes of kernel into 0xE9555018
+LOADER: read 145571840 bytes of kernel into 0xE9549018
 KERNELLOG: watching 0x8858B4000 for the next boot to read
 KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
 UFS: version 3.0, 32 command slots, enable 1, device present, list ready yes, commands running
@@ -1039,37 +1038,37 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 191689 microsec
-pmap_startup() 992181 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 992181 free pages, 56395 wired pages
+pmap_startup() init/release time: 191162 microsec
+pmap_startup() 992170 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 992170 free pages, 56406 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-ipc_kernel_copy_map     : 0xfffffff14a092000 - 0xfffffff14a892000 (8M)
-mb                      : 0xfffffff14a892000 - 0xfffffff150892000 (96M)
-gIOKitPageableFixed     : 0xfffffff150892000 - 0xfffffff1b0892000 (1536M)
-zone_meta               : 0xfffffff1b0892000 - 0xfffffff1b543b000 (75M)
-bsd_pageable            : 0xfffffff1b543b000 - 0xfffffff1b95bd000 (65M)
-kmem_ptr_range_0        : 0xfffffff1b95bd000 - 0xfffffff2faa91000 (5G)
-kmem_data_private_range : 0xfffffff2faa91000 - 0xfffffff43bf64000 (5G)
-bufferhdr               : 0xfffffff43bf64000 - 0xfffffff43c71c000 (7M)
-zones                   : 0xfffffff43c71c000 - 0xfffffff83c71c000 (16G)
-kmem_data_shared_range  : 0xfffffff83c71c000 - 0xfffffff97dbef000 (5G)
-kmem_io                 : 0xfffffff97dbef000 - 0xfffffff9bdbef000 (1024M)
-ipc_kernel_map          : 0xfffffff9bdbef000 - 0xfffffff9bfbef000 (32M)
-compressor              : 0xfffffff9bfbef000 - 0xfffffffbffcfc000 (9G)
+zones                   : 0xfffffff1241bf000 - 0xfffffff5241bf000 (16G)
+gIOKitPageableFixed     : 0xfffffff5241bf000 - 0xfffffff5841bf000 (1536M)
+kmem_io                 : 0xfffffff5841bf000 - 0xfffffff5c41bf000 (1024M)
+mb                      : 0xfffffff5c41bf000 - 0xfffffff5ca1bf000 (96M)
+kmem_data_shared_range  : 0xfffffff5ca1bf000 - 0xfffffff7180d8000 (5G)
+compressor              : 0xfffffff7180d8000 - 0xfffffff9581e5000 (9G)
+ipc_kernel_map          : 0xfffffff9581e5000 - 0xfffffff95a1e5000 (32M)
+bufferhdr               : 0xfffffff95a1e5000 - 0xfffffff95a99d000 (7M)
+ipc_kernel_copy_map     : 0xfffffff95a99d000 - 0xfffffff95b19d000 (8M)
+kmem_ptr_range_0        : 0xfffffff95b19d000 - 0xfffffffaa90b7000 (5G)
+bsd_pageable            : 0xfffffffaa90b7000 - 0xfffffffaad239000 (65M)
+zone_meta               : 0xfffffffaad239000 - 0xfffffffab1de2000 (75M)
+kmem_data_private_range : 0xfffffffab1de2000 - 0xfffffffbffcfb000 (5G)
 vm: "vm_compressor_mode" is 4
 zalloc
-zone_init: map VM    0xfffffff43c71c000:0xfffffff4d60b4000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff4d60b4000:0xfffffff5093f1000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff5093f1000:0xfffffff5a2d8a000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff5a2d8a000:0xfffffff63c723000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff63c723000:0xfffffff6d60bc000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff6d60bc000:0xfffffff76fa55000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff76fa55000:0xfffffff83c71c000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff1b08a2000:0xfffffff1b48a2000 (64M)
-zone_init: metabits  0xfffffff1b48a2000:0xfffffff1b542b000 (11M)
+zone_init: map VM    0xfffffff1241bf000:0xfffffff1bdb57000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff1bdb57000:0xfffffff1f0e94000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff1f0e94000:0xfffffff28a82d000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff28a82d000:0xfffffff3241c6000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff3241c6000:0xfffffff3bdb5f000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff3bdb5f000:0xfffffff4574f8000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff4574f8000:0xfffffff5241bf000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffffaad249000:0xfffffffab1249000 (64M)
+zone_init: metabits  0xfffffffab1249000:0xfffffffab1dd2000 (11M)
 zone_init: extra     0:0 (0B)
 Unable to find vm tag  for btlog
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
@@ -1302,7 +1301,7 @@ policies: 3 of 3 authenticated against the owner key
 storage: the block device classes are registered
 keystore: published
 UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x88dc6f000
+UFS: request list installed at 0x88dc86000
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -1322,8 +1321,8 @@ calling mpo_policy_initbsd for ASP
 ASP: NVRAM pointer initialized
 ASP: No recovery key set
 Security policy loaded: Apple System Policy (ASP)
-apfs_sysctl_register:1328: done registering sysctls.
 cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+apfs_sysctl_register:1328: done registering sysctls.
 swcrypto_threadpool_init:1130: Starting ThreadPool
 swcrypto_threadpool_init:1152: 4 threads would be used for the ThreadPool
 specread_work_queue_init:155: number of threads used for specread work queue 3
@@ -1362,8 +1361,8 @@ cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
 dev_init:296: disk6 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
 dev_init:299: disk6 device_handle block size 4096 block count 786432 features 0 internal 
 nx_mount:1181: disk6 initializing cache w/hash_size 2048 and cache size 8192
-nx_mount:1506: disk6 checkpoint search: largest xid 9, best xid 9 @ 1
-nx_mount:1533: disk6 stable checkpoint indices: desc 0 data 0
+nx_mount:1506: disk6 checkpoint search: largest xid 10, best xid 10 @ 3
+nx_mount:1533: disk6 stable checkpoint indices: desc 2 data 3
 disk: Data claimed
 disk: 4 of 6 entries published as disks
 UFS: the kernel can read this phone's disk
@@ -1461,15 +1460,15 @@ spec_open : si_devbsdunit initialized to (6), throttle_mask is (0xc0), isssd is 
 dev_init:296: disk7 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
 dev_init:299: disk7 device_handle block size 4096 block count 786432 features 0 internal solidstate
 nx_mount:1181: disk7 initializing cache w/hash_size 2048 and cache size 8192
-nx_mount:1506: disk7 checkpoint search: largest xid 9, best xid 9 @ 1
-nx_mount:1533: disk7 stable checkpoint indices: desc 0 data 0
+nx_mount:1506: disk7 checkpoint search: largest xid 10, best xid 10 @ 3
+nx_mount:1533: disk7 stable checkpoint indices: desc 2 data 3
 spaceman_metazone_init:109: disk7 no metazone for device of size 3221225472 bytes, block_size 4096
-spaceman_fxc_print_stats:475: disk7 smfree 778030/786432 table 0/130 blocks 0 0:0:0 0.00% range 0:0 0.00% scans 0
+spaceman_fxc_print_stats:475: disk7 smfree 778027/786432 table 0/130 blocks 0 0:0:0 0.00% range 0:0 0.00% scans 0
 er_state_obj_get_for_recovery:8480: disk7s1 No ER state object for volume Data - rolling is not happening, nothing to recover.
 apfs_log_op_with_proc:3290: disk7s1 mounting volume Data, requested by: init (pid 1); parent: kernel_task (pid 0)
 handle_mount:893: disk7s1 vol-uuid: 395294DD-6817-458A-A1C7-7D25D00ADEDF block size: 4096 block count: 786432 (unencrypted; flags: 0x1; features: 1.0.2)
 handle_mount:906: disk7s1 setting dev block size to 4096 from 512
-nx_volume_group_update:706: disk7s1 Volume Data role 0x0 is not a System or Data volume
+nx_volume_group_update:712: disk7s1 Volume Data is not in a volume group
 apfs_log_op_with_proc:3290: disk7s1 mount-complete volume Data, requested by: init (pid 1); parent: kernel_task (pid 0)
 owner Data: firmlink /AppleInternal -> /System/Volumes/Data/AppleInternal not set: 2
 owner Data: 18 firmlinks set, 1 skipped, status 0
@@ -1498,46 +1497,46 @@ owner Data: libexec shim stage 5, status 0
 Data mount returned
 load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
 load_init_program: attempting to load /sbin/launchd
-shared_region: 0xb6dd43b7733bea47 [1(launchd)] check_np(0x16f40e8a8) vm_shared_region_start_address() returned 0x1
-shared_region: 0xb6dd43b7733bea47 [1(launchd)] check_np(0x16f40df08) vm_shared_region_start_address() returned 0x1
+shared_region: 0x1aaae0b9b435e365 [1(launchd)] check_np(0x16eb0b8a8) vm_shared_region_start_address() returned 0x1
+shared_region: 0x1aaae0b9b435e365 [1(launchd)] check_np(0x16eb0af08) vm_shared_region_start_address() returned 0x1
 dyld[1]: result from check_np(): -1, errno 12
 ASP: AMFI pointer initialized
 shared cache auth: cputype 16777228 subtype 2 (arm64 16777228 arm64e 2) authenticated 6 of 14 slid mappings
-slid mapping: file 0x4000..0x1ef0000 at 0x1ed7ac000 slide 0xd650000 authenticated 0
-slid mapping: file 0x1ef0000..0x8f94000 at 0x1ef698000 slide 0xd650000 authenticated 1
-slid mapping: file 0x8f94000..0xb4cc000 at 0x1f873c000 slide 0xd650000 authenticated 0
-slid mapping: file 0xb4cc000..0xb4f0000 at 0x1fac74000 slide 0xd650000 authenticated 0
-slid mapping: file 0xb4f0000..0xd1b8000 at 0x1fac98000 slide 0xd650000 authenticated 1
-slid mapping: file 0x4000..0x1540000 at 0x27571c000 slide 0xd650000 authenticated 0
-slid mapping: file 0x1540000..0x6bd8000 at 0x276c58000 slide 0xd650000 authenticated 1
-slid mapping: file 0x6bd8000..0xa4a4000 at 0x27e2f0000 slide 0xd650000 authenticated 0
-slid mapping: file 0xa4a4000..0xc210000 at 0x281bbc000 slide 0xd650000 authenticated 1
-slid mapping: file 0x4000..0x299c000 at 0x2e569c000 slide 0xd650000 authenticated 0
-slid mapping: file 0x299c000..0x64fc000 at 0x2e8034000 slide 0xd650000 authenticated 1
-slid mapping: file 0x64fc000..0x9418000 at 0x2edb94000 slide 0xd650000 authenticated 0
-slid mapping: file 0x9418000..0x941c000 at 0x2f0ab0000 slide 0xd650000 authenticated 0
-slid mapping: file 0x941c000..0xa864000 at 0x2f0ab4000 slide 0xd650000 authenticated 1
-launchd[1] triggered unnest of range 0x1ef600000->0x1f6800000 of DYLD shared region in VM map 0xb6dd43b4401c03df. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+slid mapping: file 0x4000..0x1ef0000 at 0x1e640c000 slide 0x62b0000 authenticated 0
+slid mapping: file 0x1ef0000..0x8f94000 at 0x1e82f8000 slide 0x62b0000 authenticated 1
+slid mapping: file 0x8f94000..0xb4cc000 at 0x1f139c000 slide 0x62b0000 authenticated 0
+slid mapping: file 0xb4cc000..0xb4f0000 at 0x1f38d4000 slide 0x62b0000 authenticated 0
+slid mapping: file 0xb4f0000..0xd1b8000 at 0x1f38f8000 slide 0x62b0000 authenticated 1
+slid mapping: file 0x4000..0x1540000 at 0x26e37c000 slide 0x62b0000 authenticated 0
+slid mapping: file 0x1540000..0x6bd8000 at 0x26f8b8000 slide 0x62b0000 authenticated 1
+slid mapping: file 0x6bd8000..0xa4a4000 at 0x276f50000 slide 0x62b0000 authenticated 0
+slid mapping: file 0xa4a4000..0xc210000 at 0x27a81c000 slide 0x62b0000 authenticated 1
+slid mapping: file 0x4000..0x299c000 at 0x2de2fc000 slide 0x62b0000 authenticated 0
+slid mapping: file 0x299c000..0x64fc000 at 0x2e0c94000 slide 0x62b0000 authenticated 1
+slid mapping: file 0x64fc000..0x9418000 at 0x2e67f4000 slide 0x62b0000 authenticated 0
+slid mapping: file 0x9418000..0x941c000 at 0x2e9710000 slide 0x62b0000 authenticated 0
+slid mapping: file 0x941c000..0xa864000 at 0x2e9714000 slide 0x62b0000 authenticated 1
+launchd[1] triggered unnest of range 0x1e8200000->0x1ef400000 of DYLD shared region in VM map 0x1aaae0b84df63ecd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 dyld[1]: dyld cache mapped system-wide: development, auth GOTs: mapped
 dyld[1]: dyld: simulator status (/ rw: false; kernel: false, platform: false; pthread: false
-shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1ef698000 start 0x1ef0000 end 0x8f94000 slide 0xd650000 ptrauth 1 key 0x1
+shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1e82f8000 start 0x1ef0000 end 0x8f94000 slide 0x62b0000 ptrauth 1 key 0x1
 skip attaching fsw to lo0 using legacy TX model
-com.apple.xpc.launchd|2026-11-24 03:24:06.128577 <Notice>: boot-mode set by sysctl: main
-com.apple.xpc.launchd|2026-11-24 03:24:06.185808 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
-com.apple.xpc.launchd|2026-11-24 03:24:06.186192 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
-com.apple.xpc.launchd|2026-11-24 03:24:06.186344 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 aks=1 exclaves_relaxed_requirements=0x1fff
-com.apple.xpc.launchd|2026-11-24 03:24:06.189175 (system) <Notice>: entering ondemand mode
-com.apple.xpc.launchd|2026-11-24 03:24:06.189830 (system) <Notice>: created
-com.apple.xpc.launchd|2026-11-24 03:24:06.313909 (exclaves-boot) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:06.325483 (fsck) <Notice>: Doing boot task
-fsck[2] triggered unnest of range 0x1ef600000->0x1f6800000 of DYLD shared region in VM map 0xb6dd43b4401c109f. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:24:07.266947 <Notice>: boot-mode set by sysctl: main
+com.apple.xpc.launchd|2026-11-24 03:24:07.325381 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
+com.apple.xpc.launchd|2026-11-24 03:24:07.325763 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
+com.apple.xpc.launchd|2026-11-24 03:24:07.325916 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 aks=1 exclaves_relaxed_requirements=0x1fff
+com.apple.xpc.launchd|2026-11-24 03:24:07.329622 (system) <Notice>: entering ondemand mode
+com.apple.xpc.launchd|2026-11-24 03:24:07.330278 (system) <Notice>: created
+com.apple.xpc.launchd|2026-11-24 03:24:07.454661 (exclaves-boot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.466307 (fsck) <Notice>: Doing boot task
+fsck[2] triggered unnest of range 0x1e8200000->0x1ef400000 of DYLD shared region in VM map 0x1aaae0b84df63a8d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
-vnode_create_internal: alias vnode (vid = 739064819) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 739064819), is in state of change (end) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 689455932) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 689455932), is in state of change (end) v_flags = 0x820 v_numoutput = 0
-fsck_apfs[3] triggered unnest of range 0x1ef600000->0x1f6800000 of DYLD shared region in VM map 0xb6dd43b4401c0d6f. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+vnode_create_internal: alias vnode (vid = 734298339) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 734298339), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 684534383) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 684534383), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+fsck_apfs[3] triggered unnest of range 0x1e8200000->0x1ef400000 of DYLD shared region in VM map 0x1aaae0b84df6342d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 ** Checking the container superblock.
    Checking the checkpoint with transaction ID 23.
@@ -1546,126 +1545,126 @@ shared cache auth remap: 6 sections, returned 0x0
 ** Checking the APFS volume superblock.
    The volume FizzSeedUpdate26C5035r.arm64eSystemCryptex was formatted by newfs_apfs (2332.120.31.100.1) and last modified by apfs_sealvolume (3288.60.7).
 ** QUICKCHECK ONLY; FILESYSTEM CLEAN
-com.apple.xpc.launchd|2026-11-24 03:24:07.374732 (mount-phase-1) <Notice>: Doing boot task
-mount[4] triggered unnest of range 0x1ef600000->0x1f6800000 of DYLD shared region in VM map 0xb6dd43b4401c12bf. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:24:08.448207 (mount-phase-1) <Notice>: Doing boot task
+mount[4] triggered unnest of range 0x1e8200000->0x1ef400000 of DYLD shared region in VM map 0x1aaae0b84df63b9d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
-apfs_boot_util[4] triggered unnest of range 0x1ef600000->0x1f6800000 of DYLD shared region in VM map 0xb6dd43b4401c0d6f. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+apfs_boot_util[4] triggered unnest of range 0x1e8200000->0x1ef400000 of DYLD shared region in VM map 0x1aaae0b84df6342d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 apfs_boot_util (owner): phase 1: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:24:07.529795 (data-protection) <Notice>: Doing boot task
-seputil[5] triggered unnest of range 0x1ef600000->0x1f6800000 of DYLD shared region in VM map 0xb6dd43b4401c12bf. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:24:08.604855 (data-protection) <Notice>: Doing boot task
+seputil[5] triggered unnest of range 0x1e8200000->0x1ef400000 of DYLD shared region in VM map 0x1aaae0b84df63b9d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 init_data_protection: No SEP present on this device
-com.apple.xpc.launchd|2026-11-24 03:24:07.630761 (detect-installed-roots) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.631029 <Notice>: No cookie from system volume
-com.apple.xpc.launchd|2026-11-24 03:24:07.631768 <Notice>: No cookie: /System/Volumes/Preboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-inmount[7] triggered unnest of range 0x1ef600000->0x1f6800000 of DYLD shared region in VM map 0xb6dd43b4401c109f. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:24:08.706360 (detect-installed-roots) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:08.706621 <Notice>: No cookie from system volume
+com.apple.xpc.launchd|2026-11-24 03:24:08.707310 <Notice>: No cookie: /System/Volumes/Preboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:24:08.707479 <Notice>: No cookie: /System/Volumes/iSCPreboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:24:08.707541 (select-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:08.707631 <Notice>: Boot mode forced.
+com.apple.xpc.launchd|2026-11-24 03:24:08.707667 (commit-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:08.707704 <Notice>: boot-mode committed: main
+com.apple.xpc.launchd|2026-11-24 03:24:08.707754 (auto-pivot-root) <Notice>: Doing boot task
+mount[7] triggered unnest of range 0x1e8200000->0x1ef400000 of DYLD shared region in VM map 0x1aaae0b84df63a8d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
-stalled
-com.apple.xpc.launchd|2026-11-24 03:24:07.631938 <Notice>: No cookie: /System/Volumes/iSCPreboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
-com.apple.xpc.launchd|2026-11-24 03:24:07.631999 (select-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.632087 <Notice>: Boot mode forced.
-com.apple.xpc.launchd|2026-11-24 03:24:07.632122 (commit-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.632157 <Notice>: boot-mode committed: main
-com.apple.xpc.launchd|2026-11-24 03:24:07.632206 (auto-pivot-root) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.632256 (allow-non-platform-code) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.632290 <Notice>: allowing non-platform code now
-com.apple.xpc.launchd|2026-11-24 03:24:07.632413 (restore-datapartition) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.647554 (restore-datapartition) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:24:08.707808 (allow-non-platform-code) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:08.707842 <Notice>: allowing non-platform code now
+com.apple.xpc.launchd|2026-11-24 03:24:08.707925 (restore-datapartition) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:08.758857 (restore-datapartition) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:24:08.758932 (mount-phase-2) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:07.647628 (mount-phase-2) <Notice>: Doing boot task
 apfs_boot_util (owner): phase 2: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:24:07.942444 (enable-swap) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.942628 <Notice>: swap enabled
-com.apple.xpc.launchd|2026-11-24 03:24:07.942685 (sandbox-enable-root-translation) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.943457 (init-with-data-volume) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.026008 (deferred_install) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.049876 (deferred_install) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:24:08.049949 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.086502 (fips) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.022435 (enable-swap) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.022628 <Notice>: swap enabled
+com.apple.xpc.launchd|2026-11-24 03:24:09.022688 (sandbox-enable-root-translation) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.023457 (init-with-data-volume) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.107571 (deferred_install) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.131945 (deferred_install) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:24:09.132018 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.153196 (fips) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 shared cache auth remap: 6 sections, returned 0x0
 About to call the FIPS_POST function in the corecrypto.dylib
 Tracing: disabled
-FIPSPOST_USER [3608499753] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
-FIPSPOST_USER [3609958946] fipspost_run_post:107: PASSED: (8 ms) - fipspost_post_hmac
-FIPSPOST_USER [3610820158] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_integrity
-FIPSPOST_USER [3611439750] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_indicator
-FIPSPOST_USER [3611696052] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
-FIPSPOST_USER [3611953311] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cbc
-03:24:08:212: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
-FIPSPOST_USER [3616678578] fipspost_run_post:107: PASSED: (171 ms) - fipspost_post_rsa_sig
-03:24:08:570: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
-03:24:08:608: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
+FIPSPOST_USER [3636814987] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
+FIPSPOST_USER [3637512806] fipspost_run_post:107: PASSED: (2 ms) - fipspost_post_hmac
+FIPSPOST_USER [3638519406] fipspost_run_post:107: PASSED: (30 ms) - fipspost_post_integrity
+FIPSPOST_USER [3638886847] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_indicator
+FIPSPOST_USER [3639814406] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
+FIPSPOST_USER [3640346279] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cbc
+FIPSPOST_USER [3641122979] fipspost_run_post:107: PASSED: (21 ms) - fipspost_post_rsa_sig
+03:24:09:374: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
+FIPSPOST_USER [3645896880] fipspost_run_post:107: PASSED: (140 ms) - fipspost_post_ecdsa
+03:24:09:747: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
+FIPSPOST_USER [3647311686] fipspost_run_post:107: PASSED: (36 ms) - fipspost_post_ecdh
+FIPSPOST_USER [3647813789] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
+FIPSPOST_USER [3648068537] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
+FIPSPOST_USER [3648324695] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
+FIPSPOST_USER [3648582884] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
+FIPSPOST_USER [3649515755] fipspost_run_post:107: PASSED: (27 ms) - fipspost_post_pbkdf
+03:24:09:764: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
 
-FIPSPOST_USER [3618608625] fipspost_run_post:107: PASSED: (57 ms) - fipspost_post_ecdsa
-03:24:08:635: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
+FIPSPOST_USER [3650053089] fipspost_run_post:107: PASSED: (11 ms) - fipspost_post_drbg_hmac
+03:24:09:882: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
 
-03:24:08:665: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
-03:24:08:680: [MobileAssetEarlyBootTask]: ============================Run completed============================
-FIPSPOST_USER [3620031900] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_ecdh
-FIPSPOST_USER [3621270146] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
-FIPSPOST_USER [3621518808] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
-FIPSPOST_USER [3621768807] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
-FIPSPOST_USER [3622021764] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
-FIPSPOST_USER [3622947697] fipspost_run_post:107: PASSED: (27 ms) - fipspost_post_pbkdf
-FIPSPOST_USER [3623211827] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
-FIPSPOST_USER [3623467172] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
-FIPSPOST_USER [3623720940] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
-FIPSPOST_USER [3624064180] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
-FIPSPOST_USER [3624317306] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
-FIPSPOST_USER [3625493283] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
-FIPSPOST_USER [3626290618] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_rsa_enc_dec
-FIPSPOST_USER [3626639603] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
-FIPSPOST_USER [3627000758] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
-FIPSPOST_USER [3627913841] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
-FIPSPOST_USER [3628170704] fipspost_post:229: all tests PASSED (800 ms)
+03:24:09:915: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
+03:24:09:930: [MobileAssetEarlyBootTask]: ============================Run completed============================
+FIPSPOST_USER [3651060559] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
+FIPSPOST_USER [3652323219] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
+FIPSPOST_USER [3652672752] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
+FIPSPOST_USER [3652926839] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
+FIPSPOST_USER [3654105118] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
+FIPSPOST_USER [3654898594] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_rsa_enc_dec
+FIPSPOST_USER [3655245847] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
+FIPSPOST_USER [3655606682] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
+FIPSPOST_USER [3656520431] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
+FIPSPOST_USER [3656775812] fipspost_post:229: all tests PASSED (812 ms)
 Returned from calling the FIPS_POST function in the corecrypto.dylib: result = true
-com.apple.xpc.launchd|2026-11-24 03:24:09.010011 (keystore-init) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:10.160545 (keystore-init) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:09.750173 (cache-start) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:10.779341 (cache-start) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:09.804940 (usermanagerd) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:10.833830 (usermanagerd) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 ****** IN UMD_INIT ****
 ****** DONE UMD_INIT ****
-com.apple.xpc.launchd|2026-11-24 03:24:09.882759 (dirs_cleaner) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:10.911198 (dirs_cleaner) <Notice>: Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.dirs_cleaner | 65285
 shared cache auth remap: 6 sections, returned 0x0
-[System Event] [3651458868] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:09.933754 (dirs_cleaner-usr) <Notice>: Skipping boot-task
-[System Event] [3652180716] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
-[System Event] [3652439467] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
-[System Event] [3652799898] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
-[System Event] [3653163916] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
-[System Event] [3653536904] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
-[System Event] [3653900329] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
-[System Event] [3654263874] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
-[System Event] [3654624673] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
-[System Event] [3654992737] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
-[System Event] [3655357886] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
-[System Event] [3655736953] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
-[System Event] [3656098364] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
-[System Event] [3656458559] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
-[System Event] [3656840146] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
-[System Event] [3657213286] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
-[System Event] [3657583462] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
-[System Event] [3657966300] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
-[System Event] [3658344931] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
-[System Event] [3658611099] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
-[System Event] [3658980366] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
-[System Event] [3659348238] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
-[System Event] [3659718693] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
-[System Event] [3660088514] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
-com.apple.xpc.launchd|2026-11-24 03:24:09.934408 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
+[System Event] [3677040916] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:10.961500 (dirs_cleaner-usr) <Notice>: Skipping boot-task
+[System Event] [3677754840] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
+[System Event] [3678012003] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
+[System Event] [3678369858] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
+[System Event] [3678732160] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
+[System Event] [3679101274] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
+[System Event] [3679462039] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
+[System Event] [3679823894] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
+[System Event] [3680182504] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
+[System Event] [3680548461] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
+[System Event] [3680912028] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
+[System Event] [3681290202] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
+[System Event] [3681649645] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
+[System Event] [3682009979] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
+[System Event] [3682392671] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
+[System Event] [3682766698] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
+[System Event] [3683138139] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
+[System Event] [3683522380] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
+[System Event] [3683902631] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
+[System Event] [3684170715] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
+[System Event] [3684541175] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
+[System Event] [3684909878] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
+[System Event] [3685281225] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
+[System Event] [3685652525] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
+com.apple.xpc.launchd|2026-11-24 03:24:10.962147 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
 shared cache auth remap: 6 sections, returned 0x0
-[System Event] [3661951138] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
+[System Event] [3687521297] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.init_featureflags | 65285
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:10.302533 (xpcroleaccountd) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:10.362153 (init_featureflags) <Notice>: D[System Event] [3667166527] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
-oing boot task
-[System Event] [3699547580] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:11.891385 (auearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:11.329596 (xpcroleaccountd) <Notice>: Doing boot task
+[System Event] [3692748457] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:11.389357 (init_featureflags) <Notice>: Doing boot task
+[System Event] [3725893996] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:12.950236 (auearlyboot) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): Starting Early Boot
 auearlyboot: -[AppleFirmwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoot entries (
@@ -1674,7 +1673,7 @@ auearlyboot: No Early Boot Accessories
 auearlyboot: -[FudEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): End Early Boot
 auearlyboot: Exitng Early Boot
-[System Event] [3716027947] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
+[System Event] [3742344871] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 aidearlyboot: Starting Accessory Firmware Updater Early Boot
 aidearlyboot: -[AIDEarlyBoot run:](): Starting Early Boot
@@ -1686,12 +1685,12 @@ aidearlyboot: No Early Boot Accessories
 aidearlyboot: -[AIDEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
 aidearlyboot: -[AIDEarlyBoot run:](): End Early Boot
 aidearlyboot: Exitng Early Boot
-com.apple.xpc.launchd|2026-11-24 03:24:12.562245 (aidearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:13.619905 (aidearlyboot) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 endpointsecurityd: Starting early boot task
-endpointsecurityd: Loaded 0 early
+endpointsecurityd: Loaded 0 early boot clients from .ear
 stallion: panic:  initproc exited -- exit reason namespace 2 subcode 0x6 description: none
-ients from .early_boot.plist
+ist
 endpointsecurityd: No need to downcall, there are no early boot clients
 AMFI: [non-fatal] unable to accelerate context: com.apple.tzinit | 65285
 shared cache auth remap: 6 sections, returned 0x0
@@ -1708,138 +1707,138 @@ failed to load kernel prng seed: (-76) (2) No such file or directory
 failed to load virtual random: (-147) (-536870212)
 shared cache auth remap: 6 sections, returned 0x0
 init_exclavekit (owner): this board has no exclaves; nothing to start
-initproc exit: code 0x6 pc 0x18dba1650 lr 0x18dbdd960 sp 0x101e028e0 fp 0x101e02900
-initproc exit regs: x0 0x0 x1 0x0 x2 0x0 x3 0x0 x8 0x5e2f77d3f308f82f x16 0x148
+initproc exit: code 0x6 pc 0x186801650 lr 0x18683d960 sp 0x16eb8e8e0 fp 0x16eb8e900
+initproc exit regs: x0 0x0 x1 0x0 x2 0x0 x3 0x0 x8 0x4df79ea078831c96 x16 0x148
 pid 1 exited -- exit reason namespace 2 subcode 0x6, description none
 Failed to generate core file for pid: 1: error 1, took 0.000 seconds
 panic(cpu 0 caller 0xfffffff00c2d193c):  initproc exited -- exit reason namespace 2 subcode 0x6 description: none
 
-stallion: panic: Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0xe6c086700b974e94 (saved state: 0xfffffff1b9663d10)
+stallion: panic: Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0xc989faf00b974e94 (saved state: 0xfffffff95b243d10)
 	  x0:  0xfffffff0071f2860 x1:  0x0000000000000000  x2:  0x0000000000002020  x3:  0x0000000000000000
 	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x000000000000000a  x7:  0x0000000000000000
-	  x8:  0x0000000000000000 x9:  0x4ca63935c0f600b2  x10: 0x00000000000193ba  x11: 0x00000000000193b9
-	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff2fb01e200
+	  x8:  0x0000000000000000 x9:  0x73ae2b58f1f900ac  x10: 0x0000000000019330  x11: 0x000000000001932f
+	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffffab236f200
 	  x16
 Nested panic detected - entry count: 2 panic_caller: 0xfffffff00c2a3a94
 Kernel text exec slide: 0x0000000004920000
 Kernel text exec base: 0xfffffff00b924000
-Panicked thread: 0xfffffff76f9219e0, backtrace: 0xfffffff1b96635e0, tid: 543
-		  lr: 0xfffffff00b97488c  fp: 0xfffffff1b9663630
-		  lr: 0xfffffff00b975574  fp: 0xfffffff1b96639f0
-		  lr: 0xfffffff00c2619fc  fp: 0xfffffff1b9663a10
-		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff1b9663b90
-		  lr: 0xfffffff00bb9520c  fp: 0xfffffff1b9663c20
-		  lr: 0xfffffff00c2a3e98  fp: 0xfffffff1b9663cf0
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff1b9663d00
-		  lr: 0xfffffff00bba1fa8  fp: 0xfffffff1b9664180
-		  lr: 0xfffffff00b974e94  fp: 0xfffffff1b9664200
-		  lr: 0xfffffff00bbab020  fp: 0xfffffff1b9664220
-		  lr: 0xfffffff00bb95414  fp: 0xfffffff1b9664270
-		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff1b9664340
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff1b9664350
-		  lr: 0xfffffff00b974260  fp: 0xfffffff1b9664820
-		  lr: 0xfffffff00b975788  fp: 0xfffffff1b9664be0
-		  lr: 0xfffffff00c261ac4  fp: 0xfffffff1b9664c00
-		  lr: 0xfffffff00c2d193c  fp: 0xfffffff1b9664c60
-		  lr: 0xfffffff00bee975c  fp: 0xfffffff1b9664da0
-		  lr: 0xfffffff00bee8c4c  fp: 0xfffffff1b9664e30
-		  lr: 0xfffffff00bf08b00  fp: 0xfffffff1b9664e80
-		  lr: 0xfffffff00bf08e4c  fp: 0xfffffff1b9664ec0
-		  lr: 0xfffffff00b9681c8  fp: 0xfffffff1b9664f10
-		  lr: 0xfffffff00bb93d88  fp: 0xfffffff1b9664f20
+Panicked thread: 0xfffffff28a5c39e0, backtrace: 0xfffffff95b2435e0, tid: 539
+		  lr: 0xfffffff00b97488c  fp: 0xfffffff95b243630
+		  lr: 0xfffffff00b975574  fp: 0xfffffff95b2439f0
+		  lr: 0xfffffff00c2619fc  fp: 0xfffffff95b243a10
+		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff95b243b90
+		  lr: 0xfffffff00bb9520c  fp: 0xfffffff95b243c20
+		  lr: 0xfffffff00c2a3e98  fp: 0xfffffff95b243cf0
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff95b243d00
+		  lr: 0xfffffff00bba1fa8  fp: 0xfffffff95b244180
+		  lr: 0xfffffff00b974e94  fp: 0xfffffff95b244200
+		  lr: 0xfffffff00bbab020  fp: 0xfffffff95b244220
+		  lr: 0xfffffff00bb95414  fp: 0xfffffff95b244270
+		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff95b244340
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff95b244350
+		  lr: 0xfffffff00b974260  fp: 0xfffffff95b244820
+		  lr: 0xfffffff00b975788  fp: 0xfffffff95b244be0
+		  lr: 0xfffffff00c261ac4  fp: 0xfffffff95b244c00
+		  lr: 0xfffffff00c2d193c  fp: 0xfffffff95b244c60
+		  lr: 0xfffffff00bee975c  fp: 0xfffffff95b244da0
+		  lr: 0xfffffff00bee8c4c  fp: 0xfffffff95b244e30
+		  lr: 0xfffffff00bf08b00  fp: 0xfffffff95b244e80
+		  lr: 0xfffffff00bf08e4c  fp: 0xfffffff95b244ec0
+		  lr: 0xfffffff00b9681c8  fp: 0xfffffff95b244f10
+		  lr: 0xfffffff00bb93d88  fp: 0xfffffff95b244f20
 		  lr: 0xfffffff00bb93874  fp: 0x0000000000000000
 Nested panic string:
-Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0xe6c086700b974e94 (saved state: 0xfffffff1b9663d10)
+Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0xc989faf00b974e94 (saved state: 0xfffffff95b243d10)
 	  x0:  0xfffffff0071f2860 x1:  0x0000000000000000  x2:  0x0000000000002020  x3:  0x0000000000000000
 	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x000000000000000a  x7:  0x0000000000000000
-	  x8:  0x0000000000000000 x9:  0x4ca63935c0f600b2  x10: 0x00000000000193ba  x11: 0x00000000000193b9
-	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff2fb01e200
+	  x8:  0x0000000000000000 x9:  0x73ae2b58f1f900ac  x10: 0x0000000000019330  x11: 0x000000000001932f
+	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffffab236f200
 	  x16: 0x000000101caef1b0 x17: 0x000000000000d507  x18: 0x0000000000000000  x19: 0x0000000000002020
 	  x20: 0x0000000000000001 x21: 0xfffffff00c8dc000  x22: 0xfffffff0071f2860  x23: 0xfffffff00c8dc000
 	  x24: 0xfffffff00c884000 x25: 0x0000000000000000  x26: 0xfffffff00c99fbf8  x27: 0xfffffff00c884000
-	  x28: 0xfffffff00c8dc000 fp:  0xfffffff1b9664180  lr:  0xe6c086700b974e94  sp:  0xfffffff1b9664060
+	  x28: 0xfffffff00c8dc000 fp:  0xfffffff95b244180  lr:  0xc989faf00b974e94  sp:  0xfffffff95b244060
 	  pc:  0xfffffff00bba1fa8 cpsr: 0x224003c4         esr: 0x0000000096000005  far: 0x000000000000000c
 
 <end nested panic string>
 
-stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff1b9662c30)
-	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff1b9663170
-	  x4:  0x809236f00c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
+stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff95b242c30)
+	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff95b243170
+	  x4:  0xaeda03700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
 	  x8:  0xfffffff007ecaabc x9:  0xfffffff007e97560  x10: 0xfffffff00c88c000  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x00000000e02ec971  x14: 0x0000000000000000  x15: 0
+	  x12: 0x0000000000000000 x13: 0x00000000e1e0910d  x14: 0x0000000000000000  x15: 0
 Nested panic detected - entry count: 3 panic_caller: 0xfffffff00c2a3a94
 Kernel text exec slide: 0x0000000004920000
 Kernel text exec base: 0xfffffff00b924000
-Panicked thread: 0xfffffff76f9219e0, backtrace: 0xfffffff1b9662590, tid: 543
-		  lr: 0xfffffff00b97488c  fp: 0xfffffff1b96625e0
-		  lr: 0xfffffff00b975574  fp: 0xfffffff1b96629a0
-		  lr: 0xfffffff00c2619fc  fp: 0xfffffff1b96629c0
-		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff1b9662b40
-		  lr: 0xfffffff00c2a425c  fp: 0xfffffff1b9662c10
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff1b9662c20
-		  lr: 0xfffffff00c32ee34  fp: 0xfffffff1b9662f90
-		  lr: 0xfffffff00b974dc8  fp: 0xfffffff1b9663010
-		  lr: 0xfffffff00bbab020  fp: 0xfffffff1b9663030
-		  lr: 0xfffffff00bb95414  fp: 0xfffffff1b9663080
-		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff1b9663150
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff1b9663160
-		  lr: 0xfffffff00b974260  fp: 0xfffffff1b9663630
-		  lr: 0xfffffff00b975788  fp: 0xfffffff1b96639f0
-		  lr: 0xfffffff00c2619fc  fp: 0xfffffff1b9663a10
-		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff1b9663b90
-		  lr: 0xfffffff00bb9520c  fp: 0xfffffff1b9663c20
-		  lr: 0xfffffff00c2a3e98  fp: 0xfffffff1b9663cf0
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff1b9663d00
-		  lr: 0xfffffff00bba1fa8  fp: 0xfffffff1b9664180
-		  lr: 0xfffffff00b974e94  fp: 0xfffffff1b9664200
-		  lr: 0xfffffff00bbab020  fp: 0xfffffff1b9664220
-		  lr: 0xfffffff00bb95414  fp: 0xfffffff1b9664270
-		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff1b9664340
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff1b9664350
-		  lr: 0xfffffff00b974260  fp: 0xfffffff1b9664820
-		  lr: 0xfffffff00b975788  fp: 0xfffffff1b9664be0
-		  lr: 0xfffffff00c261ac4  fp: 0xfffffff1b9664c00
-		  lr: 0xfffffff00c2d193c  fp: 0xfffffff1b9664c60
-		  lr: 0xfffffff00bee975c  fp: 0xfffffff1b9664da0
-		  lr: 0xfffffff00bee8c4c  fp: 0xfffffff1b9664e30
-		  lr: 0xfffffff00bf08b00  fp: 0xfffffff1b9664e80
-		  lr: 0xfffffff00bf08e4c  fp: 0xfffffff1b9664ec0
-		  lr: 0xfffffff00b9681c8  fp: 0xfffffff1b9664f10
-		  lr: 0xfffffff00bb93d88  fp: 0xfffffff1b9664f20
+Panicked thread: 0xfffffff28a5c39e0, backtrace: 0xfffffff95b242590, tid: 539
+		  lr: 0xfffffff00b97488c  fp: 0xfffffff95b2425e0
+		  lr: 0xfffffff00b975574  fp: 0xfffffff95b2429a0
+		  lr: 0xfffffff00c2619fc  fp: 0xfffffff95b2429c0
+		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff95b242b40
+		  lr: 0xfffffff00c2a425c  fp: 0xfffffff95b242c10
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff95b242c20
+		  lr: 0xfffffff00c32ee34  fp: 0xfffffff95b242f90
+		  lr: 0xfffffff00b974dc8  fp: 0xfffffff95b243010
+		  lr: 0xfffffff00bbab020  fp: 0xfffffff95b243030
+		  lr: 0xfffffff00bb95414  fp: 0xfffffff95b243080
+		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff95b243150
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff95b243160
+		  lr: 0xfffffff00b974260  fp: 0xfffffff95b243630
+		  lr: 0xfffffff00b975788  fp: 0xfffffff95b2439f0
+		  lr: 0xfffffff00c2619fc  fp: 0xfffffff95b243a10
+		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff95b243b90
+		  lr: 0xfffffff00bb9520c  fp: 0xfffffff95b243c20
+		  lr: 0xfffffff00c2a3e98  fp: 0xfffffff95b243cf0
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff95b243d00
+		  lr: 0xfffffff00bba1fa8  fp: 0xfffffff95b244180
+		  lr: 0xfffffff00b974e94  fp: 0xfffffff95b244200
+		  lr: 0xfffffff00bbab020  fp: 0xfffffff95b244220
+		  lr: 0xfffffff00bb95414  fp: 0xfffffff95b244270
+		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff95b244340
+		  lr: 0xfffffff00bb93874  fp: 0xfffffff95b244350
+		  lr: 0xfffffff00b974260  fp: 0xfffffff95b244820
+		  lr: 0xfffffff00b975788  fp: 0xfffffff95b244be0
+		  lr: 0xfffffff00c261ac4  fp: 0xfffffff95b244c00
+		  lr: 0xfffffff00c2d193c  fp: 0xfffffff95b244c60
+		  lr: 0xfffffff00bee975c  fp: 0xfffffff95b244da0
+		  lr: 0xfffffff00bee8c4c  fp: 0xfffffff95b244e30
+		  lr: 0xfffffff00bf08b00  fp: 0xfffffff95b244e80
+		  lr: 0xfffffff00bf08e4c  fp: 0xfffffff95b244ec0
+		  lr: 0xfffffff00b9681c8  fp: 0xfffffff95b244f10
+		  lr: 0xfffffff00bb93d88  fp: 0xfffffff95b244f20
 		  lr: 0xfffffff00bb93874  fp: 0x0000000000000000
 Nested panic string:
-pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff1b9662c30)
-	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff1b9663170
-	  x4:  0x809236f00c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
+pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff95b242c30)
+	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff95b243170
+	  x4:  0xaeda03700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
 	  x8:  0xfffffff007ecaabc x9:  0xfffffff007e97560  x10: 0xfffffff00c88c000  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x00000000e02ec971  x14: 0x0000000000000000  x15: 0x0000000000000001
+	  x12: 0x0000000000000000 x13: 0x00000000e1e0910d  x14: 0x0000000000000000  x15: 0x0000000000000001
 	  x16: 0x0000000000000000 x17: 0x8e46fff007e97560  x18: 0x0000000000000000  x19: 0xfffffff00c99f000
 	  x20: 0xfffffff00c8d4730 x21: 0xfffffff00c8dc000  x22: 0xfffffff00c8dc000  x23: 0xfffffff00c8dc000
-	  x24: 0xfffffff00c884000 x25: 0xfffffff1b9663170  x26: 0xfffffff00c8d4730  x27: 0xfffffff00c884000
-	  x28: 0xfffffff00c8dc000 fp:  0xfffffff1b9662f90  lr:  0xfffffff00c1f3454  sp:  0xfffffff1b9662f80
+	  x24: 0xfffffff00c884000 x25: 0xfffffff95b243170  x26: 0xfffffff00c8d4730  x27: 0xfffffff00c884000
+	  x28: 0xfffffff00c8dc000 fp:  0xfffffff95b242f90  lr:  0xfffffff00c1f3454  sp:  0xfffffff95b242f80
 	  pc:  0xfffffff00c32ee34 cpsr: 0x624003c4         esr: 0x00000000f200bffc  far: 0x000000000000000c
 
 <end nested panic string>
 
-stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff1b9661be0)
-	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff1b9662120
-	  x4:  0x809236f00c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
+stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff95b241be0)
+	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff95b242120
+	  x4:  0xaeda03700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
 	  x8:  0xfffffff007ecaabc x9:  0xfffffff007e97560  x10: 0xfffffff00c88c000  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x00000000e0f3e77b  x14: 0x0000000000000000  x15: 0
+	  x12: 0x0000000000000000 x13: 0x00000000e2a5c482  x14: 0x0000000000000000  x15: 0
 Nested panic detected - entry count: 4 panic_caller: 0xfffffff00c2a3a94
 Kernel text exec slide: 0x0000000004920000
 Kernel text exec base: 0xfffffff00b924000
-Panicked thread: 0xfffffff76f9219e0, backtrace: 0xfffffff1b9661540, tid: 543
+Panicked thread: 0xfffffff28a5c39e0, backtrace: 0xfffffff95b241540, tid: 539
 		  lr: 0xfffffff00b97488c  fp:
-stallion: panic: Invalid kernel stack pointer (probable overflow). at pc 0xfffffff00bb930f0, lr 0xfffffff00bb618dc (saved state: 0xfffffff1b96a8cb0)
+stallion: panic: Invalid kernel stack pointer (probable overflow). at pc 0xfffffff00bb930f0, lr 0xfffffff00bb618dc (saved state: 0xfffffff95b288cb0)
 	  x0:  0x0000000000000001 x1:  0x0000000000000000  x2:  0x0000000000000030  x3:  0x0000000000000000
-	  x4:  0x0000000000000020 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0xfffffff146600000
-	  x8:  0xfffffff76fa72400 x9:  0xfffffff76fa70c00  x10: 0x0000000000000070  x11: 0x0000000000000070
+	  x4:  0x0000000000000020 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0xfffffff120800000
+	  x8:  0xfffffff45750f800 x9:  0xfffffff45750ec00  x10: 0x0000000000000070  x11: 0x0000000000000070
 	  x12: 0x0000000000000030 x13: 0xfffffff00c94b000  x14: 0x0000000000000000 
 
-stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff76f9219e0 @lock_ticket.c:155
+stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff28a5c39e0 @lock_ticket.c:155
 
-stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff76f9219e0 @lock_ticket.c:155
+stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff28a5c39e0 @lock_ticket.c:155
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 09:31:55 Nov 30 2026
 sec: vector table installed
@@ -1927,9 +1926,9 @@ disp: plane writes clean
 disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
-disp: before  frames=3 te=0x02A002A0
-disp: dma fetching on 8666 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x02BE02BE
+disp: before  frames=3 te=0x029E029E
+disp: dma fetching on 8667 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x02BC02BC
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
@@ -1940,7 +1939,7 @@ sec: FV decompressed
 sync F: just before DXE Core
 sync F: clean
 sec: loading DXE Core
-LOADER: read 145571840 bytes of kernel into 0xE9555018
+LOADER: read 145571840 bytes of kernel into 0xE9549018
 KERNELLOG: watching 0x8858B4000 for the next boot to read
 KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
 UFS: version 3.0, 32 command slots, enable 1, device present, list ready yes, commands running
@@ -1959,37 +1958,37 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 191123 microsec
-pmap_startup() 992183 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 992183 free pages, 56393 wired pages
+pmap_startup() init/release time: 192040 microsec
+pmap_startup() 992171 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 992171 free pages, 56405 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-ipc_kernel_map          : 0xfffffff14189e000 - 0xfffffff14389e000 (32M)
-gIOKitPageableFixed     : 0xfffffff14389e000 - 0xfffffff1a389e000 (1536M)
-zone_meta               : 0xfffffff1a389e000 - 0xfffffff1a8447000 (75M)
-compressor              : 0xfffffff1a8447000 - 0xfffffff3e8554000 (9G)
-bufferhdr               : 0xfffffff3e8554000 - 0xfffffff3e8d0c000 (7M)
-bsd_pageable            : 0xfffffff3e8d0c000 - 0xfffffff3ece8e000 (65M)
-zones                   : 0xfffffff3ece8e000 - 0xfffffff7ece8e000 (16G)
-ipc_kernel_copy_map     : 0xfffffff7ece8e000 - 0xfffffff7ed68e000 (8M)
-kmem_io                 : 0xfffffff7ed68e000 - 0xfffffff82d68e000 (1024M)
-kmem_data_private_range : 0xfffffff82d68e000 - 0xfffffff9718b2000 (5G)
-kmem_ptr_range_0        : 0xfffffff9718b2000 - 0xfffffffab5ad7000 (5G)
-mb                      : 0xfffffffab5ad7000 - 0xfffffffabbad7000 (96M)
-kmem_data_shared_range  : 0xfffffffabbad7000 - 0xfffffffbffcfb000 (5G)
+zone_meta               : 0xfffffff1378ac000 - 0xfffffff13c455000 (75M)
+mb                      : 0xfffffff13c455000 - 0xfffffff142455000 (96M)
+ipc_kernel_copy_map     : 0xfffffff142455000 - 0xfffffff142c55000 (8M)
+bsd_pageable            : 0xfffffff142c55000 - 0xfffffff146dd7000 (65M)
+bufferhdr               : 0xfffffff146dd7000 - 0xfffffff14758f000 (7M)
+compressor              : 0xfffffff14758f000 - 0xfffffff38769c000 (9G)
+kmem_io                 : 0xfffffff38769c000 - 0xfffffff3c769c000 (1024M)
+gIOKitPageableFixed     : 0xfffffff3c769c000 - 0xfffffff42769c000 (1536M)
+zones                   : 0xfffffff42769c000 - 0xfffffff82769c000 (16G)
+ipc_kernel_map          : 0xfffffff82769c000 - 0xfffffff82969c000 (32M)
+kmem_data_shared_range  : 0xfffffff82969c000 - 0xfffffff970e11000 (5G)
+kmem_data_private_range : 0xfffffff970e11000 - 0xfffffffab8586000 (5G)
+kmem_ptr_range_0        : 0xfffffffab8586000 - 0xfffffffbffcfc000 (5G)
 vm: "vm_compressor_mode" is 4
 zalloc
-zone_init: map VM    0xfffffff3ece8e000:0xfffffff486826000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff486826000:0xfffffff4b9b63000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff4b9b63000:0xfffffff5534fc000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff5534fc000:0xfffffff5ece95000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff5ece95000:0xfffffff68682e000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff68682e000:0xfffffff7201c7000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff7201c7000:0xfffffff7ece8e000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff1a38ae000:0xfffffff1a78ae000 (64M)
-zone_init: metabits  0xfffffff1a78ae000:0xfffffff1a8437000 (11M)
+zone_init: map VM    0xfffffff42769c000:0xfffffff4c1034000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff4c1034000:0xfffffff4f4371000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff4f4371000:0xfffffff58dd0a000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff58dd0a000:0xfffffff6276a3000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff6276a3000:0xfffffff6c103c000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff6c103c000:0xfffffff75a9d5000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff75a9d5000:0xfffffff82769c000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff1378bc000:0xfffffff13b8bc000 (64M)
+zone_init: metabits  0xfffffff13b8bc000:0xfffffff13c445000 (11M)
 zone_init: extra     0:0 (0B)
 Unable to find vm tag  for btlog
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
@@ -2222,7 +2221,7 @@ policies: 3 of 3 authenticated against the owner key
 storage: the block device classes are registered
 keystore: published
 UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x88dc6d000
+UFS: request list installed at 0x88dc88000
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -2230,20 +2229,20 @@ UFS: entry 17 is "dtbo_a" at sector 204678
 UFS: entry 25 is "vendor_boot_b" at sector 304310
 UFS: entry 33 is "super" at sector 418278
 disk: OS is 13822 MiB at byte 0xdc44fb000, read-only
-com.apple.AppleFSCompressionTypeDataless kmod start
-com.apple.AppleFSCompressionTypeZlib kmod start
 apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
 ktriage_register_subsystem_strings: set subsystem 7 strings
+com.apple.AppleFSCompressionTypeDataless kmod start
+com.apple.AppleFSCompressionTypeZlib kmod start
 com.apple.AppleFSCompressionTypeDataless load succeeded
 com.apple.AppleFSCompressionTypeZlib load succeeded
 Setting up notifier for CoreAnalyticsHub
 calling mpo_policy_init for ASP
 calling mpo_policy_initbsd for ASP
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
 ASP: NVRAM pointer initialized
 ASP: No recovery key set
 Security policy loaded: Apple System Policy (ASP)
 apfs_sysctl_register:1328: done registering sysctls.
-cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
 swcrypto_threadpool_init:1130: Starting ThreadPool
 swcrypto_threadpool_init:1152: 4 threads would be used for the ThreadPool
 specread_work_queue_init:155: number of threads used for specread work queue 3
@@ -2282,8 +2281,8 @@ cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
 dev_init:296: disk6 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
 dev_init:299: disk6 device_handle block size 4096 block count 786432 features 0 internal 
 nx_mount:1181: disk6 initializing cache w/hash_size 2048 and cache size 8192
-nx_mount:1506: disk6 checkpoint search: largest xid 9, best xid 9 @ 1
-nx_mount:1533: disk6 stable checkpoint indices: desc 0 data 0
+nx_mount:1506: disk6 checkpoint search: largest xid 10, best xid 10 @ 3
+nx_mount:1533: disk6 stable checkpoint indices: desc 2 data 3
 disk: Data claimed
 disk: 4 of 6 entries published as disks
 UFS: the kernel can read this phone's disk
@@ -2381,15 +2380,15 @@ spec_open : si_devbsdunit initialized to (6), throttle_mask is (0xc0), isssd is 
 dev_init:296: disk7 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
 dev_init:299: disk7 device_handle block size 4096 block count 786432 features 0 internal solidstate
 nx_mount:1181: disk7 initializing cache w/hash_size 2048 and cache size 8192
-nx_mount:1506: disk7 checkpoint search: largest xid 9, best xid 9 @ 1
-nx_mount:1533: disk7 stable checkpoint indices: desc 0 data 0
+nx_mount:1506: disk7 checkpoint search: largest xid 10, best xid 10 @ 3
+nx_mount:1533: disk7 stable checkpoint indices: desc 2 data 3
 spaceman_metazone_init:109: disk7 no metazone for device of size 3221225472 bytes, block_size 4096
-spaceman_fxc_print_stats:475: disk7 smfree 778030/786432 table 0/130 blocks 0 0:0:0 0.00% range 0:0 0.00% scans 0
+spaceman_fxc_print_stats:475: disk7 smfree 778027/786432 table 0/130 blocks 0 0:0:0 0.00% range 0:0 0.00% scans 0
 er_state_obj_get_for_recovery:8480: disk7s1 No ER state object for volume Data - rolling is not happening, nothing to recover.
 apfs_log_op_with_proc:3290: disk7s1 mounting volume Data, requested by: init (pid 1); parent: kernel_task (pid 0)
 handle_mount:893: disk7s1 vol-uuid: 395294DD-6817-458A-A1C7-7D25D00ADEDF block size: 4096 block count: 786432 (unencrypted; flags: 0x1; features: 1.0.2)
 handle_mount:906: disk7s1 setting dev block size to 4096 from 512
-nx_volume_group_update:706: disk7s1 Volume Data role 0x0 is not a System or Data volume
+nx_volume_group_update:712: disk7s1 Volume Data is not in a volume group
 apfs_log_op_with_proc:3290: disk7s1 mount-complete volume Data, requested by: init (pid 1); parent: kernel_task (pid 0)
 owner Data: firmlink /AppleInternal -> /System/Volumes/Data/AppleInternal not set: 2
 owner Data: 18 firmlinks set, 1 skipped, status 0
@@ -2418,46 +2417,46 @@ owner Data: libexec shim stage 5, status 0
 Data mount returned
 load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
 load_init_program: attempting to load /sbin/launchd
-shared_region: 0xa0f93bbaa964907b [1(launchd)] check_np(0x16f8818a8) vm_shared_region_start_address() returned 0x1
-shared_region: 0xa0f93bbaa964907b [1(launchd)] check_np(0x16f880f08) vm_shared_region_start_address() returned 0x1
+shared_region: 0xca1466ca706e3833 [1(launchd)] check_np(0x16f6748a8) vm_shared_region_start_address() returned 0x1
+shared_region: 0xca1466ca706e3833 [1(launchd)] check_np(0x16f673f08) vm_shared_region_start_address() returned 0x1
 dyld[1]: result from check_np(): -1, errno 12
 ASP: AMFI pointer initialized
 shared cache auth: cputype 16777228 subtype 2 (arm64 16777228 arm64e 2) authenticated 6 of 14 slid mappings
-slid mapping: file 0x4000..0x1ef0000 at 0x1fdaf4000 slide 0x1d998000 authenticated 0
-slid mapping: file 0x1ef0000..0x8f94000 at 0x1ff9e0000 slide 0x1d998000 authenticated 1
-slid mapping: file 0x8f94000..0xb4cc000 at 0x208a84000 slide 0x1d998000 authenticated 0
-slid mapping: file 0xb4cc000..0xb4f0000 at 0x20afbc000 slide 0x1d998000 authenticated 0
-slid mapping: file 0xb4f0000..0xd1b8000 at 0x20afe0000 slide 0x1d998000 authenticated 1
-slid mapping: file 0x4000..0x1540000 at 0x285a64000 slide 0x1d998000 authenticated 0
-slid mapping: file 0x1540000..0x6bd8000 at 0x286fa0000 slide 0x1d998000 authenticated 1
-slid mapping: file 0x6bd8000..0xa4a4000 at 0x28e638000 slide 0x1d998000 authenticated 0
-slid mapping: file 0xa4a4000..0xc210000 at 0x291f04000 slide 0x1d998000 authenticated 1
-slid mapping: file 0x4000..0x299c000 at 0x2f59e4000 slide 0x1d998000 authenticated 0
-slid mapping: file 0x299c000..0x64fc000 at 0x2f837c000 slide 0x1d998000 authenticated 1
-slid mapping: file 0x64fc000..0x9418000 at 0x2fdedc000 slide 0x1d998000 authenticated 0
-slid mapping: file 0x9418000..0x941c000 at 0x300df8000 slide 0x1d998000 authenticated 0
-slid mapping: file 0x941c000..0xa864000 at 0x300dfc000 slide 0x1d998000 authenticated 1
-launchd[1] triggered unnest of range 0x1ff800000->0x206c00000 of DYLD shared region in VM map 0xa0f93bb8a94e7073. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+slid mapping: file 0x4000..0x1ef0000 at 0x1f8450000 slide 0x182f4000 authenticated 0
+slid mapping: file 0x1ef0000..0x8f94000 at 0x1fa33c000 slide 0x182f4000 authenticated 1
+slid mapping: file 0x8f94000..0xb4cc000 at 0x2033e0000 slide 0x182f4000 authenticated 0
+slid mapping: file 0xb4cc000..0xb4f0000 at 0x205918000 slide 0x182f4000 authenticated 0
+slid mapping: file 0xb4f0000..0xd1b8000 at 0x20593c000 slide 0x182f4000 authenticated 1
+slid mapping: file 0x4000..0x1540000 at 0x2803c0000 slide 0x182f4000 authenticated 0
+slid mapping: file 0x1540000..0x6bd8000 at 0x2818fc000 slide 0x182f4000 authenticated 1
+slid mapping: file 0x6bd8000..0xa4a4000 at 0x288f94000 slide 0x182f4000 authenticated 0
+slid mapping: file 0xa4a4000..0xc210000 at 0x28c860000 slide 0x182f4000 authenticated 1
+slid mapping: file 0x4000..0x299c000 at 0x2f0340000 slide 0x182f4000 authenticated 0
+slid mapping: file 0x299c000..0x64fc000 at 0x2f2cd8000 slide 0x182f4000 authenticated 1
+slid mapping: file 0x64fc000..0x9418000 at 0x2f8838000 slide 0x182f4000 authenticated 0
+slid mapping: file 0x9418000..0x941c000 at 0x2fb754000 slide 0x182f4000 authenticated 0
+slid mapping: file 0x941c000..0xa864000 at 0x2fb758000 slide 0x182f4000 authenticated 1
+launchd[1] triggered unnest of range 0x1fa200000->0x201400000 of DYLD shared region in VM map 0xca1466c73d4ede6b. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 dyld[1]: dyld cache mapped system-wide: development, auth GOTs: mapped
 dyld[1]: dyld: simulator status (/ rw: false; kernel: false, platform: false; pthread: false
-shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1ff9e0000 start 0x1ef0000 end 0x8f94000 slide 0x1d998000 ptrauth 1 key 0x1
+shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1fa33c000 start 0x1ef0000 end 0x8f94000 slide 0x182f4000 ptrauth 1 key 0x1
 skip attaching fsw to lo0 using legacy TX model
-com.apple.xpc.launchd|2026-11-24 03:24:05.970437 <Notice>: boot-mode set by sysctl: main
-com.apple.xpc.launchd|2026-11-24 03:24:06.027606 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
-com.apple.xpc.launchd|2026-11-24 03:24:06.027989 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
-com.apple.xpc.launchd|2026-11-24 03:24:06.028160 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 aks=1 exclaves_relaxed_requirements=0x1fff
-com.apple.xpc.launchd|2026-11-24 03:24:06.032219 (system) <Notice>: entering ondemand mode
-com.apple.xpc.launchd|2026-11-24 03:24:06.032682 (system) <Notice>: created
-com.apple.xpc.launchd|2026-11-24 03:24:06.156787 (exclaves-boot) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:06.168341 (fsck) <Notice>: Doing boot task
-fsck[2] triggered unnest of range 0x1ff800000->0x206c00000 of DYLD shared region in VM map 0xa0f93bb8a94e6c33. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:24:05.517588 <Notice>: boot-mode set by sysctl: main
+com.apple.xpc.launchd|2026-11-24 03:24:05.575730 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
+com.apple.xpc.launchd|2026-11-24 03:24:05.576112 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
+com.apple.xpc.launchd|2026-11-24 03:24:05.576267 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 aks=1 exclaves_relaxed_requirements=0x1fff
+com.apple.xpc.launchd|2026-11-24 03:24:05.580010 (system) <Notice>: entering ondemand mode
+com.apple.xpc.launchd|2026-11-24 03:24:05.580659 (system) <Notice>: created
+com.apple.xpc.launchd|2026-11-24 03:24:05.704210 (exclaves-boot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:05.715767 (fsck) <Notice>: Doing boot task
+fsck[2] triggered unnest of range 0x1fa200000->0x201400000 of DYLD shared region in VM map 0xca1466c73d4ed80b. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
-vnode_create_internal: alias vnode (vid = 788899780) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 788899780), is in state of change (end) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 739266113) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 739266113), is in state of change (end) v_flags = 0x820 v_numoutput = 0
-fsck_apfs[3] triggered unnest of range 0x1ff800000->0x206c00000 of DYLD shared region in VM map 0xa0f93bb8a94e74b3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+vnode_create_internal: alias vnode (vid = 763690673) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 763690673), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 713929768) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 713929768), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+fsck_apfs[3] triggered unnest of range 0x1fa200000->0x201400000 of DYLD shared region in VM map 0xca1466c73d4ee3bb. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 ** Checking the container superblock.
    Checking the checkpoint with transaction ID 23.
@@ -2466,126 +2465,126 @@ shared cache auth remap: 6 sections, returned 0x0
 ** Checking the APFS volume superblock.
    The volume FizzSeedUpdate26C5035r.arm64eSystemCryptex was formatted by newfs_apfs (2332.120.31.100.1) and last modified by apfs_sealvolume (3288.60.7).
 ** QUICKCHECK ONLY; FILESYSTEM CLEAN
-com.apple.xpc.launchd|2026-11-24 03:24:07.359625 (mount-phase-1) <Notice>: Doing boot task
-mount[4] triggered unnest of range 0x1ff800000->0x206c00000 of DYLD shared region in VM map 0xa0f93bb8a94e6f63. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:24:06.740164 (mount-phase-1) <Notice>: Doing boot task
+mount[4] triggered unnest of range 0x1fa200000->0x201400000 of DYLD shared region in VM map 0xca1466c73d4edd5b. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
-apfs_boot_util[4] triggered unnest of range 0x1ff800000->0x206c00000 of DYLD shared region in VM map 0xa0f93bb8a94e74b3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+apfs_boot_util[4] triggered unnest of range 0x1fa200000->0x201400000 of DYLD shared region in VM map 0xca1466c73d4ee3bb. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 apfs_boot_util (owner): phase 1: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:24:07.515566 (data-protection) <Notice>: Doing boot task
-seputil[5] triggered unnest of range 0x1ff800000->0x206c00000 of DYLD shared region in VM map 0xa0f93bb8a94e6f63. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:24:06.896562 (data-protection) <Notice>: Doing boot task
+seputil[5] triggered unnest of range 0x1fa200000->0x201400000 of DYLD shared region in VM map 0xca1466c73d4edd5b. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
 init_data_protection: No SEP present on this device
-com.apple.xpc.launchd|2026-11-24 03:24:07.616767 (detect-installed-roots) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.617034 <Notice>: No cookie from system volume
-com.apple.xpc.launchd|2026-11-24 03:24:07.617741 <Notice>: No cookie: /System/Volumes/Preboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
-com.apple.xpc.launchd|2026-11-24 03:24:07.617936 <Notice>: No cookie: /System/Volumes/iSCPreboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
-com.apple.xpc.launchd|2026-11-24 03:24:07.618000 (select-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.618037 <Notice>: Boot mode forced.
-com.apple.xpc.launchd|2026-11-24 03:24:07.618071 (commit-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.618106 <Notice>: boot-mode committed: main
-com.apple.xpc.launchd|2026-11-24 03:24:07.618155 (auto-pivot-root) <Notice>: Doimount[7] triggered unnest of range 0x1ff800000->0x206c00000 of DYLD shared region in VM map 0xa0f93bb8a94e6c33. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+com.apple.xpc.launchd|2026-11-24 03:24:06.998709 (detect-installed-roots) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:06.998975 <Notice>: No cookie from system volume
+com.apple.xpc.launchd|2026-11-24 03:24:06.999686 <Notice>: No cookie: /System/Volumes/Preboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:24:06.999854 <Notice>: No cookie: /System/Volumes/iSCPreboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:24:06.999986 (select-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.000025 <Notice>: Boot mode forced.
+com.apple.xpc.launchd|2026-11-24 03:24:07.000061 (commit-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.000099 <Notice>: boot-mode committed: main
+com.apple.xpc.launchd|2026-11-24 03:24:07.000150 (auto-pivot-root) <Notice>: Doing boot task
+mount[7] triggered unnest of range 0x1fa200000->0x201400000 of DYLD shared region in VM map 0xca1466c73d4ed80b. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
 shared cache auth remap: 6 sections, returned 0x0
-ng boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.618207 (allow-non-platform-code) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.618241 <Notice>: allowing non-platform code now
-com.apple.xpc.launchd|2026-11-24 03:24:07.618353 (restore-datapartition) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.668985 (restore-datapartition) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:24:07.669059 (mount-phase-2) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.000252 (allow-non-platform-code) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.000288 <Notice>: allowing non-platform code now
+com.apple.xpc.launchd|2026-11-24 03:24:07.000379 (restore-datapartition) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.051244 (restore-datapartition) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:24:07.051321 (mount-phase-2) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 apfs_boot_util (owner): phase 2: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:24:07.930151 (enable-swap) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.930335 <Notice>: swap enabled
-com.apple.xpc.launchd|2026-11-24 03:24:07.930391 (sandbox-enable-root-translation) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:07.931154 (init-with-data-volume) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.013810 (deferred_install) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.037753 (deferred_install) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:24:08.037826 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:08.059787 (fips) <Notice>: Doing boot task
-shared cache auth remap: 6 sections, returned 0x0
+com.apple.xpc.launchd|2026-11-24 03:24:07.313772 (enable-swap) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.313969 <Notice>: swap enabled
+com.apple.xpc.launchd|2026-11-24 03:24:07.314027 (sandbox-enable-root-translation) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.314803 (init-with-data-volume) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.398494 (deferred_install) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:07.408530 (deferred_install) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:24:07.408603 (MobileAssetEarlyBootTask) <Notice>: Doing boot tasshared cache auth remap: 6 sections, returned 0x0
+k
+com.apple.xpc.launchd|2026-11-24 03:24:07.429286 (fips) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 About to call the FIPS_POST function in the corecrypto.dylib
 Tracing: disabled
-FIPSPOST_USER [3611306479] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
-FIPSPOST_USER [3612858132] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_hmac
-FIPSPOST_USER [3613443084] fipspost_run_post:107: PASSED: (3 ms) - fipspost_post_integrity
-FIPSPOST_USER [3615305456] fipspost_run_post:107: PASSED: (47 ms) - fipspost_post_indicator
-FIPSPOST_USER [3616805752] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
-03:24:08:218: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
-FIPSPOST_USER [3618621142] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cbc
-03:24:08:575: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
-03:24:08:607: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
+FIPSPOST_USER [3595173368] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
+FIPSPOST_USER [3597431093] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_hmac
+FIPSPOST_USER [3597763892] fipspost_run_post:107: PASSED: (3 ms) - fipspost_post_integrity
+FIPSPOST_USER [3598038641] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_indicator
+FIPSPOST_USER [3598293898] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
+FIPSPOST_USER [3598798974] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cbc
+03:24:07:636: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
+FIPSPOST_USER [3603128284] fipspost_run_post:107: PASSED: (119 ms) - fipspost_post_rsa_sig
+FIPSPOST_USER [3605027221] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_ecdsa
+FIPSPOST_USER [3605300347] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_ecdh
+FIPSPOST_USER [3605553758] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
+FIPSPOST_USER [3605807746] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
+FIPSPOST_USER [3606061539] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
+FIPSPOST_USER [3606318018] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
+03:24:07:994: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
+03:24:08:105: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
 
-FIPSPOST_USER [3620282760] fipspost_run_post:107: PASSED: (11 ms) - fipspost_post_rsa_sig
-FIPSPOST_USER [3621872089] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_ecdsa
-FIPSPOST_USER [3622143042] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_ecdh
-FIPSPOST_USER [3622395488] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
-FIPSPOST_USER [3622648053] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
-FIPSPOST_USER [3622902257] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
-FIPSPOST_USER [3623159748] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
-03:24:08:635: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
+03:24:08:142: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
 
-03:24:08:753: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
-03:24:08:778: [MobileAssetEarlyBootTask]: ============================Run completed============================
-FIPSPOST_USER [3625350633] fipspost_run_post:107: PASSED: (78 ms) - fipspost_post_pbkdf
-FIPSPOST_USER [3625604256] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
-FIPSPOST_USER [3625860073] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
-FIPSPOST_USER [3626114529] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
-FIPSPOST_USER [3626459157] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
-FIPSPOST_USER [3626711908] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
-FIPSPOST_USER [3627896576] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
-FIPSPOST_USER [3628688248] fipspost_run_post:107: PASSED: (21 ms) - fipspost_post_rsa_enc_dec
-FIPSPOST_USER [3629038152] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
-FIPSPOST_USER [3629398193] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
-FIPSPOST_USER [3630311160] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
-FIPSPOST_USER [3630568986] fipspost_post:229: all tests PASSED (783 ms)
+03:24:08:171: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
+03:24:08:188: [MobileAssetEarlyBootTask]: ============================Run completed============================
+FIPSPOST_USER [3608807083] fipspost_run_post:107: PASSED: (91 ms) - fipspost_post_pbkdf
+FIPSPOST_USER [3609800096] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
+FIPSPOST_USER [3610056148] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
+FIPSPOST_USER [3610311134] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
+FIPSPOST_USER [3610668030] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
+FIPSPOST_USER [3610925914] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
+FIPSPOST_USER [3612092512] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
+FIPSPOST_USER [3612884827] fipspost_run_post:107: PASSED: (21 ms) - fipspost_post_rsa_enc_dec
+FIPSPOST_USER [3613234102] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
+FIPSPOST_USER [3613595590] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
+FIPSPOST_USER [3614507044] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
+FIPSPOST_USER [3614762626] fipspost_post:229: all tests PASSED (797 ms)
 Returned from calling the FIPS_POST function in the corecrypto.dylib: result = true
-com.apple.xpc.launchd|2026-11-24 03:24:09.043020 (keystore-init) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:08.439678 (keystore-init) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:09.779526 (cache-start) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.121950 (cache-start) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:09.834430 (usermanagerd) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.176732 (usermanagerd) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 ****** IN UMD_INIT ****
 ****** DONE UMD_INIT ****
-com.apple.xpc.launchd|2026-11-24 03:24:09.911548 (dirs_cleaner) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.253507 (dirs_cleaner) <Notice>: Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.dirs_cleaner | 65285
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:09.962834 (dirs_cleaner-usr) <Notice>: Skipping boot-task
-[System Event] [3654127561] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
-[System Event] [3654484263] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
-[System Event] [3654742192] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
-[System Event] [3655101729] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
-[System Event] [3655464420] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
-[System Event] [3655834626] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
-[System Event] [3656197503] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
-[System Event] [3656558893] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
-[System Event] [3656918617] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
-[System Event] [3657284767] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
-[System Event] [3657650196] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
-[System Event] [3658027890] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
-[System Event] [3658387313] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
-[System Event] [3658746701] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
-[System Event] [3659129120] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
-[System Event] [3659502746] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
-[System Event] [3659873540] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
-[System Event] [3660258416] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
-[System Event] [3660637586] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
-[System Event] [3660904263] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
-[System Event] [3661274158] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
-[System Event] [3661642348] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
-[System Event] [3662012086] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
-[System Event] [3662383785] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
-com.apple.xpc.launchd|2026-11-24 03:24:09.963528 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
+[System Event] [3636605883] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.304866 (dirs_cleaner-usr) <Notice>: Skipping boot-task
+[System Event] [3637327926] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
+[System Event] [3637586832] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
+[System Event] [3637946160] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
+[System Event] [3638308035] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
+[System Event] [3638678098] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
+[System Event] [3639039662] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
+[System Event] [3639403069] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
+[System Event] [3639762978] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
+[System Event] [3640130019] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
+[System Event] [3640494794] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
+[System Event] [3640873424] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
+[System Event] [3641233530] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
+[System Event] [3641593200] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
+[System Event] [3641975090] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
+[System Event] [3642348781] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
+[System Event] [3642720423] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
+[System Event] [3643103823] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
+[System Event] [3643483211] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
+[System Event] [3643750248] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
+[System Event] [3644120380] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
+[System Event] [3644488991] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
+[System Event] [3644858821] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
+[System Event] [3645229162] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
+com.apple.xpc.launchd|2026-11-24 03:24:09.305562 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
 shared cache auth remap: 6 sections, returned 0x0
-[System Event] [3664252510] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
+[System Event] [3647100832] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.init_featureflags | 65285
 shared cache auth remap: 6 sections, returned 0x0
-com.apple.xpc.launchd|2026-11-24 03:24:10.331185 (xpcroleaccountd) <Notice>: Doing boot task
-[System Event] [3669385816] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:10.391063 (init_featureflags) <Notice>: Doing boot task
-[System Event] [3702810206] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:11.959356 (auearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.673501 (xpcroleaccountd) <Notice>: Doing boot task
+[System Event] [3652438860] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:09.733454 (init_featureflags) <Notice>: Doing boot task
+[System Event] [3684860243] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:11.269318 (auearlyboot) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): Starting Early Boot
 auearlyboot: -[AppleFirmwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoot entries (
@@ -2594,7 +2593,7 @@ auearlyboot: No Early Boot Accessories
 auearlyboot: -[FudEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): End Early Boot
 auearlyboot: Exitng Early Boot
-[System Event] [3719405780] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
+[System Event] [3701296330] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 aidearlyboot: Starting Accessory Firmware Updater Early Boot
 aidearlyboot: -[AIDEarlyBoot run:](): Starting Early Boot
@@ -2606,14 +2605,14 @@ aidearlyboot: No Early Boot Accessories
 aidearlyboot: -[AIDEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
 aidearlyboot: -[AIDEarlyBoot run:](): End Early Boot
 aidearlyboot: Exitng Early Boot
-com.apple.xpc.launchd|2026-11-24 03:24:12.634907 (aidearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:11.938371 (aidearlyboot) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 endpointsecurityd: Starting early boot task
-endpointsecurityd: Loaded 0 early 
-stallion: panic:  initproc exited -- exit reason namespace 2 subcode 0x6 description: none
-nts from .early_boot.plist
+endpointsecurityd: Loaded 0 early boot clients from .early_boot.plist
 endpointsecurityd: No need to downcall, there are no early boot clients
-AMFI: [non-fatal] unable to accelerate context: com.apple.tzinit | 65285
+AMFI: [non-fatal] una
+stallion: panic:  initproc exited -- exit reason namespace 2 subcode 0x6 description: none
+le to accelerate context: com.apple.tzinit | 65285
 shared cache auth remap: 6 sections, returned 0x0
 tzinit: Unable to locate data; resetting to system partition: No such file or directory
 shared cache auth remap: 6 sections, returned 0x0
@@ -2628,135 +2627,135 @@ failed to load kernel prng seed: (-76) (2) No such file or directory
 failed to load virtual random: (-147) (-536870212)
 shared cache auth remap: 6 sections, returned 0x0
 init_exclavekit (owner): this board has no exclaves; nothing to start
-initproc exit: code 0x6 pc 0x19dee9650 lr 0x19df25960 sp 0x16f9048e0 fp 0x16f904900
-initproc exit regs: x0 0x0 x1 0x0 x2 0x0 x3 0x0 x8 0x3f3fde49a316ee13 x16 0x148
+initproc exit: code 0x6 pc 0x198845650 lr 0x198881960 sp 0x16f6f78e0 fp 0x16f6f7900
+initproc exit regs: x0 0x0 x1 0x0 x2 0x0 x3 0x0 x8 0xa297c374f603b583 x16 0x148
 pid 1 exited -- exit reason namespace 2 subcode 0x6, description none
 Failed to generate core file for pid: 1: error 1, took 0.000 seconds
 panic(cpu 0 caller 0xfffffff00c2d193c):  initproc exited -- exit reason namespace 2 subcode 0x6 description: none
 
-stallion: panic: Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0x47cc71700b974e94 (saved state: 0xfffffff971b07d10)
+stallion: panic: Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0xba9318f00b974e94 (saved state: 0xfffffffbffaa7d10)
 	  x0:  0xfffffff0071f2860 x1:  0x0000000000000000  x2:  0x0000000000002020  x3:  0x0000000000000000
 	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x000000000000000a  x7:  0x0000000000000000
-	  x8:  0x0000000000000000 x9:  0x6d4fc4be14c40038  x10: 0x0000000000026daf  x11: 0x0000000000026dae
-	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff82dc1b200
+	  x8:  0x0000000000000000 x9:  0xccbe21e2d71000c0  x10: 0x0000000000026d22  x11: 0x0000000000026d21
+	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff97139e200
 	  x16
 Nested panic detected - entry count: 2 panic_caller: 0xfffffff00c2a3a94
 Kernel text exec slide: 0x0000000004920000
 Kernel text exec base: 0xfffffff00b924000
-Panicked thread: 0xfffffff5ecff7058, backtrace: 0xfffffff971b075e0, tid: 539
-		  lr: 0xfffffff00b97488c  fp: 0xfffffff971b07630
-		  lr: 0xfffffff00b975574  fp: 0xfffffff971b079f0
-		  lr: 0xfffffff00c2619fc  fp: 0xfffffff971b07a10
-		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff971b07b90
-		  lr: 0xfffffff00bb9520c  fp: 0xfffffff971b07c20
-		  lr: 0xfffffff00c2a3e98  fp: 0xfffffff971b07cf0
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff971b07d00
-		  lr: 0xfffffff00bba1fa8  fp: 0xfffffff971b08180
-		  lr: 0xfffffff00b974e94  fp: 0xfffffff971b08200
-		  lr: 0xfffffff00bbab020  fp: 0xfffffff971b08220
-		  lr: 0xfffffff00bb95414  fp: 0xfffffff971b08270
-		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff971b08340
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff971b08350
-		  lr: 0xfffffff00b974260  fp: 0xfffffff971b08820
-		  lr: 0xfffffff00b975788  fp: 0xfffffff971b08be0
-		  lr: 0xfffffff00c261ac4  fp: 0xfffffff971b08c00
-		  lr: 0xfffffff00c2d193c  fp: 0xfffffff971b08c60
-		  lr: 0xfffffff00bee975c  fp: 0xfffffff971b08da0
-		  lr: 0xfffffff00bee8c4c  fp: 0xfffffff971b08e30
-		  lr: 0xfffffff00bf08b00  fp: 0xfffffff971b08e80
-		  lr: 0xfffffff00bf08e4c  fp: 0xfffffff971b08ec0
-		  lr: 0xfffffff00b9681c8  fp: 0xfffffff971b08f10
-		  lr: 0xfffffff00bb93d88  fp: 0xfffffff971b08f20
+Panicked thread: 0xfffffff75a893678, backtrace: 0xfffffffbffaa75e0, tid: 539
+		  lr: 0xfffffff00b97488c  fp: 0xfffffffbffaa7630
+		  lr: 0xfffffff00b975574  fp: 0xfffffffbffaa79f0
+		  lr: 0xfffffff00c2619fc  fp: 0xfffffffbffaa7a10
+		  lr: 0xfffffff00c2a3a94  fp: 0xfffffffbffaa7b90
+		  lr: 0xfffffff00bb9520c  fp: 0xfffffffbffaa7c20
+		  lr: 0xfffffff00c2a3e98  fp: 0xfffffffbffaa7cf0
+		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffaa7d00
+		  lr: 0xfffffff00bba1fa8  fp: 0xfffffffbffaa8180
+		  lr: 0xfffffff00b974e94  fp: 0xfffffffbffaa8200
+		  lr: 0xfffffff00bbab020  fp: 0xfffffffbffaa8220
+		  lr: 0xfffffff00bb95414  fp: 0xfffffffbffaa8270
+		  lr: 0xfffffff00c2a3e38  fp: 0xfffffffbffaa8340
+		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffaa8350
+		  lr: 0xfffffff00b974260  fp: 0xfffffffbffaa8820
+		  lr: 0xfffffff00b975788  fp: 0xfffffffbffaa8be0
+		  lr: 0xfffffff00c261ac4  fp: 0xfffffffbffaa8c00
+		  lr: 0xfffffff00c2d193c  fp: 0xfffffffbffaa8c60
+		  lr: 0xfffffff00bee975c  fp: 0xfffffffbffaa8da0
+		  lr: 0xfffffff00bee8c4c  fp: 0xfffffffbffaa8e30
+		  lr: 0xfffffff00bf08b00  fp: 0xfffffffbffaa8e80
+		  lr: 0xfffffff00bf08e4c  fp: 0xfffffffbffaa8ec0
+		  lr: 0xfffffff00b9681c8  fp: 0xfffffffbffaa8f10
+		  lr: 0xfffffff00bb93d88  fp: 0xfffffffbffaa8f20
 		  lr: 0xfffffff00bb93874  fp: 0x0000000000000000
 Nested panic string:
-Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0x47cc71700b974e94 (saved state: 0xfffffff971b07d10)
+Kernel data abort. at pc 0xfffffff00bba1fa8, lr 0xba9318f00b974e94 (saved state: 0xfffffffbffaa7d10)
 	  x0:  0xfffffff0071f2860 x1:  0x0000000000000000  x2:  0x0000000000002020  x3:  0x0000000000000000
 	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x000000000000000a  x7:  0x0000000000000000
-	  x8:  0x0000000000000000 x9:  0x6d4fc4be14c40038  x10: 0x0000000000026daf  x11: 0x0000000000026dae
-	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff82dc1b200
+	  x8:  0x0000000000000000 x9:  0xccbe21e2d71000c0  x10: 0x0000000000026d22  x11: 0x0000000000026d21
+	  x12: 0x000000000000000a x13: 0xfffffff00c94b000  x14: 0x0000000000000000  x15: 0xfffffff97139e200
 	  x16: 0x000000101caef1b0 x17: 0x000000000000d507  x18: 0x0000000000000000  x19: 0x0000000000002020
 	  x20: 0x0000000000000001 x21: 0xfffffff00c8dc000  x22: 0xfffffff0071f2860  x23: 0xfffffff00c8dc000
 	  x24: 0xfffffff00c884000 x25: 0x0000000000000000  x26: 0xfffffff00c99fbf8  x27: 0xfffffff00c884000
-	  x28: 0xfffffff00c8dc000 fp:  0xfffffff971b08180  lr:  0x47cc71700b974e94  sp:  0xfffffff971b08060
+	  x28: 0xfffffff00c8dc000 fp:  0xfffffffbffaa8180  lr:  0xba9318f00b974e94  sp:  0xfffffffbffaa8060
 	  pc:  0xfffffff00bba1fa8 cpsr: 0x224003c4         esr: 0x0000000096000005  far: 0x000000000000000c
 
 <end nested panic string>
 
-stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff971b06c30)
-	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff971b07170
-	  x4:  0xfed8b4700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
+stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffffbffaa6c30)
+	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffffbffaa7170
+	  x4:  0x34d46ff00c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
 	  x8:  0xfffffff007ecaabc x9:  0xfffffff007e97560  x10: 0xfffffff00c88c000  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x00000000e0668857  x14: 0x0000000000000000  x15: 0
+	  x12: 0x0000000000000000 x13: 0x00000000df5237bd  x14: 0x0000000000000000  x15: 0
 Nested panic detected - entry count: 3 panic_caller: 0xfffffff00c2a3a94
 Kernel text exec slide: 0x0000000004920000
 Kernel text exec base: 0xfffffff00b924000
-Panicked thread: 0xfffffff5ecff7058, backtrace: 0xfffffff971b06590, tid: 539
-		  lr: 0xfffffff00b97488c  fp: 0xfffffff971b065e0
-		  lr: 0xfffffff00b975574  fp: 0xfffffff971b069a0
-		  lr: 0xfffffff00c2619fc  fp: 0xfffffff971b069c0
-		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff971b06b40
-		  lr: 0xfffffff00c2a425c  fp: 0xfffffff971b06c10
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff971b06c20
-		  lr: 0xfffffff00c32ee34  fp: 0xfffffff971b06f90
-		  lr: 0xfffffff00b974dc8  fp: 0xfffffff971b07010
-		  lr: 0xfffffff00bbab020  fp: 0xfffffff971b07030
-		  lr: 0xfffffff00bb95414  fp: 0xfffffff971b07080
-		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff971b07150
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff971b07160
-		  lr: 0xfffffff00b974260  fp: 0xfffffff971b07630
-		  lr: 0xfffffff00b975788  fp: 0xfffffff971b079f0
-		  lr: 0xfffffff00c2619fc  fp: 0xfffffff971b07a10
-		  lr: 0xfffffff00c2a3a94  fp: 0xfffffff971b07b90
-		  lr: 0xfffffff00bb9520c  fp: 0xfffffff971b07c20
-		  lr: 0xfffffff00c2a3e98  fp: 0xfffffff971b07cf0
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff971b07d00
-		  lr: 0xfffffff00bba1fa8  fp: 0xfffffff971b08180
-		  lr: 0xfffffff00b974e94  fp: 0xfffffff971b08200
-		  lr: 0xfffffff00bbab020  fp: 0xfffffff971b08220
-		  lr: 0xfffffff00bb95414  fp: 0xfffffff971b08270
-		  lr: 0xfffffff00c2a3e38  fp: 0xfffffff971b08340
-		  lr: 0xfffffff00bb93874  fp: 0xfffffff971b08350
-		  lr: 0xfffffff00b974260  fp: 0xfffffff971b08820
-		  lr: 0xfffffff00b975788  fp: 0xfffffff971b08be0
-		  lr: 0xfffffff00c261ac4  fp: 0xfffffff971b08c00
-		  lr: 0xfffffff00c2d193c  fp: 0xfffffff971b08c60
-		  lr: 0xfffffff00bee975c  fp: 0xfffffff971b08da0
-		  lr: 0xfffffff00bee8c4c  fp: 0xfffffff971b08e30
-		  lr: 0xfffffff00bf08b00  fp: 0xfffffff971b08e80
-		  lr: 0xfffffff00bf08e4c  fp: 0xfffffff971b08ec0
-		  lr: 0xfffffff00b9681c8  fp: 0xfffffff971b08f10
-		  lr: 0xfffffff00bb93d88  fp: 0xfffffff971b08f20
+Panicked thread: 0xfffffff75a893678, backtrace: 0xfffffffbffaa6590, tid: 539
+		  lr: 0xfffffff00b97488c  fp: 0xfffffffbffaa65e0
+		  lr: 0xfffffff00b975574  fp: 0xfffffffbffaa69a0
+		  lr: 0xfffffff00c2619fc  fp: 0xfffffffbffaa69c0
+		  lr: 0xfffffff00c2a3a94  fp: 0xfffffffbffaa6b40
+		  lr: 0xfffffff00c2a425c  fp: 0xfffffffbffaa6c10
+		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffaa6c20
+		  lr: 0xfffffff00c32ee34  fp: 0xfffffffbffaa6f90
+		  lr: 0xfffffff00b974dc8  fp: 0xfffffffbffaa7010
+		  lr: 0xfffffff00bbab020  fp: 0xfffffffbffaa7030
+		  lr: 0xfffffff00bb95414  fp: 0xfffffffbffaa7080
+		  lr: 0xfffffff00c2a3e38  fp: 0xfffffffbffaa7150
+		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffaa7160
+		  lr: 0xfffffff00b974260  fp: 0xfffffffbffaa7630
+		  lr: 0xfffffff00b975788  fp: 0xfffffffbffaa79f0
+		  lr: 0xfffffff00c2619fc  fp: 0xfffffffbffaa7a10
+		  lr: 0xfffffff00c2a3a94  fp: 0xfffffffbffaa7b90
+		  lr: 0xfffffff00bb9520c  fp: 0xfffffffbffaa7c20
+		  lr: 0xfffffff00c2a3e98  fp: 0xfffffffbffaa7cf0
+		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffaa7d00
+		  lr: 0xfffffff00bba1fa8  fp: 0xfffffffbffaa8180
+		  lr: 0xfffffff00b974e94  fp: 0xfffffffbffaa8200
+		  lr: 0xfffffff00bbab020  fp: 0xfffffffbffaa8220
+		  lr: 0xfffffff00bb95414  fp: 0xfffffffbffaa8270
+		  lr: 0xfffffff00c2a3e38  fp: 0xfffffffbffaa8340
+		  lr: 0xfffffff00bb93874  fp: 0xfffffffbffaa8350
+		  lr: 0xfffffff00b974260  fp: 0xfffffffbffaa8820
+		  lr: 0xfffffff00b975788  fp: 0xfffffffbffaa8be0
+		  lr: 0xfffffff00c261ac4  fp: 0xfffffffbffaa8c00
+		  lr: 0xfffffff00c2d193c  fp: 0xfffffffbffaa8c60
+		  lr: 0xfffffff00bee975c  fp: 0xfffffffbffaa8da0
+		  lr: 0xfffffff00bee8c4c  fp: 0xfffffffbffaa8e30
+		  lr: 0xfffffff00bf08b00  fp: 0xfffffffbffaa8e80
+		  lr: 0xfffffff00bf08e4c  fp: 0xfffffffbffaa8ec0
+		  lr: 0xfffffff00b9681c8  fp: 0xfffffffbffaa8f10
+		  lr: 0xfffffff00bb93d88  fp: 0xfffffffbffaa8f20
 		  lr: 0xfffffff00bb93874  fp: 0x0000000000000000
 Nested panic string:
-pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff971b06c30)
-	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff971b07170
-	  x4:  0xfed8b4700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
+pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffffbffaa6c30)
+	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffffbffaa7170
+	  x4:  0x34d46ff00c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
 	  x8:  0xfffffff007ecaabc x9:  0xfffffff007e97560  x10: 0xfffffff00c88c000  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x00000000e0668857  x14: 0x0000000000000000  x15: 0x0000000000000001
+	  x12: 0x0000000000000000 x13: 0x00000000df5237bd  x14: 0x0000000000000000  x15: 0x0000000000000001
 	  x16: 0x0000000000000000 x17: 0x8e46fff007e97560  x18: 0x0000000000000000  x19: 0xfffffff00c99f000
 	  x20: 0xfffffff00c8d4730 x21: 0xfffffff00c8dc000  x22: 0xfffffff00c8dc000  x23: 0xfffffff00c8dc000
-	  x24: 0xfffffff00c884000 x25: 0xfffffff971b07170  x26: 0xfffffff00c8d4730  x27: 0xfffffff00c884000
-	  x28: 0xfffffff00c8dc000 fp:  0xfffffff971b06f90  lr:  0xfffffff00c1f3454  sp:  0xfffffff971b06f80
+	  x24: 0xfffffff00c884000 x25: 0xfffffffbffaa7170  x26: 0xfffffff00c8d4730  x27: 0xfffffff00c884000
+	  x28: 0xfffffff00c8dc000 fp:  0xfffffffbffaa6f90  lr:  0xfffffff00c1f3454  sp:  0xfffffffbffaa6f80
 	  pc:  0xfffffff00c32ee34 cpsr: 0x624003c4         esr: 0x00000000f200bffc  far: 0x000000000000000c
 
 <end nested panic string>
 
-stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffff971b05be0)
-	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffff971b06120
-	  x4:  0xfed8b4700c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
+stallion: panic: pe_init.c:741 Assertion failed: panic_info at pc 0xfffffff00c32ee34, lr 0xfffffff00c1f3454 (saved state: 0xfffffffbffaa5be0)
+	  x0:  0x0000000000000000 x1:  0x0000000000000007  x2:  0x0000000000000000  x3:  0xfffffffbffaa6120
+	  x4:  0x34d46ff00c1f3c80 x5:  0x0000000000002abe  x6:  0x00000000000000e7  x7:  0xfffffff00c2a3a94
 	  x8:  0xfffffff007ecaabc x9:  0xfffffff007e97560  x10: 0xfffffff00c88c000  x11: 0xfffffff00c94c000
-	  x12: 0x0000000000000000 x13: 0x00000000e12bd63d  x14: 0x0000000000000000  x15: 0
+	  x12: 0x0000000000000000 x13: 0x00000000e0171022  x14: 0x0000000000000000  x15: 0
 Nested panic detected - entry count: 4 panic_caller: 0xfffffff00c2a3a94
 Kernel text exec slide: 0x0000000004920000
 Kernel text exec base: 0xfffffff00b924000
-Panicked thread: 0xfffffff5ecff7058, backtrace: 0xfffffff971b05540, tid: 539
+Panicked thread: 0xfffffff75a893678, backtrace: 0xfffffffbffaa5540, tid: 539
 		  lr: 0xfffffff00b97488c  fp:
-stallion: panic: Invalid kernel stack pointer (probable overflow). at pc 0xfffffff00bb930f0, lr 0xfffffff00bb618dc (saved state: 0xfffffff9719a0cb0)
+stallion: panic: Invalid kernel stack pointer (probable overflow). at pc 0xfffffff00bb930f0, lr 0xfffffff00bb618dc (saved state: 0xfffffffab8674cb0)
 	  x0:  0x0000000000000001 x1:  0x0000000000000000  x2:  0x0000000000000030  x3:  0x0000000000000000
-	  x4:  0x0000000000000020 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0xfffffff13e200000
-	  x8:  0xfffffff7201e5000 x9:  0xfffffff7201e7400  x10: 0x0000000000000070  x11: 0x0000000000000070
+	  x4:  0x0000000000000020 x5:  0x0000000000000000  x6:  0x0000000000000000  x7:  0xfffffff134200000
+	  x8:  0xfffffff75a9eec00 x9:  0xfffffff75a9ee000  x10: 0x0000000000000070  x11: 0x0000000000000070
 	  x12: 0x0000000000000030 x13: 0xfffffff00c94b000  x14: 0x0000000000000000 
 
-stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff5ecff7058 @lock_ticket.c:155
+stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff75a893678 @lock_ticket.c:155
 
-stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff5ecff7058 @lock_ticket.c:155
+stallion: panic: Ticket lock 0xfffffff00c9c8208 is unexpectedly owned by thread 0xfffffff75a893678 @lock_ticket.c:155
