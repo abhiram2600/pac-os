@@ -145,7 +145,7 @@ timeout = 3
 # cannot be written, so creating it fails and launchd ends the boot. The
 # kernel has already mounted Data and pointed /System/Volumes/VM into it, so
 # there is nothing left for that program to do.
-kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0", "apfs-boot-shim=1"]
+kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0", "apfs-boot-shim=1", "libexec-boot-shim=1"]
 
 # The signed root policy headers the payload carries to the kernel.
 #

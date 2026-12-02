@@ -18,3 +18,4 @@ device:patches/xnu/0019-list-every-slid-mapping.patch
 device:patches/xnu/0020-a-switch-for-the-cache-signing-alone.patch
 device:patches/xnu/0021-widen-the-user-half-after-the-kernel-is-on-its-own-tables.patch
 device:patches/xnu/0022-give-the-kernel-its-own-page-table-geometry.patch
+device:patches/xnu/0023-show-a-replacement-for-the-exclave-boot-task.patch

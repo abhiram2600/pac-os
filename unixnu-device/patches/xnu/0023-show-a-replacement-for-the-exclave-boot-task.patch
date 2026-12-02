@@ -1,0 +1,52 @@
+Show a replacement for the exclave boot task
+
+With the Data volume writable, launchd gets a long way: twenty-one boot
+tasks, then endpointsecurityd, tzinit, rootless-init and the firmware-update
+early boot services, all real daemons doing real work. It then launches
+/usr/libexec/init_exclavekit and dies by SIGABRT with nothing more to say,
+in the same place on every attempt.
+
+Exclaves are the secure side of Apple's own application processors. There
+are none on this board and the kernel reports none, so that program has
+nothing it can do.
+
+The same union that shows a replacement apfs_boot_util will show a
+replacement for this, and the helper that does it is already general over
+the directory: it takes the addon's own copy, bind mounts it read-only over
+the original directory, and leaves every other file there untouched. So add
+a second one, over /usr/libexec, asked for separately:
+
+    libexec-boot-shim=1
+
+The two probes afterwards are what they are for the first: one file that has
+to still be visible from the original directory, and the one this brings.
+
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9604,3 +9604,5 @@
+ volatile int native_owner_boot_shim_stage = 0;
+ volatile int native_owner_boot_shim_status = -1;
++volatile int native_owner_libexec_shim_stage = 0;
++volatile int native_owner_libexec_shim_status = -1;
+ static void
+@@ -9619,2 +9619,20 @@
+ 	printf("owner Data: apfs_boot_util shim stage %d, status %d\n", native_owner_boot_shim_stage, native_owner_boot_shim_status);
++
++	/*
++	 * And the same for /usr/libexec, which carries the exclave boot task.
++	 * Asked for on its own, because a board that has exclaves wants the
++	 * original and this one does not.
++	 */
++	uint32_t libexec = 0;
++	if (PE_parse_boot_argn("libexec-boot-shim", &libexec, sizeof(libexec)) && libexec == 1) {
++		static const char libexec_source[] = "/private/var/ngpu/libexecshim";
++		static const char libexec_point[] = "/usr/libexec";
++
++		native_gpu_addon_mount(p, scratch, 0xd00, libexec_source, sizeof(libexec_source),
++		    libexec_point, sizeof(libexec_point),
++		    "/usr/libexec/aidearlyboot", "/usr/libexec/init_exclavekit",
++		    &native_owner_libexec_shim_stage, &native_owner_libexec_shim_status);
++		printf("owner Data: libexec shim stage %d, status %d\n",
++		    native_owner_libexec_shim_stage, native_owner_libexec_shim_status);
++	}
+ }
