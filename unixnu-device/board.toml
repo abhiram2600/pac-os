@@ -145,7 +145,28 @@ timeout = 3
 # cannot be written, so creating it fails and launchd ends the boot. The
 # kernel has already mounted Data and pointed /System/Volumes/VM into it, so
 # there is nothing left for that program to do.
-kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0", "apfs-boot-shim=1", "libexec-boot-shim=1"]
+kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0", "apfs-boot-shim=1", "libexec-boot-shim=1",
+#
+# The replacement for init_exclavekit is refused by a launch constraint, and a
+# constraint is checked against the category its trust cache entry carries.
+# Apple's own cache uses sixteen of them and the numbers in the refusal move
+# when ours changes, so finding the right one by trying costs a boot each
+# time. These two stop the question being asked: integrity protection is told
+# it is off and the signature policy is told to stand aside, which is what
+# they are for during bring-up. Both are reversible and neither is how this
+# should ship.
+                "csr-active-config=0x7f", "amfi_get_out_of_my_way=1",
+#
+# This board has no exclaves -- the secure side of Apple's own application
+# processors -- and launchd's init_exclavekit is a boot task it will not do
+# without: it dies, and launchd ends the boot. Replacing that program the way
+# apfs_boot_util was replaced does not work, because its launch is constrained
+# and a replacement cannot match the constraint however it is signed.
+#
+# So let the original run and tell the kernel not to require what is not here.
+# 0x1fff is every requirement the kernel defines, up to and including
+# exclavekit itself.
+                "exclaves_relaxed_requirements=0x1fff"]
 
 # The signed root policy headers the payload carries to the kernel.
 #
@@ -180,8 +201,17 @@ unique_chip_id = "required"
 packed_data_ramdisk = true
 
 # The contiguous window the loader reserves for the kernel, out of the 6 GiB
-# handed over. Two gigabytes to start with; it can grow once the kernel runs.
-owned_memory_size = "0x20000000"
+# handed over. Two gigabytes was enough while the boot ended in the kernel.
+# It is not enough now that userspace runs: the Data volume lives in this
+# memory, every page of it that is written stays, and a booting macOS writes
+# a great deal -- logs, caches, the keystore, the daemons' own state. There is
+# no swap to fall back on, because swap would need a disk that outlives the
+# boot, so the first boot that got past launchd ended with
+#
+#   memorystatus: all vm-pageout-starvation victims exhausted
+#
+# Four gigabytes of the six leaves room for both.
+owned_memory_size = "0x100000000"
 psci_method = "smc"
 
 # Which cores to start, as the affinity values of the stock tree: four
@@ -192,6 +222,17 @@ cpu_regs = "0,0x100,0x200,0x300,0x400,0x500,0x600,0x700"
 #
 # This is the node Apple's own boot loader fills in, and the kernel expects
 # some of it to be there without defaulting anything.
+# The local boot policy node macOS reads its integrity protection from.
+#
+# lp-sip0 is where csr_bootstrap() looks, in /chosen/asmb, and nowhere else:
+# the csr-active-config boot argument that works on Intel Macs is not read on
+# this path, which is why integrity protection stayed engaged when it was
+# passed. 0x7f clears every restriction, which during bring-up is what lets a
+# replacement for a constrained system service run at all. It is not how this
+# should ship.
+[adt.chosen.asmb.u64]
+lp-sip0 = "0x7f"
+
 [adt.chosen.u32]
 # Whether the hardware lock on kernel text is going to be turned on.
 #
