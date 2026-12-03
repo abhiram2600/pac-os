@@ -131,17 +131,31 @@ are_timings_enabled (void *)
 uint64_t gOriginal[512];
 
 // Kept for the next question: any slot can be watched this way.
+/*
+ * start_hardware, which is what the family's own refusal was.
+ *
+ *   mobile display: start_hardware, calling the family's
+ *   mobile display: start_hardware said no
+ *   start_hardware failed
+ *
+ * It is the step that talks to a display controller, and this board has none
+ * -- the panel is already lit and scanning out of memory the firmware set up
+ * before the kernel started. There is nothing to bring up and nothing to
+ * refuse, so this says so. The borrowed driver overrides it for the same
+ * reason on its own board.
+ */
 bool
-watch_start_hardware (void *self)
+stallion_start_hardware (void *)
 {
-	stallion_log_text ("mobile display: start_hardware, calling the family's");
+	stallion_log_text ("mobile display: start_hardware -- the firmware already lit the panel");
+	return true;
+}
 
-	bool (*original) (void *) = (bool (*)(void *))gOriginal[409];
-	const bool answer = original (self);
-
-	stallion_log_text (answer ? "mobile display: start_hardware said yes"
-	                          : "mobile display: start_hardware said no");
-	return answer;
+bool
+stallion_stop_hardware_gated (void *)
+{
+	stallion_log_text ("mobile display: stop_hardware_gated");
+	return true;
 }
 
 const void *const kOurs[] = {
@@ -289,14 +303,21 @@ stallion_mobile_display_publish (IOService *platform)
 			ptrauth_blend_discriminator (&ours[2 + slot],
 			                             kIOMFBLegacyPure[which].diversity));
 	}
-	// And watch start_hardware, which one of the eight refusals is named for.
-	ours[2 + 409] = (uint64_t)ptrauth_sign_unauthenticated (
-		ptrauth_strip ((const void *)&watch_start_hardware, ptrauth_key_asia),
-		ptrauth_key_asia,
-		ptrauth_blend_discriminator (&ours[2 + 409],
-		                             kIOMobileFramebufferLegacy.diversity[409]));
+	// And the two hardware steps, which on this board have nothing to do.
+	static const struct { uint32_t slot; const void *with; } kTaken[] = {
+		{ 409, (const void *)&stallion_start_hardware },
+		{ 410, (const void *)&stallion_stop_hardware_gated },
+	};
+	for (unsigned which = 0; which < sizeof (kTaken) / sizeof (kTaken[0]); which++) {
+		const uint32_t slot = kTaken[which].slot;
 
-	stallion_log_text ("mobile display: built, with the nine replaced and start_hardware watched");
+		ours[2 + slot] = (uint64_t)ptrauth_sign_unauthenticated (
+			ptrauth_strip (kTaken[which].with, ptrauth_key_asia), ptrauth_key_asia,
+			ptrauth_blend_discriminator (&ours[2 + slot],
+			                             kIOMobileFramebufferLegacy.diversity[slot]));
+	}
+
+	stallion_log_text ("mobile display: built, with the nine and the hardware steps replaced");
 
 	if (!service->init ((OSDictionary *)nullptr)) {
 		stallion_log_text ("mobile display: would not initialise");
