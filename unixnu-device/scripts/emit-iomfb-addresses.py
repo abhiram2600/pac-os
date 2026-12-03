@@ -117,8 +117,8 @@ def main():
         raw = int.from_bytes(data[base + slot * 8:base + slot * 8 + 8], 'little')
         if not (raw >> 63) & 1:
             sys.exit('slot %d is not a signed pointer' % slot)
-        if ((raw >> 49) & 3) != 0 or ((raw >> 50) & 1) != 0:
-            sys.exit('slot %d is not signed the way the rest are' % slot)
+        if ((raw >> 49) & 3) != 0:
+            sys.exit('slot %d is not signed with the instruction key' % slot)
         diversity[name] = (raw >> 32) & 0xFFFF
 
     # And how the object's own vtable pointer is signed, which its constructor
@@ -149,6 +149,25 @@ def main():
            'static const struct StallionIOMFBSlot kIOMFBLegacyPure[] = {']
     for name in NINE:
         out.append('\t{ %3d, 0x%04x, "%s" },' % (SLOT[name], diversity[name], name))
+    out.append('};')
+    out.append('')
+    # And the diversity of every slot, because the table cannot simply be
+    # copied: bit 48 of each entry says the address is blended into the
+    # signature, and it is set on all of them. An entry therefore means what
+    # it means only where it sits, so every one has to be authenticated
+    # against its old place and signed again for its new one.
+    out.append('// Each slot: signed pacia(target, blend(address of the slot, this)).')
+    out.append('static const uint16_t kIOMFBLegacyDiversity[%d] = {' % slots)
+    row = []
+    for index in range(slots):
+        raw = int.from_bytes(data[base + index * 8:base + index * 8 + 8], 'little')
+        if not (raw >> 63) & 1 or not (raw >> 48) & 1 or ((raw >> 49) & 3) != 0:
+            sys.exit('slot %d is not signed like the others' % index)
+        row.append('0x%04x,' % ((raw >> 32) & 0xFFFF))
+        if len(row) == 8:
+            out.append('\t' + ' '.join(row)); row = []
+    if row:
+        out.append('\t' + ' '.join(row))
     out.append('};')
     out.append('')
     Path(sys.argv[2]).write_text('\n'.join(out) + '\n')

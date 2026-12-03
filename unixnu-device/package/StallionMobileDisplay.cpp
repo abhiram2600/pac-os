@@ -150,14 +150,40 @@ stallion_mobile_display_publish (IOService *platform)
 		stallion_log_text ("mobile display: no memory for a vtable");
 		return;
 	}
-	memcpy (ours, family, words * sizeof (uint64_t));
+	// The first two words are the offset-to-top and the type information,
+	// neither of which is a signed pointer.
+	ours[0] = family[0];
+	ours[1] = family[1];
+
+	/*
+	 * Every entry has to be signed again, because every entry is signed
+	 * against the address it sits at -- bit 48 of each one says so, and it is
+	 * set on all 483. A copied table is 483 pointers that are each wrong by
+	 * the distance the table moved, and the first virtual call on it faults.
+	 * Which it did: a PAC failure with the IA key, branching through the
+	 * vtable, on the first attach.
+	 *
+	 * So each is authenticated where it was and signed for where it now is.
+	 * The target never has to be known in the clear.
+	 */
+	for (uint32_t slot = 0; slot < kIOMFBLegacySlots; slot++) {
+		const uint64_t was = (uint64_t)ptrauth_blend_discriminator (
+			&family[2 + slot], kIOMFBLegacyDiversity[slot]);
+		const uint64_t now = (uint64_t)ptrauth_blend_discriminator (
+			&ours[2 + slot], kIOMFBLegacyDiversity[slot]);
+
+		ours[2 + slot] = (uint64_t)ptrauth_auth_and_resign (
+			(const void *)family[2 + slot], ptrauth_key_asia, was,
+			ptrauth_key_asia, now);
+	}
 
 	for (unsigned which = 0; which < sizeof (kIOMFBLegacyPure) / sizeof (kIOMFBLegacyPure[0]); which++) {
 		const uint32_t slot = kIOMFBLegacyPure[which].slot;
-		const void *signed_entry = ptrauth_sign_unauthenticated (
-			kOurs[which], ptrauth_key_asia, kIOMFBLegacyPure[which].diversity);
 
-		ours[2 + slot] = (uint64_t)signed_entry;
+		ours[2 + slot] = (uint64_t)ptrauth_sign_unauthenticated (
+			kOurs[which], ptrauth_key_asia,
+			ptrauth_blend_discriminator (&ours[2 + slot],
+			                             kIOMFBLegacyPure[which].diversity));
 	}
 	stallion_log_text ("mobile display: vtable copied and the nine replaced");
 
