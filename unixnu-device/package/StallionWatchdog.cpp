@@ -184,7 +184,7 @@ feeder (void *, wait_result_t)
 			static const char *const wanted[] = {
 				"IOFramebuffer", "IOBootFramebuffer", "IOMobileFramebuffer", "IODisplay",
 				"IODisplayConnect", "IODisplayWrangler", "AppleDisplay", "IOAccelerator",
-				"IOSurfaceRoot", "IOMobileFramebufferLegacy"
+				"IOSurfaceRoot", "AppleARMIODevice"
 			};
 			char line[160];
 

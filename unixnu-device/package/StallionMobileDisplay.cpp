@@ -130,13 +130,13 @@ are_timings_enabled (void *)
  */
 uint64_t gOriginal[kIOMFBLegacySlots];
 
-bool
+// Kept for the next question: any slot can be watched this way.
+__attribute__ ((unused)) bool
 watch_start_hardware (void *self)
 {
 	stallion_log_text ("mobile display: start_hardware, calling the family's");
 
-	const uint64_t entry = gOriginal[409];
-	bool (*original) (void *) = (bool (*)(void *))entry;
+	bool (*original) (void *) = (bool (*)(void *))gOriginal[409];
 	const bool answer = original (self);
 
 	stallion_log_text (answer ? "mobile display: start_hardware said yes"
@@ -220,11 +220,6 @@ stallion_mobile_display_publish (IOService *platform)
 			ptrauth_blend_discriminator (&ours[2 + slot], kIOMFBLegacyDiversity[slot]));
 	}
 
-	// And watch start_hardware, which one of the eight refusals is named for.
-	ours[2 + 409] = (uint64_t)ptrauth_sign_unauthenticated (
-		(const void *)&watch_start_hardware, ptrauth_key_asia,
-		ptrauth_blend_discriminator (&ours[2 + 409], kIOMFBLegacyDiversity[409]));
-
 	for (unsigned which = 0; which < sizeof (kIOMFBLegacyPure) / sizeof (kIOMFBLegacyPure[0]); which++) {
 		const uint32_t slot = kIOMFBLegacyPure[which].slot;
 
@@ -274,6 +269,7 @@ stallion_mobile_display_publish (IOService *platform)
 		return;
 	}
 	stallion_log_text ("mobile display: attached; starting");
+
 	if (!service->start (platform)) {
 		stallion_log_text ("mobile display: would not start");
 		return;
