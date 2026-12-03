@@ -159,3 +159,45 @@ list, so they are no longer a search:
   `reprogramDisplayWithDummySwap_gated`.
 
 Those are inferences and are marked as such until something proves them.
+
+## All nine, settled
+
+The remaining five did not need guessing after all. A pure virtual slot is a
+method the legacy class declares and does not implement, so its name cannot
+appear anywhere in its own vtable. Take the borrowed driver's list of
+overrides and ask which of them are absent from all 483 slots:
+
+    set_notify_tag_mask_gated
+    supported_frame_info
+    factory_portal
+    executeFactoryConfigurations_gated
+    set_frame_info_notification_state_gated
+    do_swap_info_notify_gated
+    notify_swap_done_gated
+    notify_crc_ready_gated
+    are_timings_enabled
+
+Nine names, and nine pure slots. The sets are the same size and the first
+four are already pinned to 318, 320, 361 and 362 by AppleCLCD2, which leaves
+five names for five slots, in declaration order on both sides:
+
+| slot | method | how |
+|---|---|---|
+| 318 | `set_notify_tag_mask_gated(IOMFB_NotificationType, IOMFBNotifyRequest *, unsigned)` | AppleCLCD2 |
+| 320 | `supported_frame_info(unsigned, unsigned *, char (*)[64], unsigned *)` | AppleCLCD2 |
+| 361 | `factory_portal(void *, task *)` | AppleCLCD2 |
+| 362 | `executeFactoryConfigurations_gated()` | AppleCLCD2 |
+| 428 | `set_frame_info_notification_state_gated(IOMFBNotifyRequest *, bool)` | order |
+| 429 | `do_swap_info_notify_gated(IOMFBNotifyRequest *, const SwapInfoBlob *)` | order |
+| 462 | `notify_swap_done_gated(unsigned, SwapInfoBlob *, unsigned *, unsigned)` | order |
+| 463 | `notify_crc_ready_gated(unsigned)` | order |
+| 470 | `are_timings_enabled() const` | order |
+
+428 and 429 sit between `set_crc_notification_state_gated` and
+`do_crc_notify`, which is exactly where AppleCLCD2 puts the first two of
+them. 462 and 463 sit after `finfo_support_io_shared_queue`, and 470 beside
+`set_api_power_state_gated`, which is where the borrowed driver declares the
+last three.
+
+That is the whole interface a display must supply on this board. The driver
+is next.
