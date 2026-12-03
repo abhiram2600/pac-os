@@ -237,8 +237,8 @@ bool transportStart (char *line, size_t lineSize)
 // area. Returns the controller's outcome and the device's status through
 // `outcome` and `scsiStatus`, and true only when both say the transfer
 // happened.
-bool transportReadOnce (uint64_t lba, uint32_t sectors, uint32_t *outcome, uint32_t *scsiStatus,
-                        uint32_t *shortBy, unsigned *microseconds)
+bool transportOnce (bool writing, uint64_t lba, uint32_t sectors, uint32_t *outcome, uint32_t *scsiStatus,
+                    uint32_t *shortBy, unsigned *microseconds)
 {
 	*outcome = 0xFF;
 	*scsiStatus = 0xFF;
@@ -256,11 +256,14 @@ bool transportReadOnce (uint64_t lba, uint32_t sectors, uint32_t *outcome, uint3
 
 	memset (descriptor, 0, kDescriptorSize);
 	descriptor[0] = 0x01;            // a command
-	descriptor[1] = 0x40;            // data comes from the device
+	// Which way the data goes. The same two bits appear again in the request
+	// descriptor below, and the controller believes whichever of them it
+	// reads first, so both say the same thing or nothing moves.
+	descriptor[1] = writing ? 0x20 : 0x40;
 	descriptor[2] = kLogicalUnit;
 	descriptor[3] = 0;               // task tag: our only slot
 	putBigEndian32 (descriptor + 12, bytes);
-	descriptor[16] = 0x28;           // READ(10)
+	descriptor[16] = writing ? 0x2A : 0x28;   // WRITE(10) or READ(10)
 	descriptor[16 + 2] = uint8_t (lba >> 24);
 	descriptor[16 + 3] = uint8_t (lba >> 16);
 	descriptor[16 + 4] = uint8_t (lba >> 8);
@@ -291,7 +294,7 @@ bool transportReadOnce (uint64_t lba, uint32_t sectors, uint32_t *outcome, uint3
 	// standard rather than the specification's prose, which reads the other
 	// way round for the two packed pairs below.
 	uint32_t *const request = reinterpret_cast<uint32_t *> (gTransport.area + kListOffset);
-	request[0] = 0x10000000U | (2U << 25);   // a storage command, data to the host
+	request[0] = 0x10000000U | ((writing ? 1U : 2U) << 25);   // a storage command, and which way
 	request[1] = 0;
 	request[2] = 0x0F;                       // the controller overwrites this with the outcome
 	request[3] = 0;
@@ -375,7 +378,7 @@ stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination)
 		uint32_t shortBy = 0;
 		unsigned microseconds = 0;
 
-		if (!transportReadOnce (lba, chunk, &outcome, &scsiStatus, &shortBy, &microseconds)) {
+		if (!transportOnce (false, lba, chunk, &outcome, &scsiStatus, &shortBy, &microseconds)) {
 			snprintf (line, sizeof (line),
 			          "UFS: read of %u sectors at %llu failed, outcome %u, status %02x, short by %u",
 			          chunk, (unsigned long long)lba, outcome, scsiStatus, shortBy);
@@ -552,4 +555,85 @@ stallion_ufs_probe (void)
 	          (unsigned long long)first, (unsigned long long)last,
 	          (unsigned long long)(((last - first + 1) * uint64_t (kSectorBytes)) >> 20));
 	report (line);
+}
+
+/*
+ * Ask the bootloader to stop in fastboot the next time this phone starts.
+ *
+ * Every boot of this project has to end somewhere a host can reach, because
+ * there is nobody in the room to hold a button. For a year that came free:
+ * the boot failed, the firmware gave up, and the phone fell into fastboot by
+ * itself. A boot that works does not do that. It runs until the watchdog is
+ * no longer fed, resets, comes back up in this firmware, and boots macOS
+ * again -- forever, invisibly, with no USB on the far side of it.
+ *
+ * Android's bootloader already has the hook for this. One partition, `misc`,
+ * holds a small structure whose first field is a command the bootloader reads
+ * and then clears; `adb reboot bootloader` writes "bootonce-bootloader" into
+ * it, and the next start stops in fastboot. So the kernel writes the same
+ * word before it lets go of the watchdog.
+ *
+ * This is the first thing this project writes to the phone's own disk, so it
+ * is as narrow as it can be made: the partition is found by name and nothing
+ * happens unless the name matched; the sector is read first and only its
+ * first thirty-two bytes are changed; exactly one sector is written, inside
+ * the partition the table named; and every step that can fail says so and
+ * stops. It touches no user data -- `misc` exists for this message and the
+ * bootloader empties it.
+ */
+extern "C" int
+stallion_ufs_request_fastboot (void)
+{
+	static const char kCommand[] = "bootonce-bootloader";
+	uint8_t sector[kSectorBytes];
+	uint64_t first = 0;
+	uint64_t last = 0;
+	char line[200];
+
+	if (!stallion_ufs_find_partition ("misc", &first, &last)) {
+		report ("UFS: no misc partition, so the next boot cannot be asked to stop in fastboot");
+		return 0;
+	}
+	if (first == 0 || last < first) {
+		report ("UFS: the misc partition's place in the table makes no sense; not writing");
+		return 0;
+	}
+	if (!stallion_ufs_read (first, 1, sector)) {
+		report ("UFS: could not read the misc partition, so nothing is written to it");
+		return 0;
+	}
+
+	memset (sector, 0, 32);
+	memcpy (sector, kCommand, sizeof (kCommand) - 1);
+
+	uint32_t outcome = 0;
+	uint32_t scsiStatus = 0;
+	uint32_t shortBy = 0;
+	unsigned microseconds = 0;
+	int written = 0;
+
+	// Started before the lock is taken, the way the read path does it: the
+	// lock is over the transfer area, which the command below fills and the
+	// controller then reads.
+	if (!transportStart (line, sizeof (line))) {
+		report ("UFS: the controller is not ready, so nothing is written");
+		return 0;
+	}
+	IOLockLock (gTransport.lock);
+	memcpy (gTransport.area + kData, sector, kSectorBytes);
+	__asm__ volatile ("dsb sy" ::: "memory");
+	written = transportOnce (true, first, 1, &outcome, &scsiStatus, &shortBy, &microseconds) ? 1 : 0;
+	IOLockUnlock (gTransport.lock);
+
+	if (!written) {
+		snprintf (line, sizeof (line),
+		          "UFS: writing the fastboot request failed, outcome %u, status %02x, short by %u",
+		          outcome, scsiStatus, shortBy);
+		report (line);
+		return 0;
+	}
+	snprintf (line, sizeof (line), "UFS: the next boot will stop in fastboot (misc sector %llu)",
+	          (unsigned long long)first);
+	report (line);
+	return 1;
 }

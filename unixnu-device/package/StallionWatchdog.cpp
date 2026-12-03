@@ -30,6 +30,7 @@
 
 extern "C" {
 boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
+int stallion_ufs_request_fastboot (void);
 void stallion_log_text (const char *text);
 void stallion_watchdog_keep_alive (void);
 }
@@ -102,6 +103,16 @@ feeder (void *, wait_result_t)
 		__asm__ volatile ("dsb sy" ::: "memory");
 		IOSleep (kIntervalMs);
 	}
+	/*
+	 * And the reset has to land somewhere a host can reach. It used to, for
+	 * the wrong reason: the boot failed and the firmware dropped into
+	 * fastboot. A boot that works comes back up in this firmware and starts
+	 * macOS again, so the phone disappears -- which is what happened on the
+	 * first boot to outlive its window. Asking the bootloader to stop in
+	 * fastboot once makes the reset the end of the experiment rather than
+	 * the start of the next one.
+	 */
+	(void)stallion_ufs_request_fastboot ();
 	stallion_log_text ("watchdog: no longer being fed; this phone will reset itself shortly");
 	(void)thread_terminate (current_thread ());
 }
