@@ -43,6 +43,7 @@ class IOMobileFramebuffer : public IOService {
     OSDeclareAbstractStructors(IOMobileFramebuffer)
 public:
     virtual void has_multiple_dcp(bool*, bool*);                                                                                   // 272 0xe7f5
+    virtual void *_pad_273();                                                                                                  // 273  added in 27.3: get_dcp_rolename
     virtual bool supports_write_debug_info();                                                                                      // 273 0x38e1
     virtual IOReturn swapping_client_did_start(IOMobileFramebufferUserClient*) = 0;                                                // 274 0x3833
     virtual IOReturn swapping_client_will_stop(IOMobileFramebufferUserClient*) = 0;                                                // 275 0x8193
@@ -103,8 +104,15 @@ public:
     virtual IOReturn splc_get_brightness(unsigned int*) = 0;                                                                       // 330 0xb980
     virtual IOReturn set_block(task*, unsigned int, unsigned int, unsigned long long const*, unsigned int, unsigned char const*, unsigned long) = 0; // 331 0x769e
     virtual IOReturn get_block(task*, unsigned int, unsigned int, unsigned long long const*, unsigned int, unsigned char*, unsigned long) const = 0; // 332 0x09f0
+    virtual void *_pad_334();                                                                                                  // 334  added in 27.3: abort_block
     virtual IOReturn get_buf_block(task*, unsigned int, unsigned int, unsigned long long const*, unsigned int, unsigned char const*, unsigned long) = 0; // 333 0xd175
+    virtual void *_pad_336();                                                                                                  // 336  added in 27.3: start_task
+    virtual void *_pad_337();                                                                                                  // 337  added in 27.3: abort_task
+    virtual void *_pad_338();                                                                                                  // 338  added in 27.3: check_task_status
+    virtual void *_pad_339();                                                                                                  // 339  added in 27.3: get_block_size
     virtual IOReturn create_gain_map(task*, IOUserClient*, _IOMFBKernGainMap const*, unsigned int*);                               // 334 0xbb4b
+    virtual void *_pad_341();                                                                                                  // 341  added in 27.3: set_gain_map_cap_buffer
+    virtual void *_pad_342();                                                                                                  // 342  added in 27.3: create_lpr_metadata
     virtual IOReturn swap_set_color_matrix(IOMFBColorFixedMatrix*, IOMFBColorMatrixFunction, unsigned int) = 0;                    // 335 0x0df3
     virtual IOReturn set_parameter(IOMFBParameterName, unsigned long long const*, unsigned int) = 0;                               // 336 0x4ee4
     virtual IOReturn setAPIPowerState(unsigned long, IOService*) = 0;                                                              // 337 0x9852
@@ -120,6 +128,7 @@ public:
     virtual IOReturn set_underrun_color(unsigned int) = 0;                                                                         // 347 0x7be2
     virtual IOReturn announce_next_swap_pts(unsigned long long) = 0;                                                               // 348 0x4b1c
     virtual uint64_t get_current_absolute_time() const = 0;                                                                        // 349 0x9562
+    virtual void *_pad_358();                                                                                                  // 358  added in 27.3: get_lpr_frame_timestamp
     virtual IOReturn get_default_surface(task*, unsigned int*) = 0;                                                                // 350 0x7fcc
     virtual IOReturn get_displayed_surface(task*, unsigned int*, unsigned int) = 0;                                                // 351 0x7c09
     virtual IOReturn factory_portal(void*, task*) = 0;                                                                             // 352 0x358b
@@ -128,7 +137,6 @@ public:
     virtual uint32_t display_height() const = 0;                                                                                   // 355 0xffec
     virtual IOReturn get_display_size(unsigned int*, unsigned int*) const = 0;                                                     // 356 0x6594
     virtual IOReturn get_link_quality() = 0;                                                                                       // 357 0xe578
-    virtual void * get_diags_handler();                                                                                            // 358 0x90ea
     virtual uint32_t protection_bits();                                                                                            // 359 0x3ede
     virtual IOReturn check_drm(IOSurface*);                                                                                        // 360 0x6482
     virtual uint32_t global_index() const;                                                                                         // 361 0xe864
@@ -244,10 +252,9 @@ public:
     virtual IOReturn initIOAVHandlerInternalDisplay();                                                                             // 371 0x5558
     virtual void * getDisplayedDataAP() const;                                                                                     // 372 0xd129
     virtual bool is_dual_pipe_config();                                                                                            // 373 0xf7bb
-    virtual IOReturn get_programfifo_blocked_state();                                                                              // 374 0x9422
-    virtual IOReturn set_programfifo_blocked_state(bool);                                                                          // 375 0xfd26
     virtual IOReturn hotPlug_notify(unsigned long long);                                                                           // 376 0x786c
     virtual IOReturn hotPlug_notify_gated(unsigned long long, IOMFB_TiledDisplayInfo*, bool);                                      // 377 0x4e8b
+    virtual void *_pad_384();                                                                                                  // 384  added in 27.3: genlock_error_notify_gated
     virtual bool need_swap_notify();                                                                                               // 378 0x3a25
     virtual IOReturn getTiledDisplayInfo(IOMFB_TiledDisplayInfo*);                                                                 // 379 0x27f6
     virtual void flush_rtps() const;                                                                                               // 380 0x2f7e
@@ -265,6 +272,7 @@ public:
     virtual IOReturn update_bic_gated();                                                                                           // 392 0xd8a8
     virtual IOReturn update_lac_gated();                                                                                           // 393 0xca26
     virtual IOReturn reset_lah_gated();                                                                                            // 394 0x8954
+    virtual void *_pad_402();                                                                                                  // 402  added in 27.3: reset_vsh_comp
     virtual IOReturn test_control_gated(unsigned long long const*, unsigned int);                                                  // 395 0xa4d1
     virtual IOReturn disable_calibration_gated(bool);                                                                              // 396 0xc78f
     virtual IOReturn absolute_time_to_ns(unsigned long long, unsigned long long*) const;                                           // 397 0xab06
@@ -283,6 +291,7 @@ public:
     virtual IOReturn verify_swap_surfaces(IOMFBSwapIORequest*);                                                                    // 410 0x5d73
     virtual IOReturn do_power_state_change_gated();                                                                                // 411 0xb6af
     virtual IOReturn create_default_fb_surface();                                                                                  // 412 0xe2fa
+    virtual void *_pad_421();                                                                                                  // 421  added in 27.3: check_swap_unblocked_gated
     virtual IOReturn deallocate_default_fb_surface();                                                                              // 413 0xab75
     virtual IOReturn get_timing_attributes_gated(IOMFB::RefreshTimingAttributes*, bool) const;                                     // 414 0xdcfc
     virtual IOReturn system_will_sleep();                                                                                          // 415 0xda63
@@ -311,6 +320,7 @@ public:
     virtual IOReturn powerUpDART_gated(bool);                                                                                      // 438 0x226a
     virtual IOReturn display_edr_factor_changed(float);                                                                            // 439 0x3b8d
     virtual IOReturn set_adaptive_sync_params(unsigned int, unsigned int, bool);                                                   // 440 0xaf4c
+    virtual void *_pad_450();                                                                                                  // 450  added in 27.3: set_external_genlock_gated
     virtual IOReturn set_temperature_compensation_state_gated(bool);                                                               // 441 0xfccd
     virtual IOReturn set_daemon_state_gated(bool);                                                                                 // 442 0xd579
     virtual IOReturn set_od_threshold_gated(int);                                                                                  // 443 0xceeb
