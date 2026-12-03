@@ -3,3 +3,13 @@
 Sending 'boot_a' (524 KB)                          OKAY [  0.013s]
 Writing 'boot_a'                                   OKAY [  0.011s]
 Finished. Total time: 0.028s
+outcome: fastboot:2250
+=== recovering to stock Android ===
+Sending 'boot_a' (65536 KB)                        OKAY [  1.570s]
+Writing 'boot_a'                                   OKAY [  0.202s]
+Finished. Total time: 1.775s
+stock restored
+android up
+firmware log:    58642 bytes
+
+done. /Users/abhiram/Documents/pac/pac-os/notes/capture-result.txt
