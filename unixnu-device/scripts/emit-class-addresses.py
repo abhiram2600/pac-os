@@ -70,11 +70,13 @@ def main():
            '\tuint16_t vptrBlend;     // pacda(vtable + 0x10, blend(this, this))',
            '\tconst uint16_t *diversity;   // one per slot, pacia(target, blend(slot, this))',
            '\tconst char *name;       // what the class is called, for a metaclass that has no symbol',
+           '\tuint64_t superClass;    // the kext\'s own pointer to the parent metaclass',
            '};', '']
 
     for name in sys.argv[3:]:
         prefix = '%d%s' % (len(name), name)
         vtable = table.get('__ZTV' + prefix)
+        superClass = table.get('__ZN%s10superClassE' % prefix) or 0
         metaclass = table.get('__ZN%s10gMetaClassE' % prefix)
         meta_ctor = table.get('__ZN%s9MetaClassC2Ev' % prefix)
         ctor = table.get('__ZN%sC2EPK11OSMetaClass' % prefix)
@@ -118,8 +120,8 @@ def main():
             out.append('\t' + ' '.join(row))
         out.append('};')
         out.append('static const struct StallionClass k%s = {' % name)
-        out.append('\t0x%xULL, 0x%xULL, 0x%xULL, %d, %d, 0x%04x, k%sDiversity, "%s"' %
-                   (vtable, metaclass, ctor, size, slots, blend, name, name))
+        out.append('\t0x%xULL, 0x%xULL, 0x%xULL, %d, %d, 0x%04x, k%sDiversity, "%s", 0x%xULL' %
+                   (vtable, metaclass, ctor, size, slots, blend, name, name, superClass))
         out.append('};')
         out.append('')
         print('%-28s vtable 0x%x  %d bytes  %d slots  blend 0x%04x' % (name, vtable, size, slots, blend))

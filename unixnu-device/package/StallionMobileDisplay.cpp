@@ -195,6 +195,60 @@ const void *const kOurs[] = {
  * an object IOKit accepts -- init, attach and start all dispatch through the
  * copied table into the class's own code.
  */
+/*
+ * Put right what a class that was never loaded does not know about itself.
+ *
+ * Nothing here loads kexts: this board calls the code of Apple's drivers
+ * directly, out of a collection that is mapped and never started, so their
+ * static initialisers have never run and their metaclasses are blank where
+ * libkern expects them not to be. Three fields matter so far, and each one
+ * announced itself as a fault in a different place.
+ */
+void
+prepare (const struct StallionClass &which)
+{
+	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
+
+	void **reserved = (void **)(uintptr_t)(which.metaclass + slide + 8);
+	if (*reserved == nullptr) {
+		*reserved = IOMallocZeroData (64);
+	}
+
+	/*
+	 * And its name, for the same reason.
+	 *
+	 * A metaclass keeps the symbol for its class name eighteen bytes in, and
+	 * that too is made when a kext's initialisers run. With it null, the
+	 * first thing to ask a class what it is called walks off a null pointer
+	 * inside strnlen -- which is where the boot after the instance list went.
+	 */
+	const OSSymbol **named = (const OSSymbol **)(uintptr_t)(which.metaclass + slide + 0x18);
+	if (*named == nullptr) {
+		*named = OSSymbol::withCString (which.name);
+	}
+
+	/*
+	 * And which class it descends from.
+	 *
+	 * A metaclass keeps that sixteen bytes in, and it decides what an object
+	 * answers to: a cast to a parent class walks this chain, and a chain that
+	 * stops at the first link means the object is only ever itself. The
+	 * display registered and then could not be found by the name of its own
+	 * base class, which is what that looks like from outside.
+	 *
+	 * The kext knows the answer -- every class keeps a pointer to its parent
+	 * beside its metaclass, and that one is relocated when the collection is
+	 * mapped, whether or not anything ran. So it is simply copied across.
+	 */
+	if (which.superClass != 0) {
+		const void **parent = (const void **)(uintptr_t)(which.metaclass + slide + 0x10);
+
+		if (*parent == nullptr) {
+			*parent = *(const void **)(uintptr_t)(which.superClass + slide);
+		}
+	}
+}
+
 IOService *
 build (const struct StallionClass &which, uint64_t **table)
 {
@@ -258,23 +312,7 @@ build (const struct StallionClass &which, uint64_t **table)
 	 * A zeroed block is what an empty list of instances looks like, so that
 	 * is what it gets.
 	 */
-	void **reserved = (void **)(uintptr_t)(which.metaclass + slide + 8);
-	if (*reserved == nullptr) {
-		*reserved = IOMallocZeroData (64);
-	}
-
-	/*
-	 * And its name, for the same reason.
-	 *
-	 * A metaclass keeps the symbol for its class name eighteen bytes in, and
-	 * that too is made when a kext's initialisers run. With it null, the
-	 * first thing to ask a class what it is called walks off a null pointer
-	 * inside strnlen -- which is where the boot after the instance list went.
-	 */
-	const OSSymbol **named = (const OSSymbol **)(uintptr_t)(which.metaclass + slide + 0x18);
-	if (*named == nullptr) {
-		*named = OSSymbol::withCString (which.name);
-	}
+	prepare (which);
 
 	typedef void (*Construct) (void *, const void *);
 	Construct construct = (Construct)ptrauth_sign_unauthenticated (
@@ -313,6 +351,10 @@ stallion_mobile_display_publish (IOService *platform)
 	 * there is no personality for IOKit to match either. So one is built the
 	 * same way the display is.
 	 */
+	// The base class's metaclass needs the same repairs, because a cast to it
+	// walks through it.
+	prepare (kIOMobileFramebuffer);
+
 	uint64_t *nub_table = nullptr;
 	IOService *nub = build (kAppleARMIODevice, &nub_table);
 	if (nub == nullptr) {
