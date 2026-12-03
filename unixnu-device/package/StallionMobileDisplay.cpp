@@ -237,10 +237,14 @@ build (const struct StallionClass &which, uint64_t **table)
 	 * bookkeeping and sets the vtable pointer to the family's own; the copy
 	 * is put back over it afterwards.
 	 */
+	// Signed with nothing but the key, because that is how this kernel signs
+	// a plain function pointer: nothing in its build turns on discrimination
+	// by type, so a constant of zero is what a call site will check against.
+	// Signing with the type discriminator instead faults on the branch, which
+	// is what the first attempt did.
 	typedef void (*Construct) (void *, const void *);
 	Construct construct = (Construct)ptrauth_sign_unauthenticated (
-		(const void *)(which.constructor + slide), ptrauth_key_asia,
-		ptrauth_function_pointer_type_discriminator (Construct));
+		(const void *)(which.constructor + slide), ptrauth_key_asia, 0);
 	construct (object, (const void *)(which.metaclass + slide));
 
 	*(const void **)object = ptrauth_sign_unauthenticated (
