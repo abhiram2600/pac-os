@@ -45,6 +45,7 @@ int stallion_storage_register (void);
 void stallion_log_text (const char *text);
 bool stallion_publish_root_windows (IOService *provider);
 void stallion_keystore_publish (void);
+void stallion_display_publish (IOService *platform);
 int stallion_root_policies_load (void);
 void stallion_watchdog_keep_alive (void);
 
@@ -269,8 +270,25 @@ stallion_storage_register (void)
 	 * does not, the boot is exactly as it was and the log says nothing new.
 	 */
 	platform->setProperty ("AAPL,boot-display", kOSBooleanTrue);
-	stallion_log_text ("display: platform marked as carrying the boot display");
-	platform->registerService ();
+
+	/*
+	 * And start the driver by hand, because nothing will start it otherwise.
+	 *
+	 * The property alone did nothing: a whole boot with it set, and the
+	 * registry still held no IOFramebuffer, no IOBootFramebuffer, no
+	 * IODisplay. The reason is in the collection's own personalities --
+	 * IOGraphicsFamily on 27.3 publishes three, AppleDisplay,
+	 * AppleBacklightDisplay and IODisplayWrangler, and none of them is
+	 * IOBootFramebuffer. The class is compiled in and has no matching
+	 * dictionary at all, so no amount of marking the platform will make
+	 * IOKit look for it.
+	 *
+	 * It can still be built by name, which is how the keystore above gets
+	 * published, and it needs no hardware: it draws on whatever framebuffer
+	 * the boot left running, which this board has and the console is
+	 * already using. If it starts, this machine has an IOFramebuffer.
+	 */
+	stallion_display_publish (platform);
 
 	if (!stallion_publish_root_windows (platform)) {
 		return 0;
