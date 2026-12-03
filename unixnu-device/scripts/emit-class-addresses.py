@@ -69,6 +69,7 @@ def main():
            '\tuint32_t slots;         // how many virtual slots',
            '\tuint16_t vptrBlend;     // pacda(vtable + 0x10, blend(this, this))',
            '\tconst uint16_t *diversity;   // one per slot, pacia(target, blend(slot, this))',
+           '\tconst char *name;       // what the class is called, for a metaclass that has no symbol',
            '};', '']
 
     for name in sys.argv[3:]:
@@ -117,8 +118,8 @@ def main():
             out.append('\t' + ' '.join(row))
         out.append('};')
         out.append('static const struct StallionClass k%s = {' % name)
-        out.append('\t0x%xULL, 0x%xULL, 0x%xULL, %d, %d, 0x%04x, k%sDiversity' %
-                   (vtable, metaclass, ctor, size, slots, blend, name))
+        out.append('\t0x%xULL, 0x%xULL, 0x%xULL, %d, %d, 0x%04x, k%sDiversity, "%s"' %
+                   (vtable, metaclass, ctor, size, slots, blend, name, name))
         out.append('};')
         out.append('')
         print('%-28s vtable 0x%x  %d bytes  %d slots  blend 0x%04x' % (name, vtable, size, slots, blend))

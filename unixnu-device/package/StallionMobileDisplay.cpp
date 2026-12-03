@@ -28,6 +28,7 @@
  */
 #include <IOKit/IOService.h>
 #include <IOKit/IOLib.h>
+#include <libkern/c++/OSSymbol.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
 
@@ -260,6 +261,19 @@ build (const struct StallionClass &which, uint64_t **table)
 	void **reserved = (void **)(uintptr_t)(which.metaclass + slide + 8);
 	if (*reserved == nullptr) {
 		*reserved = IOMallocZeroData (64);
+	}
+
+	/*
+	 * And its name, for the same reason.
+	 *
+	 * A metaclass keeps the symbol for its class name eighteen bytes in, and
+	 * that too is made when a kext's initialisers run. With it null, the
+	 * first thing to ask a class what it is called walks off a null pointer
+	 * inside strnlen -- which is where the boot after the instance list went.
+	 */
+	const OSSymbol **named = (const OSSymbol **)(uintptr_t)(which.metaclass + slide + 0x18);
+	if (*named == nullptr) {
+		*named = OSSymbol::withCString (which.name);
 	}
 
 	typedef void (*Construct) (void *, const void *);
