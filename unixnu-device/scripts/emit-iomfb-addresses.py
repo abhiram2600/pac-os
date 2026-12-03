@@ -1,5 +1,18 @@
 #!/usr/bin/env python3
-"""emit-iomfb-addresses.py KERNELCACHE OUT.h
+"""emit-iomfb-addresses.py KERNEL OUT.h
+
+Run it against the kernel this board builds -- kernel/kernel.macho -- not
+against the installer's kernelcache. The two hold the same code, but the
+prelinker rebases every kext into this kernel's address space on the way in,
+and only the rebased addresses are the ones that exist at run time. They
+differ in the top twenty-four bits alone (0xfffffe00... becomes
+0xfffffff0...), which is exactly the sort of difference that looks like
+nothing and faults on first use.
+
+A build therefore runs twice the first time: once to produce a kernel to read
+the addresses out of, then again with them. Apple's kexts sit at the same
+places whatever this board's own code does, so the second build settles it.
+
 
 Write down where the display class is, so the driver need not name it.
 
