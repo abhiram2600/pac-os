@@ -98,3 +98,26 @@ not from the legacy class, so the two vtables agree only over the part they
 share: at slot 428 it reads `get_block_size_dcp`, at 463 a destructor thunk,
 at 470 `OSMetaClass::release`, which is a layout that has drifted, not a set
 of names. The nine have to come from the family's own call sites.
+
+### And the second shortcut that does not work
+
+Scanning the family's own code for the call sites of those slots does not
+name them either, not the cheap way. A virtual call is a load of the vtable
+followed by an authenticated branch, so the obvious filter is "a load whose
+immediate is slot times eight, with a `blraa` on the same register just
+after". Run over IOMobileGraphicsFamily that finds almost nothing, and what
+it does find is wrong: the one apparent hit for slot 470, inside
+`swap_wait_gated`, disassembles to `ldr x0, [x22, #0x2108]` then
+`ldr x16, [x0]` -- a vtable call on an object held in a field, not on
+`this`, which only matched because 0x2108 happens to be 1057 times eight.
+
+Without that filter the same scan matches every structure field at the same
+offset -- twenty-four "hits" for one slot, in functions that have nothing to
+do with the display. The one lead worth keeping is slot 320, which the
+loose scan put inside `IOMobileFramebufferUserClient::s_supported_frame_info`
+and which the borrowed driver overrides as `supported_frame_info`; that
+agreement is suggestive and not yet proof.
+
+Naming the nine needs real disassembly with the type of each register
+tracked, not pattern matching. That is the next session's work, and it is
+worth doing properly because everything else here is already in place.
