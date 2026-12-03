@@ -131,7 +131,7 @@ are_timings_enabled (void *)
 uint64_t gOriginal[512];
 
 // Kept for the next question: any slot can be watched this way.
-__attribute__ ((unused)) bool
+bool
 watch_start_hardware (void *self)
 {
 	stallion_log_text ("mobile display: start_hardware, calling the family's");
@@ -276,12 +276,27 @@ stallion_mobile_display_publish (IOService *platform)
 	for (unsigned which = 0; which < sizeof (kIOMFBLegacyPure) / sizeof (kIOMFBLegacyPure[0]); which++) {
 		const uint32_t slot = kIOMFBLegacyPure[which].slot;
 
+		/*
+		 * Stripped first. Taking the address of a function here gives a
+		 * pointer that is already signed, with a discriminator of the
+		 * compiler's choosing; signing that again makes a value that
+		 * authenticates as nothing. The first attempt at watching a slot
+		 * faulted for exactly this reason, branching to a register whose
+		 * contents had been signed twice.
+		 */
 		ours[2 + slot] = (uint64_t)ptrauth_sign_unauthenticated (
-			kOurs[which], ptrauth_key_asia,
+			ptrauth_strip (kOurs[which], ptrauth_key_asia), ptrauth_key_asia,
 			ptrauth_blend_discriminator (&ours[2 + slot],
 			                             kIOMFBLegacyPure[which].diversity));
 	}
-	stallion_log_text ("mobile display: built, with the nine replaced");
+	// And watch start_hardware, which one of the eight refusals is named for.
+	ours[2 + 409] = (uint64_t)ptrauth_sign_unauthenticated (
+		ptrauth_strip ((const void *)&watch_start_hardware, ptrauth_key_asia),
+		ptrauth_key_asia,
+		ptrauth_blend_discriminator (&ours[2 + 409],
+		                             kIOMobileFramebufferLegacy.diversity[409]));
+
+	stallion_log_text ("mobile display: built, with the nine replaced and start_hardware watched");
 
 	if (!service->init ((OSDictionary *)nullptr)) {
 		stallion_log_text ("mobile display: would not initialise");
