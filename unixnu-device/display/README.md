@@ -42,3 +42,23 @@ kernelcache -- `com.apple.iokit.IOMobileGraphicsFamily` is there and
 but every one of those numbers has to be derived again from this
 kernelcache before a line of it can run. That derivation is the work, and
 it is the next thing.
+
+## What this kernelcache says
+
+`scripts/derive-iomfb-abi.py` reads the numbers out of the collection this
+board boots, rather than trusting a comment, and `stallion-iomfb-abi.json` is
+what it found for 27.3, build 26C5035r:
+
+| | 26.5 (25F71), what the sources assume | 27.3 (26C5035r), this board |
+|---|---|---|
+| `IOMobileFramebuffer` | 144 bytes | 144 bytes |
+| `IOMobileFramebufferLegacy` | 6904 bytes | 9120 bytes |
+| virtual slots | 473 | 483 |
+| family UUID | EA3273B7-… | DA9A6E36-FB52-39A1-A395-691666149E16 |
+
+The base class has not moved. The legacy class has grown by 2216 bytes and
+ten slots, which means every offset into it in `DroidVMDisplay.cpp` -- the
+swap queue's head, the drop reasons, the surface pointers, the queue links --
+is wrong here by an unknown amount, and each one has to be found again in
+this family's own code. That is the next piece of work, and this script is
+what will check it.

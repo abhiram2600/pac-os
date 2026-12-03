@@ -1,0 +1,13 @@
+{
+  "classes": {
+    "IOMobileFramebuffer": {
+      "bytes": 144
+    },
+    "IOMobileFramebufferLegacy": {
+      "bytes": 9120,
+      "slots": 483
+    }
+  },
+  "family": "com.apple.iokit.IOMobileGraphicsFamily",
+  "uuid": "DA9A6E36-FB52-39A1-A395-691666149E16"
+}
