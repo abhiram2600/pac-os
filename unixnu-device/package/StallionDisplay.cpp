@@ -23,6 +23,7 @@ extern "C" {
 void stallion_log_text (const char *text);
 void stallion_display_publish (IOService *platform);
 void stallion_mobile_framebuffer_try (IOService *platform);
+void stallion_mobile_display_publish (IOService *platform);
 boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
 }
 
@@ -67,6 +68,7 @@ stallion_display_publish (IOService *platform)
 	stallion_log_text ("display: IOBootFramebuffer started on the firmware's framebuffer");
 
 	stallion_mobile_framebuffer_try (platform);
+	stallion_mobile_display_publish (platform);
 }
 
 /*

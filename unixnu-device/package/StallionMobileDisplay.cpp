@@ -1,23 +1,35 @@
 /*
- * The display macOS will actually look at.
+ * The display macOS will look at, built at run time because it cannot be
+ * linked at compile time.
  *
- * WindowServer is running on this board -- the kernel's own process census
- * says so -- and it ignores the IOFramebuffer published beside it, because
- * macOS 27 on this architecture does not drive IOGraphics. It drives
- * IOMobileFramebuffer, and IOMFB_bics_daemon sitting in that same census is
- * the other half of the proof.
+ * WindowServer is running on this board and ignores the IOFramebuffer beside
+ * it: macOS 27 on this architecture drives IOMobileFramebuffer. The class to
+ * subclass is IOMobileFramebufferLegacy, and subclassing it in the ordinary
+ * way does not work here -- it lives in a kext, everything this board builds
+ * goes into the kernel binary, and the kernel is linked before any kext
+ * exists. A C++ subclass asks the linker for the parent's vtable and every
+ * method it inherits, and none of that is there to give.
  *
- * IOMobileFramebufferLegacy is in this board's kernelcache with every symbol
- * it was built with, 483 virtual slots of which nine are pure. Those nine are
- * the whole of what a concrete display must supply, and they are named three
- * independent ways in display/README.md. This class supplies them, and
- * nothing else yet: the aim of the first version is to exist, attach, start,
- * and be found -- so that what WindowServer does with a display it can see
- * becomes the next thing we learn rather than the next thing we guess.
+ * So the object is made by hand. Everything needed is in the collection and
+ * StallionIOMFBAddresses.h carries it, read out of the kernelcache at build
+ * time rather than written down by anyone:
+ *
+ *   - the vtable's address, and that it has 483 entries,
+ *   - that the class is 9120 bytes,
+ *   - the nine slots left pure, with the diversity each is signed with,
+ *   - and how the constructor signs the object's own vtable pointer.
+ *
+ * At run time the whole collection is slid by one amount, so every address
+ * above needs the same addition, and the kernel knows it.
+ *
+ * The vtable is copied and nine entries are replaced. Copying is safe because
+ * these entries are signed without blending in their own address -- the
+ * generator checks that -- so an entry means the same thing wherever it sits.
  */
-#include "IOMobileFramebufferABI.h"
+#include <IOKit/IOService.h>
 #include <IOKit/IOLib.h>
-#include <IOKit/IOPlatformExpert.h>
+#include <ptrauth.h>
+#include "StallionIOMFBAddresses.h"
 
 extern "C" {
 void stallion_log_text (const char *text);
@@ -25,61 +37,28 @@ void stallion_mobile_display_publish (IOService *platform);
 boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
 }
 
-class StallionMobileDisplay : public IOMobileFramebufferLegacy {
-	OSDeclareDefaultStructors (StallionMobileDisplay)
+// Declared the way the kernel declares it, which is not as C.
+extern vm_offset_t vm_kernel_slide;
 
-public:
-	bool start (IOService *provider) override;
-	void stop (IOService *provider) override;
+namespace {
 
-	/*
-	 * The nine. Every one of them answers in the way that asks for nothing:
-	 * a notification this board does not deliver is accepted and dropped, a
-	 * query it cannot answer says so. The family's own code calls these, so
-	 * the first boot with them is also the first boot that says in what
-	 * order it calls them.
-	 */
-	IOReturn set_notify_tag_mask_gated (IOMFB_NotificationType, IOMFBNotifyRequest *, unsigned int) override;
-	IOReturn supported_frame_info (unsigned int, unsigned int *, char (*)[64], unsigned int *) override;
-	IOReturn factory_portal (void *, task *) override;
-	IOReturn executeFactoryConfigurations_gated () override;
-	IOReturn set_frame_info_notification_state_gated (IOMFBNotifyRequest *, bool) override;
-	IOReturn do_swap_info_notify_gated (IOMFBNotifyRequest *, IOMobileFramebufferLegacy::SwapInfoBlob const *) override;
-	IOReturn notify_swap_done_gated (unsigned int, ::SwapInfoBlob *, unsigned int *, unsigned int) override;
-	IOReturn notify_crc_ready_gated (unsigned int) override;
-	bool are_timings_enabled () const override;
-};
-
-OSDefineMetaClassAndStructors (StallionMobileDisplay, IOMobileFramebufferLegacy)
-
-bool
-StallionMobileDisplay::start (IOService *provider)
-{
-	stallion_log_text ("mobile display: start, calling the family's");
-	if (!IOMobileFramebufferLegacy::start (provider)) {
-		stallion_log_text ("mobile display: the family's start said no");
-		return false;
-	}
-	stallion_log_text ("mobile display: the family's start returned");
-	return true;
-}
-
-void
-StallionMobileDisplay::stop (IOService *provider)
-{
-	stallion_log_text ("mobile display: stop");
-	IOMobileFramebufferLegacy::stop (provider);
-}
-
+/*
+ * The nine. Each answers in the way that asks for nothing further: a
+ * notification this board does not deliver is accepted and dropped, a query
+ * it cannot answer says none. They are plain functions rather than methods
+ * because there is no class here for them to be methods of; the family calls
+ * them through the vtable with the object as the first argument, which is
+ * what a method is.
+ */
 IOReturn
-StallionMobileDisplay::set_notify_tag_mask_gated (IOMFB_NotificationType, IOMFBNotifyRequest *, unsigned int)
+set_notify_tag_mask_gated (void *, uint32_t, void *, unsigned int)
 {
 	stallion_log_text ("mobile display: set_notify_tag_mask_gated");
 	return kIOReturnSuccess;
 }
 
 IOReturn
-StallionMobileDisplay::supported_frame_info (unsigned int, unsigned int *count, char (*)[64], unsigned int *)
+supported_frame_info (void *, unsigned int, unsigned int *count, char (*)[64], unsigned int *)
 {
 	stallion_log_text ("mobile display: supported_frame_info");
 	if (count != nullptr) {
@@ -89,88 +68,127 @@ StallionMobileDisplay::supported_frame_info (unsigned int, unsigned int *count, 
 }
 
 IOReturn
-StallionMobileDisplay::factory_portal (void *, task *)
+factory_portal (void *, void *, void *)
 {
 	stallion_log_text ("mobile display: factory_portal");
 	return kIOReturnUnsupported;
 }
 
 IOReturn
-StallionMobileDisplay::executeFactoryConfigurations_gated ()
+executeFactoryConfigurations_gated (void *)
 {
 	stallion_log_text ("mobile display: executeFactoryConfigurations_gated");
 	return kIOReturnSuccess;
 }
 
 IOReturn
-StallionMobileDisplay::set_frame_info_notification_state_gated (IOMFBNotifyRequest *, bool)
+set_frame_info_notification_state_gated (void *, void *, bool)
 {
 	stallion_log_text ("mobile display: set_frame_info_notification_state_gated");
 	return kIOReturnSuccess;
 }
 
 IOReturn
-StallionMobileDisplay::do_swap_info_notify_gated (IOMFBNotifyRequest *, IOMobileFramebufferLegacy::SwapInfoBlob const *)
+do_swap_info_notify_gated (void *, void *, const void *)
 {
 	return kIOReturnSuccess;
 }
 
 IOReturn
-StallionMobileDisplay::notify_swap_done_gated (unsigned int, ::SwapInfoBlob *, unsigned int *, unsigned int)
+notify_swap_done_gated (void *, unsigned int, void *, unsigned int *, unsigned int)
 {
 	return kIOReturnSuccess;
 }
 
 IOReturn
-StallionMobileDisplay::notify_crc_ready_gated (unsigned int)
+notify_crc_ready_gated (void *, unsigned int)
 {
 	return kIOReturnSuccess;
 }
 
 bool
-StallionMobileDisplay::are_timings_enabled () const
+are_timings_enabled (void *)
 {
 	return true;
 }
 
-/*
- * Publish it below the platform, the way everything else on this board is
- * published, and only when asked for: this is the first time anything here
- * has subclassed a class out of the kernelcache, and a wrong slot is a panic.
- */
+const void *const kOurs[] = {
+	(const void *)&set_notify_tag_mask_gated,
+	(const void *)&supported_frame_info,
+	(const void *)&factory_portal,
+	(const void *)&executeFactoryConfigurations_gated,
+	(const void *)&set_frame_info_notification_state_gated,
+	(const void *)&do_swap_info_notify_gated,
+	(const void *)&notify_swap_done_gated,
+	(const void *)&notify_crc_ready_gated,
+	(const void *)&are_timings_enabled,
+};
+
+}
+
 void
 stallion_mobile_display_publish (IOService *platform)
 {
 	uint32_t asked = 0;
+	char line[160];
 
 	if (platform == nullptr ||
 	    !PE_parse_boot_argn ("iomfb", &asked, sizeof (asked)) || !asked) {
 		return;
 	}
 
-	StallionMobileDisplay *display = new StallionMobileDisplay;
-	if (display == nullptr) {
-		stallion_log_text ("mobile display: would not allocate");
+	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
+	const uint64_t *family = (const uint64_t *)(kIOMFBLegacyVtable + slide);
+	const size_t words = kIOMFBLegacySlots + 2;
+
+	snprintf (line, sizeof (line), "mobile display: slide 0x%llx, family vtable at %p",
+	          (unsigned long long)slide, family);
+	stallion_log_text (line);
+
+	uint64_t *ours = (uint64_t *)IOMallocZeroData (words * sizeof (uint64_t));
+	if (ours == nullptr) {
+		stallion_log_text ("mobile display: no memory for a vtable");
 		return;
 	}
-	if (!display->init (nullptr)) {
-		display->release ();
-		stallion_log_text ("mobile display: would not initialise");
+	memcpy (ours, family, words * sizeof (uint64_t));
+
+	for (unsigned which = 0; which < sizeof (kIOMFBLegacyPure) / sizeof (kIOMFBLegacyPure[0]); which++) {
+		const uint32_t slot = kIOMFBLegacyPure[which].slot;
+		const void *signed_entry = ptrauth_sign_unauthenticated (
+			kOurs[which], ptrauth_key_asia, kIOMFBLegacyPure[which].diversity);
+
+		ours[2 + slot] = (uint64_t)signed_entry;
+	}
+	stallion_log_text ("mobile display: vtable copied and the nine replaced");
+
+	void *object = IOMallocZeroData (kIOMFBLegacyBytes);
+	if (object == nullptr) {
+		IOFreeData (ours, words * sizeof (uint64_t));
+		stallion_log_text ("mobile display: no memory for the object");
 		return;
 	}
-	stallion_log_text ("mobile display: initialised; attaching");
-	if (!display->attach (platform)) {
-		display->release ();
+
+	// The vtable pointer, signed the way this class's constructor signs it.
+	const void *entries = (const void *)&ours[2];
+	*(const void **)object = ptrauth_sign_unauthenticated (
+		entries, ptrauth_key_asda,
+		ptrauth_blend_discriminator (object, kIOMFBLegacyVptrBlend));
+
+	// Its retain count, which the OSObject constructor would otherwise set.
+	*(uint32_t *)((uint8_t *)object + 8) = 1;
+
+	stallion_log_text ("mobile display: object built; attaching");
+
+	IOService *service = (IOService *)object;
+	if (!service->attach (platform)) {
 		stallion_log_text ("mobile display: would not attach");
 		return;
 	}
 	stallion_log_text ("mobile display: attached; starting");
-	if (!display->start (platform)) {
-		display->detach (platform);
-		display->release ();
+	if (!service->start (platform)) {
 		stallion_log_text ("mobile display: would not start");
 		return;
 	}
-	display->registerService ();
+	service->registerService ();
 	stallion_log_text ("mobile display: registered");
 }
