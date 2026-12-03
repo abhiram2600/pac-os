@@ -176,6 +176,11 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # the capture script waits, rather than after it and by hand.
                 "wdfeed=35",
 #
+# The experiment that is expected to panic: build the display class
+# WindowServer wants, which this board cannot yet supply nine of the methods
+# for, and let the panic say which one is asked for first.
+                "iomfb=1",
+#
 # This board has no exclaves -- the secure side of Apple's own application
 # processors -- and launchd's init_exclavekit is a boot task it will not do
 # without: it dies, and launchd ends the boot. Replacing that program the way

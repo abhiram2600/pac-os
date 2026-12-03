@@ -22,6 +22,8 @@
 extern "C" {
 void stallion_log_text (const char *text);
 void stallion_display_publish (IOService *platform);
+void stallion_mobile_framebuffer_try (IOService *platform);
+boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
 }
 
 void
@@ -63,4 +65,76 @@ stallion_display_publish (IOService *platform)
 
 	framebuffer->registerService ();
 	stallion_log_text ("display: IOBootFramebuffer started on the firmware's framebuffer");
+
+	stallion_mobile_framebuffer_try (platform);
+}
+
+/*
+ * And try the one WindowServer actually wants.
+ *
+ * The census settled it: WindowServer is running, it has not opened the
+ * IOFramebuffer above, and IOMFB_bics_daemon is in the process list. macOS 27
+ * on this architecture drives IOMobileFramebuffer, and IOGraphics is not the
+ * road.
+ *
+ * IOMobileFramebufferLegacy is in this kernelcache with 483 virtual slots, of
+ * which nine are pure virtual, and -- this is the useful part -- it has a
+ * working MetaClass::alloc, so it can be built by name like everything else
+ * here. A concrete display is supposed to supply those nine. This does not,
+ * which means that if the family calls one of them the machine panics.
+ *
+ * That is the point. Nothing names those nine: the subclass in this
+ * collection has a different layout, and pattern-matching the call sites
+ * finds false positives. A panic does name one, in its backtrace, at the
+ * moment it is needed and in the order the family needs them. Every boot that
+ * ends this way is one signature identified, and the phone puts itself back
+ * in fastboot afterwards.
+ *
+ * Off unless iomfb=1 is passed, because it is an experiment that is expected
+ * to panic.
+ */
+void
+stallion_mobile_framebuffer_try (IOService *platform)
+{
+	uint32_t asked = 0;
+
+	if (!PE_parse_boot_argn ("iomfb", &asked, sizeof (asked)) || !asked) {
+		return;
+	}
+
+	OSObject *object = OSMetaClass::allocClassWithName ("IOMobileFramebufferLegacy");
+	if (object == nullptr) {
+		stallion_log_text ("display: IOMobileFramebufferLegacy would not allocate");
+		return;
+	}
+
+	IOService *mobile = OSDynamicCast (IOService, object);
+	if (mobile == nullptr) {
+		object->release ();
+		stallion_log_text ("display: IOMobileFramebufferLegacy is not a service");
+		return;
+	}
+
+	stallion_log_text ("display: IOMobileFramebufferLegacy allocated; init next");
+	if (!mobile->init (nullptr)) {
+		mobile->release ();
+		stallion_log_text ("display: IOMobileFramebufferLegacy would not initialise");
+		return;
+	}
+	stallion_log_text ("display: IOMobileFramebufferLegacy initialised; attach next");
+	if (!mobile->attach (platform)) {
+		mobile->release ();
+		stallion_log_text ("display: IOMobileFramebufferLegacy would not attach");
+		return;
+	}
+	stallion_log_text ("display: IOMobileFramebufferLegacy attached; start next");
+	if (!mobile->start (platform)) {
+		mobile->detach (platform);
+		mobile->release ();
+		stallion_log_text ("display: IOMobileFramebufferLegacy would not start");
+		return;
+	}
+	stallion_log_text ("display: IOMobileFramebufferLegacy started");
+	mobile->registerService ();
+	stallion_log_text ("display: IOMobileFramebufferLegacy registered");
 }
