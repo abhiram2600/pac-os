@@ -19,6 +19,7 @@ static const struct StallionIOMFBSlot kIOMFBLegacyPure[] = {
 struct StallionClass {
 	uint64_t vtable;        // its first entry is at vtable + 0x10
 	uint64_t metaclass;
+	uint64_t constructor;   // (this, metaclass): does the bookkeeping a class expects
 	uint32_t bytes;         // how large an instance is
 	uint32_t slots;         // how many virtual slots
 	uint16_t vptrBlend;     // pacda(vtable + 0x10, blend(this, this))
@@ -89,7 +90,7 @@ static const uint16_t kIOMobileFramebufferLegacyDiversity[483] = {
 	0x106a, 0xf761, 0xc09c,
 };
 static const struct StallionClass kIOMobileFramebufferLegacy = {
-	0xfffffff0086232b8ULL, 0xfffffff00cc2cdf0ULL, 9120, 483, 0xcda1, kIOMobileFramebufferLegacyDiversity
+	0xfffffff0086232b8ULL, 0xfffffff00cc2cdf0ULL, 0xfffffff00ac244b4ULL, 9120, 483, 0xcda1, kIOMobileFramebufferLegacyDiversity
 };
 
 static const uint16_t kAppleARMIODeviceDiversity[289] = {
@@ -132,6 +133,6 @@ static const uint16_t kAppleARMIODeviceDiversity[289] = {
 	0x2bd3,
 };
 static const struct StallionClass kAppleARMIODevice = {
-	0xfffffff007f98d78ULL, 0xfffffff00cb10c00ULL, 264, 289, 0xcda1, kAppleARMIODeviceDiversity
+	0xfffffff007f98d78ULL, 0xfffffff00cb10c00ULL, 0xfffffff008cbb344ULL, 264, 289, 0xcda1, kAppleARMIODeviceDiversity
 };
 

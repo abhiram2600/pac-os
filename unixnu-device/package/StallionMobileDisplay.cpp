@@ -221,10 +221,31 @@ build (const struct StallionClass &which, uint64_t **table)
 		IOFreeData (ours, words * sizeof (uint64_t));
 		return nullptr;
 	}
+
+	/*
+	 * Let the class's own constructor run on it.
+	 *
+	 * Setting the vtable pointer and a retain count by hand is enough to make
+	 * IOKit accept the object, and not enough to make libkern happy: a class
+	 * counts its instances, and an object that was never constructed is never
+	 * counted. The first boot where the display actually started ended in
+	 * OSMetaClass::addInstance with a null class pointer, a little while
+	 * after it registered.
+	 *
+	 * The constructor is a function at a known address taking the object and
+	 * its metaclass, and both are in the generated header. It does the
+	 * bookkeeping and sets the vtable pointer to the family's own; the copy
+	 * is put back over it afterwards.
+	 */
+	typedef void (*Construct) (void *, const void *);
+	Construct construct = (Construct)ptrauth_sign_unauthenticated (
+		(const void *)(which.constructor + slide), ptrauth_key_asia,
+		ptrauth_function_pointer_type_discriminator (Construct));
+	construct (object, (const void *)(which.metaclass + slide));
+
 	*(const void **)object = ptrauth_sign_unauthenticated (
 		(const void *)&ours[2], ptrauth_key_asda,
 		ptrauth_blend_discriminator (object, which.vptrBlend));
-	*(uint32_t *)((uint8_t *)object + 8) = 1;
 
 	*table = ours;
 	return (IOService *)object;

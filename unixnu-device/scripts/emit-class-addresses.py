@@ -64,6 +64,7 @@ def main():
            'struct StallionClass {',
            '\tuint64_t vtable;        // its first entry is at vtable + 0x10',
            '\tuint64_t metaclass;',
+           '\tuint64_t constructor;   // (this, metaclass): does the bookkeeping a class expects',
            '\tuint32_t bytes;         // how large an instance is',
            '\tuint32_t slots;         // how many virtual slots',
            '\tuint16_t vptrBlend;     // pacda(vtable + 0x10, blend(this, this))',
@@ -116,8 +117,8 @@ def main():
             out.append('\t' + ' '.join(row))
         out.append('};')
         out.append('static const struct StallionClass k%s = {' % name)
-        out.append('\t0x%xULL, 0x%xULL, %d, %d, 0x%04x, k%sDiversity' %
-                   (vtable, metaclass, size, slots, blend, name))
+        out.append('\t0x%xULL, 0x%xULL, 0x%xULL, %d, %d, 0x%04x, k%sDiversity' %
+                   (vtable, metaclass, ctor, size, slots, blend, name))
         out.append('};')
         out.append('')
         print('%-28s vtable 0x%x  %d bytes  %d slots  blend 0x%04x' % (name, vtable, size, slots, blend))
