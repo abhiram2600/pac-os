@@ -87,3 +87,14 @@ They sit beside `set_notify_tag_mask` and `resend_notify_tag_mask_gated`,
 `finfo_support_io_shared_queue` and `reprogramDisplayWithDummySwap_gated`,
 and `set_api_power_state_gated`. Their signatures are the next thing to
 pin down, by reading the family's own calls to them.
+
+### What did not work, so nobody tries it twice
+
+The obvious shortcut for naming those nine is to find another concrete
+subclass in the same collection and read what it puts in the same slots.
+There is one -- `IOMobileFramebufferAP`, in IOMobileGraphicsFamily-DCP --
+and it does not answer the question. It derives from `IOMobileFramebuffer`,
+not from the legacy class, so the two vtables agree only over the part they
+share: at slot 428 it reads `get_block_size_dcp`, at 463 a destructor thunk,
+at 470 `OSMetaClass::release`, which is a layout that has drifted, not a set
+of names. The nine have to come from the family's own call sites.
