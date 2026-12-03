@@ -223,3 +223,37 @@ The ten additions are the work of adapting the header: `get_dcp_rolename`,
 `get_diags_handler`, `get_programfifo_blocked_state` and
 `set_programfifo_blocked_state` come out. With those edits the header
 describes this board's class, and the driver can be written against it.
+
+## The driver compiles; it cannot be linked where it is
+
+`package/StallionMobileDisplay.cpp` subclasses `IOMobileFramebufferLegacy`
+against the adapted header and supplies all nine methods. It compiles --
+which is itself the proof that the header is right, because a wrong slot
+count or a wrong signature is a compile error here, and there is none.
+
+It does not link. The parent class lives in IOMobileGraphicsFamily, a kext,
+and everything this board builds goes into the kernel binary itself, which
+is linked before any kext exists. The linker asks for what a subclass always
+needs -- the parent's vtable, and every method its own vtable inherits:
+`get_current_absolute_time`, `async_swap_supported`,
+`get_timing_attributes_gated`, `swapWillChangeDisplayedData` and the rest --
+and none of them is there. Kexts bind to the kernel, never the other way
+round, so no amount of linker argument fixes this, and `emit_prelink.py`
+roots existing bundles from Apple's collection but has no way to add a new
+one.
+
+So the class has to be built without naming anything in that kext at compile
+time:
+
+1. The addresses are known. The vtable is at 0x8623_2b8 in the collection,
+   the class is 9120 bytes, and every slot is named in
+   `stallion-iomfb-vtable.txt`. A build step can emit them as constants.
+2. At run time the kernel is slid, and the slide is one subtraction away --
+   a symbol whose link address and run address are both known.
+3. The object is then that many zeroed bytes with a vtable of its own: a copy
+   of the family's 483 entries with nine replaced.
+4. The entries are signed pointers, and the discriminators are already in the
+   header -- the hexadecimal beside each slot, which is what they are for.
+
+That is the next piece. The driver file stays as it is, out of the build
+until it has a way to be loaded, because it is correct and only misplaced.
