@@ -247,6 +247,27 @@ prepare (const struct StallionClass &which)
 			*parent = *(const void **)(uintptr_t)(which.superClass + slide);
 		}
 	}
+
+	/*
+	 * And every class above it, as far as the chain goes.
+	 *
+	 * Counting an instance is not done for one class: addInstance calls
+	 * itself on the parent, and on its parent, up to the root. Linking the
+	 * chain therefore moved the fault rather than removing it -- the same
+	 * instruction, but reached from inside addInstance itself. Every
+	 * ancestor that came out of an unstarted kext needs the same empty list,
+	 * and the ones that came out of the kernel already have one, so the walk
+	 * stops making changes of its own accord.
+	 */
+	uint8_t *above = *(uint8_t **)(uintptr_t)(which.metaclass + slide + 0x10);
+	for (unsigned depth = 0; above != nullptr && depth < 16; depth++) {
+		void **list = (void **)(above + 8);
+
+		if (*list == nullptr) {
+			*list = IOMallocZeroData (64);
+		}
+		above = *(uint8_t **)(above + 0x10);
+	}
 }
 
 IOService *
