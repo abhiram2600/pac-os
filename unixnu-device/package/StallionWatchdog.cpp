@@ -134,6 +134,32 @@ feeder (void *, wait_result_t)
 	const uint32_t allowed = feeds_allowed ();
 
 	for (uint32_t fed = 0; fed < allowed; fed++) {
+		/*
+		 * A minute in, say whether this machine has a screen as far as
+		 * IOKit is concerned. Marking the platform with AAPL,boot-display
+		 * was meant to bring IOBootFramebuffer out of IOGraphicsFamily,
+		 * and a driver that attaches says nothing in the log, so the only
+		 * way to know is to look in the registry and report what is there.
+		 */
+		if (fed == 4) {
+			static const char *const wanted[] = {
+				"IOFramebuffer", "IOBootFramebuffer", "IOMobileFramebuffer", "IODisplay"
+			};
+			char line[160];
+
+			for (unsigned which = 0; which < 4; which++) {
+				OSDictionary *match = IOService::serviceMatching (wanted[which]);
+				IOService *found = match ? IOService::copyMatchingService (match) : nullptr;
+
+				snprintf (line, sizeof (line), "display: %s is %s",
+				          wanted[which], found ? "present" : "not in the registry");
+				stallion_log_text (line);
+				if (found) {
+					found->release ();
+				}
+			}
+		}
+
 		*reinterpret_cast<volatile uint32_t *> (gWatchdog + kCountRegister) = kReload;
 		__asm__ volatile ("dsb sy" ::: "memory");
 		IOSleep (kIntervalMs);
