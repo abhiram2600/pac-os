@@ -27,9 +27,11 @@
 #include <IOKit/IOLib.h>
 #include <kern/thread.h>
 #include <stdint.h>
+#include <string.h>
 
 extern "C" {
 boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
+void proc_name (int pid, char *buf, int size);
 int stallion_ufs_request_fastboot (void);
 void stallion_log_text (const char *text);
 void stallion_watchdog_keep_alive (void);
@@ -141,6 +143,43 @@ feeder (void *, wait_result_t)
 		 * and a driver that attaches says nothing in the log, so the only
 		 * way to know is to look in the registry and report what is there.
 		 */
+		/*
+		 * What is running, three times over the boot.
+		 *
+		 * Userspace stops talking to the console the moment logd starts,
+		 * and logd's own files live on a volume made of memory that the
+		 * reset takes with it, so from about ninety seconds in there is no
+		 * record of what the system is doing. The kernel can still see the
+		 * processes, though, and their names are the whole answer to how
+		 * far the boot gets: WindowServer and loginwindow are on-demand
+		 * jobs, so whether they are there says whether anything has asked
+		 * for a screen yet.
+		 */
+		if (fed == 8 || fed == 40 || fed == 100) {
+			char line[200];
+			size_t used = 0;
+			unsigned seen = 0;
+
+			used = scnprintf (line, sizeof (line), "census at %u min:", (fed * kIntervalMs) / 60000);
+			for (int pid = 1; pid < 900; pid++) {
+				char name[32] = {};
+
+				proc_name (pid, name, sizeof (name));
+				if (name[0] == 0) {
+					continue;
+				}
+				seen++;
+				if (used + strlen (name) + 2 >= sizeof (line)) {
+					stallion_log_text (line);
+					used = scnprintf (line, sizeof (line), "census:");
+				}
+				used += scnprintf (line + used, sizeof (line) - used, " %s", name);
+			}
+			stallion_log_text (line);
+			snprintf (line, sizeof (line), "census: %u processes", seen);
+			stallion_log_text (line);
+		}
+
 		if (fed == 4) {
 			static const char *const wanted[] = {
 				"IOFramebuffer", "IOBootFramebuffer", "IOMobileFramebuffer", "IODisplay",
