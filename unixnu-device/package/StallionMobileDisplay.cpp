@@ -29,7 +29,7 @@
 #include <IOKit/IOService.h>
 #include <IOKit/IOLib.h>
 #include <ptrauth.h>
-#include "StallionIOMFBAddresses.h"
+#include "StallionClasses.h"
 
 extern "C" {
 void stallion_log_text (const char *text);
@@ -128,7 +128,7 @@ are_timings_enabled (void *)
  * in one of the eight refusals, and a board with no display hardware is
  * exactly what it would refuse.
  */
-uint64_t gOriginal[kIOMFBLegacySlots];
+uint64_t gOriginal[512];
 
 // Kept for the next question: any slot can be watched this way.
 __attribute__ ((unused)) bool
@@ -158,66 +158,119 @@ const void *const kOurs[] = {
 
 }
 
+/*
+ * Build one object of a class out of the collection.
+ *
+ * The same four steps for any of them: copy the vtable and sign every entry
+ * again for where it now sits, allocate the bytes the class is, sign the
+ * first word the way the class's constructor does, and set the retain count
+ * the OSObject constructor would have set. What comes back is an object
+ * IOKit will accept -- init, attach and start all dispatch through the copied
+ * table into the class's own code.
+ *
+ * The table of originals is kept so that a slot can be watched later.
+ */
+/*
+ * Build one object of a class out of the collection.
+ *
+ * The same four steps whichever class it is: copy the vtable and sign every
+ * entry again for where it now sits, allocate the bytes the class is, sign
+ * the first word the way that class's constructor signs it, and set the
+ * retain count its OSObject constructor would have set. What comes back is
+ * an object IOKit accepts -- init, attach and start all dispatch through the
+ * copied table into the class's own code.
+ */
+IOService *
+build (const struct StallionClass &which, uint64_t **table)
+{
+	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
+	const uint64_t *family = (const uint64_t *)(which.vtable + slide);
+	const size_t words = which.slots + 2;
+
+	uint64_t *ours = (uint64_t *)IOMallocZeroData (words * sizeof (uint64_t));
+	if (ours == nullptr) {
+		return nullptr;
+	}
+	ours[0] = family[0];
+	ours[1] = family[1];
+	for (uint32_t slot = 0; slot < which.slots; slot++) {
+		ours[2 + slot] = (uint64_t)ptrauth_auth_and_resign (
+			(const void *)family[2 + slot],
+			ptrauth_key_asia,
+			ptrauth_blend_discriminator (&family[2 + slot], which.diversity[slot]),
+			ptrauth_key_asia,
+			ptrauth_blend_discriminator (&ours[2 + slot], which.diversity[slot]));
+	}
+
+	void *object = IOMallocZeroData (which.bytes);
+	if (object == nullptr) {
+		IOFreeData (ours, words * sizeof (uint64_t));
+		return nullptr;
+	}
+	*(const void **)object = ptrauth_sign_unauthenticated (
+		(const void *)&ours[2], ptrauth_key_asda,
+		ptrauth_blend_discriminator (object, which.vptrBlend));
+	*(uint32_t *)((uint8_t *)object + 8) = 1;
+
+	*table = ours;
+	return (IOService *)object;
+}
+
 void
 stallion_mobile_display_publish (IOService *platform)
 {
 	uint32_t asked = 0;
-	char line[160];
 
 	if (platform == nullptr ||
 	    !PE_parse_boot_argn ("iomfb", &asked, sizeof (asked)) || !asked) {
 		return;
 	}
 
-	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
-	const uint64_t *family = (const uint64_t *)(kIOMFBLegacyVtable + slide);
-	const size_t words = kIOMFBLegacySlots + 2;
-
-	snprintf (line, sizeof (line), "mobile display: slide 0x%llx, family vtable at %p",
-	          (unsigned long long)slide, family);
-	stallion_log_text (line);
-
-	uint64_t *ours = (uint64_t *)IOMallocZeroData (words * sizeof (uint64_t));
-	if (ours == nullptr) {
-		stallion_log_text ("mobile display: no memory for a vtable");
+	/*
+	 * The provider first.
+	 *
+	 * The display refuses outright unless what it hangs off is an
+	 * AppleARMIODevice -- it says so, in its own words:
+	 *
+	 *   IOMobileFramebufferLegacy::start(IOService *): provider was not
+	 *   AppleARMIODevice.
+	 *
+	 * and this board has none. Apple's platform expert makes one per node of
+	 * an arm-io tree, programmatically, and this board brings its own expert;
+	 * there is no personality for IOKit to match either. So one is built the
+	 * same way the display is.
+	 */
+	uint64_t *nub_table = nullptr;
+	IOService *nub = build (kAppleARMIODevice, &nub_table);
+	if (nub == nullptr) {
+		stallion_log_text ("mobile display: could not build an AppleARMIODevice");
 		return;
 	}
-	// The first two words are the offset-to-top and the type information,
-	// neither of which is a signed pointer.
-	ours[0] = family[0];
-	ours[1] = family[1];
+	if (!nub->init ((OSDictionary *)nullptr)) {
+		stallion_log_text ("mobile display: the AppleARMIODevice would not initialise");
+		return;
+	}
+	nub->setName ("display");
+	if (!nub->attach (platform)) {
+		stallion_log_text ("mobile display: the AppleARMIODevice would not attach");
+		return;
+	}
+	nub->registerService ();
+	stallion_log_text ("mobile display: an AppleARMIODevice stands below the platform");
 
-	/*
-	 * Every entry has to be signed again, because every entry is signed
-	 * against the address it sits at -- bit 48 of each one says so, and it is
-	 * set on all 483. A copied table is 483 pointers that are each wrong by
-	 * the distance the table moved, and the first virtual call on it faults.
-	 * Which it did: a PAC failure with the IA key, branching through the
-	 * vtable, on the first attach.
-	 *
-	 * So each is authenticated where it was and signed for where it now is.
-	 * The target never has to be known in the clear.
-	 */
-	for (uint32_t slot = 0; slot < kIOMFBLegacySlots; slot++) {
-		const uint64_t was = (uint64_t)ptrauth_blend_discriminator (
-			&family[2 + slot], kIOMFBLegacyDiversity[slot]);
-		const uint64_t now = (uint64_t)ptrauth_blend_discriminator (
-			&ours[2 + slot], kIOMFBLegacyDiversity[slot]);
-
-		ours[2 + slot] = (uint64_t)ptrauth_auth_and_resign (
-			(const void *)family[2 + slot], ptrauth_key_asia, was,
-			ptrauth_key_asia, now);
+	uint64_t *ours = nullptr;
+	IOService *service = build (kIOMobileFramebufferLegacy, &ours);
+	if (service == nullptr) {
+		stallion_log_text ("mobile display: could not build the display");
+		return;
 	}
 
-	/*
-	 * Keep the originals in the clear, so a watcher can call them. Each is
-	 * authenticated out of our own copy, where it is signed against the slot
-	 * it sits in.
-	 */
-	for (uint32_t slot = 0; slot < kIOMFBLegacySlots; slot++) {
+	// Keep the originals, so a slot can be watched when something refuses.
+	for (uint32_t slot = 0; slot < kIOMobileFramebufferLegacy.slots; slot++) {
 		gOriginal[slot] = (uint64_t)ptrauth_auth_function (
 			(const void *)ours[2 + slot], ptrauth_key_asia,
-			ptrauth_blend_discriminator (&ours[2 + slot], kIOMFBLegacyDiversity[slot]));
+			ptrauth_blend_discriminator (&ours[2 + slot],
+			                             kIOMobileFramebufferLegacy.diversity[slot]));
 	}
 
 	for (unsigned which = 0; which < sizeof (kIOMFBLegacyPure) / sizeof (kIOMFBLegacyPure[0]); which++) {
@@ -228,49 +281,19 @@ stallion_mobile_display_publish (IOService *platform)
 			ptrauth_blend_discriminator (&ours[2 + slot],
 			                             kIOMFBLegacyPure[which].diversity));
 	}
-	stallion_log_text ("mobile display: vtable copied and the nine replaced");
+	stallion_log_text ("mobile display: built, with the nine replaced");
 
-	void *object = IOMallocZeroData (kIOMFBLegacyBytes);
-	if (object == nullptr) {
-		IOFreeData (ours, words * sizeof (uint64_t));
-		stallion_log_text ("mobile display: no memory for the object");
-		return;
-	}
-
-	// The vtable pointer, signed the way this class's constructor signs it.
-	const void *entries = (const void *)&ours[2];
-	*(const void **)object = ptrauth_sign_unauthenticated (
-		entries, ptrauth_key_asda,
-		ptrauth_blend_discriminator (object, kIOMFBLegacyVptrBlend));
-
-	// Its retain count, which the OSObject constructor would otherwise set.
-	*(uint32_t *)((uint8_t *)object + 8) = 1;
-
-	stallion_log_text ("mobile display: object built; initialising");
-
-	/*
-	 * And it has to be initialised before it is anything.
-	 *
-	 * Zeroed memory with a vtable is not yet an IORegistryEntry: there is no
-	 * property table, no name, none of what attach walks. The first attempt
-	 * went straight to attach and took a data abort inside it, which is what
-	 * reading those fields from zeroes looks like. init is a virtual call
-	 * like any other and now dispatches through the table into the family's
-	 * own.
-	 */
-	IOService *service = (IOService *)object;
 	if (!service->init ((OSDictionary *)nullptr)) {
 		stallion_log_text ("mobile display: would not initialise");
 		return;
 	}
-	stallion_log_text ("mobile display: initialised; attaching");
-	if (!service->attach (platform)) {
+	stallion_log_text ("mobile display: initialised; attaching to the nub");
+	if (!service->attach (nub)) {
 		stallion_log_text ("mobile display: would not attach");
 		return;
 	}
 	stallion_log_text ("mobile display: attached; starting");
-
-	if (!service->start (platform)) {
+	if (!service->start (nub)) {
 		stallion_log_text ("mobile display: would not start");
 		return;
 	}

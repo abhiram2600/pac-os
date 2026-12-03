@@ -3,6 +3,19 @@
 #pragma once
 #include <stdint.h>
 
+struct StallionIOMFBSlot { uint32_t slot; uint16_t diversity; const char *name; };
+static const struct StallionIOMFBSlot kIOMFBLegacyPure[] = {
+	{ 318, 0xd5cf, "set_notify_tag_mask_gated" },
+	{ 320, 0x7dc3, "supported_frame_info" },
+	{ 361, 0xf329, "factory_portal" },
+	{ 362, 0xcd03, "executeFactoryConfigurations_gated" },
+	{ 428, 0x795c, "set_frame_info_notification_state_gated" },
+	{ 429, 0xa688, "do_swap_info_notify_gated" },
+	{ 462, 0x13ff, "notify_swap_done_gated" },
+	{ 463, 0x0122, "notify_crc_ready_gated" },
+	{ 470, 0x1a07, "are_timings_enabled" },
+};
+
 struct StallionClass {
 	uint64_t vtable;        // its first entry is at vtable + 0x10
 	uint64_t metaclass;
