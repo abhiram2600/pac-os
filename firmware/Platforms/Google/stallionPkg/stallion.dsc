@@ -103,12 +103,25 @@
   #   [DECON] Display 1st window(5) xres(1080) yres(2424)
   gSiliciumPkgTokenSpaceGuid.PcdFrameBufferHeight|2424
 
-  # Draw every pixel three times over. The console font is a fixed 8 by 19
-  # bitmap, so at this panel's density a character is about a millimetre tall
-  # and the whole console sits in a small box in the middle of the screen.
-  # Three gives characters about 24 by 57 real pixels, and 45 columns by 42
-  # rows, which fills the width exactly.
-  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferScale|3
+  # One, which means the panel is described as what it is.
+  #
+  # Three was for this firmware's own console: the font is a fixed 8 by 19
+  # bitmap and at this density a character is about a millimetre tall, so
+  # every pixel was drawn as a three by three square and the menu became
+  # readable. The cost was that the graphics protocol then reported a 360 by
+  # 808 screen with a 1440-byte row, and the scaling lives in the blit path,
+  # which only this firmware's own drawing goes through.
+  #
+  # macOS does not go through it. The kernel takes the base address and the
+  # geometry it is handed and writes to the memory directly, so its rows were
+  # a third of the real width and three of them landed side by side in every
+  # physical row: the band of tripled, squashed text across the top of the
+  # panel, which is all anyone has ever seen of this system running.
+  #
+  # So the lie stops. This firmware's menu is small again, which matters to
+  # nobody, and macOS draws across the whole screen, which is the only way
+  # anyone can look at it.
+  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferScale|1
 
   gSiliciumPkgTokenSpaceGuid.PcdFrameBufferColorDepth|32
 

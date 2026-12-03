@@ -3,3 +3,4 @@ firmware/Build/
 firmware/Conf/
 *.pyc
 __pycache__/
+firmware/.venv/
