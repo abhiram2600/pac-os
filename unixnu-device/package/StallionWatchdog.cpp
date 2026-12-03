@@ -105,7 +105,11 @@ stallion_ask_bootloader_to_stop (void)
 {
 	constexpr uint64_t kPrivilegedRegisterCall = 0x82000504ULL;
 	constexpr uint64_t kWrite                  = 1;
-	constexpr uint64_t kRebootCommand          = 0x18060000ULL + 0x810;
+	// PMU_ALIVE on this phone, from its own vendor_kernel_boot device tree:
+	//   pmu_system_controller: system-controller@15460000
+	//   pixel-reboot { syscon = <&pmu>; reboot-cmd-offset = <0x810>; }
+	// which is the same block the firmware ungates the watchdog in.
+	constexpr uint64_t kRebootCommand          = 0x15460000ULL + 0x810;
 	constexpr uint64_t kStopInBootloader       = 0xFC;
 
 	register uint64_t x0 __asm__ ("x0") = kPrivilegedRegisterCall;
@@ -140,13 +144,13 @@ feeder (void *, wait_result_t)
 	 * Two ways of asking, because the first one is standard Android and the
 	 * second one is what this phone actually reads. The bootloader on a
 	 * Pixel takes its reboot reason from one register in the always-on power
-	 * management block -- 0xFC there means "stop in the bootloader" -- and
+	 * management block at 0x15460000 -- 0xFC there means "stop in the
+	 * bootloader" -- and
 	 * that register cannot be stored to directly from here: it is owned by
 	 * EL3, and the firmware already reaches it through the same call to set
-	 * the watchdog's own bits. The numbers are Google's: PMU_ALIVE at
-	 * 0x18060000 with the command at 0x810, from this phone's own device
-	 * tree, and REBOOT_MODE_BOOTLOADER = 0xFC from the kernel module that
-	 * writes it.
+	 * the watchdog's own bits. The numbers are Google's: the command sits at
+	 * 0x810 in that block, from this phone's own device tree, and
+	 * REBOOT_MODE_BOOTLOADER = 0xFC from the kernel module that writes it.
 	 *
 	 * It used to land there for the wrong reason: the boot failed and the
 	 * firmware dropped into fastboot. A boot that works comes back up in
