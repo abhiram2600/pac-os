@@ -112,6 +112,38 @@ are_timings_enabled (void *)
 	return true;
 }
 
+/*
+ * And a way to watch the family's own methods.
+ *
+ * start returns false and says why only through setBootFailure, whose
+ * message the family will print on request -- but the request is a boot
+ * argument it reads through iomfb_parse_boot_argn, which begins by asking
+ * whether a debugger is allowed and gives up when the answer is no, as it is
+ * here. So the message cannot be asked for.
+ *
+ * The vtable is ours, though. Any slot can be replaced with something that
+ * says it was called and then calls what was there, which turns the question
+ * from "why did start fail" into "which of the things start does was the
+ * last one to run". start_hardware is the first worth watching: it is named
+ * in one of the eight refusals, and a board with no display hardware is
+ * exactly what it would refuse.
+ */
+uint64_t gOriginal[kIOMFBLegacySlots];
+
+bool
+watch_start_hardware (void *self)
+{
+	stallion_log_text ("mobile display: start_hardware, calling the family's");
+
+	const uint64_t entry = gOriginal[409];
+	bool (*original) (void *) = (bool (*)(void *))entry;
+	const bool answer = original (self);
+
+	stallion_log_text (answer ? "mobile display: start_hardware said yes"
+	                          : "mobile display: start_hardware said no");
+	return answer;
+}
+
 const void *const kOurs[] = {
 	(const void *)&set_notify_tag_mask_gated,
 	(const void *)&supported_frame_info,
@@ -176,6 +208,22 @@ stallion_mobile_display_publish (IOService *platform)
 			(const void *)family[2 + slot], ptrauth_key_asia, was,
 			ptrauth_key_asia, now);
 	}
+
+	/*
+	 * Keep the originals in the clear, so a watcher can call them. Each is
+	 * authenticated out of our own copy, where it is signed against the slot
+	 * it sits in.
+	 */
+	for (uint32_t slot = 0; slot < kIOMFBLegacySlots; slot++) {
+		gOriginal[slot] = (uint64_t)ptrauth_auth_function (
+			(const void *)ours[2 + slot], ptrauth_key_asia,
+			ptrauth_blend_discriminator (&ours[2 + slot], kIOMFBLegacyDiversity[slot]));
+	}
+
+	// And watch start_hardware, which one of the eight refusals is named for.
+	ours[2 + 409] = (uint64_t)ptrauth_sign_unauthenticated (
+		(const void *)&watch_start_hardware, ptrauth_key_asia,
+		ptrauth_blend_discriminator (&ours[2 + 409], kIOMFBLegacyDiversity[409]));
 
 	for (unsigned which = 0; which < sizeof (kIOMFBLegacyPure) / sizeof (kIOMFBLegacyPure[0]); which++) {
 		const uint32_t slot = kIOMFBLegacyPure[which].slot;
