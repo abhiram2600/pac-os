@@ -1,0 +1,44 @@
+# Giving macOS a screen
+
+The kernel's own console now covers the panel, which is how anyone looking at
+the phone can tell the system is alive. It is still only a console. macOS
+shows a desktop when WindowServer finds a display, and WindowServer finds a
+display when the kernel publishes an `IOMobileFramebuffer`.
+
+Nothing here is written yet. These are the parts that exist already, put in
+one place with what is known about fitting them to this board.
+
+## What is here
+
+`DroidVMDisplay.cpp` and `IOMobileFramebufferABI.h` are from
+Droid-VM/macOS-DroidVM at 031c35a57c89946977e51a1d64e009062faaed19, the two
+files the Snapdragon port names in `config/macos26-gop-reference.json`,
+fetched at the paths it gives and matching the SHA-256 it pins:
+
+    DroidVMDisplay.cpp        050ae69eec6f0340c4f3659285dfb16fce13058648a044f9149b89d40344bcac
+    IOMobileFramebufferABI.h  842d3c100e799cd96d4334ca58bea6065de2d0c87a4f6e872ae2f4ed8b47bc8f
+
+`gop_scanout.h` and `gop_layers.h` are the Snapdragon port's own, from
+`platform/sheng/macos26/display/`, beside the patch that turns the
+paravirtual display into a scanout of the framebuffer the firmware set up.
+
+The idea is the same one that works there: publish an
+`IOMobileFramebufferLegacy` of `IOMobileGraphicsFamily` over the firmware's
+framebuffer, let the family run the swap queue, the user client and the
+notifications, and copy each completed swap's surface into the scanout with
+the CPU on a timer. No GPU, no acceleration -- a desktop that is drawn by
+software and shown, which is all that is wanted first.
+
+## What does not transfer
+
+The offsets. Every number in the adapted file is a byte offset into a class
+of a particular build of `IOMobileGraphicsFamily`, and the Snapdragon port
+pins them to macOS 26.5, build 25F71: class sizes of 144 and 6904 bytes, 473
+virtual slots, a swap record of 1416 bytes against macOS 27's 1760.
+
+This board boots macOS 27.3, build 26C5035r. The family is in its
+kernelcache -- `com.apple.iokit.IOMobileGraphicsFamily` is there and
+`IOMobileFramebufferLegacy` appears twenty times -- so the approach stands,
+but every one of those numbers has to be derived again from this
+kernelcache before a line of it can run. That derivation is the work, and
+it is the next thing.
