@@ -93,6 +93,37 @@ feeds_allowed (void)
 uintptr_t gWatchdog;
 bool      gRunning;
 
+/*
+ * Ask EL3 to write the bootloader's reboot command register.
+ *
+ * SMC 0x82000504 is Samsung's privileged-register call, taking an address, a
+ * one for a write, and the value. The firmware uses it for the watchdog's PMU
+ * bits for the same reason: a plain store to this block aborts.
+ */
+void
+stallion_ask_bootloader_to_stop (void)
+{
+	constexpr uint64_t kPrivilegedRegisterCall = 0x82000504ULL;
+	constexpr uint64_t kWrite                  = 1;
+	constexpr uint64_t kRebootCommand          = 0x18060000ULL + 0x810;
+	constexpr uint64_t kStopInBootloader       = 0xFC;
+
+	register uint64_t x0 __asm__ ("x0") = kPrivilegedRegisterCall;
+	register uint64_t x1 __asm__ ("x1") = kRebootCommand;
+	register uint64_t x2 __asm__ ("x2") = kWrite;
+	register uint64_t x3 __asm__ ("x3") = kStopInBootloader;
+
+	__asm__ volatile ("smc #0"
+	                  : "+r" (x0), "+r" (x1), "+r" (x2), "+r" (x3)
+	                  :
+	                  : "x4", "x5", "x6", "x7", "memory");
+
+	char line[120];
+	snprintf (line, sizeof (line), "watchdog: asked the bootloader to stop in fastboot (EL3 answered %lld)",
+	          (long long)x0);
+	stallion_log_text (line);
+}
+
 void
 feeder (void *, wait_result_t)
 {
@@ -104,15 +135,26 @@ feeder (void *, wait_result_t)
 		IOSleep (kIntervalMs);
 	}
 	/*
-	 * And the reset has to land somewhere a host can reach. It used to, for
-	 * the wrong reason: the boot failed and the firmware dropped into
-	 * fastboot. A boot that works comes back up in this firmware and starts
-	 * macOS again, so the phone disappears -- which is what happened on the
-	 * first boot to outlive its window. Asking the bootloader to stop in
-	 * fastboot once makes the reset the end of the experiment rather than
-	 * the start of the next one.
+	 * And the reset has to land somewhere a host can reach.
+	 *
+	 * Two ways of asking, because the first one is standard Android and the
+	 * second one is what this phone actually reads. The bootloader on a
+	 * Pixel takes its reboot reason from one register in the always-on power
+	 * management block -- 0xFC there means "stop in the bootloader" -- and
+	 * that register cannot be stored to directly from here: it is owned by
+	 * EL3, and the firmware already reaches it through the same call to set
+	 * the watchdog's own bits. The numbers are Google's: PMU_ALIVE at
+	 * 0x18060000 with the command at 0x810, from this phone's own device
+	 * tree, and REBOOT_MODE_BOOTLOADER = 0xFC from the kernel module that
+	 * writes it.
+	 *
+	 * It used to land there for the wrong reason: the boot failed and the
+	 * firmware dropped into fastboot. A boot that works comes back up in
+	 * this firmware and starts macOS again, so the phone disappears -- which
+	 * is what happened to the first two boots that outlived their window.
 	 */
 	(void)stallion_ufs_request_fastboot ();
+	stallion_ask_bootloader_to_stop ();
 	stallion_log_text ("watchdog: no longer being fed; this phone will reset itself shortly");
 	(void)thread_terminate (current_thread ());
 }
