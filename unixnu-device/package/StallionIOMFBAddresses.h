@@ -7,6 +7,8 @@ static const uint64_t kIOMFBLegacyVtable   = 0xfffffe00086232b8ULL;
 static const uint64_t kIOMFBLegacyMetaClass = 0xfffffe000cc2cdf0ULL;
 static const uint32_t kIOMFBLegacyBytes    = 9120;
 static const uint32_t kIOMFBLegacySlots    = 483;
+// The object's vtable pointer: pacda(vtable + 0x10, blend(this, this value)).
+static const uint16_t kIOMFBLegacyVptrBlend = 0xcda1;
 
 struct StallionIOMFBSlot { uint32_t slot; uint16_t diversity; const char *name; };
 static const struct StallionIOMFBSlot kIOMFBLegacyPure[] = {
