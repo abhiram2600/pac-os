@@ -192,6 +192,29 @@ stallion_keystore_publish (void)
 		stallion_log_text ("keystore: would not attach");
 		return;
 	}
+	/*
+	 * Who may open it without the sandbox's permission.
+	 *
+	 * The sandbox profiles that ship with macOS name Apple's own keystore
+	 * class on Apple's own hardware; ours is a stand-in, so the check that
+	 * decides whether a process may open a user client refuses it, and the
+	 * log fills with
+	 *
+	 *     IOUC AppleKeyStoreUserClient failed MACF in process pid 71,
+	 *     contextstored
+	 *
+	 * forty-eight times in one boot. The kernel already has a way to say
+	 * "this service grants itself to these processes in place of the
+	 * sandbox's verdict" -- it exists for the graphics driver, whose class
+	 * no profile names either -- and it takes a list of process names. These
+	 * are the ones this board has actually seen refused, plus the daemons
+	 * that exist to talk to a keystore. Nothing else is affected: the
+	 * property is read only when a process opens this one service.
+	 */
+	keystore->setProperty ("NativeSandboxGrantProcess",
+	                       "contextstored,audiomxd,keybagd,securityd,apsd,opendirectoryd,"
+	                       "biometrickitd,coreauthd,seputil,systemkeychain");
+
 	if (!keystore->start (platform)) {
 		keystore->detach (platform);
 		keystore->release ();
