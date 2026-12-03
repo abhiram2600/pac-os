@@ -251,6 +251,27 @@ stallion_storage_register (void)
 	 */
 	stallion_keystore_publish ();
 
+	/*
+	 * And say that this machine's screen is the one the firmware left
+	 * running.
+	 *
+	 * IOGraphicsFamily carries a driver for exactly this situation --
+	 * IOBootFramebuffer, which drives whatever framebuffer the boot handed
+	 * over, with no hardware of its own -- and it is in this board's
+	 * kernelcache already. It has never matched here: nothing in a whole
+	 * boot mentions IOGraphics. The name it looks for sits beside it in the
+	 * collection's own strings, "AAPL,boot-display", which is how Macs have
+	 * named the boot display for twenty years.
+	 *
+	 * So the platform is given that property and asked to match again. If
+	 * the driver attaches, this board has an IOFramebuffer, which is a far
+	 * shorter road to a desktop than rebuilding IOMobileFramebuffer; if it
+	 * does not, the boot is exactly as it was and the log says nothing new.
+	 */
+	platform->setProperty ("AAPL,boot-display", kOSBooleanTrue);
+	stallion_log_text ("display: platform marked as carrying the boot display");
+	platform->registerService ();
+
 	if (!stallion_publish_root_windows (platform)) {
 		return 0;
 	}
