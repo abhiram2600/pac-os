@@ -181,6 +181,15 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # for, and let the panic say which one is asked for first.
                 "iomfb=1",
 #
+# And let the display family say why it refuses, in its own words. start()
+# ends by handing a message to setBootFailure -- "IOSurfaceRoot not available
+# or of the wrong class", "Couldn't create power state change interrupt event
+# source", "Couldn't add power state change interrupt event source to work
+# loop", among others -- and this argument turns that into a panic that
+# carries the message. A panic is the cheapest way to be told, and this board
+# puts itself back in fastboot afterwards.
+                "iomfb_panic_on_boot_failure=1",
+#
 # This board has no exclaves -- the secure side of Apple's own application
 # processors -- and launchd's init_exclavekit is a boot task it will not do
 # without: it dies, and launchd ends the boot. Replacing that program the way
