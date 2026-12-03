@@ -121,3 +121,41 @@ agreement is suggestive and not yet proof.
 Naming the nine needs real disassembly with the type of each register
 tracked, not pattern matching. That is the next session's work, and it is
 worth doing properly because everything else here is already in place.
+
+## Four of the nine are named, and the rest are narrowed
+
+The third attempt worked, and it is the obvious one in hindsight: find the
+*concrete* display in this collection and read what it puts in those slots.
+Not `IOMobileFramebufferAP` -- that leaves the same four pure as the legacy
+class does -- but `AppleCLCD2`, in AppleMobileDispT605X-DCP, which is the
+driver Apple's own hardware actually runs, and which fills them:
+
+| legacy slot | what AppleCLCD2 puts there |
+|---|---|
+| 318 | `set_notify_tag_mask_gated(IOMFB_NotificationType, IOMFBNotifyRequest *, unsigned)` |
+| 320 | `supported_frame_info(unsigned, unsigned *, char (*)[64], unsigned *)` |
+| 361 | `factory_portal(void *, task *)` |
+| 362 | `executeFactoryConfigurations_gated()` |
+
+All four are in the borrowed driver's list of overrides, which is the
+cross-check: two independent sources, one a different build of macOS, naming
+the same four methods at the same four indices. Slot 320 is also the lead the
+loose call-site scan turned up, now confirmed.
+
+The other five -- 428, 429, 462, 463 and 470 -- cannot be read the same way.
+`AppleCLCD2` descends from `IOMobileFramebufferAP`, whose vtable is 462 slots
+to the legacy class's 483, and past the part they share the two hierarchies
+declare things in different orders: `set_crc_notification_state_gated` is at
+427 in one and 453 in the other. Their neighbours in the legacy class are
+known, though, and the borrowed driver's remaining overrides are a short
+list, so they are no longer a search:
+
+- 428 and 429 sit between `set_crc_notification_state_gated` and
+  `do_crc_notify`, and `set_frame_info_notification_state_gated` and
+  `do_swap_info_notify_gated` sit in exactly that position in AppleCLCD2.
+- 470 sits between `set_api_power_state_gated` and
+  `clear_up_swap_queue_gated`, where `do_power_state_change_gated` belongs.
+- 462 and 463 sit between `finfo_support_io_shared_queue` and
+  `reprogramDisplayWithDummySwap_gated`.
+
+Those are inferences and are marked as such until something proves them.
