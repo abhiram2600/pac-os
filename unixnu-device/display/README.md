@@ -62,3 +62,28 @@ swap queue's head, the drop reasons, the surface pointers, the queue links --
 is wrong here by an unknown amount, and each one has to be found again in
 this family's own code. That is the next piece of work, and this script is
 what will check it.
+
+## The offsets may not be needed at all
+
+`stallion-iomfb-vtable.txt` is every one of the 483 virtual slots of
+`IOMobileFramebufferLegacy` in this board's kernelcache, with the name of
+what each one points at. All 483 resolved; none had to be guessed.
+
+That changes the shape of the work. The borrowed sources reach into the
+class by byte offset because the build they were written for gave them
+nothing else to go on. This collection ships full symbols -- 356 methods of
+the legacy class alone, including `swap_submit`, `swap_queue`,
+`verify_swap`, `swap_start`, `swap_cancel` and `swap_signal` by name -- so a
+driver here can subclass it and call what it needs, and the prelinker can
+resolve the names the way it already does for everything else this board
+builds.
+
+Of the 483 slots, 196 are the legacy class's own, 19 are the base class's,
+254 come from IOService, IORegistryEntry, OSObject and OSMetaClassBase, and
+nine are pure virtual -- those nine are what a concrete display must supply.
+They sit beside `set_notify_tag_mask` and `resend_notify_tag_mask_gated`,
+`get_displayed_surface` and `display_width`,
+`set_crc_notification_state_gated` and `do_crc_notify`,
+`finfo_support_io_shared_queue` and `reprogramDisplayWithDummySwap_gated`,
+and `set_api_power_state_gated`. Their signatures are the next thing to
+pin down, by reading the family's own calls to them.
