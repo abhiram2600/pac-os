@@ -201,3 +201,25 @@ last three.
 
 That is the whole interface a display must supply on this board. The driver
 is next.
+
+## Confirmed a third time, by alignment
+
+`scripts/diff-iomfb-abi.py` lines the borrowed header's method order up
+against this board's vtable and prints what moved.
+`stallion-iomfb-abi-diff.txt` is the result: 91.5% agreement across the two
+hundred-odd slots the class owns, ten methods added in this build, three
+gone from it, and nine slots where the header names a method and this build
+has nothing.
+
+Those nine are the same nine, at the same indices, found by a method that
+knows nothing about AppleCLCD2 or about which overrides the borrowed driver
+declares. Three independent derivations now agree.
+
+The ten additions are the work of adapting the header: `get_dcp_rolename`,
+`abort_block`, `start_task`, `abort_task`, `check_task_status`,
+`get_block_size`, `set_gain_map_cap_buffer`, `create_lpr_metadata`,
+`get_lpr_frame_timestamp`, `genlock_error_notify_gated`, `reset_vsh_comp`,
+`check_swap_unblocked_gated`, `set_external_genlock_gated` -- and
+`get_diags_handler`, `get_programfifo_blocked_state` and
+`set_programfifo_blocked_state` come out. With those edits the header
+describes this board's class, and the driver can be written against it.

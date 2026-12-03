@@ -1,0 +1,24 @@
+header: 194 slots, 279..472
+this board: 204 slots from 279
+agreement: 91.5%
+
+slot 279  added in this build: rotate_surface
+slot 318  set_notify_tag_mask_gated   (pure here; the header implements it)
+slot 320  supported_frame_info   (pure here; the header implements it)
+slot 334  added in this build: abort_block
+slot 336  added in this build: start_task, abort_task, check_task_status, get_block_size
+slot 341  added in this build: set_gain_map_cap_buffer, create_lpr_metadata
+slot 358  added in this build: get_lpr_frame_timestamp
+slot 361  factory_portal   (pure here; the header implements it)
+slot 362  executeFactoryConfigurations_gated   (pure here; the header implements it)
+          gone from this build: get_diags_handler
+          gone from this build: get_programfifo_blocked_state, set_programfifo_blocked_state
+slot 384  added in this build: genlock_error_notify_gated
+slot 402  added in this build: reset_vsh_comp
+slot 421  added in this build: check_swap_unblocked_gated
+slot 428  set_frame_info_notification_state_gated   (pure here; the header implements it)
+slot 429  do_swap_info_notify_gated   (pure here; the header implements it)
+slot 450  added in this build: set_external_genlock_gated
+slot 462  notify_swap_done_gated   (pure here; the header implements it)
+slot 463  notify_crc_ready_gated   (pure here; the header implements it)
+slot 470  are_timings_enabled   (pure here; the header implements it)
