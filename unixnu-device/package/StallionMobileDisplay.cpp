@@ -242,6 +242,26 @@ build (const struct StallionClass &which, uint64_t **table)
 	// by type, so a constant of zero is what a call site will check against.
 	// Signing with the type discriminator instead faults on the branch, which
 	// is what the first attempt did.
+	/*
+	 * And the class's own bookkeeping block, if it has none.
+	 *
+	 * IOKit tracks the instances of a class while it matches --
+	 * IOService::doServiceMatch calls OSMetaClass::addInstance, which reads a
+	 * pointer eight bytes into the metaclass and follows it. For a kext that
+	 * was loaded the ordinary way that pointer was set when its static
+	 * initialisers ran. Nothing here loads kexts: the code of this
+	 * collection's drivers is called directly, and their initialisers have
+	 * never run, so the pointer is null and the first matching pass after
+	 * the display registered took a data abort on it.
+	 *
+	 * A zeroed block is what an empty list of instances looks like, so that
+	 * is what it gets.
+	 */
+	void **reserved = (void **)(uintptr_t)(which.metaclass + slide + 8);
+	if (*reserved == nullptr) {
+		*reserved = IOMallocZeroData (64);
+	}
+
 	typedef void (*Construct) (void *, const void *);
 	Construct construct = (Construct)ptrauth_sign_unauthenticated (
 		(const void *)(which.constructor + slide), ptrauth_key_asia, 0);
