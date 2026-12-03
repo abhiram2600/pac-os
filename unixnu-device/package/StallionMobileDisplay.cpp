@@ -203,9 +203,24 @@ stallion_mobile_display_publish (IOService *platform)
 	// Its retain count, which the OSObject constructor would otherwise set.
 	*(uint32_t *)((uint8_t *)object + 8) = 1;
 
-	stallion_log_text ("mobile display: object built; attaching");
+	stallion_log_text ("mobile display: object built; initialising");
 
+	/*
+	 * And it has to be initialised before it is anything.
+	 *
+	 * Zeroed memory with a vtable is not yet an IORegistryEntry: there is no
+	 * property table, no name, none of what attach walks. The first attempt
+	 * went straight to attach and took a data abort inside it, which is what
+	 * reading those fields from zeroes looks like. init is a virtual call
+	 * like any other and now dispatches through the table into the family's
+	 * own.
+	 */
 	IOService *service = (IOService *)object;
+	if (!service->init ((OSDictionary *)nullptr)) {
+		stallion_log_text ("mobile display: would not initialise");
+		return;
+	}
+	stallion_log_text ("mobile display: initialised; attaching");
 	if (!service->attach (platform)) {
 		stallion_log_text ("mobile display: would not attach");
 		return;
