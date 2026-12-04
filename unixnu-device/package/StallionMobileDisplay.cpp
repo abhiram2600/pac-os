@@ -338,12 +338,18 @@ prepare_at (uint64_t where, const char *name, uint64_t superClass, uint64_t meta
 	 */
 	if (which.metaVtable != 0) {
 		const void **vptr = (const void **)(uintptr_t)(which.metaclass + slide);
+		const void *wanted = ptrauth_sign_unauthenticated (
+			(const void *)(which.metaVtable + slide + 0x10), ptrauth_key_asda,
+			ptrauth_blend_discriminator ((void *)(uintptr_t)(which.metaclass + slide),
+			                             which.vptrBlend));
 
-		if (*vptr == nullptr) {
-			*vptr = ptrauth_sign_unauthenticated (
-				(const void *)(which.metaVtable + slide + 0x10), ptrauth_key_asda,
-				ptrauth_blend_discriminator ((void *)(uintptr_t)(which.metaclass + slide),
-				                             which.vptrBlend));
+		if (*vptr != wanted) {
+			char note[160];
+
+			snprintf (note, sizeof (note), "mobile display: %s metaclass held %p, now %p",
+			          which.name ? which.name : "?", *vptr, wanted);
+			stallion_log_text (note);
+			*vptr = wanted;
 		}
 	}
 
