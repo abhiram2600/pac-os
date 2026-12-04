@@ -298,6 +298,36 @@ stallion_stop_hardware_gated (void *)
 }
 
 /*
+ * A property read of the accelerator, named once each, with the process that
+ * asked. Twenty is enough to see a pattern and few enough not to flood.
+ */
+static const char *gPropertySeen[20];
+static unsigned gPropertyCount;
+
+static void
+stallion_note_property (const char *key)
+{
+	if (key == nullptr) {
+		return;
+	}
+	for (unsigned which = 0; which < gPropertyCount; which++) {
+		if (strcmp (gPropertySeen[which], key) == 0) {
+			return;
+		}
+	}
+	if (gPropertyCount >= 20) {
+		return;
+	}
+	gPropertySeen[gPropertyCount++] = key;
+
+	char line[200], who[64] = "?";
+
+	proc_name (proc_selfpid (), who, sizeof (who));
+	snprintf (line, sizeof (line), "renderer: %s read %s", who, key);
+	stallion_log_text (line);
+}
+
+/*
  * The accelerator.
  *
  * It owns nothing and does nothing. Its only purpose is to exist under a
@@ -315,6 +345,38 @@ stallion_stop_hardware_gated (void *)
 class StallionAccelerator : public IOService {
 	OSDeclareDefaultStructors (StallionAccelerator)
 public:
+	/*
+	 * Which of its properties anybody reads, and who.
+	 *
+	 * Nothing has opened this accelerator, and there are two reasons that
+	 * could be: discovery never reaches it, or it reaches it, reads the name
+	 * of the Metal plugin, fails to find the bundle -- there is none on this
+	 * board -- and gives up before opening anything. The two look identical
+	 * from outside and completely different from here, because in the second
+	 * case something asks for MetalPluginName. The reference port's own
+	 * accelerator counts these reads for the same reason.
+	 */
+	OSObject *
+	copyProperty (const char *key) const APPLE_KEXT_OVERRIDE
+	{
+		stallion_note_property (key);
+		return IORegistryEntry::copyProperty (key);
+	}
+
+	OSObject *
+	copyProperty (const OSSymbol *key) const APPLE_KEXT_OVERRIDE
+	{
+		stallion_note_property (key != nullptr ? key->getCStringNoCopy () : nullptr);
+		return IORegistryEntry::copyProperty (key);
+	}
+
+	OSObject *
+	copyProperty (const OSString *key) const APPLE_KEXT_OVERRIDE
+	{
+		stallion_note_property (key != nullptr ? key->getCStringNoCopy () : nullptr);
+		return IORegistryEntry::copyProperty (key);
+	}
+
 	IOReturn
 	newUserClient (task_t, void *, UInt32 type, OSDictionary *,
 	               IOUserClient **handler) APPLE_KEXT_OVERRIDE
