@@ -69,6 +69,43 @@ reference port's trick of compiling ahead into a shared cache.
 P0 is small and answers the question that has blocked every boot since last
 night. It is next.
 
+## P0: done
+
+    renderer: watchdogd read MetalPluginName
+    renderer: watchdogd read MetalPluginClassName
+    renderer: a client opens it, type 0
+    renderer: a client opens it, type 81
+
+Read upwards, that is the whole pipeline in four lines. Something asked Metal
+for a device -- the replaced watchdogd, because nothing else on this board
+ever would. Metal found the accelerator this board publishes, and read both
+of its properties. It then loaded `/Library/GPUBundles/NativeMaliMetal.bundle`
+and ran the principal class named in the second one, which is how the third
+line exists at all: that open comes from inside our own plugin, in
+WindowServer's absence, from code macOS chose to load. The fourth line is the
+plugin's own report through the same channel -- 0x51, Metal returned no
+device -- which is correct, because the principal class implements nothing
+yet.
+
+So Metal will load a renderer of this board's own, from a writable volume,
+through Apple's own discovery, with AMFI and the sandbox satisfied. Nothing
+about the delivery is in question any more.
+
+Four things cost a boot each on the way, all now written down: the macOS
+plugin path is /Library/GPUBundles and not the Extensions union mount the
+iPadOS path uses; the addon's header declares the whole file's length;
+appending trust-cache hashes in two passes makes a bundle the loader refuses;
+and EFI_COMPROMISED_DATA names neither of the two things it can mean.
+
+## Next
+
+The principal class has to become a device. What Metal asks of one is a
+private protocol, and the one implementation of it on this machine is
+AGXMetalG17X in the shared cache -- the same place SkyLight, CoreDisplay and
+IOGPU were read. That is P2's specification, and reading it is the next
+piece of work. P1, the GPU itself, can proceed in parallel: the kbase CSF
+sources and mali@1F000000 are waiting.
+
 ## How the plugin is actually loaded (P0's specification, settled)
 
 Read off a running Apple-silicon Mac, where the same mechanism is in plain
