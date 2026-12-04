@@ -251,70 +251,52 @@ void prepare_at (uint64_t where, const char *name, uint64_t superClass, uint64_t
  *
  * Parents first, since a class registers against its parent.
  */
+struct StallionName { uint64_t metaclass; const char *name; };
+
 bool
-enrol (const struct StallionClass *const classes[], unsigned count, const char *bundle)
+enrol (const struct StallionName names[], unsigned count)
 {
 	/*
 	 * Put each class's name where a lookup will find it.
 	 *
-	 * Asking libkern to run a kext load for us -- preModLoad, the MetaClass
-	 * constructors, postModLoad -- was refused and then faulted on the second
-	 * class. Those constructors expect to run once, on an object nothing has
-	 * touched, inside a load this board is not really doing.
-	 *
-	 * The dictionary they would have written to is reachable on its own, and
-	 * so is the lock that guards it. An entry is a name and the class it
-	 * stands for, which is all a cast by name consults, and all three fields
-	 * the metaclass needs are already repaired by hand before this runs.
+	 * The addresses are the ones the chain walks through, not the ones the
+	 * symbol table gives: for IOMobileFramebuffer those differ by forty
+	 * bytes, and handing the dictionary the wrong one hands it something
+	 * that is not an object, which is what faulted inside setObject while
+	 * every other repair looked fine.
 	 */
-	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
-	OSDictionary **dictionary = (OSDictionary **)(uintptr_t)(kAllClassesDict + slide);
-	IOLock **lock = (IOLock **)(uintptr_t)(kAllClassesLock + slide);
+	OSDictionary **dictionary = (OSDictionary **)(uintptr_t)(kAllClassesDict + (uintptr_t)vm_kernel_slide);
+	IOLock **lock = (IOLock **)(uintptr_t)(kAllClassesLock + (uintptr_t)vm_kernel_slide);
 	char line[160];
 
-	(void)bundle;
-	snprintf (line, sizeof (line), "mobile display: class dictionary at %p holds %p, lock holds %p",
-	          (void *)dictionary, (void *)*dictionary, (void *)*lock);
-	stallion_log_text (line);
-
-	/*
-	 * Nothing is called on it until it looks like a kernel object. The first
-	 * attempt went straight to setObject and failed to authenticate a vtable
-	 * pointer, which is what calling a method on something that is not an
-	 * object looks like.
-	 */
 	if (*dictionary == nullptr || *lock == nullptr ||
 	    ((uintptr_t)*dictionary >> 48) != 0xffff) {
-		stallion_log_text ("mobile display: that is not libkern's dictionary; leaving it alone");
+		stallion_log_text ("mobile display: libkern's class dictionary is not up yet");
 		return false;
-	}
-	{
-		const OSMetaClass *check = ((const OSObject *)*dictionary)->getMetaClass ();
-
-		snprintf (line, sizeof (line), "mobile display: it says it is a %s",
-		          check ? check->getClassName () : "nothing");
-		stallion_log_text (line);
 	}
 
 	unsigned added = 0;
-	IOLockLock (*lock);
 	for (unsigned which = 0; which < count; which++) {
-		const OSSymbol *name = OSSymbol::withCString (classes[which]->name);
-		const OSMetaClassBase *what =
-			(const OSMetaClassBase *)(uintptr_t)(classes[which]->metaclass + slide);
+		const OSSymbol *name = OSSymbol::withCString (names[which].name);
+		const OSMetaClassBase *what = (const OSMetaClassBase *)(uintptr_t)names[which].metaclass;
 
-		if (name == nullptr) {
+		if (name == nullptr || what == nullptr) {
 			continue;
 		}
-		if ((*dictionary)->getObject (name) == nullptr && (*dictionary)->setObject (name, what)) {
+		IOLockLock (*lock);
+		const bool already = (*dictionary)->getObject (name) != nullptr;
+		const bool put = already ? false : (*dictionary)->setObject (name, what);
+		IOLockUnlock (*lock);
+
+		snprintf (line, sizeof (line), "mobile display: %s at %p: %s",
+		          names[which].name, (void *)what,
+		          already ? "already known" : (put ? "registered" : "refused"));
+		stallion_log_text (line);
+		if (already || put) {
 			added++;
 		}
 		name->release ();
 	}
-	IOLockUnlock (*lock);
-
-	snprintf (line, sizeof (line), "mobile display: %u of %u class names registered", added, count);
-	stallion_log_text (line);
 	return added == count;
 }
 
@@ -598,13 +580,18 @@ stallion_mobile_display_publish (IOService *platform)
 	 * Register the classes before anything is built from them, parents
 	 * first, so that the objects come out of a class libkern knows.
 	 */
-	static const struct StallionClass *graphics[] = {
-		&kIOMobileFramebuffer, &kIOMobileFramebufferLegacy
-	};
-	static const struct StallionClass *armio[] = { &kAppleARMIODevice };
+	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
 
-	enrol (graphics, 2, kIOMobileFramebufferLegacy.bundle);
-	enrol (armio, 1, kAppleARMIODevice.bundle);
+	prepare (kIOMobileFramebufferLegacy);
+	prepare (kAppleARMIODevice);
+
+	const struct StallionName names[] = {
+		{ kIOMobileFramebufferLegacy.metaclass + slide, "IOMobileFramebufferLegacy" },
+		{ *(uint64_t *)(uintptr_t)(kIOMobileFramebufferLegacy.metaclass + slide + 0x10),
+		  "IOMobileFramebuffer" },
+		{ kAppleARMIODevice.metaclass + slide, "AppleARMIODevice" },
+	};
+	enrol (names, 3);
 
 	/*
 	 * The provider first.
