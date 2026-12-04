@@ -63,6 +63,20 @@ extern volatile int native_gpu_addon_stage, native_gpu_addon_status;
 extern volatile int native_gpu_addon2_stage, native_gpu_addon2_status;
 extern volatile int native_gpu_addon_files, native_gpu_addon_written;
 extern volatile int native_gpu_addon_same, native_gpu_addon_failed, native_gpu_addon_error;
+
+/*
+ * Looking a path up from the kernel, which is the only way to settle where
+ * the addon's files actually are. The writer says it wrote six and then found
+ * the same six unchanged, and the mount says the directory does not exist --
+ * both can be true if they are looking at different namespaces, and nothing
+ * but a lookup after everything is mounted can tell.
+ */
+extern "C" {
+struct vnode;
+int vnode_lookup (const char *path, int flags, struct vnode **vpp, void *ctx);
+int vnode_put (struct vnode *vp);
+void *vfs_context_current (void);
+}
 // Protected in IOUserClient.h, and in the kernel rather than the collection,
 // so it is named by its symbol rather than by address.
 IOReturn stallion_send_async_result (io_user_reference_t *reference, IOReturn result,
@@ -1814,6 +1828,28 @@ stallion_mobile_display_report (void)
 	          native_gpu_addon_stage, native_gpu_addon_status,
 	          native_gpu_addon2_stage, native_gpu_addon2_status);
 	stallion_log_text (line);
+
+	/*
+	 * Where the files are, now that everything is mounted.
+	 */
+	static const char *const kPaths[] = {
+		"/private/var/ngpu",
+		"/private/var/ngpu/addons",
+		"/private/var/ngpu/addons/NativeMaliMetal.bundle/Contents/Info.plist",
+		"/private/var/ngpu/libexecshim/watchdogd",
+		"/System/Library/Extensions/NativeMaliMetal.bundle/Contents/Info.plist",
+		"/System/Library/Extensions/AGXMetalG17X.bundle",
+	};
+	for (unsigned which = 0; which < sizeof (kPaths) / sizeof (kPaths[0]); which++) {
+		struct vnode *found = nullptr;
+		const int error = vnode_lookup (kPaths[which], 0, &found, vfs_context_current ());
+
+		if (error == 0 && found != nullptr) {
+			vnode_put (found);
+		}
+		snprintf (line, sizeof (line), "renderer: %s -> %d", kPaths[which], error);
+		stallion_log_text (line);
+	}
 
 	/*
 	 * And the writer that should have put the files there.
