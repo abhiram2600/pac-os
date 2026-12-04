@@ -257,3 +257,38 @@ time:
 
 That is the next piece. The driver file stays as it is, out of the build
 until it has a way to be loaded, because it is correct and only misplaced.
+
+## Who goes looking for a display, and when
+
+The display being registered and castable is not enough: something has to
+open it, and on this board nothing did for a day. The answer is in
+`IOMobileFramebuffer.framework` -- not on the system volume, but in the
+installer's own dyld shared cache, where `iomfb_populate_all_display_infos`
+does this before it looks for a framebuffer at all:
+
+    IORegistryEntryFromPath(master, "IODeviceTree:/arm-io")
+    for each child, in the IODeviceTree plane:
+        CFDataGetBytes(property "device_type") == "display-subsystem"
+            -> one more framebuffer is expected
+        or     == "ext-display-subsystem"
+            -> likewise
+        or  property "compatible" == "paravirtualizedgraphics,gpu"
+            -> count the DisplayPortCount of the AppleParavirtGPU services
+
+and only when the expected count exceeds the number already enumerated does
+it start the thread that asks IOKit for `IOMobileFramebuffer` services --
+`IOServiceFirstMatch`, class name, nothing else -- and reports them to
+WindowServer.
+
+This board had no `/arm-io`, so the expected count was zero, zero does not
+exceed zero, and the framework concluded, in its own words, `All Display
+Instances enumerated successfully - FB Count = 0`. Nobody was looking.
+
+The two nodes it reads are now published in the device tree plane by
+`stallion_publish_display_subsystem`. The matching callback afterwards
+searches each framebuffer for `dfr` and `AppleTV`, and absence of both means
+an ordinary primary panel, which is what this is.
+
+Addresses, for the next person: the framework's `__TEXT` is at 0x1b5eac000
+in `dyld_shared_cache_arm64e.13` of the SystemOS cryptex, and that function
+begins at 0x1b5ee12c4.
