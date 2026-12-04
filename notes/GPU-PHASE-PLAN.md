@@ -242,3 +242,33 @@ So the next piece is a node for mali@1F000000 in this board's device tree,
 carrying those, exported as an ADT hardware node the way `disp0` is, with the
 IOGPU attached to its nub rather than to the platform. Then start can be
 walked again from a provider that has something to tell it.
+
+## Where the walk stops: the hardware itself
+
+With a nub that answers every structural property IOGPUFamily reads, and
+Mali's registers as its device memory, and all four of the slots its start
+asks for answered, `IOGPU::start` still declines -- and silently, with no
+message of its own in the log.
+
+What the log does say is in its ordering. Between slot 296 and slots 278 and
+300 the whole of apfs loads:
+
+    pure: slot 299 was asked for
+    pure: slot 296 was asked for
+    ... apfs module start, security policy, sysctls ...
+    pure: slot 278 was asked for
+    pure: slot 300 was asked for
+    renderer: the IOGPU would not start
+
+So start is not failing a check: it is **waiting**, for something that never
+answers, and then taking the path that asks those last two slots on the way
+out. A coprocessor handshake with a timeout is exactly what that looks like,
+and it is what a command-stream GPU has: firmware is loaded into the GPU's
+own microcontroller and the driver waits to be greeted.
+
+Which means the walk has arrived where it was always going to arrive. Nothing
+above the hardware is in the way any more -- discovery, the plugin, the
+device class, the user client, the nub and the slots are all answered -- and
+what is left is to wake the GPU: power domains, clocks, reset, the MCU's
+firmware, and the global interface it replies on. That is P1, and `mali_kbase`
+is the reference for every step of it.
