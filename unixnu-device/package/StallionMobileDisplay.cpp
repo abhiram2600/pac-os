@@ -216,6 +216,22 @@ static uint64_t gSeenPower, gSeenNotifyMask, gSeenSwapDone;
  */
 static uint64_t gPureCalled[512];
 
+/*
+ * And what a pure slot answers.
+ *
+ * Zero is the safe answer and for some slots it is also a refusal. IOGPU's
+ * start calls slot 299 with the object it has just made and bails unless the
+ * low bit of the answer is set:
+ *
+ *   mov   x1, x20          the object, kept at this+0x138
+ *   ldr   x8, [x16]        vtable + 0x958, which is slot 299
+ *   blraa x8
+ *   tbz   w0, #0, bail
+ *
+ * so that one has to say yes before anything beyond it can be seen.
+ */
+uint64_t gPureAnswer[512];
+
 static void
 stallion_note_pure (unsigned slot)
 {
@@ -233,7 +249,7 @@ static uint64_t
 stallion_pure_slot (void *)
 {
 	stallion_note_pure (Slot);
-	return 0;
+	return gPureAnswer[Slot];
 }
 
 template <unsigned... Slots>
@@ -2325,6 +2341,14 @@ stallion_mobile_display_publish (IOService *platform)
 	 * refused to start. This is the first time it is tried with them
 	 * answering anything at all.
 	 */
+	/*
+	 * Yes to the two slots IOGPU's start asks for. Both were called and both
+	 * answered zero, and the first of them is a refusal: start bails unless
+	 * the low bit of slot 299's answer is set.
+	 */
+	gPureAnswer[299] = 1;
+	gPureAnswer[300] = 1;
+
 	uint64_t *gpuTable = nullptr;
 	IOService *gpu = build (kIOGPU, &gpuTable);
 	bool published = false;
