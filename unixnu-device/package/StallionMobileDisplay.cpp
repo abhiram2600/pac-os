@@ -161,6 +161,45 @@ are_timings_enabled (void *)
  */
 uint64_t gOriginal[512];
 
+// A field of an object whose class cannot be named here.
+template <typename T>
+static inline T &
+at (void *base, size_t offset)
+{
+	return *(T *)((uint8_t *)base + offset);
+}
+
+// Signed with the key and nothing else, which is how this kernel signs a
+// plain function pointer; an indirect call checks for exactly that.
+template <typename F>
+static inline F
+collection (uint64_t address)
+{
+	return (F)ptrauth_sign_unauthenticated (
+		(const void *)(uintptr_t)(address + (uintptr_t)vm_kernel_slide),
+		ptrauth_key_asia, 0);
+}
+
+/*
+ * One of the family's own methods, to call.
+ *
+ * Nothing is returned for a slot whose entry did not authenticate: the fill
+ * loop zeroes those, because a value that failed authentication is poisoned
+ * rather than refused, and the fault it causes arrives much later and
+ * somewhere else. One did -- slot 382, hotPlug_notify -- and the boot died
+ * branching to it, a screen's worth of code away from the mistake.
+ */
+template <typename F>
+static inline F
+inherited (uint32_t slot)
+{
+	if (gOriginal[slot] == 0) {
+		return nullptr;
+	}
+	return (F)ptrauth_sign_unauthenticated ((const void *)gOriginal[slot],
+	                                        ptrauth_key_asia, 0);
+}
+
 static void stallion_begin_scanout (void *self);
 static bool stallion_create_display_attributes (void *self);
 
@@ -222,8 +261,12 @@ watch_new_user_client (void *self, void *owner, void *security, uint32_t type, v
 	 * the key alone -- the same rule the constructor needed.
 	 */
 	typedef IOReturn (*Original) (void *, void *, void *, uint32_t, void **);
-	Original original = (Original)ptrauth_sign_unauthenticated (
-		(const void *)gOriginal[245], ptrauth_key_asia, 0);
+	Original original = inherited<Original> (245);
+
+	if (original == nullptr) {
+		stallion_log_text ("mobile display: and the family's own open is not callable");
+		return kIOReturnUnsupported;
+	}
 	const IOReturn answer = original (self, owner, security, type, handle);
 
 	snprintf (line, sizeof (line), "mobile display: that open answered 0x%x", answer);
@@ -299,45 +342,6 @@ static constexpr uint64_t kUpdateSwapInfoState = 0xfffffff00ac26990ULL;
 
 static constexpr uint32_t kFormatBGRA = 0x42475241;   // 'BGRA', eight bits a channel
 static constexpr uint32_t kFormatRGhA = 0x52476841;   // 'RGhA', half floats
-
-// A field of an object whose class cannot be named here.
-template <typename T>
-static inline T &
-at (void *base, size_t offset)
-{
-	return *(T *)((uint8_t *)base + offset);
-}
-
-// Signed with the key and nothing else, which is how this kernel signs a
-// plain function pointer; an indirect call checks for exactly that.
-template <typename F>
-static inline F
-collection (uint64_t address)
-{
-	return (F)ptrauth_sign_unauthenticated (
-		(const void *)(uintptr_t)(address + (uintptr_t)vm_kernel_slide),
-		ptrauth_key_asia, 0);
-}
-
-/*
- * One of the family's own methods, to call.
- *
- * Nothing is returned for a slot whose entry did not authenticate: the fill
- * loop zeroes those, because a value that failed authentication is poisoned
- * rather than refused, and the fault it causes arrives much later and
- * somewhere else. One did -- slot 382, hotPlug_notify -- and the boot died
- * branching to it, a screen's worth of code away from the mistake.
- */
-template <typename F>
-static inline F
-inherited (uint32_t slot)
-{
-	if (gOriginal[slot] == 0) {
-		return nullptr;
-	}
-	return (F)ptrauth_sign_unauthenticated ((const void *)gOriginal[slot],
-	                                        ptrauth_key_asia, 0);
-}
 
 static IOTimerEventSource *gVBL;
 static PE_Video gVideo;
@@ -718,11 +722,10 @@ stallion_swap_done (void *self, unsigned int swapID, void *, unsigned int *, uns
  * An element keeps its identifier at +0x10 and its score at +0x18, which is
  * where IOAVElement::hasValidScore reads the byte beside them.
  */
-static constexpr uint64_t kTimingWithData = 0xfffffff00a7e8d68ULL;
 static constexpr uint64_t kTimingSetColors = 0xfffffff00a7ea2acULL;
 static constexpr uint64_t kColorWithCapabilities = 0xfffffff00a7e80c0ULL;
-// One of IOAVFamily's own timing records: 1920x1080 at sixty, 148.5 MHz.
-static constexpr uint64_t kKnownTiming = 0xfffffff007a05ef8ULL;
+// IOAVVideoTimingElement::withDimensions, which fills in the blanking itself.
+static constexpr uint64_t kTimingWithDimensions = 0xfffffff00a7e8ed0ULL;
 static constexpr size_t kElementID = 0x10, kElementScore = 0x18;
 static constexpr size_t kDisplayWidthField = 0x21b0, kDisplayHeightField = 0x21b4;
 static constexpr uint32_t kRefreshHz = 60;
@@ -809,42 +812,41 @@ stallion_create_display_attributes (void *self)
 		2, 8, 0, 0, 0, 16, false, nullptr, nullptr, nullptr, nullptr);
 
 	/*
-	 * The timing, copied from one of IOAVFamily's own records and then
-	 * changed to this panel's size.
+	 * The timing, computed by IOAVFamily from the panel's size.
 	 *
-	 * Writing one from nothing did not work: withData returned nothing and
-	 * the mode stopped there. The record is longer than the fields anybody
-	 * would think to fill -- a real one carries values at +0x48, +0x50 and
-	 * +0x5c as well -- and IOAVFamily keeps a table of real ones. The entry
-	 * at 0x7a05ef8 is 1920x1080 at sixty, which the family's own code passes
-	 * to withData at 0xa801c14, standard type 1 and timing standard 0. So
-	 * that record is the starting point and only the sizes change.
+	 * Writing a timing record by hand did not work -- withData refused every
+	 * one -- and a record copied out of the family's own table is a standard
+	 * mode, not this panel. But the family will work one out: withDimensions
+	 * takes a width, a height and a rate in hertz and fills in the blanking
+	 * itself. Its own callers try a timing type, a standard and a blanking
+	 * style and then try again with another, which is what this does, in the
+	 * order they do:
 	 *
-	 * Blanking is kept as it is, which makes the totals the sum of the parts
-	 * and the pixel clock their product with the rate.
+	 *   withStandardTimingID: (0, 1, 2) then (0, 1, 1)
+	 *   the EDID path:        (2, 3, blanking)
+	 *
+	 * The first that answers is the mode.
 	 */
-	uint8_t timingData[112] = {};
-	const uint8_t *known = (const uint8_t *)(uintptr_t)(kKnownTiming +
-	                                                    (uintptr_t)vm_kernel_slide);
+	static const struct { uint32_t type, standard, blanking; } kShapes[] = {
+		{ 0, 1, 2 }, { 0, 1, 1 }, { 2, 3, 1 }, { 2, 3, 2 }, { 2, 3, 3 },
+	};
+	OSObject *timing = nullptr;
 
-	memcpy (timingData, known, 96);
+	for (unsigned shape = 0; shape < sizeof (kShapes) / sizeof (kShapes[0]) &&
+	     timing == nullptr; shape++) {
+		timing = collection<OSObject *(*)(uint32_t, uint32_t, int32_t, uint32_t,
+		                                  uint32_t, uint32_t)> (kTimingWithDimensions) (
+			width, height, (int32_t)kRefreshHz, kShapes[shape].type,
+			kShapes[shape].standard, kShapes[shape].blanking);
+		if (timing != nullptr) {
+			char line[160];
 
-	const uint32_t hTotal = width + at<const uint32_t> ((void *)timingData, 12) +
-	                        at<const uint32_t> ((void *)timingData, 16) +
-	                        at<const uint32_t> ((void *)timingData, 20);
-	const uint32_t vTotal = height + at<const uint32_t> ((void *)timingData, 44) +
-	                        at<const uint32_t> ((void *)timingData, 48) +
-	                        at<const uint32_t> ((void *)timingData, 52);
-
-	at<uint32_t> (timingData, 4) = hTotal;
-	at<uint32_t> (timingData, 8) = width;
-	at<uint32_t> (timingData, 36) = vTotal;
-	at<uint32_t> (timingData, 40) = height;
-	at<uint32_t> (timingData, 56) = kRefreshHz << 16;
-	at<uint32_t> (timingData, 68) = hTotal * vTotal * kRefreshHz;
-
-	OSObject *timing = collection<OSObject *(*)(const void *, uint32_t, uint32_t)> (
-		kTimingWithData) (timingData, 1, 0);
+			snprintf (line, sizeof (line),
+			          "mobile display: the timing is %ux%u at %u, shape %u",
+			          width, height, kRefreshHz, shape);
+			stallion_log_text (line);
+		}
+	}
 
 	const char *stage = "the dictionaries";
 
@@ -1576,10 +1578,24 @@ stallion_mobile_display_publish (IOService *platform)
 	// Keep the originals, so a slot can be watched when something refuses.
 	unsigned lost = 0, firstLost = 0;
 	for (uint32_t slot = 0; slot < kIOMobileFramebufferLegacy.slots; slot++) {
-		gOriginal[slot] = (uint64_t)ptrauth_auth_function (
-			(const void *)ours[2 + slot], ptrauth_key_asia,
-			ptrauth_blend_discriminator (&ours[2 + slot],
-			                             kIOMobileFramebufferLegacy.diversity[slot]));
+		/*
+		 * Stripped on the way in. ptrauth_auth_function does not hand back
+		 * a bare address: it authenticates and then signs again for an
+		 * ordinary function pointer, and a value that is already signed is
+		 * not a canonical address, so signing it a second time -- which is
+		 * what calling through it does here -- produces something that
+		 * authenticates as nothing. That is what killed the boot before the
+		 * first frame, branching to hotPlug_notify.
+		 *
+		 * A bare address is also something this can check, which a signed
+		 * one is not.
+		 */
+		gOriginal[slot] = (uint64_t)ptrauth_strip (
+			ptrauth_auth_function (
+				(const void *)ours[2 + slot], ptrauth_key_asia,
+				ptrauth_blend_discriminator (&ours[2 + slot],
+				                             kIOMobileFramebufferLegacy.diversity[slot])),
+			ptrauth_key_asia);
 		/*
 		 * Every one of these is an address in this kernel, and nothing else
 		 * is. An entry that is not says its signature did not check out --
