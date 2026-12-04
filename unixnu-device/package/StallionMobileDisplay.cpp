@@ -30,6 +30,8 @@
 #include <IOKit/IOLib.h>
 #include <libkern/c++/OSSymbol.h>
 #include <libkern/c++/OSDictionary.h>
+#include <libkern/c++/OSData.h>
+#include <IOKit/IOKitKeys.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
 
@@ -482,6 +484,93 @@ build (const struct StallionClass &which, uint64_t **table)
  */
 static IOService *gDisplay;
 
+/*
+ * What userspace counts before it looks for a display at all.
+ *
+ * IOMobileFramebuffer.framework's iomfb_populate_all_display_infos, read out
+ * of the shared cache on this very installer, does this first:
+ *
+ *   IORegistryEntryFromPath(master, "IODeviceTree:/arm-io")
+ *   for each child in the IODeviceTree plane:
+ *       CFDataGetBytes(property "device_type") == "display-subsystem"
+ *           -> one more framebuffer is expected
+ *
+ * and only if the expected count is greater than the number already
+ * enumerated does it spawn the thread that asks IOKit for
+ * IOMobileFramebuffer services and reports them to WindowServer. On this
+ * board there is no /arm-io at all, so the expected count was zero, zero is
+ * not greater than zero, and the framework concluded -- in its own words --
+ * "All Display Instances enumerated successfully - FB Count = 0". The display
+ * was present and findable the whole time; nobody ever went looking.
+ *
+ * So the two nodes it reads are made here. They carry nothing else: the
+ * callback that follows searches for "dfr" and "AppleTV" and treats their
+ * absence as an ordinary primary panel, which is what this is.
+ */
+static void
+stallion_publish_display_subsystem (void)
+{
+	const IORegistryPlane *dt = IORegistryEntry::getPlane (kIODeviceTreePlane);
+
+	if (dt == nullptr) {
+		dt = IORegistryEntry::makePlane (kIODeviceTreePlane);
+	}
+	if (dt == nullptr) {
+		stallion_log_text ("mobile display: there is no device tree plane to add to");
+		return;
+	}
+
+	IORegistryEntry *root = IORegistryEntry::getRegistryRoot ();
+	if (root == nullptr) {
+		stallion_log_text ("mobile display: the registry has no root");
+		return;
+	}
+
+	IORegistryEntry *existing = IORegistryEntry::fromPath ("IODeviceTree:/arm-io");
+	IORegistryEntry *armio = nullptr;
+
+	if (existing != nullptr) {
+		armio = existing;
+		stallion_log_text ("mobile display: /arm-io is already there");
+	} else {
+		armio = new IORegistryEntry;
+		if (armio == nullptr || !armio->init ()) {
+			stallion_log_text ("mobile display: could not make /arm-io");
+			return;
+		}
+		armio->setName ("arm-io");
+		armio->setName ("arm-io", dt);
+		if (!armio->attachToParent (root, dt)) {
+			stallion_log_text ("mobile display: /arm-io would not attach");
+			return;
+		}
+		stallion_log_text ("mobile display: /arm-io stands in the device tree");
+	}
+
+	IORegistryEntry *disp = new IORegistryEntry;
+	if (disp == nullptr || !disp->init ()) {
+		stallion_log_text ("mobile display: could not make the display node");
+		return;
+	}
+	disp->setName ("disp0");
+	disp->setName ("disp0", dt);
+
+	static const char kSubsystem[] = "display-subsystem";
+	OSData *type = OSData::withBytes (kSubsystem, sizeof (kSubsystem));
+	if (type == nullptr) {
+		stallion_log_text ("mobile display: could not make a device_type");
+		return;
+	}
+	disp->setProperty ("device_type", type);
+	type->release ();
+
+	if (!disp->attachToParent (armio, dt)) {
+		stallion_log_text ("mobile display: the display node would not attach");
+		return;
+	}
+	stallion_log_text ("mobile display: /arm-io/disp0 says device_type display-subsystem");
+}
+
 extern "C" void
 stallion_mobile_display_report (void)
 {
@@ -581,6 +670,8 @@ stallion_mobile_display_publish (IOService *platform)
 	 * first, so that the objects come out of a class libkern knows.
 	 */
 	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
+
+	stallion_publish_display_subsystem ();
 
 	prepare (kIOMobileFramebufferLegacy);
 	prepare (kAppleARMIODevice);
