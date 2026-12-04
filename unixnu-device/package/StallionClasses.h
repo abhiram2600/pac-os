@@ -3,6 +3,8 @@
 #pragma once
 #include <stdint.h>
 
+static const uint64_t kAllClassesDict = 0xfffffff00c9e5700ULL;
+static const uint64_t kAllClassesLock = 0xfffffff00c994eb8ULL;
 static const uint64_t kPreModLoad  = 0xfffffff00c06e628ULL;
 static const uint64_t kPostModLoad = 0xfffffff00c06e75cULL;
 

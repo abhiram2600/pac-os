@@ -29,6 +29,7 @@
 #include <IOKit/IOService.h>
 #include <IOKit/IOLib.h>
 #include <libkern/c++/OSSymbol.h>
+#include <libkern/c++/OSDictionary.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
 
@@ -252,34 +253,50 @@ void prepare (const struct StallionClass &which);
 bool
 enrol (const struct StallionClass *const classes[], unsigned count, const char *bundle)
 {
+	/*
+	 * Put each class's name where a lookup will find it.
+	 *
+	 * Asking libkern to run a kext load for us -- preModLoad, the MetaClass
+	 * constructors, postModLoad -- was refused and then faulted on the second
+	 * class. Those constructors expect to run once, on an object nothing has
+	 * touched, inside a load this board is not really doing.
+	 *
+	 * The dictionary they would have written to is reachable on its own, and
+	 * so is the lock that guards it. An entry is a name and the class it
+	 * stands for, which is all a cast by name consults, and all three fields
+	 * the metaclass needs are already repaired by hand before this runs.
+	 */
 	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
-	typedef void *(*PreModLoad) (const char *);
-	typedef bool (*PostModLoad) (void *);
-	typedef void (*MetaCtor) (void *);
+	OSDictionary **dictionary = (OSDictionary **)(uintptr_t)(kAllClassesDict + slide);
+	IOLock **lock = (IOLock **)(uintptr_t)(kAllClassesLock + slide);
+	char line[160];
 
-	PreModLoad before = (PreModLoad)ptrauth_sign_unauthenticated (
-		(const void *)(kPreModLoad + slide), ptrauth_key_asia, 0);
-	PostModLoad after = (PostModLoad)ptrauth_sign_unauthenticated (
-		(const void *)(kPostModLoad + slide), ptrauth_key_asia, 0);
-
-	void *handle = before (bundle);
-	if (handle == nullptr) {
-		stallion_log_text ("mobile display: libkern would not open a load for us");
+	(void)bundle;
+	if (*dictionary == nullptr || *lock == nullptr) {
+		stallion_log_text ("mobile display: libkern's class dictionary is not up yet");
 		return false;
 	}
+
+	unsigned added = 0;
+	IOLockLock (*lock);
 	for (unsigned which = 0; which < count; which++) {
-		MetaCtor build_class = (MetaCtor)ptrauth_sign_unauthenticated (
-			(const void *)(classes[which]->metaCtor + slide), ptrauth_key_asia, 0);
+		const OSSymbol *name = OSSymbol::withCString (classes[which]->name);
+		const OSMetaClassBase *what =
+			(const OSMetaClassBase *)(uintptr_t)(classes[which]->metaclass + slide);
 
-		build_class ((void *)(uintptr_t)(classes[which]->metaclass + slide));
+		if (name == nullptr) {
+			continue;
+		}
+		if ((*dictionary)->getObject (name) == nullptr && (*dictionary)->setObject (name, what)) {
+			added++;
+		}
+		name->release ();
 	}
-	const bool settled = after (handle);
+	IOLockUnlock (*lock);
 
-	char line[160];
-	snprintf (line, sizeof (line), "mobile display: enrolled %u classes of %s: %s",
-	          count, bundle, settled ? "accepted" : "refused");
+	snprintf (line, sizeof (line), "mobile display: %u of %u class names registered", added, count);
 	stallion_log_text (line);
-	return settled;
+	return added == count;
 }
 
 void
