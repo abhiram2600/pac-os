@@ -376,6 +376,22 @@ stallion_mobile_display_report (void)
 	snprintf (line, sizeof (line), "mobile display: it calls itself %s",
 	          mine ? mine->getClassName () : "nothing");
 	stallion_log_text (line);
+
+	/*
+	 * Whether it is in the service plane at all, and whether a cast reaches
+	 * its base class. The object is alive, keeps its provider and knows its
+	 * own name, so a lookup that cannot find it is either looking in a plane
+	 * it is not in, or asking a question the cast cannot answer.
+	 */
+	snprintf (line, sizeof (line), "mobile display: in the service plane: %s; power plane: %s",
+	          gDisplay->inPlane (gIOServicePlane) ? "yes" : "no",
+	          gDisplay->inPlane (gIOPowerPlane) ? "yes" : "no");
+	stallion_log_text (line);
+
+	snprintf (line, sizeof (line), "mobile display: casts to IOMobileFramebuffer: %s; to IOService: %s",
+	          gDisplay->metaCast ("IOMobileFramebuffer") ? "yes" : "no",
+	          gDisplay->metaCast ("IOService") ? "yes" : "no");
+	stallion_log_text (line);
 }
 
 void
