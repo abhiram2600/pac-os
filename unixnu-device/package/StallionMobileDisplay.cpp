@@ -1009,7 +1009,22 @@ stallion_create_display_attributes (void *self)
 		}
 		stage = "the properties";
 		display->setProperty ("IOMFBUUID", "5041432D-4F53-4400-0000-000000000001");
-		display->setProperty ("primary", 0ULL, 32);
+		display->setProperty ("DisplayID", 1ULL, 32);
+		/*
+		 * Not zero, and this is the whole of it.
+		 *
+		 * The framework will not take a framebuffer whose "primary" is
+		 * zero: _ioMobileFramebufferAlloc, at 0x1b5ed49e4 in
+		 * IOMobileFramebuffer.framework, searches the service plane for that
+		 * one property, reads it as a 32-bit number, and answers whether it
+		 * is nonzero -- nothing else. The borrowed driver set it to zero
+		 * because on its own collection it was a display index; here it is a
+		 * yes or a no, and the answer for the only panel this phone has is
+		 * yes. Beside it the framework reads "external", which this is not.
+		 */
+		display->setProperty ("primary", 1ULL, 32);
+		display->setProperty ("external", false);
+		display->setProperty ("BuiltIn", true);
 		done = display->setProperty ("DisplayAttributes", attributes) &&
 		       display->setProperty ("Transport", transport) &&
 		       display->setProperty ("ColorElements", colors) &&
