@@ -38,6 +38,27 @@
     };
 
     /*
+     * The node userspace counts displays from.
+     *
+     * IOMobileFramebuffer.framework decides how many framebuffers to expect
+     * before it looks for any: it walks the children of IODeviceTree:/arm-io
+     * and counts those whose device_type is "display-subsystem". With none
+     * there the count is zero, zero does not exceed the zero already
+     * enumerated, and the framework concludes it has enumerated every
+     * display successfully -- all none of them -- without ever asking IOKit
+     * for a framebuffer. See unixnu-device/display/README.md.
+     *
+     * It carries no registers: there is no display controller here that
+     * macOS can drive, only the buffer below, and the framebuffer service
+     * hangs off a nub of its own.
+     */
+    display-subsystem {
+        unixnu,adt-name = "disp0";
+        device_type = "display-subsystem";
+        status = "okay";
+    };
+
+    /*
      * The buffer the panel is scanned out of. Our firmware draws here and the
      * display controller fetches it continuously, so nothing may reuse it.
      * The kernel learns the geometry from the graphics protocol at handover,
