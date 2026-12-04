@@ -1745,8 +1745,9 @@ stallion_mobile_display_publish (IOService *platform)
 		{ kIOAVVideoTimingElement.metaclass + slide, "IOAVVideoTimingElement" },
 		{ kIOMobileFramebufferUserClient.metaclass + slide, "IOMobileFramebufferUserClient" },
 		{ kIOMFBSwapIORequest.metaclass + slide, "IOMFBSwapIORequest" },
+		{ kIOGPU.metaclass + slide, "IOGPU" },
 	};
-	enrol (names, 7);
+	enrol (names, 8);
 
 	/*
 	 * The provider first.
@@ -1781,6 +1782,46 @@ stallion_mobile_display_publish (IOService *platform)
 	}
 	nub->registerService ();
 	stallion_log_text ("mobile display: an AppleARMIODevice stands below the platform");
+
+	/*
+	 * And a renderer, or the beginning of an argument with WindowServer
+	 * about one.
+	 *
+	 * It never takes this display, and SkyLight asks for an accelerator per
+	 * display. This collection turns out to have one: IOGPU's own metaclass
+	 * chain, read off the phone, is
+	 *
+	 *   IOGPU -> IOAccelerator -> IOService
+	 *
+	 * so an IOGPU is an IOAccelerator, which is the class CoreDisplay looks
+	 * for, and unlike IOAccelerator itself it is complete here -- a vtable,
+	 * a constructor, 824 bytes, 322 slots. There is no Mali driver behind
+	 * it and this one owns no hardware; the point is to find out what
+	 * WindowServer asks of an accelerator before it will use a display,
+	 * which is cheaper to learn from its own refusals than to guess.
+	 */
+	prepare (kIOGPU);
+	uint64_t *gpuTable = nullptr;
+	IOService *gpu = build (kIOGPU, &gpuTable);
+	if (gpu == nullptr) {
+		stallion_log_text ("renderer: could not build an IOGPU");
+	} else if (!gpu->init ((OSDictionary *)nullptr)) {
+		stallion_log_text ("renderer: the IOGPU would not initialise");
+	} else {
+		gpu->setName ("accelerator");
+		// What CoreDisplay reads off an accelerator when it finds one.
+		gpu->setProperty ("IOAccelRevision", 2ULL, 32);
+		gpu->setProperty ("IOAccelIndex", 0ULL, 32);
+		gpu->setProperty ("IOAccelTypes", 0ULL, 32);
+		if (!gpu->attach (platform)) {
+			stallion_log_text ("renderer: the IOGPU would not attach");
+		} else if (!gpu->start (platform)) {
+			stallion_log_text ("renderer: the IOGPU would not start");
+		} else {
+			gpu->registerService ();
+			stallion_log_text ("renderer: an IOGPU stands below the platform");
+		}
+	}
 
 	uint64_t *ours = nullptr;
 	IOService *service = build (kIOMobileFramebufferLegacy, &ours);
