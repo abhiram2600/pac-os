@@ -2270,7 +2270,56 @@ stallion_mobile_display_publish (IOService *platform)
 	 * fails later making a Metal device, that failure is the next thing to
 	 * read.
 	 */
-	stallion_accelerator_publish (platform);
+	/*
+	 * A real member of the family first, and the stand-in only if it will
+	 * not start.
+	 *
+	 * Metal's own client asks the kernel for external method 2 and fifty
+	 * more besides, and all of those handlers are in this kernel already --
+	 * IOGPUDeviceUserClient's table runs to 0x3b with every entry named.
+	 * They belong to IOGPU, which is an IOAccelerator and is complete here,
+	 * and whose only abstract slots are the ten the copy fills by itself.
+	 * So the thing to publish is an IOGPU: then Apple's client answers
+	 * Metal, and what is left for this board is those ten.
+	 *
+	 * It was tried once before the copy knew how to find pure slots, and
+	 * refused to start. This is the first time it is tried with them
+	 * answering anything at all.
+	 */
+	uint64_t *gpuTable = nullptr;
+	IOService *gpu = build (kIOGPU, &gpuTable);
+	bool published = false;
+
+	if (gpu == nullptr) {
+		stallion_log_text ("renderer: could not build an IOGPU");
+	} else if (!gpu->init ((OSDictionary *)nullptr)) {
+		stallion_log_text ("renderer: the IOGPU would not initialise");
+	} else {
+		gpu->setName ("accelerator");
+		gpu->setProperty ("MetalPluginName", "NativeMaliMetal");
+		gpu->setProperty ("MetalPluginClassName", "PacPrincipalDevice");
+		gpu->setProperty ("IOAccelRevision", 2ULL, 32);
+		gpu->setProperty ("IOAccelIndex", 0ULL, 32);
+		gpu->setProperty ("IOAccelTypes", 0ULL, 32);
+		gpu->setProperty ("IOMatchCategory", "IOAccelerator");
+		gpu->setProperty ("primary", 1ULL, 32);
+
+		if (!gpu->attach (platform)) {
+			stallion_log_text ("renderer: the IOGPU would not attach");
+		} else if (!gpu->start (platform)) {
+			stallion_log_text ("renderer: the IOGPU would not start");
+		} else {
+			gpu->registerService ();
+			published = true;
+			stallion_log_text (gpu->metaCast ("IOAccelerator") != nullptr ?
+				"renderer: an IOGPU stands below the platform, and casts to IOAccelerator" :
+				"renderer: an IOGPU stands below the platform, but does not cast");
+		}
+	}
+	if (!published) {
+		stallion_log_text ("renderer: falling back to the stand-in accelerator");
+		stallion_accelerator_publish (platform);
+	}
 
 	uint64_t *ours = nullptr;
 	IOService *service = build (kIOMobileFramebufferLegacy, &ours);
