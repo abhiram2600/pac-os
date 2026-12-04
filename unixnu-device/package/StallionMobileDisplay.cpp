@@ -43,6 +43,7 @@
 #include <IOKit/IOUserClient.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
+#include "StallionMetaClasses.h"
 
 extern "C" {
 void stallion_log_text (const char *text);
@@ -161,6 +162,17 @@ are_timings_enabled (void *)
  */
 uint64_t gOriginal[512];
 
+static IOTimerEventSource *gVBL;
+static PE_Video gVideo;
+static uint8_t *gScanout;
+static IOMemoryMap *gScanoutMap;
+static uint8_t *gHalfToByte;
+static uint16_t *gRow;
+static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
+static uint64_t gLastLit, gLayerShape;
+static uint32_t gSurfaceFormat;
+
+
 // A field of an object whose class cannot be named here.
 template <typename T>
 static inline T &
@@ -227,6 +239,19 @@ stallion_start_hardware (void *self)
 	 * after it have their own questions to answer. So the failure is noted
 	 * and the start continues.
 	 */
+	/*
+	 * The geometry first. The mode is this panel's size and the size comes
+	 * from the console the firmware set up, so asking for it after
+	 * publishing the mode -- which is what this did -- published a mode of
+	 * nothing by nothing, and the family refused every timing for it.
+	 */
+	IOService *display = (IOService *)self;
+
+	if (display->getPlatform ()->getConsoleInfo (&gVideo) != kIOReturnSuccess ||
+	    gVideo.v_baseAddr == 0 || gVideo.v_depth != 32) {
+		stallion_log_text ("mobile display: there is no 32-bit framebuffer to scan out of");
+		return false;
+	}
 	(void)stallion_create_display_attributes (self);
 	stallion_begin_scanout (self);
 	return true;
@@ -342,16 +367,6 @@ static constexpr uint64_t kUpdateSwapInfoState = 0xfffffff00ac26990ULL;
 
 static constexpr uint32_t kFormatBGRA = 0x42475241;   // 'BGRA', eight bits a channel
 static constexpr uint32_t kFormatRGhA = 0x52476841;   // 'RGhA', half floats
-
-static IOTimerEventSource *gVBL;
-static PE_Video gVideo;
-static uint8_t *gScanout;
-static IOMemoryMap *gScanoutMap;
-static uint8_t *gHalfToByte;
-static uint16_t *gRow;
-static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
-static uint64_t gLastLit, gLayerShape;
-static uint32_t gSurfaceFormat;
 
 // A half float's value in [0, 1] as a byte, in integer arithmetic: the kernel
 // has no floating point to spare.
@@ -1091,11 +1106,6 @@ stallion_begin_scanout (void *self)
 	 * boot hands over is a physical one, and the console's own mapping of it
 	 * is not ours to write through.
 	 */
-	if (display->getPlatform ()->getConsoleInfo (&gVideo) != kIOReturnSuccess ||
-	    gVideo.v_baseAddr == 0 || gVideo.v_depth != 32) {
-		stallion_log_text ("mobile display: there is no 32-bit framebuffer to scan out of");
-		return;
-	}
 	IOMemoryDescriptor *memory = IOMemoryDescriptor::withPhysicalAddress (
 		gVideo.v_baseAddr & ~3UL, gVideo.v_rowBytes * gVideo.v_height, kIODirectionInOut);
 	if (memory != nullptr) {
@@ -1544,6 +1554,35 @@ stallion_mobile_display_publish (IOService *platform)
 	 * first, so that the objects come out of a class libkern knows.
 	 */
 	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
+
+	/*
+	 * Every class of these kexts, repaired before anything is built from one.
+	 *
+	 * Doing them as each boot found the next cost a boot each --
+	 * IOMobileFramebufferLegacy, its parent, the two element classes, the
+	 * user client, IOAVValueSet -- and there was no reason to think that
+	 * list had ended. A class whose kext never loaded holds nothing, and
+	 * nothing is what a vtable read out of it authenticates as.
+	 */
+	unsigned repaired = 0;
+	for (unsigned which = 0; which < sizeof (kStallionClasses) / sizeof (kStallionClasses[0]);
+	     which++) {
+		const struct StallionMetaClass *entry = &kStallionClasses[which];
+
+		if (*(uint64_t *)(uintptr_t)(entry->metaclass + slide) != 0) {
+			continue;
+		}
+		prepare_at (entry->metaclass, entry->name, entry->superClass, entry->metaVtable);
+		repaired++;
+	}
+	{
+		char line[160];
+
+		snprintf (line, sizeof (line), "mobile display: repaired %u of %u classes",
+		          repaired,
+		          (unsigned)(sizeof (kStallionClasses) / sizeof (kStallionClasses[0])));
+		stallion_log_text (line);
+	}
 
 	prepare (kIOMobileFramebufferLegacy);
 	prepare (kAppleARMIODevice);
