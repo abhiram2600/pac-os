@@ -61,3 +61,45 @@ driver against those contracts (`audit-target-iogpu-provider.py`,
 Step 1 is worth doing next: it is small, it is testable in one boot, and it
 converts "WindowServer will not take the display" into a list of calls it
 makes and refuses.
+
+## What the collection actually contains
+
+Read out of the installer kernelcache's own prelink info (391 kexts), which
+is the list of what could ever be made to run here:
+
+- `com.apple.AGXG17X` -- `AGXAcceleratorG17X`, `IOMatchCategory`
+  `IOAccelerator`, `MetalPluginName` `AGXMetalG17X`, matching an
+  `AppleARMIODevice` named `gpu,t8015`, `gpu,t8027`, `gpu,t8030`,
+  `gpu,t8103`, `gpu,t6050`, `gpu,t6051` or `gpu,t6052`. Its firmware comes
+  from `com.apple.AGXFirmwareKextG17XRTBuddy`.
+- `com.apple.driver.AppleMobileDispT605X-DCP` -- `IOMobileFramebufferShim`,
+  matching an `AppleARMIODevice` named `disp0,t605x` through
+  `dispext7,t605x`.
+- `com.apple.iokit.IOGPUFamily` and `com.apple.iokit.IOMobileGraphicsFamily`
+  carry **no personalities at all**. They are libraries; they publish
+  nothing by themselves. Which is why nothing here will ever match a GPU or
+  a framebuffer on its own.
+- There is **no paravirtual GPU**: no `AppleParavirtGPU`, no
+  `ParavirtualizedGraphics` kext, no personality naming either, even though
+  IOMobileFramebuffer.framework and CoreDisplay both carry the paravirtual
+  path in their code. That road, which would have been far shorter than a
+  real driver, is not open on this collection.
+
+Neither of the two real drivers is in the kernel this board builds: the OS
+profile's fileset roots do not list them, so their code is dropped. Adding
+them is a one-line change and would not help by itself -- `AGXAcceleratorG17X`
+drives Apple's own GPU through RTBuddy firmware, and this phone's GPU is an
+Arm Mali.
+
+## So the renderer has to be written, and its shape is now exact
+
+The reference port's answer, and the only one left: a kernel class that
+**impersonates** the Apple accelerator -- its own code, named so that
+userspace and the sandbox accept it, publishing `MetalPluginName` -- plus a
+Metal plugin bundle of our own that Metal loads under that name and that
+submits real work to the hardware underneath. Apple's match rules above are
+the specification for the impersonation; the plugin is the part nothing can
+stand in for, because Metal loads it to compile and submit.
+
+That is the scope decision: it is the ~25k lines the other board needed, for
+different silicon, and there is no shorter path visible from here.
