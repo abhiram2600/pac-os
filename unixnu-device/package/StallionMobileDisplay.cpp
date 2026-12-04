@@ -61,6 +61,8 @@ extern vm_offset_t vm_kernel_slide;
 // The GPU addon mount's own account of itself, from the arch patch series.
 extern volatile int native_gpu_addon_stage, native_gpu_addon_status;
 extern volatile int native_gpu_addon2_stage, native_gpu_addon2_status;
+extern volatile int native_gpu_addon_files, native_gpu_addon_written;
+extern volatile int native_gpu_addon_same, native_gpu_addon_failed, native_gpu_addon_error;
 // Protected in IOUserClient.h, and in the kernel rather than the collection,
 // so it is named by its symbol rather than by address.
 IOReturn stallion_send_async_result (io_user_reference_t *reference, IOReturn result,
@@ -1811,6 +1813,21 @@ stallion_mobile_display_report (void)
 	          "renderer: addon mounts: extensions stage %d status %d, daemons stage %d status %d",
 	          native_gpu_addon_stage, native_gpu_addon_status,
 	          native_gpu_addon2_stage, native_gpu_addon2_status);
+	stallion_log_text (line);
+
+	/*
+	 * And the writer that should have put the files there.
+	 *
+	 * The mount said stage 1, status 2 -- it looked up
+	 * /private/var/ngpu/addons and there was nothing there. The writer runs
+	 * before it, from the same boot argument, and keeps its own count of
+	 * what it unpacked. Those four numbers say whether it ran at all,
+	 * whether it wrote anything, and what refused it.
+	 */
+	snprintf (line, sizeof (line),
+	          "renderer: addon writer: %d files, %d written, %d unchanged, %d failed, error %d",
+	          native_gpu_addon_files, native_gpu_addon_written, native_gpu_addon_same,
+	          native_gpu_addon_failed, native_gpu_addon_error);
 	stallion_log_text (line);
 
 	/*
