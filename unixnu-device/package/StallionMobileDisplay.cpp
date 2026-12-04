@@ -1745,9 +1745,15 @@ stallion_mobile_display_publish (IOService *platform)
 		{ kIOAVVideoTimingElement.metaclass + slide, "IOAVVideoTimingElement" },
 		{ kIOMobileFramebufferUserClient.metaclass + slide, "IOMobileFramebufferUserClient" },
 		{ kIOMFBSwapIORequest.metaclass + slide, "IOMFBSwapIORequest" },
-		{ kIOGPU.metaclass + slide, "IOGPU" },
 	};
-	enrol (names, 8);
+	/*
+	 * IOGPU is deliberately not among them. Enrolling a name is what lets
+	 * IOKit make an instance of that class from a personality, and the boot
+	 * that enrolled this one died in __cxa_pure_virtual before the renderer
+	 * said anything at all -- an abstract class asked to allocate itself.
+	 * Nothing here needs IOGPU by name; it is built directly.
+	 */
+	enrol (names, 7);
 
 	/*
 	 * The provider first.
@@ -1800,7 +1806,9 @@ stallion_mobile_display_publish (IOService *platform)
 	 * WindowServer asks of an accelerator before it will use a display,
 	 * which is cheaper to learn from its own refusals than to guess.
 	 */
+	stallion_log_text ("renderer: repairing IOGPU");
 	prepare (kIOGPU);
+	stallion_log_text ("renderer: building an IOGPU");
 	uint64_t *gpuTable = nullptr;
 	IOService *gpu = build (kIOGPU, &gpuTable);
 	if (gpu == nullptr) {
