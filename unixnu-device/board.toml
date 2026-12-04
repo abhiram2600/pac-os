@@ -203,7 +203,23 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # So let the original run and tell the kernel not to require what is not here.
 # 0x1fff is every requirement the kernel defines, up to and including
 # exclavekit itself.
-                "exclaves_relaxed_requirements=0x1fff"]
+                "exclaves_relaxed_requirements=0x1fff",
+#
+# WindowServer, without a renderer.
+#
+# It opens no display on this board. The two processes that do are
+# IOMFB_FDR_Loader and IOMFB_bics_daemon, and neither draws anything;
+# WindowServer runs the whole boot and never takes the framebuffer. What it
+# wants beside a framebuffer is an accelerator -- SkyLight asks for one per
+# display and creates its backing stores on it -- and this chip has no GPU
+# driver yet.
+#
+# CoreDisplay keeps the switch for exactly that case. Its string table holds
+# "-disable_ws_acceleration" immediately beside "boot-args", which is where a
+# framework reads a kernel argument from, so the argument is this board's to
+# pass. Whether WindowServer will then composite without one is the question
+# the next boot answers.
+                "-disable_ws_acceleration"]
 
 # The signed root policy headers the payload carries to the kernel.
 #
