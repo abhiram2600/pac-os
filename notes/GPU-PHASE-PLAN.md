@@ -154,3 +154,52 @@ Metal to SPIR-V to NIR to Valhall, all of it existing code.
 That revises the plan: the original work is the kernel driver and the
 `pan_kmod` backend that talks to it, plus the packaging. The translator and
 the compiler come from upstream.
+
+## The handshake, whole
+
+    plugin: bundle loaded
+    plugin: IOGPU loaded by hand
+    plugin: IOGPUMetalDevice is here
+    plugin: principal class registered
+    plugin: initWithAcceleratorPort:options: entered
+    plugin: principal asked to conform to MTLDeviceSPI
+    renderer: the client started
+    renderer: method 2, 0 scalars in, 0 bytes in, 0 scalars out
+    renderer: the client closed
+    plugin: super gave nothing
+
+Metal loads the bundle, builds the class named by `MetalPluginClassName`,
+calls `-initWithAcceleratorPort:options:` on it, checks that it claims
+`MTLDeviceSPI`, and then `IOGPUMetalDevice`'s own initialiser opens a
+connection to the accelerator and asks the kernel for external method 2.
+Answering "unsupported" ends it: super returns nothing and Metal has no
+device. Every step of that is now observable from both sides at once.
+
+## What method 2 is, and why that changes the plan
+
+`IOGPUDeviceUserClient`'s dispatch table is at 0x85a8220, 24 bytes an entry,
+selectors up to 0x3b. The first few:
+
+    0  no input, 64 bytes out
+    1  no input, 64 bytes out
+    2  no input, 536 bytes out      <- the one asked first
+    3  no input, 16 bytes out
+    4  no input, 8 bytes out
+
+and the handlers have names in this kernel: `s_get_name`, `s_get_config`,
+`s_get_device_info`, `s_new_resource`, `s_create_shmem`, `s_perform_io`,
+`s_create_mtlevent`, and fifty more. All of it is **already here**, because
+IOGPUFamily loads.
+
+So implementing this ABI by hand would be rewriting a driver that is already
+in the kernel. The better shape, and the one the reference port uses, is to
+publish a real member of the family and let Apple's own user client serve
+Metal: `IOGPU` is an `IOAccelerator`, it is complete in this collection -- 824
+bytes, 322 slots -- and the pure-slot finder says exactly ten of its slots
+are abstract: 274, 278, 293, 296, 299, 300, 301, 305, 307 and 310. Those ten
+are where this board's hardware goes. Everything above them Apple wrote.
+
+That is the next piece of work: build an IOGPU the way the display was built,
+fill those ten, publish it as the accelerator, and let IOGPUDeviceUserClient
+answer Metal. `IOGPU::start` refused when it was tried with the ten answering
+zero, which is the first thing to read properly.
