@@ -2342,10 +2342,16 @@ stallion_mobile_display_publish (IOService *platform)
 	 * answering anything at all.
 	 */
 	/*
-	 * Yes to the two slots IOGPU's start asks for. Both were called and both
-	 * answered zero, and the first of them is a refusal: start bails unless
-	 * the low bit of slot 299's answer is set.
+	 * Yes to the slots IOGPU's start asks for, as each one is found.
+	 *
+	 * 299 came first and is a refusal: start bails unless the low bit of its
+	 * answer is set. Saying yes to it opened the path as far as 296 and 278,
+	 * and 296's answer is thrown away where it is called -- a notification,
+	 * not a question -- so what stops it now is 278 or something past it.
+	 * Each boot answers one more and reads what follows, which is how the
+	 * display's nine were walked as well.
 	 */
+	gPureAnswer[278] = 1;
 	gPureAnswer[299] = 1;
 	gPureAnswer[300] = 1;
 
