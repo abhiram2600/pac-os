@@ -1589,6 +1589,40 @@ stallion_mobile_display_report (void)
 	stallion_log_text (line);
 
 	/*
+	 * And what a renderer would have to be.
+	 *
+	 * WindowServer never takes this display, and SkyLight asks for an
+	 * accelerator per display. Whether anything in this collection can be
+	 * one is a question about these three classes: is IOGPU an IOAccelerator
+	 * -- so that publishing one would match what CoreDisplay looks for -- or
+	 * is it something else entirely? Each class's parent is eight bytes past
+	 * its own vtable pointer, and its name eight past that, so the chain can
+	 * simply be read.
+	 */
+	static const struct { uint64_t at; const char *label; } kRenderers[] = {
+		{ 0xfffffff00cc21ca0ULL, "IOGPU" },
+		{ 0xfffffff00cc21b10ULL, "IOGPUDevice" },
+		{ 0xfffffff00cc22b38ULL, "IOAccelerator" },
+	};
+	for (unsigned which = 0; which < sizeof (kRenderers) / sizeof (kRenderers[0]); which++) {
+		const OSMetaClass *walk =
+			(const OSMetaClass *)(uintptr_t)(kRenderers[which].at + (uintptr_t)vm_kernel_slide);
+
+		for (unsigned depth = 0; walk != nullptr && depth < 8; depth++) {
+			const char *called = nullptr;
+
+			if (*(const uint64_t *)walk != 0) {
+				called = walk->getClassName ();
+			}
+			snprintf (line, sizeof (line), "renderer: %s chain %u: %p is %s",
+			          kRenderers[which].label, depth, walk,
+			          called != nullptr ? called : "not built");
+			stallion_log_text (line);
+			walk = *(const OSMetaClass **)((const uint8_t *)walk + 0x10);
+		}
+	}
+
+	/*
 	 * And the chain itself, link by link. A cast that reaches nothing at all
 	 * -- not even IOService, which every service is -- means the walk stops
 	 * before it starts, and the only way to tell where is to print it.
