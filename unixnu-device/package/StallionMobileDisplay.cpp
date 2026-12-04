@@ -160,6 +160,28 @@ are_timings_enabled (void *)
  * in one of the eight refusals, and a board with no display hardware is
  * exactly what it would refuse.
  */
+/*
+ * Which of these WindowServer actually calls, the first few times each.
+ *
+ * The display is open -- the client's open answered success -- and no frame
+ * has arrived, so the question is what it asked for next and what it made of
+ * the answer. Each hook says so once or twice and then goes quiet.
+ */
+static void
+stallion_note (const char *what, uint64_t *seen)
+{
+	if ((*seen)++ < 2) {
+		char line[160];
+
+		snprintf (line, sizeof (line), "mobile display: %s", what);
+		stallion_log_text (line);
+	}
+}
+
+static uint64_t gSeenAccept, gSeenAcceptTwo, gSeenAcceptThree, gSeenAcceptWord;
+static uint64_t gSeenRefuse, gSeenDotPitch, gSeenMode, gSeenRemapSet;
+static uint64_t gSeenPower, gSeenNotifyMask, gSeenSwapDone;
+
 uint64_t gOriginal[512];
 
 static IOTimerEventSource *gVBL;
@@ -616,6 +638,15 @@ stallion_power_state_change (void *self)
 	const bool on = at<uint32_t> (self, kSystemPowerState) != 0 &&
 	                at<uint32_t> (self, kAPIPowerState) != 0;
 
+	if (gSeenPower++ < 4) {
+		char line[160];
+
+		snprintf (line, sizeof (line),
+		          "mobile display: power asked: system %u, windowserver %u",
+		          at<uint32_t> (self, kSystemPowerState),
+		          at<uint32_t> (self, kAPIPowerState));
+		stallion_log_text (line);
+	}
 	if (on == gDisplayOn) {
 		return kIOReturnSuccess;
 	}
@@ -667,6 +698,7 @@ stallion_notify_tag_mask (void *, uint32_t type, void *request, unsigned int mas
 	if (type != kSwapInfoNotification || request == nullptr) {
 		return kIOReturnBadArgument;
 	}
+	stallion_note ("a client asked for swap notifications", &gSeenNotifyMask);
 	at<uint32_t> (request, kNotifyMask) = mask;
 	return kIOReturnSuccess;
 }
@@ -712,6 +744,7 @@ stallion_swap_info_notify (void *, void *request, const void *blob)
 IOReturn
 stallion_swap_done (void *self, unsigned int swapID, void *, unsigned int *, unsigned int)
 {
+	stallion_note ("a swap finished", &gSeenSwapDone);
 	StallionSwapInfo info = { swapID, { mach_absolute_time (), 0, 0, 0, 0 } };
 
 	collection<void (*)(void *, void *)> (kSwapInfoDispatch) (self, &info);
@@ -795,6 +828,7 @@ stallion_set_digital_out_mode (void *self, unsigned int colorID, unsigned int ti
 {
 	IOService *display = (IOService *)self;
 
+	stallion_note ("the mode was set", &gSeenMode);
 	at<uint32_t> (self, kDisplayWidthField) = (uint32_t)gVideo.v_width;
 	at<uint32_t> (self, kDisplayHeightField) = (uint32_t)gVideo.v_height;
 	display->setProperty ("DisplayWidth", gVideo.v_width, 32);
@@ -1033,30 +1067,35 @@ stallion_verify_swap (void *, void *)
 static IOReturn
 stallion_accept (void *)
 {
+	stallion_note ("a gamma table was set", &gSeenAccept);
 	return kIOReturnSuccess;
 }
 
 static IOReturn
 stallion_accept_two (void *, void *, unsigned int)
 {
+	stallion_note ("a layer was mapped or unmapped", &gSeenAcceptTwo);
 	return kIOReturnSuccess;
 }
 
 static IOReturn
 stallion_accept_three (void *, void *, unsigned int, void *)
 {
+	stallion_note ("a surface was mapped, or a colour matrix set", &gSeenAcceptThree);
 	return kIOReturnSuccess;
 }
 
 static IOReturn
 stallion_accept_one_word (void *, unsigned int)
 {
+	stallion_note ("the display device was set", &gSeenAcceptWord);
 	return kIOReturnSuccess;
 }
 
 static IOReturn
 stallion_get_dot_pitch (void *, unsigned int *pitch)
 {
+	stallion_note ("the dot pitch was asked for", &gSeenDotPitch);
 	if (pitch != nullptr) {
 		// Dots per inch of the panel this board has.
 		*pitch = (unsigned int)((gVideo.v_width * 254 + kPanelWidthMM * 5) /
@@ -1070,6 +1109,7 @@ static uint32_t gColorRemapMode;
 static IOReturn
 stallion_set_color_remap_mode (void *, uint32_t mode)
 {
+	stallion_note ("the colour remap mode was set", &gSeenRemapSet);
 	gColorRemapMode = mode;
 	return kIOReturnSuccess;
 }
@@ -1086,6 +1126,7 @@ stallion_get_color_remap_mode (void *, uint32_t *mode)
 static IOReturn
 stallion_refuse (void *, void *)
 {
+	stallion_note ("the gamma table was asked for", &gSeenRefuse);
 	return kIOReturnUnsupported;
 }
 
@@ -1156,6 +1197,21 @@ stallion_begin_scanout (void *self)
 	} else {
 		hotPlug (self, 1);
 	}
+
+	/*
+	 * And on.
+	 *
+	 * Nothing powered this display. It is registered in the power plane, the
+	 * platform was asked to put it in a domain, and neither the system's
+	 * state nor WindowServer's ever changed from zero -- so the family never
+	 * called the slot that would say the panel is lit, and CoreAnimation does
+	 * not swap to a display it believes is off. The panel is lit: the
+	 * firmware lit it and the kernel's own console is on it. So both words
+	 * are set and the change is announced.
+	 */
+	at<uint32_t> (self, kSystemPowerState) = 1;
+	at<uint32_t> (self, kAPIPowerState) = 1;
+	stallion_power_state_change (self);
 }
 
 const void *const kOurs[] = {
