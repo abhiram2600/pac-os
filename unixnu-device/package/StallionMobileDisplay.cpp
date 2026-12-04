@@ -339,6 +339,8 @@ public:
 OSDefineMetaClassAndStructors (StallionAccelerator, IOService)
 #pragma clang diagnostic pop
 
+static IOService *gAccelerator;
+
 static void
 stallion_accelerator_publish (IOService *platform)
 {
@@ -366,6 +368,14 @@ stallion_accelerator_publish (IOService *platform)
 	accelerator->setProperty ("IOAccelTypes", 0ULL, 32);
 	accelerator->setProperty ("IOClass", "IOAccelerator");
 	accelerator->setProperty ("IOMatchCategory", "IOAccelerator");
+	/*
+	 * The name of the Metal plugin a display pipe would be rendered by.
+	 * Metal reads it off the accelerator and loads the bundle; there is no
+	 * bundle on this board yet, so what this buys is the discovery, not the
+	 * rendering.
+	 */
+	accelerator->setProperty ("MetalPluginName", "NativeMaliMetal");
+	accelerator->setProperty ("MetalPluginClassName", "NativeMaliDevice");
 
 	if (!accelerator->attach (platform)) {
 		stallion_log_text ("renderer: the accelerator would not attach");
@@ -375,6 +385,7 @@ stallion_accelerator_publish (IOService *platform)
 		stallion_log_text ("renderer: the accelerator would not start");
 		return;
 	}
+	gAccelerator = accelerator;
 	accelerator->registerService ();
 	stallion_log_text (accelerator->metaCast ("IOAccelerator") != nullptr ?
 		"renderer: an accelerator stands below the platform, and casts to IOAccelerator" :
@@ -1915,7 +1926,18 @@ stallion_mobile_display_publish (IOService *platform)
 		return;
 	}
 	nub->setName ("display");
-	if (!nub->attach (platform)) {
+	/*
+	 * Below the accelerator, where a framebuffer is found.
+	 *
+	 * CoreDisplay reports its displays as triples -- "unit %d : accelerator
+	 * 0x%08x : port 0x%08x : framebuffer %d" -- so a framebuffer is
+	 * something it reaches from an accelerator, not something it finds
+	 * beside one. On this phone the panel has no GPU above it, so the nub is
+	 * hung below the accelerator instead of below the platform; the display
+	 * still has the AppleARMIODevice provider it insists on.
+	 */
+	IOService *above = gAccelerator != nullptr ? gAccelerator : platform;
+	if (!nub->attach (above)) {
 		stallion_log_text ("mobile display: the AppleARMIODevice would not attach");
 		return;
 	}
