@@ -32,6 +32,10 @@
 #include <libkern/c++/OSDictionary.h>
 #include <libkern/c++/OSData.h>
 #include <IOKit/IOKitKeys.h>
+#include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/IOTimerEventSource.h>
+#include <IOKit/IOWorkLoop.h>
+#include <pexpert/pexpert.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
 
@@ -134,6 +138,8 @@ are_timings_enabled (void *)
  */
 uint64_t gOriginal[512];
 
+static void stallion_begin_scanout (void *self);
+
 // Kept for the next question: any slot can be watched this way.
 /*
  * start_hardware, which is what the family's own refusal was.
@@ -149,9 +155,10 @@ uint64_t gOriginal[512];
  * reason on its own board.
  */
 bool
-stallion_start_hardware (void *)
+stallion_start_hardware (void *self)
 {
 	stallion_log_text ("mobile display: start_hardware -- the firmware already lit the panel");
+	stallion_begin_scanout (self);
 	return true;
 }
 
@@ -178,13 +185,371 @@ watch_new_user_client (void *self, void *owner, void *security, uint32_t type, v
 	snprintf (line, sizeof (line), "mobile display: a client opens it, type %u", type);
 	stallion_log_text (line);
 
+	/*
+	 * Signed before it is called. gOriginal holds plain addresses, and an
+	 * indirect call in this kernel authenticates what it branches to, with
+	 * the key alone -- the same rule the constructor needed.
+	 */
 	typedef IOReturn (*Original) (void *, void *, void *, uint32_t, void **);
-	Original original = (Original)gOriginal[245];
+	Original original = (Original)ptrauth_sign_unauthenticated (
+		(const void *)gOriginal[245], ptrauth_key_asia, 0);
 	const IOReturn answer = original (self, owner, security, type, handle);
 
 	snprintf (line, sizeof (line), "mobile display: that open answered 0x%x", answer);
 	stallion_log_text (line);
 	return answer;
+}
+
+/*
+ * Showing a frame.
+ *
+ * The family runs the swap queue, the user client and the notifications; what
+ * it does not have is a display controller to program, and that is the one
+ * hole a board fills. Apple's own drivers override swap_begin_gated for this,
+ * and in this collection the legacy family's own swap_begin_gated is two
+ * instructions -- bti, ret -- so the slot is free for the taking.
+ *
+ * What goes in it is the borrowed driver's, which does the same job over the
+ * same kind of framebuffer: take the swap at the head of the queue, copy its
+ * largest surface into the scanout the firmware set up, and tell the family
+ * the swap is done. The CPU does the copying. There is no display controller
+ * on this board that macOS can drive, and at sixty frames of a phone panel
+ * that is affordable.
+ *
+ * Every offset and address below was read out of the kernel this board
+ * builds, not copied from another one:
+ *
+ *   display_width()               ldr w0, [x0, #0x21b0]
+ *   clear_up_swap_queue_gated()   ldr x8, [x0, #0x2000] then [x0, #0x2008]
+ *   swap_layer_state()            ldr w8, [x1, #0x478], add x9, x19, #0xd08
+ *   dropObsoleteSwaps_gated()     ldr x8, [x20, #0x2008]
+ *
+ * which give the swap being programmed, the head of the queue, the mask of
+ * live layers and the array of their surfaces.
+ */
+static constexpr size_t kCurrentSwap = 0x2000;
+static constexpr size_t kSwapQueueFirst = 0x2008;
+static constexpr size_t kSwapQueueLast = 0x2010;
+static constexpr size_t kSwapNext = 0xfc8;        // the TAILQ entry of a request
+static constexpr size_t kSwapPrev = 0xfd0;
+static constexpr size_t kSwapLayerMask = 0x478;   // bit i: layer i carries a surface
+static constexpr size_t kSwapLayerSurface = 0xd08;
+static constexpr unsigned kSwapLayerCount = 4;
+
+// Slots of the family's own methods this uses, from the vtable listing.
+static constexpr uint32_t kSlotSwapComplete = 416;
+static constexpr uint32_t kSlotDropAborted = 431;
+static constexpr uint32_t kSlotDropObsolete = 433;
+static constexpr uint32_t kSlotDropNoOp = 435;
+static constexpr uint32_t kSlotDropDummy = 436;
+static constexpr uint32_t kSlotHotPlugNotify = 382;
+
+/*
+ * Addresses of what is not virtual, out of this board's own kernel. The
+ * collection's kexts cannot be linked against here, so the few plain
+ * functions this needs are named by address, the way the classes already are.
+ * Each was read with nm from kernel/kernel.macho:
+ *
+ *   __ZNK9IOSurface8getWidthEv                    0xfffffff00aee275c
+ *   __ZNK9IOSurface9getHeightEv                   0xfffffff00aee2768
+ *   __ZNK9IOSurface14getBytesPerRowEv             0xfffffff00aee2780
+ *   __ZNK9IOSurface13getBaseOffsetEv              0xfffffff00aee2774
+ *   __ZNK9IOSurface14getPixelFormatEv             0xfffffff00aee2744
+ *   __ZNK9IOSurface19getMemoryDescriptorEv        0xfffffff00aee2648
+ *   ...28update_swap_info_state_gated...          0xfffffff00ac26990
+ */
+static constexpr uint64_t kSurfaceWidth = 0xfffffff00aee275cULL;
+static constexpr uint64_t kSurfaceHeight = 0xfffffff00aee2768ULL;
+static constexpr uint64_t kSurfaceBytesPerRow = 0xfffffff00aee2780ULL;
+static constexpr uint64_t kSurfaceBaseOffset = 0xfffffff00aee2774ULL;
+static constexpr uint64_t kSurfacePixelFormat = 0xfffffff00aee2744ULL;
+static constexpr uint64_t kSurfaceMemory = 0xfffffff00aee2648ULL;
+static constexpr uint64_t kUpdateSwapInfoState = 0xfffffff00ac26990ULL;
+
+static constexpr uint32_t kFormatBGRA = 0x42475241;   // 'BGRA', eight bits a channel
+static constexpr uint32_t kFormatRGhA = 0x52476841;   // 'RGhA', half floats
+
+// A field of an object whose class cannot be named here.
+template <typename T>
+static inline T &
+at (void *base, size_t offset)
+{
+	return *(T *)((uint8_t *)base + offset);
+}
+
+// Signed with the key and nothing else, which is how this kernel signs a
+// plain function pointer; an indirect call checks for exactly that.
+template <typename F>
+static inline F
+collection (uint64_t address)
+{
+	return (F)ptrauth_sign_unauthenticated (
+		(const void *)(uintptr_t)(address + (uintptr_t)vm_kernel_slide),
+		ptrauth_key_asia, 0);
+}
+
+template <typename F>
+static inline F
+inherited (uint32_t slot)
+{
+	return (F)ptrauth_sign_unauthenticated ((const void *)gOriginal[slot],
+	                                        ptrauth_key_asia, 0);
+}
+
+static IOTimerEventSource *gVBL;
+static PE_Video gVideo;
+static uint8_t *gScanout;
+static uint8_t *gHalfToByte;
+static uint16_t *gRow;
+static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported;
+static uint64_t gLastLit, gLayerShape;
+static uint32_t gSurfaceFormat;
+
+// A half float's value in [0, 1] as a byte, in integer arithmetic: the kernel
+// has no floating point to spare.
+static uint8_t
+half_to_byte (uint16_t half)
+{
+	const unsigned exponent = (half >> 10) & 31, mantissa = half & 1023;
+
+	if ((half & 0x8000) != 0 || (exponent == 31 && mantissa != 0)) {
+		return 0;
+	}
+	if (exponent >= 15) {
+		return 255;
+	}
+	const uint32_t scaled = (exponent != 0 ? 1024 + mantissa : mantissa) * 255;
+	const unsigned shift = exponent != 0 ? 25 - exponent : 24;
+	return (uint8_t)((scaled + (1u << (shift - 1))) >> shift);
+}
+
+static void
+stallion_copy_surface (void *surface)
+{
+	const uint64_t width = collection<uint64_t (*)(const void *)> (kSurfaceWidth) (surface);
+	const uint64_t height = collection<uint64_t (*)(const void *)> (kSurfaceHeight) (surface);
+	const uint64_t rowBytes = collection<uint64_t (*)(const void *)> (kSurfaceBytesPerRow) (surface);
+	const uint64_t base = collection<uint64_t (*)(const void *)> (kSurfaceBaseOffset) (surface);
+	const uint32_t format = collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (surface);
+	IOMemoryDescriptor *memory =
+		collection<IOMemoryDescriptor *(*)(const void *)> (kSurfaceMemory) (surface);
+	char line[200];
+
+	if (gFrames == 0) {
+		/*
+		 * The verbose boot narration is drawn into this same framebuffer.
+		 * From the first frame of a real desktop it would be drawn over it,
+		 * so the console is told to stop; it keeps going to the serial
+		 * writer, which is where this board reads it anyway.
+		 */
+		PE_initialize_console (nullptr, kPEDisableScreen);
+	}
+	if (format != gSurfaceFormat || gFrames == 0) {
+		gSurfaceFormat = format;
+		snprintf (line, sizeof (line),
+		          "mobile display: surface %llux%llu row %llu offset %llu format 0x%x",
+		          width, height, rowBytes, base, format);
+		stallion_log_text (line);
+	}
+	gFrames++;
+
+	const uint64_t pixelBytes = format == kFormatRGhA ? 8 : 4;
+	if (memory == nullptr || gScanout == nullptr || rowBytes < width * pixelBytes ||
+	    (format != kFormatBGRA && format != kFormatRGhA)) {
+		return;
+	}
+
+	const uint64_t copyWidth = width < gVideo.v_width ? width : gVideo.v_width;
+	const uint64_t copyHeight = height < gVideo.v_height ? height : gVideo.v_height;
+
+	if (format == kFormatRGhA && gHalfToByte == nullptr) {
+		gHalfToByte = (uint8_t *)IOMallocData (65536);
+		gRow = (uint16_t *)IOMallocData (gVideo.v_width * 8);
+		if (gHalfToByte == nullptr || gRow == nullptr) {
+			return;
+		}
+		for (uint32_t half = 0; half < 65536; half++) {
+			gHalfToByte[half] = half_to_byte ((uint16_t)half);
+		}
+	}
+	if (memory->prepare () != kIOReturnSuccess) {
+		return;
+	}
+
+	uint64_t lit = 0;
+	for (uint64_t y = 0; y < copyHeight; y++) {
+		uint8_t *where = gScanout + y * gVideo.v_rowBytes;
+
+		if (format == kFormatBGRA) {
+			memory->readBytes (base + y * rowBytes, where, copyWidth * 4);
+			continue;
+		}
+		memory->readBytes (base + y * rowBytes, gRow, copyWidth * 8);
+		uint32_t *pixels = (uint32_t *)where;
+		for (uint64_t x = 0; x < copyWidth; x++) {
+			const uint16_t *rgba = gRow + x * 4;
+
+			pixels[x] = 0xff000000u | (uint32_t)gHalfToByte[rgba[0]] << 16 |
+			            (uint32_t)gHalfToByte[rgba[1]] << 8 | gHalfToByte[rgba[2]];
+			lit += (pixels[x] & 0xffffff) != 0;
+		}
+	}
+	memory->complete ();
+	gLastLit = lit;
+	gShown++;
+}
+
+// The swap being programmed is shown and completed. Its largest surface is
+// the screen: WindowServer swaps smaller ones -- a cursor, a transition --
+// into other layers, and those are not drawn over the frame.
+static void
+stallion_program_hardware (void *self)
+{
+	void *swap = at<void *> (self, kCurrentSwap);
+
+	if (swap == nullptr) {
+		return;
+	}
+	const uint32_t layers = at<uint32_t> (swap, kSwapLayerMask);
+	void *chosen = nullptr;
+	uint64_t area = 0, shape = layers;
+
+	for (unsigned layer = 0; layer < kSwapLayerCount; layer++) {
+		void *candidate = ((layers >> layer) & 1) != 0 ?
+			at<void *> (swap, kSwapLayerSurface + 8 * layer) : nullptr;
+		if (candidate == nullptr) {
+			continue;
+		}
+		const uint64_t width =
+			collection<uint64_t (*)(const void *)> (kSurfaceWidth) (candidate);
+		const uint64_t height =
+			collection<uint64_t (*)(const void *)> (kSurfaceHeight) (candidate);
+
+		shape = shape * 31 + width * 65537 + height;
+		if (width * height > area) {
+			area = width * height;
+			chosen = candidate;
+		}
+	}
+	if (shape != gLayerShape) {
+		char line[160];
+
+		gLayerShape = shape;
+		snprintf (line, sizeof (line),
+		          "mobile display: swap layers 0x%x, largest surface %llu pixels",
+		          layers, area);
+		stallion_log_text (line);
+	}
+	// At least a quarter of the screen, so a cursor-sized surface is not
+	// mistaken for a frame.
+	if (chosen != nullptr &&
+	    area * 4 >= (uint64_t)gVideo.v_width * gVideo.v_height) {
+		stallion_copy_surface (chosen);
+	}
+	inherited<void (*)(void *)> (kSlotSwapComplete) (self);
+}
+
+static bool
+stallion_clean_queue (void *self)
+{
+	if (at<void *> (self, kCurrentSwap) != nullptr ||
+	    at<void *> (self, kSwapQueueFirst) == nullptr) {
+		return false;
+	}
+	if (inherited<bool (*)(void *)> (kSlotDropObsolete) (self)) {
+		return false;
+	}
+	inherited<void (*)(void *)> (kSlotDropNoOp) (self);
+	inherited<void (*)(void *, bool)> (kSlotDropAborted) (self, false);
+	inherited<void (*)(void *)> (kSlotDropDummy) (self);
+	return at<void *> (self, kSwapQueueFirst) != nullptr;
+}
+
+IOReturn
+stallion_swap_begin_gated (void *self)
+{
+	if (gVBL == nullptr) {
+		return kIOReturnNotReady;
+	}
+	gVBL->cancelTimeout ();
+
+	while (stallion_clean_queue (self)) {
+		void *swap = at<void *> (self, kSwapQueueFirst);
+
+		at<void *> (self, kCurrentSwap) = swap;
+		collection<void (*)(void *, void *, uint32_t)> (kUpdateSwapInfoState) (self, swap, 2);
+
+		// Off the queue, by hand: it is a tail queue of requests and this is
+		// the entry being taken.
+		void *next = at<void *> (swap, kSwapNext);
+		void **previous = at<void **> (swap, kSwapPrev);
+		if (next != nullptr) {
+			at<void **> (next, kSwapPrev) = previous;
+		} else {
+			at<void **> (self, kSwapQueueLast) = previous;
+		}
+		*previous = next;
+
+		stallion_program_hardware (self);
+	}
+	if (at<void *> (self, kSwapQueueFirst) != nullptr) {
+		gStalled++;
+	}
+	if (++gTicks % 625 == 0 && gShown + gDropped + gStalled != gReported) {
+		char line[200];
+
+		gReported = gShown + gDropped + gStalled;
+		snprintf (line, sizeof (line),
+		          "mobile display: %llu frames shown, %llu dropped, %llu ticks stalled, %llu pixels lit",
+		          gShown, gDropped, gStalled, gLastLit);
+		stallion_log_text (line);
+	}
+	return gVBL->setTimeoutMS (16);
+}
+
+static void
+stallion_vbl_fired (OSObject *owner, IOTimerEventSource *)
+{
+	stallion_swap_begin_gated ((void *)owner);
+}
+
+/*
+ * The scanout, and a clock to drive it.
+ *
+ * The timer runs on the family's own work loop, so everything above is gated
+ * the way the family's own code is. Sixteen milliseconds is the panel's
+ * frame, near enough.
+ */
+static void
+stallion_begin_scanout (void *self)
+{
+	IOService *display = (IOService *)self;
+
+	PE_current_console (&gVideo);
+	gScanout = (uint8_t *)(uintptr_t)gVideo.v_baseAddr;
+
+	char line[200];
+	snprintf (line, sizeof (line),
+	          "mobile display: scanout %lux%lu row %lu depth %lu at %p",
+	          (unsigned long)gVideo.v_width, (unsigned long)gVideo.v_height,
+	          (unsigned long)gVideo.v_rowBytes, (unsigned long)gVideo.v_depth, gScanout);
+	stallion_log_text (line);
+
+	IOWorkLoop *loop = display->getWorkLoop ();
+	gVBL = IOTimerEventSource::timerEventSource (display, stallion_vbl_fired);
+	if (loop == nullptr || gVBL == nullptr ||
+	    loop->addEventSource (gVBL) != kIOReturnSuccess) {
+		stallion_log_text ("mobile display: no frame clock, so nothing will be shown");
+		gVBL = nullptr;
+		return;
+	}
+	gVBL->enable ();
+	gVBL->setTimeoutMS (16);
+	stallion_log_text ("mobile display: the frame clock is running");
+
+	// And say the panel is attached. Without it the borrowed driver's board
+	// kept this display disabled and composited a virtual one instead.
+	inherited<void (*)(void *, unsigned long long)> (kSlotHotPlugNotify) (self, 1);
 }
 
 const void *const kOurs[] = {
@@ -753,6 +1118,8 @@ stallion_mobile_display_publish (IOService *platform)
 	static const struct { uint32_t slot; const void *with; } kTaken[] = {
 		{ 409, (const void *)&stallion_start_hardware },
 		{ 410, (const void *)&stallion_stop_hardware_gated },
+		// The one hole a board fills: the family's own is bti, ret.
+		{ 411, (const void *)&stallion_swap_begin_gated },
 	};
 	for (unsigned which = 0; which < sizeof (kTaken) / sizeof (kTaken[0]); which++) {
 		const uint32_t slot = kTaken[which].slot;
