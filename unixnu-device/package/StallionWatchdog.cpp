@@ -182,13 +182,13 @@ feeder (void *, wait_result_t)
 
 		if (fed == 4) {
 			static const char *const wanted[] = {
-				"IOFramebuffer", "IOBootFramebuffer", "IOMobileFramebuffer", "IODisplay",
-				"IODisplayConnect", "IODisplayWrangler", "AppleDisplay", "IOAccelerator",
-				"IOSurfaceRoot", "AppleARMIODevice"
+				"IOMobileFramebufferLegacy", "IOMobileFramebuffer", "AppleARMIODevice",
+				"IOFramebuffer", "IODisplayConnect", "IOSurfaceRoot"
 			};
+
 			char line[160];
 
-			for (unsigned which = 0; which < 10; which++) {
+			for (unsigned which = 0; which < 6; which++) {
 				OSDictionary *match = IOService::serviceMatching (wanted[which]);
 				IOService *found = match ? IOService::copyMatchingService (match) : nullptr;
 
