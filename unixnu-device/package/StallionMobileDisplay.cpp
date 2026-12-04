@@ -2351,7 +2351,17 @@ stallion_mobile_display_publish (IOService *platform)
 	 * Each boot answers one more and reads what follows, which is how the
 	 * display's nine were walked as well.
 	 */
-	gPureAnswer[278] = 1;
+	/*
+	 * 278 answers nothing, on purpose. It returns an object and its caller
+	 * is written for nil:
+	 *
+	 *   blraa x8               vtable + 0x8b0, which is slot 278
+	 *   mov   x19, x0
+	 *   cbz   x0, past         nil is a path it knows
+	 *   ldr   x16, [x19]       and this is where a 1 was dereferenced
+	 *
+	 * so saying yes to it was a data abort of my own making.
+	 */
 	gPureAnswer[299] = 1;
 	gPureAnswer[300] = 1;
 

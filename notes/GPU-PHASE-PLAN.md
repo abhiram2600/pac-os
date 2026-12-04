@@ -203,3 +203,42 @@ That is the next piece of work: build an IOGPU the way the display was built,
 fill those ten, publish it as the accelerator, and let IOGPUDeviceUserClient
 answer Metal. `IOGPU::start` refused when it was tried with the ten answering
 zero, which is the first thing to read properly.
+
+## Walking IOGPU's start
+
+Each boot answers one more of its abstract slots and reads what follows.
+
+    pure: slot 299 was asked for      a boolean, and a refusal:
+                                      start makes an object, keeps it at
+                                      this+0x138, calls 299 with it and bails
+                                      unless the low bit comes back set
+    pure: slot 296 was asked for      its answer is thrown away at the call
+                                      site: a notification, not a question
+    pure: slot 278 was asked for      returns an object, and the caller is
+                                      written for nil (cbz x0, past). Saying
+                                      yes to it dereferenced a 1 and took a
+                                      data abort -- mine, not the kernel's
+    pure: slot 300 was asked for
+
+and after all four it still refuses, which is what the provider explains: a
+real GPU driver's start finds its hardware on its nub, and this board's tree
+exports two hardware nodes, `intc` and `disp0`. There is no GPU node at all.
+
+## What a GPU node has to say
+
+Every property IOGPUFamily reads is in the kernel's own strings, and there
+are about a hundred and forty. Most are power and performance tuning with
+defaults -- the filter time constants, the power zones, the idle-off
+probabilities. The structural few are the ones a node cannot do without:
+
+    gpu_gen, gpu_rev, gpu_var, gpu_type     the GPU's identity
+    gpu-core-count
+    gpu-num-perf-states, gpu-policies, gpu-policies-info
+    gpu-region-base, gpu-sysmem-reserve-percent, gpu_iouat,
+    gpu_pmem_selector
+    reg, interrupts, interrupt-parent, compatible
+
+So the next piece is a node for mali@1F000000 in this board's device tree,
+carrying those, exported as an ADT hardware node the way `disp0` is, with the
+IOGPU attached to its nub rather than to the platform. Then start can be
+walked again from a provider that has something to tell it.
