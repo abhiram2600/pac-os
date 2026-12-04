@@ -18,6 +18,7 @@
 #import <Foundation/Foundation.h>
 #include <IOKit/IOKitLib.h>
 #include <objc/runtime.h>
+#include <objc/message.h>
 
 static io_service_t gAccelerator = IO_OBJECT_NULL;
 
@@ -103,15 +104,78 @@ say (NSString *text)
 
 @end
 
-@interface PacPrincipalDevice : NSObject
+/*
+ * The principal class is built at load time, because it has to descend from
+ * a class whose header does not exist here.
+ *
+ * IOGPU names the method Metal calls -- -[IOGPUMetalDevice
+ * initWithAcceleratorPort:options:] -- and a plugin class that merely
+ * answers that selector is loaded and never asked, which is what two boots
+ * showed. What the registration wants is a class of that family, so this
+ * makes one: objc_allocateClassPair below IOGPUMetalDevice, named as
+ * MetalPluginClassName says, with the initializer and the protocol claim
+ * added to it. IOGPUMetalDevice itself carries a good deal of a device
+ * already -- resource pools, acceleration structures, shared memory -- and
+ * whatever its own initializer does is the next thing worth knowing.
+ */
+static id
+pac_init_with_port (id self, SEL selector, io_service_t port, id options)
+{
+	(void)selector;
+	say(@"initWithAcceleratorPort:options: entered");
+	if (port != IO_OBJECT_NULL) {
+		gAccelerator = port;
+	}
+	struct objc_super up = { self, class_getSuperclass (object_getClass (self)) };
+	id (*send) (struct objc_super *, SEL, io_service_t, id) =
+		(id (*) (struct objc_super *, SEL, io_service_t, id))objc_msgSendSuper;
+	id result = send(&up, selector, port, options);
+
+	say(result != nil ? @"super gave a device" : @"super gave nothing");
+	return result;
+}
+
+static BOOL
+pac_conforms (id self, SEL selector, Protocol *protocol)
+{
+	(void)self;
+	(void)selector;
+	say([NSString stringWithFormat:@"principal asked to conform to %s",
+	     protocol != NULL ? protocol_getName(protocol) : "?"]);
+	return YES;
+}
+
+@interface PacBootstrap : NSObject
 @end
 
-@implementation PacPrincipalDevice
+@implementation PacBootstrap
 
 + (void)load
 {
 	say(@"bundle loaded");
+
+	Class base = objc_getClass("IOGPUMetalDevice");
+
+	say(base != Nil ? @"IOGPUMetalDevice is here" : @"IOGPUMetalDevice is missing");
+	Class made = objc_allocateClassPair(base != Nil ? base : [NSObject class],
+	                                    "PacPrincipalDevice", 0);
+	if (made == Nil) {
+		say(@"could not make the principal class");
+		return;
+	}
+	class_addMethod(made, @selector(initWithAcceleratorPort:options:),
+	                (IMP)pac_init_with_port, "@@:I@");
+	class_addMethod(made, @selector(conformsToProtocol:), (IMP)pac_conforms, "c@:@");
+	objc_registerClassPair(made);
+	say(@"principal class registered");
 }
+
+@end
+
+@interface PacUnusedPrincipal : NSObject
+@end
+
+@implementation PacUnusedPrincipal
 
 /*
  * The door, which takes two arguments and not one.

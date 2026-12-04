@@ -425,19 +425,8 @@ public:
 		return kIOReturnSuccess;
 	}
 
-	IOReturn
-	newUserClient (task_t, void *, UInt32 type, OSDictionary *,
-	               IOUserClient **handler) APPLE_KEXT_OVERRIDE
-	{
-		char line[120];
-
-		snprintf (line, sizeof (line), "renderer: a client opens it, type %u", (unsigned)type);
-		stallion_log_text (line);
-		if (handler != nullptr) {
-			*handler = nullptr;
-		}
-		return kIOReturnUnsupported;
-	}
+	IOReturn newUserClient (task_t owner, void *security, UInt32 type, OSDictionary *properties,
+	                        IOUserClient **handler) APPLE_KEXT_OVERRIDE;
 };
 
 /*
@@ -448,6 +437,100 @@ public:
 #pragma clang diagnostic ignored "-Wunused-variable"
 OSDefineMetaClassAndStructors (StallionAccelerator, IOService)
 #pragma clang diagnostic pop
+
+/*
+ * The connection a Metal device holds to its accelerator.
+ *
+ * Refusing to open was enough while the question was whether anything looked;
+ * it is not enough now. IOGPUMetalDevice's own initialiser is next in line
+ * and it will talk to this, in IOGPU's own language, and what it says is the
+ * kernel half of the specification -- the counterpart of the selector list
+ * the plugin is collecting in userspace. So the open succeeds and every
+ * external method is named in the log and answered as unsupported, which is
+ * the same trick from the other side.
+ */
+class StallionAcceleratorClient : public IOUserClient {
+	OSDeclareDefaultStructors (StallionAcceleratorClient)
+public:
+	bool
+	start (IOService *provider) APPLE_KEXT_OVERRIDE
+	{
+		if (!IOUserClient::start (provider)) {
+			return false;
+		}
+		stallion_log_text ("renderer: the client started");
+		return true;
+	}
+
+	IOReturn
+	clientClose () APPLE_KEXT_OVERRIDE
+	{
+		stallion_log_text ("renderer: the client closed");
+		terminate ();
+		return kIOReturnSuccess;
+	}
+
+	IOReturn
+	externalMethod (uint32_t selector, IOExternalMethodArguments *arguments,
+	                IOExternalMethodDispatch *dispatch, OSObject *target,
+	                void *reference) APPLE_KEXT_OVERRIDE
+	{
+		char line[160];
+
+		snprintf (line, sizeof (line),
+		          "renderer: method %u, %u scalars in, %u bytes in, %u scalars out",
+		          selector,
+		          arguments != nullptr ? arguments->scalarInputCount : 0,
+		          arguments != nullptr ? (unsigned)arguments->structureInputSize : 0,
+		          arguments != nullptr ? arguments->scalarOutputCount : 0);
+		stallion_log_text (line);
+		(void)dispatch;
+		(void)target;
+		(void)reference;
+		return kIOReturnUnsupported;
+	}
+};
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-variable"
+OSDefineMetaClassAndStructors (StallionAcceleratorClient, IOUserClient)
+#pragma clang diagnostic pop
+
+IOReturn
+StallionAccelerator::newUserClient (task_t owner, void *, UInt32 type, OSDictionary *,
+                                    IOUserClient **handler)
+{
+	char line[120];
+
+	snprintf (line, sizeof (line), "renderer: a client opens it, type %u", (unsigned)type);
+	stallion_log_text (line);
+
+	if (handler == nullptr) {
+		return kIOReturnBadArgument;
+	}
+	*handler = nullptr;
+
+	/*
+	 * The types the plugin itself uses to report things are not asking for a
+	 * connection, and answering them with one would leave a client open for
+	 * nothing. Only an ordinary open gets a client.
+	 */
+	if (type >= 0x50) {
+		return kIOReturnUnsupported;
+	}
+	StallionAcceleratorClient *client = new StallionAcceleratorClient;
+	if (client == nullptr) {
+		return kIOReturnNoMemory;
+	}
+	if (!client->initWithTask (owner, nullptr, 0) || !client->attach (this) ||
+	    !client->start (this)) {
+		client->release ();
+		stallion_log_text ("renderer: the client would not start");
+		return kIOReturnNotReady;
+	}
+	*handler = client;
+	return kIOReturnSuccess;
+}
 
 static IOService *gAccelerator;
 
