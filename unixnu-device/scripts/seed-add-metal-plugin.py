@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""seed-add-metal-plugin.py BASE OUTPUT BUNDLE
+"""seed-add-metal-plugin.py BASE OUTPUT BUNDLE [DEST=SRC ...]
 
 Stage a Metal plugin bundle into a copy of a packed Data seed.
 
@@ -28,9 +28,15 @@ import packed_ramdisk
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) < 4:
         sys.exit(__doc__)
     base, output, bundle = (Path(a).resolve() for a in sys.argv[1:4])
+    extra = []
+    for pair in sys.argv[4:]:
+        if '=' not in pair:
+            sys.exit('Expected DEST=SRC, got ' + pair)
+        dest, _, src = pair.partition('=')
+        extra.append((dest.lstrip('/'), Path(src).resolve()))
     if output.exists():
         sys.exit('Refuse to overwrite ' + str(output))
     if not bundle.is_dir():
@@ -69,6 +75,24 @@ def main():
                 directory.chmod(0o755)
             shutil.copytree(bundle, target, symlinks=False)
             print('staged', target.relative_to(mount))
+            # And anything else asked for, by its path on the volume: a
+            # launchd job in Library/LaunchDaemons, a binary beside the
+            # bundle. Parents are made and left world-readable.
+            for dest, src in extra:
+                where = mount / dest
+                where.parent.mkdir(parents=True, exist_ok=True)
+                for part in where.parents:
+                    if part == mount:
+                        break
+                    part.chmod(0o755)
+                if src.is_dir():
+                    if where.exists():
+                        shutil.rmtree(where)
+                    shutil.copytree(src, where, symlinks=False)
+                else:
+                    shutil.copy2(src, where)
+                    where.chmod(0o755 if src.stat().st_mode & 0o111 else 0o644)
+                print('staged', dest)
         finally:
             subprocess.run(['hdiutil', 'detach', '-quiet', device], check=False)
         packed_ramdisk.pack(raw, output)
