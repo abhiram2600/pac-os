@@ -397,6 +397,34 @@ public:
 		return IORegistryEntry::copyProperty (key);
 	}
 
+	/*
+	 * A way for the plugin to say things.
+	 *
+	 * Everything the plugin learns happens in a process whose output this
+	 * board cannot read: there is no serial console for userspace, the
+	 * unified log lives on a volume that dies with the boot, and a file in
+	 * /private/var/tmp goes with it. But any process holding the service can
+	 * set properties on it, and the kernel log is read back over adb after
+	 * every boot. So a dictionary with "log" in it is a line for the log,
+	 * and that is the whole channel: Metal's own questions, named, in order.
+	 */
+	IOReturn
+	setProperties (OSObject *properties) APPLE_KEXT_OVERRIDE
+	{
+		OSDictionary *given = OSDynamicCast (OSDictionary, properties);
+		OSString *said = given != nullptr ?
+			OSDynamicCast (OSString, given->getObject ("log")) : nullptr;
+
+		if (said == nullptr) {
+			return kIOReturnUnsupported;
+		}
+		char line[220];
+
+		snprintf (line, sizeof (line), "plugin: %s", said->getCStringNoCopy ());
+		stallion_log_text (line);
+		return kIOReturnSuccess;
+	}
+
 	IOReturn
 	newUserClient (task_t, void *, UInt32 type, OSDictionary *,
 	               IOUserClient **handler) APPLE_KEXT_OVERRIDE
