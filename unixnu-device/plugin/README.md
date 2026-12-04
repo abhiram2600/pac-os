@@ -16,7 +16,28 @@ ordinary bundle and instantiates its principal class, which then is the
 MTLDevice. Apple's own, read off a Mac: `AGXMetal13_3.bundle`, principal
 class `AGXPrincipalDevice`, an eighteen megabyte dylib inside.
 
-## How it gets onto a sealed volume
+## Where macOS actually looks
+
+Not where the iPadOS path looks. The kernel's own comment in `kern_exec.c`
+says it exactly:
+
+> macOS: `+[IOGPUMetalDevice registerAcceleratorService:]` loads
+> `<MetalPluginName>.bundle` from the first of `/Library/GPUBundles` and
+> `/System/Library/Extensions` that libsystem_sandbox's
+> `gpu_bundle_find_trusted` accepts: `rootless_check_trusted_class(bundle,
+> "KernelExtensionManagement")` passes when System Integrity Protection is
+> off, when the bundle is on the authenticated root volume, or when its
+> rootless protection lets only that storage class write it.
+
+`/Library` is on the Data volume and writable, which is why the macOS path
+needs no union mount over a sealed directory at all -- and why the addon
+installer has a case of its own: entries under the `GPUBundles/` prefix are
+written to `/Library/GPUBundles`. That is where this board's bundle goes.
+Integrity protection is off here (`csr-active-config=0x7f` and
+`/chosen/asmb/lp-sip0`), so the trust check passes on its first clause and
+the rootless protection kmutil would leave is not needed.
+
+## How it gets onto a sealed volume (the iPadOS path, not this one)
 
 `/System/Library/Extensions` is read-only here. XNU's own arch patch series
 carries `zzy-native-gpu-addon-mount`, which with `gpu-addon=1` union-mounts
