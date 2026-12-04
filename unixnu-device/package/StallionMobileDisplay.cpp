@@ -272,9 +272,27 @@ enrol (const struct StallionClass *const classes[], unsigned count, const char *
 	char line[160];
 
 	(void)bundle;
-	if (*dictionary == nullptr || *lock == nullptr) {
-		stallion_log_text ("mobile display: libkern's class dictionary is not up yet");
+	snprintf (line, sizeof (line), "mobile display: class dictionary at %p holds %p, lock holds %p",
+	          (void *)dictionary, (void *)*dictionary, (void *)*lock);
+	stallion_log_text (line);
+
+	/*
+	 * Nothing is called on it until it looks like a kernel object. The first
+	 * attempt went straight to setObject and failed to authenticate a vtable
+	 * pointer, which is what calling a method on something that is not an
+	 * object looks like.
+	 */
+	if (*dictionary == nullptr || *lock == nullptr ||
+	    ((uintptr_t)*dictionary >> 48) != 0xffff) {
+		stallion_log_text ("mobile display: that is not libkern's dictionary; leaving it alone");
 		return false;
+	}
+	{
+		const OSMetaClass *check = ((const OSObject *)*dictionary)->getMetaClass ();
+
+		snprintf (line, sizeof (line), "mobile display: it says it is a %s",
+		          check ? check->getClassName () : "nothing");
+		stallion_log_text (line);
 	}
 
 	unsigned added = 0;
