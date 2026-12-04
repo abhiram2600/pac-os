@@ -542,6 +542,50 @@ stallion_vbl_fired (OSObject *owner, IOTimerEventSource *)
 }
 
 /*
+ * On and off.
+ *
+ * The display is on when both the system and WindowServer want it on, and
+ * each of them asks through its own path: setPowerState writes one word,
+ * setAPIPowerState the next, and do_power_state_change_action_gated then
+ * calls slot 419 -- which in this collection returns zero and does nothing.
+ * Both words and the slot came out of that function at 0xac2edc0:
+ *
+ *   ldr w10, [x0, #0x21cc]   the system's state
+ *   ldr w10, [x0, #0x21d0]   WindowServer's
+ *   ... vtable + 0xd18       slot 419
+ *
+ * Until something answers it, nothing tells WindowServer the display is
+ * powered, and CoreAnimation does not swap to a display it believes is off.
+ */
+static constexpr size_t kSystemPowerState = 0x21cc;
+static constexpr size_t kAPIPowerState = 0x21d0;
+static constexpr size_t kHardwarePowered = 0x21d4;
+static constexpr uint32_t kSlotPowerStateNotify = 322;
+
+static bool gDisplayOn;
+
+static IOReturn
+stallion_power_state_change (void *self)
+{
+	const bool on = at<uint32_t> (self, kSystemPowerState) != 0 &&
+	                at<uint32_t> (self, kAPIPowerState) != 0;
+
+	if (on == gDisplayOn) {
+		return kIOReturnSuccess;
+	}
+	gDisplayOn = on;
+	at<uint32_t> (self, kHardwarePowered) = on ? 1 : 0;
+	stallion_log_text (on ? "mobile display: on" : "mobile display: off");
+	inherited<void (*)(void *, bool, bool)> (kSlotPowerStateNotify) (self, true, on);
+	return kIOReturnSuccess;
+}
+
+static IOPMPowerState gPowerStates[2] = {
+	{ 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+	{ 1, kIOPMDeviceUsable, kIOPMPowerOn, kIOPMPowerOn, 0, 0, 0, 0, 0, 0, 0, 0 },
+};
+
+/*
  * Telling a client its frame is on the screen.
  *
  * The family keeps one list of notification requests per type and walks the
@@ -975,6 +1019,15 @@ stallion_begin_scanout (void *self)
 	gVBL->enable ();
 	gVBL->setTimeoutMS (16);
 	stallion_log_text ("mobile display: the frame clock is running");
+
+	/*
+	 * And power management, which the family does not do for itself: the
+	 * provider here is a nub of this driver's own making and no power
+	 * domain's child, so the platform is asked to put it in one.
+	 */
+	display->PMinit ();
+	display->getPlatform ()->PMRegisterDevice (display->getProvider (), display);
+	display->registerPowerDriver (display, gPowerStates, 2);
 
 	// And say the panel is attached. Without it the borrowed driver's board
 	// kept this display disabled and composited a virtual one instead.
@@ -1470,6 +1523,7 @@ stallion_mobile_display_publish (IOService *platform)
 		{ 313, (const void *)&stallion_get_color_remap_mode },
 		{ 343, (const void *)&stallion_accept_three },         // swap_set_color_matrix
 		{ 417, (const void *)&stallion_verify_swap },
+		{ 419, (const void *)&stallion_power_state_change },
 		{ 472, (const void *)&stallion_accept_two },           // swap_layer_map
 		{ 473, (const void *)&stallion_accept_three },         // surface_layer_map
 		{ 474, (const void *)&stallion_accept_two },           // surface_layer_unmap
