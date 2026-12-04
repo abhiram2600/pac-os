@@ -1892,6 +1892,49 @@ stallion_mobile_display_publish (IOService *platform)
 	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
 
 	/*
+	 * First, the ordinary way: ask for the kexts to be loaded.
+	 *
+	 * Everything below this -- 154 metaclasses repaired by hand, a class
+	 * enrolled by name, an accelerator nobody looks at -- is work to stand
+	 * in for kexts whose static constructors never ran. But the constructors
+	 * are in this kernel, the kexts are in the collection, and XNU's own way
+	 * of running them is exported: OSKext::loadKextWithIdentifier, which
+	 * loads a prelinked kext, runs its constructors and sends its
+	 * personalities to the catalog. The personalities are the part no repair
+	 * here can imitate, and they are how Metal and CoreDisplay find anything
+	 * at all.
+	 *
+	 * Each is tried by name and the answer is logged. A kext that will not
+	 * load leaves the repairs below to do what they have been doing.
+	 */
+	static const char *const kWanted[] = {
+		"com.apple.iokit.IOSurface",
+		"com.apple.iokit.IOAVFamily",
+		"com.apple.iokit.IOMobileGraphicsFamily",
+		"com.apple.iokit.IOGPUFamily",
+		"com.apple.iokit.IOGraphicsFamily",
+	};
+	typedef int (*LoadKext) (const char *, bool, bool, int, int, void *);
+	typedef void *(*LookupKext) (const char *);
+
+	for (unsigned which = 0; which < sizeof (kWanted) / sizeof (kWanted[0]); which++) {
+		char line[200];
+		void *found = collection<LookupKext> (kLookupKextWithIdentifier) (kWanted[which]);
+
+		if (found == nullptr) {
+			snprintf (line, sizeof (line), "kext: %s is not in the collection",
+			          kWanted[which]);
+			stallion_log_text (line);
+			continue;
+		}
+		const int answer = collection<LoadKext> (kLoadKextWithIdentifier) (
+			kWanted[which], true, false, 0, 0, nullptr);
+
+		snprintf (line, sizeof (line), "kext: %s load answered %d", kWanted[which], answer);
+		stallion_log_text (line);
+	}
+
+	/*
 	 * Every class of these kexts, repaired before anything is built from one.
 	 *
 	 * Doing them as each boot found the next cost a boot each --

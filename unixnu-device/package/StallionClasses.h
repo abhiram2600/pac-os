@@ -319,6 +319,14 @@ static const struct StallionClass kIOGPU = {
 	0xfffffff0085afe80ULL, 0xfffffff00cc21ca0ULL, 0xfffffff00aa85ac8ULL, 824, 322, 0xcda1, kIOGPUDiversity, "IOGPU", 0xfffffff0085afe78ULL, 0xfffffff00aa85b18ULL, "com.apple.driver.AppleARMPlatform", 0xfffffff0085b08a8ULL
 };
 
+// OSKext::loadKextWithIdentifier(const char *, bool allowDefer,
+// bool delayAutounload, OSKextExcludeLevel start, OSKextExcludeLevel
+// startMatching, OSArray *personalities) -- the ordinary way a prelinked
+// kext is loaded, which runs its static constructors and sends its
+// personalities to the catalog.
+static const uint64_t kLoadKextWithIdentifier = 0xfffffff00c08596cULL;
+static const uint64_t kLookupKextWithIdentifier = 0xfffffff00c081804ULL;
+
 // IOGraphicsFamily's IOAccelerator, whose metaclass is here even though its
 // vtable and constructor are not: on this architecture the class adds nothing
 // to IOService, so nothing but the name is needed.
