@@ -31,11 +31,16 @@
 #include <libkern/c++/OSSymbol.h>
 #include <libkern/c++/OSDictionary.h>
 #include <libkern/c++/OSData.h>
+#include <libkern/c++/OSArray.h>
+#include <libkern/c++/OSString.h>
+#include <libkern/c++/OSNumber.h>
+#include <libkern/c++/OSBoolean.h>
 #include <IOKit/IOKitKeys.h>
 #include <IOKit/IOMemoryDescriptor.h>
 #include <IOKit/IOTimerEventSource.h>
 #include <IOKit/IOWorkLoop.h>
 #include <pexpert/pexpert.h>
+#include <IOKit/IOPlatformExpert.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
 
@@ -139,6 +144,7 @@ are_timings_enabled (void *)
 uint64_t gOriginal[512];
 
 static void stallion_begin_scanout (void *self);
+static bool stallion_create_display_attributes (void *self);
 
 // Kept for the next question: any slot can be watched this way.
 /*
@@ -158,6 +164,9 @@ bool
 stallion_start_hardware (void *self)
 {
 	stallion_log_text ("mobile display: start_hardware -- the firmware already lit the panel");
+	if (!stallion_create_display_attributes (self)) {
+		return false;
+	}
 	stallion_begin_scanout (self);
 	return true;
 }
@@ -299,9 +308,10 @@ inherited (uint32_t slot)
 static IOTimerEventSource *gVBL;
 static PE_Video gVideo;
 static uint8_t *gScanout;
+static IOMemoryMap *gScanoutMap;
 static uint8_t *gHalfToByte;
 static uint16_t *gRow;
-static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported;
+static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
 static uint64_t gLastLit, gLayerShape;
 static uint32_t gSurfaceFormat;
 
@@ -514,6 +524,304 @@ stallion_vbl_fired (OSObject *owner, IOTimerEventSource *)
 }
 
 /*
+ * The mode, as a display describes itself.
+ *
+ * A framebuffer that reports no timing is a display WindowServer cannot
+ * configure, so the one mode this board has -- whatever the firmware left on
+ * the panel -- is published the way Apple's paravirtual display publishes
+ * its own: one video timing element, one eight-bit colour element, and the
+ * dictionaries of product, chromaticity and limits that go beside them.
+ *
+ * The two element factories are in IOAVFamily, which cannot be linked here
+ * either, so they are named by address like everything else:
+ *
+ *   __ZN22IOAVVideoTimingElement8withDataE...        0xfffffff00a7e8d68
+ *   __ZN22IOAVVideoTimingElement16setColorElementsE  0xfffffff00a7ea2ac
+ *   __ZN21IOAVVideoColorElement16withCapabilitiesE   0xfffffff00a7e80c0
+ *
+ * An element keeps its identifier at +0x10 and its score at +0x18, which is
+ * where IOAVElement::hasValidScore reads the byte beside them.
+ */
+static constexpr uint64_t kTimingWithData = 0xfffffff00a7e8d68ULL;
+static constexpr uint64_t kTimingSetColors = 0xfffffff00a7ea2acULL;
+static constexpr uint64_t kColorWithCapabilities = 0xfffffff00a7e80c0ULL;
+static constexpr size_t kElementID = 0x10, kElementScore = 0x18;
+static constexpr size_t kDisplayWidthField = 0x21b0, kDisplayHeightField = 0x21b4;
+static constexpr uint32_t kRefreshHz = 60;
+static constexpr uint32_t kColorID = 100, kTimingID = 1000;
+static constexpr uint32_t kPanelWidthMM = 70, kPanelHeightMM = 155;
+
+static bool
+append_number (OSDictionary *dictionary, const char *key, uint64_t value)
+{
+	OSNumber *number = OSNumber::withNumber (value, 64);
+	const bool done = number != nullptr && dictionary->setObject (key, number);
+
+	OSSafeReleaseNULL (number);
+	return done;
+}
+
+static bool
+append_string (OSDictionary *dictionary, const char *key, const char *value)
+{
+	OSString *string = OSString::withCString (value);
+	const bool done = string != nullptr && dictionary->setObject (key, string);
+
+	OSSafeReleaseNULL (string);
+	return done;
+}
+
+static bool
+append_dictionary (OSDictionary *dictionary, const char *key, OSDictionary *value)
+{
+	const bool done = value != nullptr && dictionary->setObject (key, value);
+
+	OSSafeReleaseNULL (value);
+	return done;
+}
+
+static OSDictionary *
+point (uint32_t x, uint32_t y)
+{
+	OSDictionary *dictionary = OSDictionary::withCapacity (3);
+
+	if (dictionary != nullptr &&
+	    !(append_number (dictionary, "X", x) && append_number (dictionary, "Y", y))) {
+		OSSafeReleaseNULL (dictionary);
+	}
+	return dictionary;
+}
+
+static IOReturn
+stallion_set_digital_out_mode (void *self, unsigned int colorID, unsigned int timingID)
+{
+	IOService *display = (IOService *)self;
+
+	at<uint32_t> (self, kDisplayWidthField) = (uint32_t)gVideo.v_width;
+	at<uint32_t> (self, kDisplayHeightField) = (uint32_t)gVideo.v_height;
+	display->setProperty ("DisplayWidth", gVideo.v_width, 32);
+	display->setProperty ("DisplayHeight", gVideo.v_height, 32);
+	display->setProperty ("DPTimingModeId", timingID, 32);
+	(void)colorID;
+	return kIOReturnSuccess;
+}
+
+static bool
+stallion_create_display_attributes (void *self)
+{
+	IOService *display = (IOService *)self;
+	const uint32_t width = (uint32_t)gVideo.v_width, height = (uint32_t)gVideo.v_height;
+	bool done = false;
+
+	OSDictionary *attributes = OSDictionary::withCapacity (16);
+	OSDictionary *product = OSDictionary::withCapacity (8);
+	OSDictionary *chromaticity = OSDictionary::withCapacity (3);
+	OSDictionary *whitePoint = point (20493, 21561);
+	OSDictionary *transport = OSDictionary::withCapacity (2);
+	OSDictionary *sourceLimits = OSDictionary::withCapacity (5);
+	OSDictionary *scalingLimits = OSDictionary::withCapacity (2);
+	OSArray *colors = OSArray::withCapacity (1);
+	OSArray *timings = OSArray::withCapacity (1);
+	OSArray *timingColors = OSArray::withCapacity (1);
+
+	OSObject *color = collection<OSObject *(*)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
+	                                           uint32_t, bool, const OSDictionary *,
+	                                           const OSDictionary *, const OSDictionary *,
+	                                           const void *)> (kColorWithCapabilities) (
+		2, 8, 0, 0, 0, 16, false, nullptr, nullptr, nullptr, nullptr);
+
+	// CVT reduced blanking, the way IOAVFamily's own table has it. Sync
+	// rates are 16.16 fixed point.
+	uint8_t timingData[80] = {};
+	const uint32_t hTotal = width + 160, vTotal = height + 23;
+
+	at<uint32_t> (timingData, 4) = hTotal;
+	at<uint32_t> (timingData, 8) = width;
+	at<uint32_t> (timingData, 12) = 32;
+	at<uint32_t> (timingData, 16) = 80;
+	at<uint32_t> (timingData, 20) = 48;
+	at<uint32_t> (timingData, 28) = 1;
+	at<uint32_t> (timingData, 36) = vTotal;
+	at<uint32_t> (timingData, 40) = height;
+	at<uint32_t> (timingData, 44) = 6;
+	at<uint32_t> (timingData, 48) = 14;
+	at<uint32_t> (timingData, 52) = 3;
+	at<uint32_t> (timingData, 56) = kRefreshHz << 16;
+	at<uint32_t> (timingData, 68) = hTotal * vTotal * kRefreshHz;
+
+	OSObject *timing = collection<OSObject *(*)(const void *, uint32_t, uint32_t)> (
+		kTimingWithData) (timingData, 2, 4);
+
+	do {
+		if (attributes == nullptr || product == nullptr || chromaticity == nullptr ||
+		    whitePoint == nullptr || transport == nullptr || sourceLimits == nullptr ||
+		    scalingLimits == nullptr || colors == nullptr || timings == nullptr ||
+		    timingColors == nullptr || color == nullptr || timing == nullptr) {
+			break;
+		}
+		at<uint64_t> (color, kElementID) = kColorID;
+		at<uint32_t> (color, kElementScore) = kColorID;
+		at<uint64_t> (timing, kElementID) = kTimingID;
+		at<uint32_t> (timing, kElementScore) = kTimingID;
+		if (!colors->setObject (color) || !timingColors->setObject (color) ||
+		    !timings->setObject (timing)) {
+			break;
+		}
+		collection<void (*)(OSObject *, OSArray *)> (kTimingSetColors) (timing, timingColors);
+
+		if (!(append_string (product, "ManufacturerID", "APP") &&
+		      append_number (product, "ProductID", 0) &&
+		      append_number (product, "SerialNumber", 0) &&
+		      append_string (product, "ProductName", "PAC-OS Display") &&
+		      append_number (product, "WeekOfManufacture", 24) &&
+		      append_number (product, "YearOfManufacture", 2021))) {
+			break;
+		}
+		if (!(append_dictionary (chromaticity, "Red", point (41943, 21627)) &&
+		      append_dictionary (chromaticity, "Green", point (19661, 39322)) &&
+		      append_dictionary (chromaticity, "Blue", point (9830, 3932)))) {
+			break;
+		}
+		if (!append_number (whitePoint, "Gamma", 144179)) {
+			break;
+		}
+		if (!(attributes->setObject ("SupportsPQEOTF", kOSBooleanFalse) &&
+		      attributes->setObject ("ProductAttributes", product) &&
+		      attributes->setObject ("Chromaticity", chromaticity) &&
+		      attributes->setObject ("DefaultColorSpaceIsSRGB", kOSBooleanFalse) &&
+		      attributes->setObject ("DefaultWhitePoint", whitePoint) &&
+		      attributes->setObject ("SupportsStandby", kOSBooleanTrue) &&
+		      append_number (attributes, "ContinuousFrequencySupport", 3) &&
+		      append_number (attributes, "MaxHorizontalImageSize", (kPanelWidthMM + 5) / 10) &&
+		      append_number (attributes, "MaxVerticalImageSize", (kPanelHeightMM + 5) / 10) &&
+		      append_number (attributes, "NativeFormatHorizontalPixels", width) &&
+		      append_number (attributes, "NativeFormatVerticalPixels", height) &&
+		      append_number (attributes, "PreciseAspectRatio",
+		                     ((uint64_t)width << 16) / height))) {
+			break;
+		}
+		if (!(append_string (transport, "Upstream", "Other") &&
+		      append_string (transport, "Downstream", "Other"))) {
+			break;
+		}
+		if (!(append_number (sourceLimits, "MaxSrcBufferWidth", 16384) &&
+		      append_number (sourceLimits, "MaxSrcBufferHeight", 16384) &&
+		      append_number (sourceLimits, "MaxSrcRectWidth", 8192) &&
+		      append_number (sourceLimits, "MaxSrcRectTotal", 0) &&
+		      append_number (sourceLimits, "IOMFBMaxCompressedSizeInBytes", 0))) {
+			break;
+		}
+		if (!(append_number (scalingLimits, "RGBLayer_MinScaleFraction", 4) &&
+		      append_number (scalingLimits, "RGBLayer_MaxScale", 4))) {
+			break;
+		}
+		display->setProperty ("IOMFBUUID", "5041432D-4F53-4400-0000-000000000001");
+		display->setProperty ("primary", 0ULL, 32);
+		done = display->setProperty ("DisplayAttributes", attributes) &&
+		       display->setProperty ("Transport", transport) &&
+		       display->setProperty ("ColorElements", colors) &&
+		       display->setProperty ("TimingElements", timings) &&
+		       display->setProperty ("IOMFBMaxSrcPixels", sourceLimits) &&
+		       display->setProperty ("IOMFBScalingLimits", scalingLimits);
+	} while (false);
+
+	OSSafeReleaseNULL (attributes);
+	OSSafeReleaseNULL (product);
+	OSSafeReleaseNULL (chromaticity);
+	OSSafeReleaseNULL (whitePoint);
+	OSSafeReleaseNULL (transport);
+	OSSafeReleaseNULL (sourceLimits);
+	OSSafeReleaseNULL (scalingLimits);
+	OSSafeReleaseNULL (colors);
+	OSSafeReleaseNULL (timings);
+	OSSafeReleaseNULL (timingColors);
+	OSSafeReleaseNULL (color);
+	OSSafeReleaseNULL (timing);
+
+	if (!done) {
+		stallion_log_text ("mobile display: the mode could not be published");
+		return false;
+	}
+	stallion_set_digital_out_mode (self, kColorID, kTimingID);
+	stallion_log_text ("mobile display: one mode published, and it is the panel's own");
+	return true;
+}
+
+/*
+ * The hooks with nothing to do on a framebuffer the CPU copies into: no
+ * layer needs mapping, there is no gamma or colour hardware, and a swap is
+ * always acceptable. The family's own verify_swap answers no, which is a
+ * refusal of every frame; Apple's own paravirtual display answers one.
+ */
+static IOReturn
+stallion_verify_swap (void *, void *)
+{
+	if (gSubmitted++ == 0) {
+		stallion_log_text ("mobile display: the first swap was submitted");
+	}
+	return (IOReturn)1;
+}
+
+static IOReturn
+stallion_accept (void *)
+{
+	return kIOReturnSuccess;
+}
+
+static IOReturn
+stallion_accept_two (void *, void *, unsigned int)
+{
+	return kIOReturnSuccess;
+}
+
+static IOReturn
+stallion_accept_three (void *, void *, unsigned int, void *)
+{
+	return kIOReturnSuccess;
+}
+
+static IOReturn
+stallion_accept_one_word (void *, unsigned int)
+{
+	return kIOReturnSuccess;
+}
+
+static IOReturn
+stallion_get_dot_pitch (void *, unsigned int *pitch)
+{
+	if (pitch != nullptr) {
+		// Dots per inch of the panel this board has.
+		*pitch = (unsigned int)((gVideo.v_width * 254 + kPanelWidthMM * 5) /
+		                        (kPanelWidthMM * 10));
+	}
+	return kIOReturnSuccess;
+}
+
+static uint32_t gColorRemapMode;
+
+static IOReturn
+stallion_set_color_remap_mode (void *, uint32_t mode)
+{
+	gColorRemapMode = mode;
+	return kIOReturnSuccess;
+}
+
+static IOReturn
+stallion_get_color_remap_mode (void *, uint32_t *mode)
+{
+	if (mode != nullptr) {
+		*mode = gColorRemapMode;
+	}
+	return kIOReturnSuccess;
+}
+
+static IOReturn
+stallion_refuse (void *, void *)
+{
+	return kIOReturnUnsupported;
+}
+
+/*
  * The scanout, and a clock to drive it.
  *
  * The timer runs on the family's own work loop, so everything above is gated
@@ -525,8 +833,28 @@ stallion_begin_scanout (void *self)
 {
 	IOService *display = (IOService *)self;
 
-	PE_current_console (&gVideo);
-	gScanout = (uint8_t *)(uintptr_t)gVideo.v_baseAddr;
+	/*
+	 * The framebuffer, mapped rather than taken as it comes: the address the
+	 * boot hands over is a physical one, and the console's own mapping of it
+	 * is not ours to write through.
+	 */
+	if (display->getPlatform ()->getConsoleInfo (&gVideo) != kIOReturnSuccess ||
+	    gVideo.v_baseAddr == 0 || gVideo.v_depth != 32) {
+		stallion_log_text ("mobile display: there is no 32-bit framebuffer to scan out of");
+		return;
+	}
+	IOMemoryDescriptor *memory = IOMemoryDescriptor::withPhysicalAddress (
+		gVideo.v_baseAddr & ~3UL, gVideo.v_rowBytes * gVideo.v_height, kIODirectionInOut);
+	if (memory != nullptr) {
+		gScanoutMap = memory->createMappingInTask (kernel_task, 0,
+		                                           kIOMapAnywhere | kIOMapWriteCombineCache);
+		memory->release ();
+	}
+	if (gScanoutMap == nullptr) {
+		stallion_log_text ("mobile display: the framebuffer could not be mapped");
+		return;
+	}
+	gScanout = (uint8_t *)gScanoutMap->getVirtualAddress ();
 
 	char line[200];
 	snprintf (line, sizeof (line),
@@ -1120,6 +1448,19 @@ stallion_mobile_display_publish (IOService *platform)
 		{ 410, (const void *)&stallion_stop_hardware_gated },
 		// The one hole a board fills: the family's own is bti, ret.
 		{ 411, (const void *)&stallion_swap_begin_gated },
+		// And the hooks a display with no controller answers for itself.
+		{ 289, (const void *)&stallion_accept_one_word },      // set_display_device
+		{ 291, (const void *)&stallion_set_digital_out_mode },
+		{ 294, (const void *)&stallion_get_dot_pitch },
+		{ 306, (const void *)&stallion_refuse },               // get_gamma_table
+		{ 307, (const void *)&stallion_accept },               // set_gamma_table (takes one)
+		{ 312, (const void *)&stallion_set_color_remap_mode },
+		{ 313, (const void *)&stallion_get_color_remap_mode },
+		{ 343, (const void *)&stallion_accept_three },         // swap_set_color_matrix
+		{ 417, (const void *)&stallion_verify_swap },
+		{ 472, (const void *)&stallion_accept_two },           // swap_layer_map
+		{ 473, (const void *)&stallion_accept_three },         // surface_layer_map
+		{ 474, (const void *)&stallion_accept_two },           // surface_layer_unmap
 	};
 	for (unsigned which = 0; which < sizeof (kTaken) / sizeof (kTaken[0]); which++) {
 		const uint32_t slot = kTaken[which].slot;
