@@ -204,10 +204,13 @@ const void *const kOurs[] = {
  * libkern expects them not to be. Three fields matter so far, and each one
  * announced itself as a fault in a different place.
  */
+void prepare (const struct StallionClass &which);
+
 void
-prepare (const struct StallionClass &which)
+prepare_at (uint64_t where, const char *name, uint64_t superClass)
 {
 	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
+	const struct StallionClass which = { 0, where, 0, 0, 0, 0, nullptr, name, superClass };
 
 	void **reserved = (void **)(uintptr_t)(which.metaclass + slide + 8);
 	if (*reserved == nullptr) {
@@ -413,6 +416,34 @@ stallion_mobile_display_report (void)
 }
 
 void
+prepare (const struct StallionClass &which)
+{
+	prepare_at (which.metaclass, which.name, which.superClass);
+
+	/*
+	 * And the class above it, at the address the chain actually uses.
+	 *
+	 * The symbol for a parent's metaclass and the pointer its child holds are
+	 * not the same address -- they were 0x28 apart here -- so repairing the
+	 * one the symbol names leaves the one the walk follows untouched. The
+	 * chain said so plainly: link 0 named itself and link 1 was unnamed and
+	 * had no parent, which is why a cast reached nothing, not even IOService.
+	 *
+	 * So the parent is repaired where it is, and told the name and the
+	 * parent-pointer belonging to the class it is.
+	 */
+	if (&which == &kIOMobileFramebufferLegacy) {
+		const uintptr_t slide = (uintptr_t)vm_kernel_slide;
+		const uint64_t parent = *(uint64_t *)(uintptr_t)(which.metaclass + slide + 0x10);
+
+		if (parent != 0) {
+			prepare_at (parent - slide, kIOMobileFramebuffer.name,
+			            kIOMobileFramebuffer.superClass);
+		}
+	}
+}
+
+void
 stallion_mobile_display_publish (IOService *platform)
 {
 	uint32_t asked = 0;
@@ -438,8 +469,6 @@ stallion_mobile_display_publish (IOService *platform)
 	 */
 	// The base class's metaclass needs the same repairs, because a cast to it
 	// walks through it.
-	prepare (kIOMobileFramebuffer);
-
 	uint64_t *nub_table = nullptr;
 	IOService *nub = build (kAppleARMIODevice, &nub_table);
 	if (nub == nullptr) {
