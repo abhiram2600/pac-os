@@ -19,6 +19,7 @@
 #include <IOKit/IOKitLib.h>
 #include <objc/runtime.h>
 #include <objc/message.h>
+#include <dlfcn.h>
 
 static io_service_t gAccelerator = IO_OBJECT_NULL;
 
@@ -154,8 +155,22 @@ pac_conforms (id self, SEL selector, Protocol *protocol)
 {
 	say(@"bundle loaded");
 
+	/*
+	 * IOGPU is asked for by name first. The class this descends from lives
+	 * there, and in the process that asked Metal for a device the framework
+	 * was not loaded yet when this ran -- objc_getClass answered nil and the
+	 * class was built below NSObject instead, which the registration then
+	 * ignored.
+	 */
 	Class base = objc_getClass("IOGPUMetalDevice");
 
+	if (base == Nil) {
+		void *iogpu = dlopen("/System/Library/PrivateFrameworks/IOGPU.framework/IOGPU",
+		                     RTLD_LAZY);
+
+		say(iogpu != NULL ? @"IOGPU loaded by hand" : @"IOGPU would not load");
+		base = objc_getClass("IOGPUMetalDevice");
+	}
 	say(base != Nil ? @"IOGPUMetalDevice is here" : @"IOGPUMetalDevice is missing");
 	Class made = objc_allocateClassPair(base != Nil ? base : [NSObject class],
 	                                    "PacPrincipalDevice", 0);
