@@ -17,6 +17,7 @@
 // the real thing.
 #import <Foundation/Foundation.h>
 #include <IOKit/IOKitLib.h>
+#include <objc/runtime.h>
 
 static io_service_t gAccelerator = IO_OBJECT_NULL;
 
@@ -48,6 +49,31 @@ say (NSString *text)
 @end
 
 @implementation PacDevice
+
+/*
+ * Both halves of the gate say the same thing, in their own assertions:
+ *
+ *   IOGPU:  [self conformsToProtocol:@protocol(MTLDeviceSPI)]
+ *   Metal:  [newDevice conformsToProtocol:@protocol(MTLDeviceSPI)]
+ *
+ * MTLDeviceSPI is private and there is no header for it here, so conformance
+ * is claimed rather than declared. A device that answers no is refused before
+ * it is asked anything, which is what happened to the first one.
+ */
+- (BOOL)conformsToProtocol:(Protocol *)protocol
+{
+	say([NSString stringWithFormat:@"device asked to conform to %s",
+	     protocol != NULL ? protocol_getName(protocol) : "?"]);
+	return YES;
+}
+
+- (BOOL)respondsToSelector:(SEL)selector
+{
+	// Everything, because everything is forwarded. Saying no here is how a
+	// device gets skipped rather than asked.
+	(void)selector;
+	return YES;
+}
 
 /*
  * Nothing is implemented, so everything arrives here. The selector is named
@@ -88,9 +114,25 @@ say (NSString *text)
 }
 
 /*
- * The door. Apple's own principal class has this one method and nothing
- * else; the port is the accelerator's, already opened by Metal.
+ * The door, which takes two arguments and not one.
+ *
+ * Apple's own principal class has -initWithAcceleratorPort: and nothing
+ * else, and that is the method AGX adds; the one its superclass declares,
+ * and the one Metal calls, is IOGPU's:
+ *
+ *   -[IOGPUMetalDevice initWithAcceleratorPort:options:]
+ *
+ * A plugin whose class answers only the first is loaded and never asked for
+ * a device, which is exactly what the previous boot showed: the bundle
+ * loaded, and nothing else happened.
  */
+- (instancetype)initWithAcceleratorPort:(io_service_t)port options:(id)options
+{
+	(void)options;
+	say(@"initWithAcceleratorPort:options:");
+	return [self initWithAcceleratorPort:port];
+}
+
 - (instancetype)initWithAcceleratorPort:(io_service_t)port
 {
 	self = [super init];
