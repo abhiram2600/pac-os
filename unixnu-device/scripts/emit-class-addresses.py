@@ -71,6 +71,8 @@ def main():
            '\tconst uint16_t *diversity;   // one per slot, pacia(target, blend(slot, this))',
            '\tconst char *name;       // what the class is called, for a metaclass that has no symbol',
            '\tuint64_t superClass;    // the kext\'s own pointer to the parent metaclass',
+           '\tuint64_t metaCtor;      // its MetaClass constructor: registers the class properly',
+           '\tconst char *bundle;     // the kext it belongs to',
            '};', '']
 
     for name in sys.argv[3:]:
@@ -120,8 +122,11 @@ def main():
             out.append('\t' + ' '.join(row))
         out.append('};')
         out.append('static const struct StallionClass k%s = {' % name)
-        out.append('\t0x%xULL, 0x%xULL, 0x%xULL, %d, %d, 0x%04x, k%sDiversity, "%s", 0x%xULL' %
-                   (vtable, metaclass, ctor, size, slots, blend, name, name, superClass))
+        bundle = 'com.apple.iokit.IOMobileGraphicsFamily' if 'Framebuffer' in name \
+            else 'com.apple.driver.AppleARMPlatform'
+        out.append('\t0x%xULL, 0x%xULL, 0x%xULL, %d, %d, 0x%04x, k%sDiversity, "%s", 0x%xULL, 0x%xULL, "%s"' %
+                   (vtable, metaclass, ctor, size, slots, blend, name, name, superClass,
+                    meta_ctor, bundle))
         out.append('};')
         out.append('')
         print('%-28s vtable 0x%x  %d bytes  %d slots  blend 0x%04x' % (name, vtable, size, slots, blend))

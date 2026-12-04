@@ -159,6 +159,31 @@ stallion_stop_hardware_gated (void *)
 	return true;
 }
 
+/*
+ * Who opens it, and for what.
+ *
+ * The point of being findable is that WindowServer opens the display; the
+ * point of this is to know the moment it tries. newUserClient is where every
+ * open arrives, carrying the type the client asked for, and the family's own
+ * is called straight afterwards so nothing is changed by watching.
+ */
+IOReturn
+watch_new_user_client (void *self, void *owner, void *security, uint32_t type, void **handle)
+{
+	char line[160];
+
+	snprintf (line, sizeof (line), "mobile display: a client opens it, type %u", type);
+	stallion_log_text (line);
+
+	typedef IOReturn (*Original) (void *, void *, void *, uint32_t, void **);
+	Original original = (Original)gOriginal[245];
+	const IOReturn answer = original (self, owner, security, type, handle);
+
+	snprintf (line, sizeof (line), "mobile display: that open answered 0x%x", answer);
+	stallion_log_text (line);
+	return answer;
+}
+
 const void *const kOurs[] = {
 	(const void *)&set_notify_tag_mask_gated,
 	(const void *)&supported_frame_info,
@@ -206,11 +231,62 @@ const void *const kOurs[] = {
  */
 void prepare (const struct StallionClass &which);
 
+/*
+ * Register the classes the way a kext load would.
+ *
+ * Everything patched by hand so far -- the instance list, the name symbol,
+ * the link to the parent -- is what OSMetaClass's own constructor sets, and
+ * libkern will run it for us if asked the way a loading kext asks:
+ * preModLoad takes the lock and opens a list, each class's MetaClass
+ * constructor registers itself on it, postModLoad moves them into the
+ * dictionary every lookup by name consults.
+ *
+ * That last part is the one hand-patching could never do, and it is why a
+ * cast to IOService succeeds here while a cast to IOMobileFramebuffer does
+ * not: IOService's name is in that dictionary because the kernel put it
+ * there, and IOMobileFramebuffer's is not because nothing ever loaded the
+ * kext it belongs to.
+ *
+ * Parents first, since a class registers against its parent.
+ */
+bool
+enrol (const struct StallionClass *const classes[], unsigned count, const char *bundle)
+{
+	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
+	typedef void *(*PreModLoad) (const char *);
+	typedef bool (*PostModLoad) (void *);
+	typedef void (*MetaCtor) (void *);
+
+	PreModLoad before = (PreModLoad)ptrauth_sign_unauthenticated (
+		(const void *)(kPreModLoad + slide), ptrauth_key_asia, 0);
+	PostModLoad after = (PostModLoad)ptrauth_sign_unauthenticated (
+		(const void *)(kPostModLoad + slide), ptrauth_key_asia, 0);
+
+	void *handle = before (bundle);
+	if (handle == nullptr) {
+		stallion_log_text ("mobile display: libkern would not open a load for us");
+		return false;
+	}
+	for (unsigned which = 0; which < count; which++) {
+		MetaCtor build_class = (MetaCtor)ptrauth_sign_unauthenticated (
+			(const void *)(classes[which]->metaCtor + slide), ptrauth_key_asia, 0);
+
+		build_class ((void *)(uintptr_t)(classes[which]->metaclass + slide));
+	}
+	const bool settled = after (handle);
+
+	char line[160];
+	snprintf (line, sizeof (line), "mobile display: enrolled %u classes of %s: %s",
+	          count, bundle, settled ? "accepted" : "refused");
+	stallion_log_text (line);
+	return settled;
+}
+
 void
 prepare_at (uint64_t where, const char *name, uint64_t superClass)
 {
 	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
-	const struct StallionClass which = { 0, where, 0, 0, 0, 0, nullptr, name, superClass };
+	const struct StallionClass which = { 0, where, 0, 0, 0, 0, nullptr, name, superClass, 0, nullptr };
 
 	void **reserved = (void **)(uintptr_t)(which.metaclass + slide + 8);
 	if (*reserved == nullptr) {
@@ -454,6 +530,18 @@ stallion_mobile_display_publish (IOService *platform)
 	}
 
 	/*
+	 * Register the classes before anything is built from them, parents
+	 * first, so that the objects come out of a class libkern knows.
+	 */
+	static const struct StallionClass *graphics[] = {
+		&kIOMobileFramebuffer, &kIOMobileFramebufferLegacy
+	};
+	static const struct StallionClass *armio[] = { &kAppleARMIODevice };
+
+	enrol (graphics, 2, kIOMobileFramebufferLegacy.bundle);
+	enrol (armio, 1, kAppleARMIODevice.bundle);
+
+	/*
 	 * The provider first.
 	 *
 	 * The display refuses outright unless what it hangs off is an
@@ -532,7 +620,14 @@ stallion_mobile_display_publish (IOService *platform)
 			                             kIOMobileFramebufferLegacy.diversity[slot]));
 	}
 
-	stallion_log_text ("mobile display: built, with the nine and the hardware steps replaced");
+	// And watch for anything opening it: that is what being findable is for.
+	ours[2 + 245] = (uint64_t)ptrauth_sign_unauthenticated (
+		ptrauth_strip ((const void *)&watch_new_user_client, ptrauth_key_asia),
+		ptrauth_key_asia,
+		ptrauth_blend_discriminator (&ours[2 + 245],
+		                             kIOMobileFramebufferLegacy.diversity[245]));
+
+	stallion_log_text ("mobile display: built, the nine and the hardware steps replaced, opens watched");
 
 	if (!service->init ((OSDictionary *)nullptr)) {
 		stallion_log_text ("mobile display: would not initialise");

@@ -3,6 +3,9 @@
 #pragma once
 #include <stdint.h>
 
+static const uint64_t kPreModLoad  = 0xfffffff00c06e628ULL;
+static const uint64_t kPostModLoad = 0xfffffff00c06e75cULL;
+
 struct StallionIOMFBSlot { uint32_t slot; uint16_t diversity; const char *name; };
 static const struct StallionIOMFBSlot kIOMFBLegacyPure[] = {
 	{ 318, 0xd5cf, "set_notify_tag_mask_gated" },
@@ -26,6 +29,8 @@ struct StallionClass {
 	const uint16_t *diversity;   // one per slot, pacia(target, blend(slot, this))
 	const char *name;       // what the class is called, for a metaclass that has no symbol
 	uint64_t superClass;    // the kext's own pointer to the parent metaclass
+	uint64_t metaCtor;      // its MetaClass constructor: registers the class properly
+	const char *bundle;     // the kext it belongs to
 };
 
 static const uint16_t kIOMobileFramebufferLegacyDiversity[483] = {
@@ -92,7 +97,7 @@ static const uint16_t kIOMobileFramebufferLegacyDiversity[483] = {
 	0x106a, 0xf761, 0xc09c,
 };
 static const struct StallionClass kIOMobileFramebufferLegacy = {
-	0xfffffff0086232b8ULL, 0xfffffff00cc2cdf0ULL, 0xfffffff00ac244b4ULL, 9120, 483, 0xcda1, kIOMobileFramebufferLegacyDiversity, "IOMobileFramebufferLegacy", 0xfffffff0086232b0ULL
+	0xfffffff0086232b8ULL, 0xfffffff00cc2cdf0ULL, 0xfffffff00ac244b4ULL, 9120, 483, 0xcda1, kIOMobileFramebufferLegacyDiversity, "IOMobileFramebufferLegacy", 0xfffffff0086232b0ULL, 0xfffffff00ac24504ULL, "com.apple.iokit.IOMobileGraphicsFamily"
 };
 
 static const uint16_t kIOMobileFramebufferDiversity[379] = {
@@ -146,7 +151,7 @@ static const uint16_t kIOMobileFramebufferDiversity[379] = {
 	0xcf25, 0x5554, 0x3a25,
 };
 static const struct StallionClass kIOMobileFramebuffer = {
-	0xfffffff00861f3a8ULL, 0xfffffff00cc288a8ULL, 0xfffffff00ac1cebcULL, 144, 379, 0xcda1, kIOMobileFramebufferDiversity, "IOMobileFramebuffer", 0xfffffff00861f3a0ULL
+	0xfffffff00861f3a8ULL, 0xfffffff00cc288a8ULL, 0xfffffff00ac1cebcULL, 144, 379, 0xcda1, kIOMobileFramebufferDiversity, "IOMobileFramebuffer", 0xfffffff00861f3a0ULL, 0xfffffff00ac1cf0cULL, "com.apple.iokit.IOMobileGraphicsFamily"
 };
 
 static const uint16_t kAppleARMIODeviceDiversity[289] = {
@@ -189,6 +194,6 @@ static const uint16_t kAppleARMIODeviceDiversity[289] = {
 	0x2bd3,
 };
 static const struct StallionClass kAppleARMIODevice = {
-	0xfffffff007f98d78ULL, 0xfffffff00cb10c00ULL, 0xfffffff008cbb344ULL, 264, 289, 0xcda1, kAppleARMIODeviceDiversity, "AppleARMIODevice", 0xfffffff007f98d70ULL
+	0xfffffff007f98d78ULL, 0xfffffff00cb10c00ULL, 0xfffffff008cbb344ULL, 264, 289, 0xcda1, kAppleARMIODeviceDiversity, "AppleARMIODevice", 0xfffffff007f98d70ULL, 0xfffffff008cbb434ULL, "com.apple.driver.AppleARMPlatform"
 };
 
