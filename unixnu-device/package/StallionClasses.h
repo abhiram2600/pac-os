@@ -319,6 +319,10 @@ static const struct StallionClass kIOGPU = {
 	0xfffffff0085afe80ULL, 0xfffffff00cc21ca0ULL, 0xfffffff00aa85ac8ULL, 824, 322, 0xcda1, kIOGPUDiversity, "IOGPU", 0xfffffff0085afe78ULL, 0xfffffff00aa85b18ULL, "com.apple.driver.AppleARMPlatform", 0xfffffff0085b08a8ULL
 };
 
+// ___cxa_pure_virtual, which a copied vtable may still point at: a class
+// that is abstract here has those slots bound to it, and calling one panics.
+static const uint64_t kPureVirtual = 0xfffffff00c0a1aecULL;
+
 static const uint64_t kAllClassesDict = 0xfffffff00c9e5700ULL;
 static const uint64_t kAllClassesLock = 0xfffffff00c994eb8ULL;
 static const uint64_t kPreModLoad  = 0xfffffff00c06e628ULL;

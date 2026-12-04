@@ -184,6 +184,14 @@ static uint64_t gSeenAccept, gSeenAcceptTwo, gSeenAcceptThree, gSeenAcceptWord;
 static uint64_t gSeenRefuse, gSeenDotPitch, gSeenMode, gSeenRemapSet;
 static uint64_t gSeenPower, gSeenNotifyMask, gSeenSwapDone;
 
+// What a slot that nobody implemented answers: zero, which is success for a
+// status and nothing for a pointer.
+uint64_t
+stallion_answer_zero (void *)
+{
+	return 0;
+}
+
 uint64_t gOriginal[512];
 
 static IOTimerEventSource *gVBL;
@@ -1485,6 +1493,46 @@ build (const struct StallionClass &which, uint64_t **table)
 			ptrauth_blend_discriminator (&family[2 + slot], which.diversity[slot]),
 			ptrauth_key_asia,
 			ptrauth_blend_discriminator (&ours[2 + slot], which.diversity[slot]));
+	}
+
+	/*
+	 * And the slots that are still pure.
+	 *
+	 * A class that is abstract in this collection has those entries bound to
+	 * ___cxa_pure_virtual, and calling one panics -- which is how the first
+	 * attempt at an accelerator ended, inside IOGPU's own constructor,
+	 * before it had a chance to say anything. The display's nine were found
+	 * by hand; this finds them for any class, says which they were, and
+	 * leaves each answering zero, which for a method that returns a status
+	 * is success and for one that returns a pointer is nothing.
+	 */
+	unsigned pure = 0;
+	for (uint32_t slot = 0; slot < which.slots; slot++) {
+		const void *target = ptrauth_strip (
+			ptrauth_auth_function (
+				(const void *)ours[2 + slot], ptrauth_key_asia,
+				ptrauth_blend_discriminator (&ours[2 + slot], which.diversity[slot])),
+			ptrauth_key_asia);
+
+		if ((uint64_t)target != kPureVirtual + slide) {
+			continue;
+		}
+		if (pure++ < 12) {
+			char line[120];
+
+			snprintf (line, sizeof (line), "%s: slot %u is pure", which.name, slot);
+			stallion_log_text (line);
+		}
+		ours[2 + slot] = (uint64_t)ptrauth_sign_unauthenticated (
+			ptrauth_strip ((const void *)&stallion_answer_zero, ptrauth_key_asia),
+			ptrauth_key_asia,
+			ptrauth_blend_discriminator (&ours[2 + slot], which.diversity[slot]));
+	}
+	if (pure != 0) {
+		char line[120];
+
+		snprintf (line, sizeof (line), "%s: %u slots were pure", which.name, pure);
+		stallion_log_text (line);
 	}
 
 	void *object = IOMallocZeroData (which.bytes);
