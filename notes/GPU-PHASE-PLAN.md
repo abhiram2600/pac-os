@@ -68,3 +68,52 @@ reference port's trick of compiling ahead into a shared cache.
 
 P0 is small and answers the question that has blocked every boot since last
 night. It is next.
+
+## How the plugin is actually loaded (P0's specification, settled)
+
+Read off a running Apple-silicon Mac, where the same mechanism is in plain
+sight. `/System/Library/Extensions/AGXMetal13_3.bundle` is an ordinary
+bundle:
+
+    Contents/MacOS/AGXMetal13_3        18 MB dylib on disk
+    CFBundleIdentifier                 com.apple.AGXMetal13-3
+    CFBundleExecutable                 AGXMetal13_3
+    NSPrincipalClass                   AGXPrincipalDevice
+
+and the kernel side names it with the two properties this board's accelerator
+already publishes: `MetalPluginName` is the bundle, `MetalPluginClassName` is
+that principal class. Neither Metal.framework nor IOGPU.framework holds the
+path -- they hold only the two key names -- so the load is an ordinary
+CFBundle load of `/System/Library/Extensions/<MetalPluginName>.bundle`
+followed by instantiating the principal class, which is then the MTLDevice.
+
+So the plugin is an Objective-C class in a dylib in a bundle at a fixed path
+on the system volume, which is sealed and read-only here. The reference port
+solves exactly this by writing its plugin into the Data volume through the
+`--gpu-addon` mechanism and having the kernel mount it over the path --
+the same overlay trick it uses for the default wallpaper. This board already
+carries that mechanism for its libexec shims.
+
+## The stack the reference port actually built
+
+Its `AdrenoMetal` is not a hand-written Metal driver. It is:
+
+    Metal  ->  metal2vulkan (Rust)  ->  Vulkan  ->  Turnip (Mesa)  ->  kernel driver
+
+with every input pinned in `UniXNU/scripts/data/gpu-metal-vulkan-inputs.json`:
+`UniXNU/metal2vulkan` at 87a869f7, Mesa at c823a83e (its interest is
+`src/freedreno/vulkan/tu_knl*`, Turnip's kernel-interface layer, which is
+where a driver of one's own is spliced in), and -- most useful of all --
+`nullmoth/nvidia-macos-driver` with an `nvk-macos.patch`, which is the
+precedent for running a Mesa Vulkan driver on macOS at all.
+
+For this phone the same shape lands on different parts: Mesa's **PanVK**
+instead of Turnip, whose kernel interface is `src/panfrost/lib/kmod`
+(already abstracted for more than one kernel driver, panfrost and panthor),
+and panthor is the CSF driver -- the same generation of hardware as
+mali@1F000000. So the shader problem of P3 is not a compiler to write: it is
+Metal to SPIR-V to NIR to Valhall, all of it existing code.
+
+That revises the plan: the original work is the kernel driver and the
+`pan_kmod` backend that talks to it, plus the packaging. The translator and
+the compiler come from upstream.
