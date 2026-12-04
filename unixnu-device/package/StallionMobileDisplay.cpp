@@ -319,10 +319,22 @@ collection (uint64_t address)
 		ptrauth_key_asia, 0);
 }
 
+/*
+ * One of the family's own methods, to call.
+ *
+ * Nothing is returned for a slot whose entry did not authenticate: the fill
+ * loop zeroes those, because a value that failed authentication is poisoned
+ * rather than refused, and the fault it causes arrives much later and
+ * somewhere else. One did -- slot 382, hotPlug_notify -- and the boot died
+ * branching to it, a screen's worth of code away from the mistake.
+ */
 template <typename F>
 static inline F
 inherited (uint32_t slot)
 {
+	if (gOriginal[slot] == 0) {
+		return nullptr;
+	}
 	return (F)ptrauth_sign_unauthenticated ((const void *)gOriginal[slot],
 	                                        ptrauth_key_asia, 0);
 }
@@ -478,7 +490,10 @@ stallion_program_hardware (void *self)
 	    area * 4 >= (uint64_t)gVideo.v_width * gVideo.v_height) {
 		stallion_copy_surface (chosen);
 	}
-	inherited<void (*)(void *)> (kSlotSwapComplete) (self);
+	void (*complete) (void *) = inherited<void (*)(void *)> (kSlotSwapComplete);
+	if (complete != nullptr) {
+		complete (self);
+	}
 }
 
 static bool
@@ -488,12 +503,20 @@ stallion_clean_queue (void *self)
 	    at<void *> (self, kSwapQueueFirst) == nullptr) {
 		return false;
 	}
-	if (inherited<bool (*)(void *)> (kSlotDropObsolete) (self)) {
+	bool (*obsolete) (void *) = inherited<bool (*)(void *)> (kSlotDropObsolete);
+	void (*noOp) (void *) = inherited<void (*)(void *)> (kSlotDropNoOp);
+	void (*aborted) (void *, bool) = inherited<void (*)(void *, bool)> (kSlotDropAborted);
+	void (*dummy) (void *) = inherited<void (*)(void *)> (kSlotDropDummy);
+
+	if (obsolete == nullptr || noOp == nullptr || aborted == nullptr || dummy == nullptr) {
 		return false;
 	}
-	inherited<void (*)(void *)> (kSlotDropNoOp) (self);
-	inherited<void (*)(void *, bool)> (kSlotDropAborted) (self, false);
-	inherited<void (*)(void *)> (kSlotDropDummy) (self);
+	if (obsolete (self)) {
+		return false;
+	}
+	noOp (self);
+	aborted (self, false);
+	dummy (self);
 	return at<void *> (self, kSwapQueueFirst) != nullptr;
 }
 
@@ -580,7 +603,11 @@ stallion_power_state_change (void *self)
 	gDisplayOn = on;
 	at<uint32_t> (self, kHardwarePowered) = on ? 1 : 0;
 	stallion_log_text (on ? "mobile display: on" : "mobile display: off");
-	inherited<void (*)(void *, bool, bool)> (kSlotPowerStateNotify) (self, true, on);
+	void (*notify) (void *, bool, bool) =
+		inherited<void (*)(void *, bool, bool)> (kSlotPowerStateNotify);
+	if (notify != nullptr) {
+		notify (self, true, on);
+	}
 	return kIOReturnSuccess;
 }
 
@@ -694,6 +721,8 @@ stallion_swap_done (void *self, unsigned int swapID, void *, unsigned int *, uns
 static constexpr uint64_t kTimingWithData = 0xfffffff00a7e8d68ULL;
 static constexpr uint64_t kTimingSetColors = 0xfffffff00a7ea2acULL;
 static constexpr uint64_t kColorWithCapabilities = 0xfffffff00a7e80c0ULL;
+// One of IOAVFamily's own timing records: 1920x1080 at sixty, 148.5 MHz.
+static constexpr uint64_t kKnownTiming = 0xfffffff007a05ef8ULL;
 static constexpr size_t kElementID = 0x10, kElementScore = 0x18;
 static constexpr size_t kDisplayWidthField = 0x21b0, kDisplayHeightField = 0x21b4;
 static constexpr uint32_t kRefreshHz = 60;
@@ -779,27 +808,43 @@ stallion_create_display_attributes (void *self)
 	                                           const void *)> (kColorWithCapabilities) (
 		2, 8, 0, 0, 0, 16, false, nullptr, nullptr, nullptr, nullptr);
 
-	// CVT reduced blanking, the way IOAVFamily's own table has it. Sync
-	// rates are 16.16 fixed point.
-	uint8_t timingData[80] = {};
-	const uint32_t hTotal = width + 160, vTotal = height + 23;
+	/*
+	 * The timing, copied from one of IOAVFamily's own records and then
+	 * changed to this panel's size.
+	 *
+	 * Writing one from nothing did not work: withData returned nothing and
+	 * the mode stopped there. The record is longer than the fields anybody
+	 * would think to fill -- a real one carries values at +0x48, +0x50 and
+	 * +0x5c as well -- and IOAVFamily keeps a table of real ones. The entry
+	 * at 0x7a05ef8 is 1920x1080 at sixty, which the family's own code passes
+	 * to withData at 0xa801c14, standard type 1 and timing standard 0. So
+	 * that record is the starting point and only the sizes change.
+	 *
+	 * Blanking is kept as it is, which makes the totals the sum of the parts
+	 * and the pixel clock their product with the rate.
+	 */
+	uint8_t timingData[112] = {};
+	const uint8_t *known = (const uint8_t *)(uintptr_t)(kKnownTiming +
+	                                                    (uintptr_t)vm_kernel_slide);
+
+	memcpy (timingData, known, 96);
+
+	const uint32_t hTotal = width + at<const uint32_t> ((void *)timingData, 12) +
+	                        at<const uint32_t> ((void *)timingData, 16) +
+	                        at<const uint32_t> ((void *)timingData, 20);
+	const uint32_t vTotal = height + at<const uint32_t> ((void *)timingData, 44) +
+	                        at<const uint32_t> ((void *)timingData, 48) +
+	                        at<const uint32_t> ((void *)timingData, 52);
 
 	at<uint32_t> (timingData, 4) = hTotal;
 	at<uint32_t> (timingData, 8) = width;
-	at<uint32_t> (timingData, 12) = 32;
-	at<uint32_t> (timingData, 16) = 80;
-	at<uint32_t> (timingData, 20) = 48;
-	at<uint32_t> (timingData, 28) = 1;
 	at<uint32_t> (timingData, 36) = vTotal;
 	at<uint32_t> (timingData, 40) = height;
-	at<uint32_t> (timingData, 44) = 6;
-	at<uint32_t> (timingData, 48) = 14;
-	at<uint32_t> (timingData, 52) = 3;
 	at<uint32_t> (timingData, 56) = kRefreshHz << 16;
 	at<uint32_t> (timingData, 68) = hTotal * vTotal * kRefreshHz;
 
 	OSObject *timing = collection<OSObject *(*)(const void *, uint32_t, uint32_t)> (
-		kTimingWithData) (timingData, 2, 4);
+		kTimingWithData) (timingData, 1, 0);
 
 	const char *stage = "the dictionaries";
 
@@ -1058,7 +1103,13 @@ stallion_begin_scanout (void *self)
 
 	// And say the panel is attached. Without it the borrowed driver's board
 	// kept this display disabled and composited a virtual one instead.
-	inherited<void (*)(void *, unsigned long long)> (kSlotHotPlugNotify) (self, 1);
+	void (*hotPlug) (void *, unsigned long long) =
+		inherited<void (*)(void *, unsigned long long)> (kSlotHotPlugNotify);
+	if (hotPlug == nullptr) {
+		stallion_log_text ("mobile display: cannot say the panel is attached");
+	} else {
+		hotPlug (self, 1);
+	}
 }
 
 const void *const kOurs[] = {
@@ -1523,11 +1574,32 @@ stallion_mobile_display_publish (IOService *platform)
 	}
 
 	// Keep the originals, so a slot can be watched when something refuses.
+	unsigned lost = 0, firstLost = 0;
 	for (uint32_t slot = 0; slot < kIOMobileFramebufferLegacy.slots; slot++) {
 		gOriginal[slot] = (uint64_t)ptrauth_auth_function (
 			(const void *)ours[2 + slot], ptrauth_key_asia,
 			ptrauth_blend_discriminator (&ours[2 + slot],
 			                             kIOMobileFramebufferLegacy.diversity[slot]));
+		/*
+		 * Every one of these is an address in this kernel, and nothing else
+		 * is. An entry that is not says its signature did not check out --
+		 * which this kernel does not trap on, it poisons the value instead --
+		 * so it is dropped here rather than branched to later.
+		 */
+		if ((gOriginal[slot] >> 36) != 0xFFFFFFFULL) {
+			if (lost++ == 0) {
+				firstLost = slot;
+			}
+			gOriginal[slot] = 0;
+		}
+	}
+	if (lost != 0) {
+		char line[160];
+
+		snprintf (line, sizeof (line),
+		          "mobile display: %u of %u slots did not authenticate, first %u",
+		          lost, kIOMobileFramebufferLegacy.slots, firstLost);
+		stallion_log_text (line);
 	}
 
 	for (unsigned which = 0; which < sizeof (kIOMFBLegacyPure) / sizeof (kIOMFBLegacyPure[0]); which++) {
