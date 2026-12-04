@@ -726,6 +726,8 @@ static constexpr uint64_t kTimingSetColors = 0xfffffff00a7ea2acULL;
 static constexpr uint64_t kColorWithCapabilities = 0xfffffff00a7e80c0ULL;
 // IOAVVideoTimingElement::withDimensions, which fills in the blanking itself.
 static constexpr uint64_t kTimingWithDimensions = 0xfffffff00a7e8ed0ULL;
+// And a standard mode, for a board whose own size it will not take.
+static constexpr uint64_t kTimingWithCEAShortID = 0xfffffff00a82e3dcULL;
 static constexpr size_t kElementID = 0x10, kElementScore = 0x18;
 static constexpr size_t kDisplayWidthField = 0x21b0, kDisplayHeightField = 0x21b4;
 static constexpr uint32_t kRefreshHz = 60;
@@ -827,8 +829,16 @@ stallion_create_display_attributes (void *self)
 	 *
 	 * The first that answers is the mode.
 	 */
+	/*
+	 * initWithDimensions at 0xa82e68c takes the standard apart: below two it
+	 * computes CVT blanking and insists the blanking style is not zero, at
+	 * two it takes the size as it is, and above two it refuses. So the
+	 * standards worth trying are 0, 1 and 2 -- the 3 another board's
+	 * collection used is refused here.
+	 */
 	static const struct { uint32_t type, standard, blanking; } kShapes[] = {
-		{ 0, 1, 2 }, { 0, 1, 1 }, { 2, 3, 1 }, { 2, 3, 2 }, { 2, 3, 3 },
+		{ 0, 1, 2 }, { 0, 1, 1 }, { 0, 1, 3 }, { 2, 2, 1 }, { 0, 2, 1 },
+		{ 2, 0, 1 }, { 2, 0, 2 },
 	};
 	OSObject *timing = nullptr;
 
@@ -847,6 +857,19 @@ stallion_create_display_attributes (void *self)
 			stallion_log_text (line);
 		}
 	}
+	if (timing == nullptr) {
+		/*
+		 * Failing that, a timing that is certainly valid even though it is
+		 * not this panel: CEA short code 16, which is 1920x1080 at sixty. A
+		 * display that reports a standard mode is still a display; the
+		 * frames are copied into the panel's own buffer and whatever does
+		 * not fit is left out.
+		 */
+		timing = collection<OSObject *(*)(uint32_t, bool)> (kTimingWithCEAShortID) (16, false);
+		stallion_log_text (timing != nullptr ?
+			"mobile display: no timing for this panel, so CEA 16 instead" :
+			"mobile display: no timing at all");
+	}
 
 	const char *stage = "the dictionaries";
 
@@ -861,21 +884,26 @@ stallion_create_display_attributes (void *self)
 		if (color == nullptr) {
 			break;
 		}
-		stage = "the timing element";
-		if (timing == nullptr) {
-			break;
-		}
 		stage = "the element arrays";
 		at<uint64_t> (color, kElementID) = kColorID;
 		at<uint32_t> (color, kElementScore) = kColorID;
-		at<uint64_t> (timing, kElementID) = kTimingID;
-		at<uint32_t> (timing, kElementScore) = kTimingID;
-		if (!colors->setObject (color) || !timingColors->setObject (color) ||
-		    !timings->setObject (timing)) {
+		if (!colors->setObject (color) || !timingColors->setObject (color)) {
 			break;
 		}
 		stage = "the colour elements of the timing";
-		collection<void (*)(OSObject *, OSArray *)> (kTimingSetColors) (timing, timingColors);
+		/*
+		 * A display with no timing is published without one rather than not
+		 * at all: everything else it says about itself is still true, and
+		 * the size it reports does not come from here.
+		 */
+		if (timing != nullptr) {
+			at<uint64_t> (timing, kElementID) = kTimingID;
+			at<uint32_t> (timing, kElementScore) = kTimingID;
+			if (!timings->setObject (timing)) {
+				break;
+			}
+			collection<void (*)(OSObject *, OSArray *)> (kTimingSetColors) (timing, timingColors);
+		}
 
 		stage = "the product dictionary";
 		if (!(append_string (product, "ManufacturerID", "APP") &&
@@ -954,6 +982,13 @@ stallion_create_display_attributes (void *self)
 	OSSafeReleaseNULL (color);
 	OSSafeReleaseNULL (timing);
 
+	/*
+	 * The size, whatever happened above. It is what every caller of
+	 * IOMobileFramebufferGetDisplaySize reads, and it comes from the two
+	 * words in the object rather than from any element.
+	 */
+	stallion_set_digital_out_mode (self, kColorID, kTimingID);
+
 	if (!done) {
 		char line[160];
 
@@ -961,7 +996,6 @@ stallion_create_display_attributes (void *self)
 		stallion_log_text (line);
 		return false;
 	}
-	stallion_set_digital_out_mode (self, kColorID, kTimingID);
 	stallion_log_text ("mobile display: one mode published, and it is the panel's own");
 	return true;
 }
@@ -1523,6 +1557,15 @@ stallion_mobile_display_publish (IOService *platform)
 	 */
 	prepare (kIOAVVideoColorElement);
 	prepare (kIOAVVideoTimingElement);
+	/*
+	 * And the two the family makes when a client arrives. WindowServer did
+	 * open the display -- "a client opens it, type 0" -- and the boot then
+	 * died inside newUserClient, authenticating the vtable of
+	 * IOMobileFramebufferUserClient's metaclass, which is zero for the same
+	 * reason as all the others.
+	 */
+	prepare (kIOMobileFramebufferUserClient);
+	prepare (kIOMFBSwapIORequest);
 
 	const struct StallionName names[] = {
 		{ kIOMobileFramebufferLegacy.metaclass + slide, "IOMobileFramebufferLegacy" },
@@ -1531,8 +1574,10 @@ stallion_mobile_display_publish (IOService *platform)
 		{ kAppleARMIODevice.metaclass + slide, "AppleARMIODevice" },
 		{ kIOAVVideoColorElement.metaclass + slide, "IOAVVideoColorElement" },
 		{ kIOAVVideoTimingElement.metaclass + slide, "IOAVVideoTimingElement" },
+		{ kIOMobileFramebufferUserClient.metaclass + slide, "IOMobileFramebufferUserClient" },
+		{ kIOMFBSwapIORequest.metaclass + slide, "IOMFBSwapIORequest" },
 	};
-	enrol (names, 5);
+	enrol (names, 7);
 
 	/*
 	 * The provider first.
