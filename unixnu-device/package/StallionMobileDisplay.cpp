@@ -2365,6 +2365,66 @@ stallion_mobile_display_publish (IOService *platform)
 	gPureAnswer[299] = 1;
 	gPureAnswer[300] = 1;
 
+	/*
+	 * A nub for it to stand on, with something to say.
+	 *
+	 * A GPU driver's start reads its hardware off its provider, and this
+	 * board's tree exports two nodes, neither of them a GPU -- so IOGPU was
+	 * standing on the platform expert, which knows nothing about a GPU.
+	 * The device tree cannot carry these properties either: the translator
+	 * passes through the keys it knows and drops the rest, and every one of
+	 * the hundred and forty gpu- names is in the rest.
+	 *
+	 * So the nub is made here, like the display's, and told what this chip
+	 * is in the only language IOGPUFamily reads. The registers are Mali's
+	 * own, from the Pixel kernel's device tree: mali@1F000000, 0x480000 of
+	 * them. The numbers below are the structural ones; the hundred and
+	 * thirty tuning properties have defaults and are left to them until
+	 * something asks.
+	 */
+	uint64_t *gpuNubTable = nullptr;
+	IOService *gpuNub = build (kAppleARMIODevice, &gpuNubTable);
+
+	if (gpuNub == nullptr || !gpuNub->init ((OSDictionary *)nullptr)) {
+		stallion_log_text ("renderer: could not make a nub for the GPU");
+		gpuNub = nullptr;
+	} else {
+		gpuNub->setName ("gpu");
+		gpuNub->setProperty ("name", "gpu");
+		gpuNub->setProperty ("compatible", "gpu,mali-g715");
+		gpuNub->setProperty ("device_type", "gpu");
+
+		// What this chip is, as IOGPUFamily asks it.
+		gpuNub->setProperty ("gpu_gen", 13ULL, 32);
+		gpuNub->setProperty ("gpu_rev", 0ULL, 32);
+		gpuNub->setProperty ("gpu_var", 0ULL, 32);
+		gpuNub->setProperty ("gpu_type", 1ULL, 32);
+		gpuNub->setProperty ("gpu-core-count", 7ULL, 32);
+		gpuNub->setProperty ("gpu-num-perf-states", 1ULL, 32);
+		gpuNub->setProperty ("gpu-region-base", 0ULL, 64);
+		gpuNub->setProperty ("gpu-sysmem-reserve-percent", 5ULL, 32);
+
+		// And where it is. 0x1F000000 for 0x480000 bytes, three interrupts
+		// (job, mmu, gpu), from zuma-gpu.dtsi in the Pixel kernel source.
+		IODeviceMemory *registers = IODeviceMemory::withRange (0x1F000000, 0x480000);
+		if (registers != nullptr) {
+			OSArray *ranges = OSArray::withCapacity (1);
+
+			if (ranges != nullptr && ranges->setObject (registers)) {
+				gpuNub->setDeviceMemory (ranges);
+			}
+			OSSafeReleaseNULL (ranges);
+			registers->release ();
+		}
+		if (!gpuNub->attach (platform) || !gpuNub->start (platform)) {
+			stallion_log_text ("renderer: the GPU nub would not attach");
+			gpuNub = nullptr;
+		} else {
+			gpuNub->registerService ();
+			stallion_log_text ("renderer: a nub for the GPU stands below the platform");
+		}
+	}
+
 	uint64_t *gpuTable = nullptr;
 	IOService *gpu = build (kIOGPU, &gpuTable);
 	bool published = false;
@@ -2383,9 +2443,11 @@ stallion_mobile_display_publish (IOService *platform)
 		gpu->setProperty ("IOMatchCategory", "IOAccelerator");
 		gpu->setProperty ("primary", 1ULL, 32);
 
-		if (!gpu->attach (platform)) {
+		IOService *under = gpuNub != nullptr ? gpuNub : platform;
+
+		if (!gpu->attach (under)) {
 			stallion_log_text ("renderer: the IOGPU would not attach");
-		} else if (!gpu->start (platform)) {
+		} else if (!gpu->start (under)) {
 			stallion_log_text ("renderer: the IOGPU would not start");
 		} else {
 			gpu->registerService ();
