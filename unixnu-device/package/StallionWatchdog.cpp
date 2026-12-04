@@ -32,6 +32,7 @@
 extern "C" {
 boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
 void proc_name (int pid, char *buf, int size);
+void stallion_mobile_display_report (void);
 int stallion_ufs_request_fastboot (void);
 void stallion_log_text (const char *text);
 void stallion_watchdog_keep_alive (void);
@@ -187,6 +188,8 @@ feeder (void *, wait_result_t)
 			};
 
 			char line[160];
+
+			stallion_mobile_display_report ();
 
 			for (unsigned which = 0; which < 6; which++) {
 				OSDictionary *match = IOService::serviceMatching (wanted[which]);

@@ -348,6 +348,36 @@ build (const struct StallionClass &which, uint64_t **table)
 	return (IOService *)object;
 }
 
+/*
+ * Kept so that something can be asked about it later. The display registers
+ * and then cannot be found by class, while the provider built the same way
+ * can; whether that is because it left the registry or because a cast does
+ * not reach it is not visible from outside.
+ */
+static IOService *gDisplay;
+
+extern "C" void
+stallion_mobile_display_report (void)
+{
+	char line[200];
+
+	if (gDisplay == nullptr) {
+		stallion_log_text ("mobile display: nothing was built");
+		return;
+	}
+	snprintf (line, sizeof (line),
+	          "mobile display: still here, %s, retained %d, provider %s",
+	          gDisplay->isInactive () ? "inactive" : "active",
+	          gDisplay->getRetainCount (),
+	          gDisplay->getProvider () ? "yes" : "none");
+	stallion_log_text (line);
+
+	const OSMetaClass *mine = gDisplay->getMetaClass ();
+	snprintf (line, sizeof (line), "mobile display: it calls itself %s",
+	          mine ? mine->getClassName () : "nothing");
+	stallion_log_text (line);
+}
+
 void
 stallion_mobile_display_publish (IOService *platform)
 {
@@ -455,6 +485,7 @@ stallion_mobile_display_publish (IOService *platform)
 		stallion_log_text ("mobile display: would not start");
 		return;
 	}
+	gDisplay = service;
 	service->registerService ();
 	stallion_log_text ("mobile display: registered");
 }
