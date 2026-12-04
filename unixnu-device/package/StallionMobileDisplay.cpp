@@ -392,6 +392,24 @@ stallion_mobile_display_report (void)
 	          gDisplay->metaCast ("IOMobileFramebuffer") ? "yes" : "no",
 	          gDisplay->metaCast ("IOService") ? "yes" : "no");
 	stallion_log_text (line);
+
+	/*
+	 * And the chain itself, link by link. A cast that reaches nothing at all
+	 * -- not even IOService, which every service is -- means the walk stops
+	 * before it starts, and the only way to tell where is to print it.
+	 */
+	const OSMetaClass *step = gDisplay->getMetaClass ();
+	for (unsigned depth = 0; step != nullptr && depth < 6; depth++) {
+		const char *called = step->getClassName ();
+
+		snprintf (line, sizeof (line), "mobile display: chain %u: %p is %s",
+		          depth, step, called ? called : "unnamed");
+		stallion_log_text (line);
+		step = step->getSuperClass ();
+	}
+	if (step == nullptr) {
+		stallion_log_text ("mobile display: the chain ends there");
+	}
 }
 
 void
