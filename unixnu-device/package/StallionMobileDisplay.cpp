@@ -205,13 +205,52 @@ static uint64_t gSeenAccept, gSeenAcceptTwo, gSeenAcceptThree, gSeenAcceptWord;
 static uint64_t gSeenRefuse, gSeenDotPitch, gSeenMode, gSeenRemapSet;
 static uint64_t gSeenPower, gSeenNotifyMask, gSeenSwapDone;
 
-// What a slot that nobody implemented answers: zero, which is success for a
-// status and nothing for a pointer.
-uint64_t
-stallion_answer_zero (void *)
+/*
+ * And which slot it was.
+ *
+ * Ten of IOGPU's slots are abstract and its start refuses without saying
+ * why; one stub shared between them cannot say which it was asked for. So
+ * each slot gets its own, by template, and the one that is called names
+ * itself. The table is built at compile time for every slot a class of this
+ * collection could have.
+ */
+static uint64_t gPureCalled[512];
+
+static void
+stallion_note_pure (unsigned slot)
 {
+	if (gPureCalled[slot]++ != 0) {
+		return;
+	}
+	char line[80];
+
+	snprintf (line, sizeof (line), "pure: slot %u was asked for", slot);
+	stallion_log_text (line);
+}
+
+template <unsigned Slot>
+static uint64_t
+stallion_pure_slot (void *)
+{
+	stallion_note_pure (Slot);
 	return 0;
 }
+
+template <unsigned... Slots>
+struct StallionPureTable {
+	typedef uint64_t (*Stub) (void *);
+	Stub stubs[sizeof... (Slots)] = { &stallion_pure_slot<Slots>... };
+};
+
+template <unsigned N, unsigned... Slots>
+struct StallionPureBuilder : StallionPureBuilder<N - 1, N - 1, Slots...> {};
+
+template <unsigned... Slots>
+struct StallionPureBuilder<0, Slots...> {
+	typedef StallionPureTable<Slots...> Table;
+};
+
+static const StallionPureBuilder<512>::Table kPureStubs;
 
 uint64_t gOriginal[512];
 
@@ -1813,7 +1852,7 @@ build (const struct StallionClass &which, uint64_t **table)
 			stallion_log_text (line);
 		}
 		ours[2 + slot] = (uint64_t)ptrauth_sign_unauthenticated (
-			ptrauth_strip ((const void *)&stallion_answer_zero, ptrauth_key_asia),
+			ptrauth_strip ((const void *)kPureStubs.stubs[slot], ptrauth_key_asia),
 			ptrauth_key_asia,
 			ptrauth_blend_discriminator (&ours[2 + slot], which.diversity[slot]));
 	}
