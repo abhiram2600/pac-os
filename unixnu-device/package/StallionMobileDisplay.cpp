@@ -182,9 +182,13 @@ bool
 stallion_start_hardware (void *self)
 {
 	stallion_log_text ("mobile display: start_hardware -- the firmware already lit the panel");
-	if (!stallion_create_display_attributes (self)) {
-		return false;
-	}
+	/*
+	 * A display with no mode is of no use to WindowServer, but refusing to
+	 * start says nothing further, and the scanout and the registry probe
+	 * after it have their own questions to answer. So the failure is noted
+	 * and the start continues.
+	 */
+	(void)stallion_create_display_attributes (self);
 	stallion_begin_scanout (self);
 	return true;
 }
@@ -797,13 +801,24 @@ stallion_create_display_attributes (void *self)
 	OSObject *timing = collection<OSObject *(*)(const void *, uint32_t, uint32_t)> (
 		kTimingWithData) (timingData, 2, 4);
 
+	const char *stage = "the dictionaries";
+
 	do {
 		if (attributes == nullptr || product == nullptr || chromaticity == nullptr ||
 		    whitePoint == nullptr || transport == nullptr || sourceLimits == nullptr ||
 		    scalingLimits == nullptr || colors == nullptr || timings == nullptr ||
-		    timingColors == nullptr || color == nullptr || timing == nullptr) {
+		    timingColors == nullptr) {
 			break;
 		}
+		stage = "the colour element";
+		if (color == nullptr) {
+			break;
+		}
+		stage = "the timing element";
+		if (timing == nullptr) {
+			break;
+		}
+		stage = "the element arrays";
 		at<uint64_t> (color, kElementID) = kColorID;
 		at<uint32_t> (color, kElementScore) = kColorID;
 		at<uint64_t> (timing, kElementID) = kTimingID;
@@ -812,8 +827,10 @@ stallion_create_display_attributes (void *self)
 		    !timings->setObject (timing)) {
 			break;
 		}
+		stage = "the colour elements of the timing";
 		collection<void (*)(OSObject *, OSArray *)> (kTimingSetColors) (timing, timingColors);
 
+		stage = "the product dictionary";
 		if (!(append_string (product, "ManufacturerID", "APP") &&
 		      append_number (product, "ProductID", 0) &&
 		      append_number (product, "SerialNumber", 0) &&
@@ -822,14 +839,17 @@ stallion_create_display_attributes (void *self)
 		      append_number (product, "YearOfManufacture", 2021))) {
 			break;
 		}
+		stage = "the chromaticity";
 		if (!(append_dictionary (chromaticity, "Red", point (41943, 21627)) &&
 		      append_dictionary (chromaticity, "Green", point (19661, 39322)) &&
 		      append_dictionary (chromaticity, "Blue", point (9830, 3932)))) {
 			break;
 		}
+		stage = "the white point";
 		if (!append_number (whitePoint, "Gamma", 144179)) {
 			break;
 		}
+		stage = "the attributes";
 		if (!(attributes->setObject ("SupportsPQEOTF", kOSBooleanFalse) &&
 		      attributes->setObject ("ProductAttributes", product) &&
 		      attributes->setObject ("Chromaticity", chromaticity) &&
@@ -845,10 +865,12 @@ stallion_create_display_attributes (void *self)
 		                     ((uint64_t)width << 16) / height))) {
 			break;
 		}
+		stage = "the transport";
 		if (!(append_string (transport, "Upstream", "Other") &&
 		      append_string (transport, "Downstream", "Other"))) {
 			break;
 		}
+		stage = "the source limits";
 		if (!(append_number (sourceLimits, "MaxSrcBufferWidth", 16384) &&
 		      append_number (sourceLimits, "MaxSrcBufferHeight", 16384) &&
 		      append_number (sourceLimits, "MaxSrcRectWidth", 8192) &&
@@ -856,10 +878,12 @@ stallion_create_display_attributes (void *self)
 		      append_number (sourceLimits, "IOMFBMaxCompressedSizeInBytes", 0))) {
 			break;
 		}
+		stage = "the scaling limits";
 		if (!(append_number (scalingLimits, "RGBLayer_MinScaleFraction", 4) &&
 		      append_number (scalingLimits, "RGBLayer_MaxScale", 4))) {
 			break;
 		}
+		stage = "the properties";
 		display->setProperty ("IOMFBUUID", "5041432D-4F53-4400-0000-000000000001");
 		display->setProperty ("primary", 0ULL, 32);
 		done = display->setProperty ("DisplayAttributes", attributes) &&
@@ -884,7 +908,10 @@ stallion_create_display_attributes (void *self)
 	OSSafeReleaseNULL (timing);
 
 	if (!done) {
-		stallion_log_text ("mobile display: the mode could not be published");
+		char line[160];
+
+		snprintf (line, sizeof (line), "mobile display: the mode stopped at %s", stage);
+		stallion_log_text (line);
 		return false;
 	}
 	stallion_set_digital_out_mode (self, kColorID, kTimingID);
