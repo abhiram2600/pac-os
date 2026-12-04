@@ -53,12 +53,12 @@ OUT=""
 # own time to give up afterwards, so a healthy boot can take well past ten
 # minutes to land anywhere this can see. The earlier limit of 640 seconds
 # expired first and left the phone in fastboot with nothing restored.
-for i in $(seq 1 600); do
+for i in $(seq 1 240); do
   sleep 4
   if adb devices 2>/dev/null | grep -qw device; then OUT="android:$(( $(date +%s)-START ))"; break; fi
   if timeout 8 fastboot devices 2>/dev/null | grep -q fastboot; then OUT="fastboot:$(( $(date +%s)-START ))"; break; fi
 done
-say "outcome: ${OUT:-nothing within 2400s}"
+say "outcome: ${OUT:-nothing within 960s}"
 
 say "=== recovering to stock Android ==="
 # A boot that outlives the window above is the good case now, and it leaves

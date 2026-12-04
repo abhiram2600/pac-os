@@ -156,7 +156,7 @@ feeder (void *, wait_result_t)
 		 * jobs, so whether they are there says whether anything has asked
 		 * for a screen yet.
 		 */
-		if (fed == 8 || fed == 40 || fed == 100) {
+		if (fed == 8) {
 			char line[200];
 			size_t used = 0;
 			unsigned seen = 0;
