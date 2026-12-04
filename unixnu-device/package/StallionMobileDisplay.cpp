@@ -231,6 +231,7 @@ const void *const kOurs[] = {
  * announced itself as a fault in a different place.
  */
 void prepare (const struct StallionClass &which);
+void prepare_at (uint64_t where, const char *name, uint64_t superClass, uint64_t metaVtable);
 
 /*
  * Register the classes the way a kext load would.
@@ -318,10 +319,33 @@ enrol (const struct StallionClass *const classes[], unsigned count, const char *
 }
 
 void
-prepare_at (uint64_t where, const char *name, uint64_t superClass)
+prepare_at (uint64_t where, const char *name, uint64_t superClass, uint64_t metaVtable)
 {
 	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
-	const struct StallionClass which = { 0, where, 0, 0, 0, 0, nullptr, name, superClass, 0, nullptr };
+	const struct StallionClass which = { 0, where, 0, 0, 0, 0xcda1, nullptr, name, superClass, 0, nullptr, metaVtable };
+
+	/*
+	 * The metaclass object's own vtable pointer first.
+	 *
+	 * These objects were never constructed, so the word at their start is
+	 * empty, and every virtual call on one faults -- which is why reading a
+	 * class's name worked (that is a plain load) while handing one to a
+	 * dictionary did not: inserting retains it, and retain is virtual.
+	 *
+	 * Signed the way the MetaClass constructor signs it, which is how the
+	 * display object's own is signed: the same blend constant, against its
+	 * own address.
+	 */
+	if (which.metaVtable != 0) {
+		const void **vptr = (const void **)(uintptr_t)(which.metaclass + slide);
+
+		if (*vptr == nullptr) {
+			*vptr = ptrauth_sign_unauthenticated (
+				(const void *)(which.metaVtable + slide + 0x10), ptrauth_key_asda,
+				ptrauth_blend_discriminator ((void *)(uintptr_t)(which.metaclass + slide),
+				                             which.vptrBlend));
+		}
+	}
 
 	void **reserved = (void **)(uintptr_t)(which.metaclass + slide + 8);
 	if (*reserved == nullptr) {
@@ -529,7 +553,7 @@ stallion_mobile_display_report (void)
 void
 prepare (const struct StallionClass &which)
 {
-	prepare_at (which.metaclass, which.name, which.superClass);
+	prepare_at (which.metaclass, which.name, which.superClass, which.metaVtable);
 
 	/*
 	 * And the class above it, at the address the chain actually uses.
@@ -549,7 +573,7 @@ prepare (const struct StallionClass &which)
 
 		if (parent != 0) {
 			prepare_at (parent - slide, kIOMobileFramebuffer.name,
-			            kIOMobileFramebuffer.superClass);
+			            kIOMobileFramebuffer.superClass, kIOMobileFramebuffer.metaVtable);
 		}
 	}
 }
