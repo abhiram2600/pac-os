@@ -49,6 +49,8 @@ extern "C" {
 void stallion_log_text (const char *text);
 void stallion_mobile_display_publish (IOService *platform);
 boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
+int proc_selfpid (void);
+void proc_name (int pid, char *buf, int size);
 uint64_t mach_absolute_time (void);
 }
 
@@ -297,9 +299,10 @@ stallion_stop_hardware_gated (void *)
 IOReturn
 watch_new_user_client (void *self, void *owner, void *security, uint32_t type, void **handle)
 {
-	char line[160];
+	char line[160], who[64] = "?";
 
-	snprintf (line, sizeof (line), "mobile display: a client opens it, type %u", type);
+	proc_name (proc_selfpid (), who, sizeof (who));
+	snprintf (line, sizeof (line), "mobile display: %s opens it, type %u", who, type);
 	stallion_log_text (line);
 
 	/*
@@ -590,6 +593,28 @@ stallion_swap_begin_gated (void *self)
 	}
 	if (at<void *> (self, kSwapQueueFirst) != nullptr) {
 		gStalled++;
+	}
+
+	/*
+	 * While no frame has arrived, prove the rest of the path.
+	 *
+	 * A small block in the top right corner, written through the same
+	 * mapping a frame would be copied through. If it is on the panel then
+	 * the mapping, the geometry and the row stride are right and what is
+	 * missing is only the frame; if it is not, none of them are. It is kept
+	 * small so the kernel's own console, which is the other thing on this
+	 * screen, stays readable.
+	 */
+	if (gShown == 0 && gScanout != nullptr && gVideo.v_width > 160) {
+		const uint32_t colour = 0xff30d158;   // a green that is not a console colour
+
+		for (uint64_t y = 8; y < 88; y++) {
+			uint32_t *row = (uint32_t *)(gScanout + y * gVideo.v_rowBytes);
+
+			for (uint64_t x = gVideo.v_width - 88; x < gVideo.v_width - 8; x++) {
+				row[x] = colour;
+			}
+		}
 	}
 	if (++gTicks % 625 == 0 && gShown + gDropped + gStalled != gReported) {
 		char line[200];

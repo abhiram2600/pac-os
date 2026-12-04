@@ -74,12 +74,32 @@ own mode. The scanout path behind it is written and waiting: a sixteen
 millisecond clock takes the swap at the head of the family's queue, copies
 its largest surface into the firmware's framebuffer and completes the swap.
 
-The next thing to settle is which process opens it and what it does next.
-Two opens arrive per boot, and the census has three candidates in it:
-WindowServer, `IOMFB_bics_daemon` and `IOMFB_FDR_Loader`. The last two are
-not compositors, and if they are the openers then WindowServer is still
-deciding not to use this display, which would point at what it needs beside
-a framebuffer: on this architecture everything visible is composited through
-Metal, and there is no GPU driver for this chip yet. The reference port for
-the other board carries one, built for its Adreno, and its own notes put
-`First swap` and `First frame` after a working render path.
+That question is now settled. The two opens per boot are:
+
+    mobile display: IOMFB_FDR_Loader opens it, type 0
+    mobile display: IOMFB_bics_daemo opens it, type 0
+
+Both answered success. Neither is a compositor: one loads field-diagnostic
+data and the other is the brightness and calibration daemon. **WindowServer
+never opens the display at all**, although it is running the whole time.
+
+That is not a framebuffer problem any more. The framework is satisfied --
+these daemons reach the display through the same `_ioMobileFramebufferAlloc`
+path that would refuse a framebuffer it did not accept -- and what
+WindowServer wants beside a framebuffer is a renderer. SkyLight, which is
+WindowServer, asks for one per display: `AcceleratorForDisplayNumber`,
+`acceleratorPort`, `kCGSDisplayAcceleratorChanged`, and it links
+`IOAccelerator.framework`. There is no accelerator on this board: Tensor's
+GPU has no driver here, and on this architecture everything visible is
+composited through Metal.
+
+So the next piece is a GPU, and it is a large one. The reference port for the
+other board carries exactly that -- a Metal plugin built for its Adreno,
+delivered through the same `--gpu-addon` mechanism this board's payload
+already uses for its libexec shims -- and that port's own progress notes put
+`First swap` and `First frame` strictly after a working render path.
+
+There is one thing in SkyLight worth looking at before accepting that:
+`CGXSoftwareComposite` exists in it, beside the virtual display machinery
+(`_CGXVirtualDisplayCreate`, `CA Virtual Renderer`). Whether it can be
+reached without an accelerator, and what asks for it, is not yet known.
