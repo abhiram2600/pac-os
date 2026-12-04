@@ -40,6 +40,7 @@
 #include <IOKit/IOWorkLoop.h>
 #include <pexpert/pexpert.h>
 #include <IOKit/IOPlatformExpert.h>
+#include <IOKit/IOUserClient.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
 
@@ -47,10 +48,17 @@ extern "C" {
 void stallion_log_text (const char *text);
 void stallion_mobile_display_publish (IOService *platform);
 boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
+uint64_t mach_absolute_time (void);
 }
 
 // Declared the way the kernel declares it, which is not as C.
 extern vm_offset_t vm_kernel_slide;
+// Protected in IOUserClient.h, and in the kernel rather than the collection,
+// so it is named by its symbol rather than by address.
+IOReturn stallion_send_async_result (io_user_reference_t *reference, IOReturn result,
+                                     io_user_reference_t *args, uint32_t count,
+                                     IOOptionBits options)
+	__asm ("__ZN12IOUserClient28sendAsyncResult64WithOptionsEPyiS0_jj");
 
 namespace {
 
@@ -62,11 +70,21 @@ namespace {
  * them through the vtable with the object as the first argument, which is
  * what a method is.
  */
+/*
+ * The three of the nine that carry the swap-done notification, whose bodies
+ * are further down because they need the offsets and addresses declared
+ * there. Everything a client is told about a finished frame goes through
+ * them, and CoreAnimation will not compose the next frame until it is told.
+ */
+IOReturn stallion_notify_tag_mask (void *self, uint32_t type, void *request, unsigned int mask);
+IOReturn stallion_swap_info_notify (void *self, void *request, const void *blob);
+IOReturn stallion_swap_done (void *self, unsigned int swapID, void *blob,
+                             unsigned int *words, unsigned int flags);
+
 IOReturn
-set_notify_tag_mask_gated (void *, uint32_t, void *, unsigned int)
+set_notify_tag_mask_gated (void *self, uint32_t type, void *request, unsigned int mask)
 {
-	stallion_log_text ("mobile display: set_notify_tag_mask_gated");
-	return kIOReturnSuccess;
+	return stallion_notify_tag_mask (self, type, request, mask);
 }
 
 IOReturn
@@ -101,15 +119,16 @@ set_frame_info_notification_state_gated (void *, void *, bool)
 }
 
 IOReturn
-do_swap_info_notify_gated (void *, void *, const void *)
+do_swap_info_notify_gated (void *self, void *request, const void *blob)
 {
-	return kIOReturnSuccess;
+	return stallion_swap_info_notify (self, request, blob);
 }
 
 IOReturn
-notify_swap_done_gated (void *, unsigned int, void *, unsigned int *, unsigned int)
+notify_swap_done_gated (void *self, unsigned int swapID, void *blob, unsigned int *words,
+                        unsigned int flags)
 {
-	return kIOReturnSuccess;
+	return stallion_swap_done (self, swapID, blob, words, flags);
 }
 
 IOReturn
@@ -520,6 +539,89 @@ static void
 stallion_vbl_fired (OSObject *owner, IOTimerEventSource *)
 {
 	stallion_swap_begin_gated ((void *)owner);
+}
+
+/*
+ * Telling a client its frame is on the screen.
+ *
+ * The family keeps one list of notification requests per type and walks the
+ * swap-info list itself -- swap_info_notify_dispatch_gated at 0xac2e8a0,
+ * which calls slot 429 for each request -- but the three methods that make a
+ * notification are left pure for the board to write, and a board that leaves
+ * them empty gets a few frames and then nothing: CoreAnimation waits to be
+ * told that the last swap finished.
+ *
+ * The request's layout is the family's own, read out of
+ * add_notification_gated: the client's async reference at +0x18, the
+ * registration flag at +0x74, and so the mask and the time of the previous
+ * notification in the two slots after it.
+ */
+static constexpr size_t kNotifyAsyncReference = 0x18;
+static constexpr size_t kNotifyMask = 0x78;
+static constexpr size_t kNotifyLastTime = 0x80;
+static constexpr uint64_t kSwapInfoDispatch = 0xfffffff00ac2e8a0ULL;
+static constexpr uint32_t kSwapInfoNotification = 3;
+
+struct StallionSwapInfo {
+	uint32_t swapID;
+	uint64_t words[5];
+};
+
+IOReturn
+stallion_notify_tag_mask (void *, uint32_t type, void *request, unsigned int mask)
+{
+	if (type != kSwapInfoNotification || request == nullptr) {
+		return kIOReturnBadArgument;
+	}
+	at<uint32_t> (request, kNotifyMask) = mask;
+	return kIOReturnSuccess;
+}
+
+IOReturn
+stallion_swap_info_notify (void *, void *request, const void *blob)
+{
+	const StallionSwapInfo *info = (const StallionSwapInfo *)blob;
+
+	if (request == nullptr || info == nullptr) {
+		return kIOReturnBadArgument;
+	}
+	const uint32_t mask = at<uint32_t> (request, kNotifyMask);
+	uint64_t args[12] = { mask, info->swapID };
+	unsigned count = 2;
+
+	for (unsigned word = 0; word < 5; word++) {
+		if (((mask >> word) & 1) == 0) {
+			continue;
+		}
+		// Word one is a delta from the previous notification, as the client
+		// reads it.
+		const uint64_t value = word == 1 ?
+			info->words[0] - at<uint64_t> (request, kNotifyLastTime) : info->words[word];
+		const unsigned need = (mask >> 31) != 0 ? 2 : 1;
+
+		if (count + need > 12) {
+			continue;
+		}
+		if (need == 2) {
+			args[count++] = (uint32_t)value;
+			args[count++] = value >> 32;
+		} else {
+			args[count++] = value;
+		}
+	}
+	at<uint64_t> (request, kNotifyLastTime) = info->words[0];
+	return stallion_send_async_result (
+		(io_user_reference_t *)((uint8_t *)request + kNotifyAsyncReference),
+		kIOReturnSuccess, (io_user_reference_t *)args, count, kIOUserNotifyOptionCanDrop);
+}
+
+IOReturn
+stallion_swap_done (void *self, unsigned int swapID, void *, unsigned int *, unsigned int)
+{
+	StallionSwapInfo info = { swapID, { mach_absolute_time (), 0, 0, 0, 0 } };
+
+	collection<void (*)(void *, void *)> (kSwapInfoDispatch) (self, &info);
+	return kIOReturnSuccess;
 }
 
 /*
