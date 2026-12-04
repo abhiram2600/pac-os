@@ -219,7 +219,17 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # framework reads a kernel argument from, so the argument is this board's to
 # pass. Whether WindowServer will then composite without one is the question
 # the next boot answers.
-                "-disable_ws_acceleration"]
+                "-disable_ws_acceleration",
+#
+# Mount the owner's GPU addon over the sealed system directories.
+#
+# The arch patch series carries zzy-native-gpu-addon-mount, which after the
+# Data mount and before launchd union-mounts /private/var/ngpu/addons over
+# /System/Library/Extensions -- which is exactly where Metal looks for the
+# bundle an accelerator names in MetalPluginName -- and
+# /private/var/ngpu/daemons over /System/Library/LaunchDaemons. Only with
+# this argument, and it records a status rather than panicking.
+                "gpu-addon=1"]
 
 # The signed root policy headers the payload carries to the kernel.
 #

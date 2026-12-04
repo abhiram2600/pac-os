@@ -57,6 +57,10 @@ uint64_t mach_absolute_time (void);
 
 // Declared the way the kernel declares it, which is not as C.
 extern vm_offset_t vm_kernel_slide;
+
+// The GPU addon mount's own account of itself, from the arch patch series.
+extern volatile int native_gpu_addon_stage, native_gpu_addon_status;
+extern volatile int native_gpu_addon2_stage, native_gpu_addon2_status;
 // Protected in IOUserClient.h, and in the kernel rather than the collection,
 // so it is named by its symbol rather than by address.
 IOReturn stallion_send_async_result (io_user_reference_t *reference, IOReturn result,
@@ -437,7 +441,7 @@ stallion_accelerator_publish (IOService *platform)
 	 * rendering.
 	 */
 	accelerator->setProperty ("MetalPluginName", "NativeMaliMetal");
-	accelerator->setProperty ("MetalPluginClassName", "NativeMaliDevice");
+	accelerator->setProperty ("MetalPluginClassName", "PacPrincipalDevice");
 
 	if (!accelerator->attach (platform)) {
 		stallion_log_text ("renderer: the accelerator would not attach");
@@ -1792,6 +1796,21 @@ stallion_mobile_display_report (void)
 	snprintf (line, sizeof (line), "mobile display: casts to IOMobileFramebuffer: %s; to IOService: %s",
 	          gDisplay->metaCast ("IOMobileFramebuffer") ? "yes" : "no",
 	          gDisplay->metaCast ("IOService") ? "yes" : "no");
+	stallion_log_text (line);
+
+	/*
+	 * Whether the plugin's bundle is where Metal will look for it.
+	 *
+	 * The mount is XNU's own, from the arch patch series: it union-mounts
+	 * /private/var/ngpu/addons over /System/Library/Extensions and records
+	 * how far it got rather than panicking. Nothing else reports those two
+	 * numbers, so they are read here: stage 1 is the source looked up,
+	 * stage 2 the mount attempted, and a status of zero means it took.
+	 */
+	snprintf (line, sizeof (line),
+	          "renderer: addon mounts: extensions stage %d status %d, daemons stage %d status %d",
+	          native_gpu_addon_stage, native_gpu_addon_status,
+	          native_gpu_addon2_stage, native_gpu_addon2_status);
 	stallion_log_text (line);
 
 	/*
