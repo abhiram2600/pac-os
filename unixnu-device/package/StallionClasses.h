@@ -319,6 +319,11 @@ static const struct StallionClass kIOGPU = {
 	0xfffffff0085afe80ULL, 0xfffffff00cc21ca0ULL, 0xfffffff00aa85ac8ULL, 824, 322, 0xcda1, kIOGPUDiversity, "IOGPU", 0xfffffff0085afe78ULL, 0xfffffff00aa85b18ULL, "com.apple.driver.AppleARMPlatform", 0xfffffff0085b08a8ULL
 };
 
+// IOGraphicsFamily's IOAccelerator, whose metaclass is here even though its
+// vtable and constructor are not: on this architecture the class adds nothing
+// to IOService, so nothing but the name is needed.
+static const uint64_t kIOAcceleratorMetaClass = 0xfffffff00cc22b38ULL;
+
 // ___cxa_pure_virtual, which a copied vtable may still point at: a class
 // that is abstract here has those slots bound to it, and calling one panics.
 static const uint64_t kPureVirtual = 0xfffffff00c0a1aecULL;

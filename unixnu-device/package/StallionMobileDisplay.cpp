@@ -41,6 +41,7 @@
 #include <pexpert/pexpert.h>
 #include <IOKit/IOPlatformExpert.h>
 #include <IOKit/IOUserClient.h>
+#include <libkern/c++/OSMetaClass.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
 #include "StallionMetaClasses.h"
@@ -294,6 +295,90 @@ stallion_stop_hardware_gated (void *)
 {
 	stallion_log_text ("mobile display: stop_hardware_gated");
 	return true;
+}
+
+/*
+ * The accelerator.
+ *
+ * It owns nothing and does nothing. Its only purpose is to exist under a
+ * name: IOAccelerator, which is what CoreDisplay and Metal match on, and
+ * which on this architecture is IOService with no additions -- so saying so
+ * is enough.
+ *
+ * The saying is done by giving this class's own metaclass the real
+ * IOAccelerator as its parent, in the field eight bytes past its vtable
+ * pointer. Matching walks that chain and compares names, so the chain
+ * becomes StallionAccelerator -> IOAccelerator -> IOService and a cast to
+ * IOAccelerator succeeds, without this class pretending to be something it
+ * is not anywhere else.
+ */
+class StallionAccelerator : public IOService {
+	OSDeclareDefaultStructors (StallionAccelerator)
+public:
+	IOReturn
+	newUserClient (task_t, void *, UInt32 type, OSDictionary *,
+	               IOUserClient **handler) APPLE_KEXT_OVERRIDE
+	{
+		char line[120];
+
+		snprintf (line, sizeof (line), "renderer: a client opens it, type %u", (unsigned)type);
+		stallion_log_text (line);
+		if (handler != nullptr) {
+			*handler = nullptr;
+		}
+		return kIOReturnUnsupported;
+	}
+};
+
+/*
+ * The macro leaves a zalloc type view behind that nothing here uses, because
+ * this class is allocated once and never from a personality.
+ */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-variable"
+OSDefineMetaClassAndStructors (StallionAccelerator, IOService)
+#pragma clang diagnostic pop
+
+static void
+stallion_accelerator_publish (IOService *platform)
+{
+	/*
+	 * The parent link first, before anything is matched against it.
+	 */
+	const OSMetaClass *mine = StallionAccelerator::metaClass;
+	if (mine == nullptr) {
+		stallion_log_text ("renderer: this kernel did not build the accelerator class");
+		return;
+	}
+	*(uint64_t *)((uint8_t *)mine + 0x10) =
+		kIOAcceleratorMetaClass + (uintptr_t)vm_kernel_slide;
+
+	StallionAccelerator *accelerator = new StallionAccelerator;
+
+	if (accelerator == nullptr || !accelerator->init ((OSDictionary *)nullptr)) {
+		stallion_log_text ("renderer: could not make an accelerator");
+		return;
+	}
+	accelerator->setName ("accelerator");
+	// What CoreDisplay and Metal read off one when they find it.
+	accelerator->setProperty ("IOAccelRevision", 2ULL, 32);
+	accelerator->setProperty ("IOAccelIndex", 0ULL, 32);
+	accelerator->setProperty ("IOAccelTypes", 0ULL, 32);
+	accelerator->setProperty ("IOClass", "IOAccelerator");
+	accelerator->setProperty ("IOMatchCategory", "IOAccelerator");
+
+	if (!accelerator->attach (platform)) {
+		stallion_log_text ("renderer: the accelerator would not attach");
+		return;
+	}
+	if (!accelerator->start (platform)) {
+		stallion_log_text ("renderer: the accelerator would not start");
+		return;
+	}
+	accelerator->registerService ();
+	stallion_log_text (accelerator->metaCast ("IOAccelerator") != nullptr ?
+		"renderer: an accelerator stands below the platform, and casts to IOAccelerator" :
+		"renderer: an accelerator stands below the platform, but does not cast");
 }
 
 /*
@@ -1838,46 +1923,29 @@ stallion_mobile_display_publish (IOService *platform)
 	stallion_log_text ("mobile display: an AppleARMIODevice stands below the platform");
 
 	/*
-	 * And a renderer, or the beginning of an argument with WindowServer
-	 * about one.
+	 * And an accelerator, which is a much smaller thing than it sounds.
 	 *
-	 * It never takes this display, and SkyLight asks for an accelerator per
-	 * display. This collection turns out to have one: IOGPU's own metaclass
-	 * chain, read off the phone, is
+	 * WindowServer will not take a display without one, and the reference
+	 * port's own notes say what one has to be on this architecture: the base
+	 * is IOGraphicsFamily's IOAccelerator, "of the same shape (136 bytes, no
+	 * overrides beyond the destructors and getMetaClass)", and Metal
+	 * discovery matches IOServiceMatching("IOAccelerator"). So the class
+	 * adds nothing to IOService at all -- it is IOService under another name,
+	 * and a name is what matching reads.
 	 *
-	 *   IOGPU -> IOAccelerator -> IOService
+	 * Which means no vtable has to be built here. An ordinary IOService
+	 * subclass, compiled into this kernel like any other, answers
+	 * IOAccelerator when asked what it is, and that is the whole trick. The
+	 * first attempt used IOGPU -- which is an IOAccelerator, and complete
+	 * here -- but IOGPU is a real driver class with ten pure slots and a
+	 * start that refuses without hardware, and none of that is needed to ask
+	 * WindowServer the question.
 	 *
-	 * so an IOGPU is an IOAccelerator, which is the class CoreDisplay looks
-	 * for, and unlike IOAccelerator itself it is complete here -- a vtable,
-	 * a constructor, 824 bytes, 322 slots. There is no Mali driver behind
-	 * it and this one owns no hardware; the point is to find out what
-	 * WindowServer asks of an accelerator before it will use a display,
-	 * which is cheaper to learn from its own refusals than to guess.
+	 * There is no Mali behind it. If WindowServer now takes the display and
+	 * fails later making a Metal device, that failure is the next thing to
+	 * read.
 	 */
-	stallion_log_text ("renderer: repairing IOGPU");
-	prepare (kIOGPU);
-	stallion_log_text ("renderer: building an IOGPU");
-	uint64_t *gpuTable = nullptr;
-	IOService *gpu = build (kIOGPU, &gpuTable);
-	if (gpu == nullptr) {
-		stallion_log_text ("renderer: could not build an IOGPU");
-	} else if (!gpu->init ((OSDictionary *)nullptr)) {
-		stallion_log_text ("renderer: the IOGPU would not initialise");
-	} else {
-		gpu->setName ("accelerator");
-		// What CoreDisplay reads off an accelerator when it finds one.
-		gpu->setProperty ("IOAccelRevision", 2ULL, 32);
-		gpu->setProperty ("IOAccelIndex", 0ULL, 32);
-		gpu->setProperty ("IOAccelTypes", 0ULL, 32);
-		if (!gpu->attach (platform)) {
-			stallion_log_text ("renderer: the IOGPU would not attach");
-		} else if (!gpu->start (platform)) {
-			stallion_log_text ("renderer: the IOGPU would not start");
-		} else {
-			gpu->registerService ();
-			stallion_log_text ("renderer: an IOGPU stands below the platform");
-		}
-	}
+	stallion_accelerator_publish (platform);
 
 	uint64_t *ours = nullptr;
 	IOService *service = build (kIOMobileFramebufferLegacy, &ours);
