@@ -1433,14 +1433,26 @@ stallion_mobile_display_publish (IOService *platform)
 
 	prepare (kIOMobileFramebufferLegacy);
 	prepare (kAppleARMIODevice);
+	/*
+	 * And the two element classes the mode is made of. Their kext's static
+	 * initialisers never ran either, so their metaclasses hold nothing, and
+	 * the first boot that published a mode died inside
+	 * IOAVVideoColorElement::withCapabilities -- a pointer authentication
+	 * failure on a vtable read out of an object built from a class that does
+	 * not know itself yet.
+	 */
+	prepare (kIOAVVideoColorElement);
+	prepare (kIOAVVideoTimingElement);
 
 	const struct StallionName names[] = {
 		{ kIOMobileFramebufferLegacy.metaclass + slide, "IOMobileFramebufferLegacy" },
 		{ *(uint64_t *)(uintptr_t)(kIOMobileFramebufferLegacy.metaclass + slide + 0x10),
 		  "IOMobileFramebuffer" },
 		{ kAppleARMIODevice.metaclass + slide, "AppleARMIODevice" },
+		{ kIOAVVideoColorElement.metaclass + slide, "IOAVVideoColorElement" },
+		{ kIOAVVideoTimingElement.metaclass + slide, "IOAVVideoTimingElement" },
 	};
-	enrol (names, 3);
+	enrol (names, 5);
 
 	/*
 	 * The provider first.

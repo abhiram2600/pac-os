@@ -3,24 +3,6 @@
 #pragma once
 #include <stdint.h>
 
-static const uint64_t kAllClassesDict = 0xfffffff00c9e5700ULL;
-static const uint64_t kAllClassesLock = 0xfffffff00c994eb8ULL;
-static const uint64_t kPreModLoad  = 0xfffffff00c06e628ULL;
-static const uint64_t kPostModLoad = 0xfffffff00c06e75cULL;
-
-struct StallionIOMFBSlot { uint32_t slot; uint16_t diversity; const char *name; };
-static const struct StallionIOMFBSlot kIOMFBLegacyPure[] = {
-	{ 318, 0xd5cf, "set_notify_tag_mask_gated" },
-	{ 320, 0x7dc3, "supported_frame_info" },
-	{ 361, 0xf329, "factory_portal" },
-	{ 362, 0xcd03, "executeFactoryConfigurations_gated" },
-	{ 428, 0x795c, "set_frame_info_notification_state_gated" },
-	{ 429, 0xa688, "do_swap_info_notify_gated" },
-	{ 462, 0x13ff, "notify_swap_done_gated" },
-	{ 463, 0x0122, "notify_crc_ready_gated" },
-	{ 470, 0x1a07, "are_timings_enabled" },
-};
-
 struct StallionClass {
 	uint64_t vtable;        // its first entry is at vtable + 0x10
 	uint64_t metaclass;
@@ -200,3 +182,54 @@ static const struct StallionClass kAppleARMIODevice = {
 	0xfffffff007f98d78ULL, 0xfffffff00cb10c00ULL, 0xfffffff008cbb344ULL, 264, 289, 0xcda1, kAppleARMIODeviceDiversity, "AppleARMIODevice", 0xfffffff007f98d70ULL, 0xfffffff008cbb434ULL, "com.apple.driver.AppleARMPlatform", 0xfffffff007f99698ULL
 };
 
+static const uint16_t kIOAVVideoColorElementDiversity[58] = {
+	0x3771, 0x56b7, 0xbaa2, 0x3607, 0x2e4a, 0x3a87, 0x89a9, 0xfffc,
+	0xfc74, 0x5635, 0xbe60, 0x32e5, 0x9209, 0xb518, 0x565f, 0xab6d,
+	0x8ee2, 0x46e9, 0xe986, 0x7ec6, 0xb1d4, 0x4a6a, 0xedc5, 0x0112,
+	0xb5b6, 0x2429, 0x69d8, 0x682c, 0x7886, 0x1f38, 0x3b4b, 0xb785,
+	0xe3f2, 0x5a9b, 0xfb88, 0x9439, 0x69d2, 0x3c13, 0x7d04, 0x1612,
+	0x21fa, 0x080d, 0xb9d0, 0x3e9a, 0x4099, 0x004a, 0x9929, 0x813a,
+	0x2e28, 0x7f53, 0x96d5, 0xa839, 0x9e52, 0xf358, 0x3638, 0xfe25,
+	0xdae9, 0xa713,
+};
+static const struct StallionClass kIOAVVideoColorElement = {
+	0xfffffff0084fcec0ULL, 0xfffffff00cc1c3b0ULL, 0xfffffff00a7e7c60ULL, 112, 58, 0xcda1, kIOAVVideoColorElementDiversity, "IOAVVideoColorElement", 0xfffffff0084fceb8ULL, 0xfffffff00a7e7d50ULL, "com.apple.driver.AppleARMPlatform", 0xfffffff0084fd0a8ULL
+};
+
+static const uint16_t kIOAVVideoTimingElementDiversity[106] = {
+	0x3771, 0x56b7, 0xbaa2, 0x3607, 0x2e4a, 0x3a87, 0x89a9, 0xfffc,
+	0xfc74, 0x5635, 0xbe60, 0x32e5, 0x9209, 0xb518, 0x565f, 0xab6d,
+	0x8ee2, 0x46e9, 0xe986, 0x7ec6, 0xb1d4, 0x4a6a, 0xedc5, 0x0112,
+	0xb5b6, 0x2429, 0x69d8, 0x682c, 0x7886, 0x1f38, 0x3b4b, 0xb785,
+	0xe3f2, 0x5a9b, 0xfb88, 0x9439, 0x69d2, 0x3c13, 0x7d04, 0x1612,
+	0x21fa, 0x080d, 0x05ba, 0xad3f, 0x3943, 0x0604, 0xf722, 0x8064,
+	0xb854, 0xed0d, 0x0b63, 0x2d6f, 0x828c, 0x2bd3, 0xa940, 0xb7d2,
+	0x6add, 0x582d, 0x1eaf, 0x7448, 0x7638, 0xa5ef, 0xecd6, 0x4a89,
+	0xbc60, 0x5b5c, 0xb351, 0xb62d, 0x6fb8, 0xf5e7, 0x56eb, 0x8673,
+	0x937d, 0x9b3a, 0xef97, 0xe312, 0x9a68, 0x5bf4, 0x3ba2, 0x215b,
+	0xd1fe, 0x6848, 0x23a0, 0x6c85, 0xc666, 0xa9e7, 0xf2cf, 0x1df8,
+	0x3a06, 0xb7f4, 0x0006, 0xa9bf, 0xc810, 0x9fd7, 0x5abd, 0xb06e,
+	0xd924, 0xa835, 0x1c73, 0x7501, 0x6ceb, 0x6a5a, 0x08be, 0x6355,
+	0xa6fd, 0x1da7,
+};
+static const struct StallionClass kIOAVVideoTimingElement = {
+	0xfffffff0084fd1c0ULL, 0xfffffff00cc1c3d8ULL, 0xfffffff00a7e8af4ULL, 176, 106, 0xcda1, kIOAVVideoTimingElementDiversity, "IOAVVideoTimingElement", 0xfffffff0084fd1b8ULL, 0xfffffff00a7e8be4ULL, "com.apple.driver.AppleARMPlatform", 0xfffffff0084fd528ULL
+};
+
+static const uint64_t kAllClassesDict = 0xfffffff00c9e5700ULL;
+static const uint64_t kAllClassesLock = 0xfffffff00c994eb8ULL;
+static const uint64_t kPreModLoad  = 0xfffffff00c06e628ULL;
+static const uint64_t kPostModLoad = 0xfffffff00c06e75cULL;
+
+struct StallionIOMFBSlot { uint32_t slot; uint16_t diversity; const char *name; };
+static const struct StallionIOMFBSlot kIOMFBLegacyPure[] = {
+	{ 318, 0xd5cf, "set_notify_tag_mask_gated" },
+	{ 320, 0x7dc3, "supported_frame_info" },
+	{ 361, 0xf329, "factory_portal" },
+	{ 362, 0xcd03, "executeFactoryConfigurations_gated" },
+	{ 428, 0x795c, "set_frame_info_notification_state_gated" },
+	{ 429, 0xa688, "do_swap_info_notify_gated" },
+	{ 462, 0x13ff, "notify_swap_done_gated" },
+	{ 463, 0x0122, "notify_crc_ready_gated" },
+	{ 470, 0x1a07, "are_timings_enabled" },
+};
