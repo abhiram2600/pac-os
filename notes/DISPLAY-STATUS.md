@@ -103,3 +103,32 @@ There is one thing in SkyLight worth looking at before accepting that:
 `CGXSoftwareComposite` exists in it, beside the virtual display machinery
 (`_CGXVirtualDisplayCreate`, `CA Virtual Renderer`). Whether it can be
 reached without an accelerator, and what asks for it, is not yet known.
+
+## What a renderer has to be, as far as SkyLight is concerned
+
+Read out of `SkyLight.framework` (its `__TEXT` is at 0x1826AF000 in
+`dyld_shared_cache_arm64e.01` of the installer's SystemOS cryptex):
+
+- It asks for an accelerator per display -- `AcceleratorForDisplayNumber`,
+  `acceleratorPort`, `kCGSDisplayAcceleratorChanged` -- and it links
+  `IOAccelerator.framework`, whose surfaces it creates and locks directly:
+  `IOAccelCreateSurface`, `IOAccelSetSurfaceFramebufferShape`,
+  `IOAccelWriteLockSurfaceWithOptions`.
+- `IOSurfaceAccelerator` is **not** required: it says so itself, with
+  "IOSurfaceAccelerator unavailable in this environment."
+- `CGXSoftwareComposite` exists, but it is a signpost name inside the
+  compositor's own path selection, not a way to run without an accelerator.
+  There is no preference in reach that turns the accelerator requirement off.
+
+So the next piece is an `IOAccelerator` that WindowServer can create surfaces
+on. The reference port for the other board does exactly this with a Metal
+plugin built for its Adreno, delivered through the `--gpu-addon` mechanism
+this board's payload already uses to carry its libexec shims, and that port's
+progress record puts `First swap` and `First frame` strictly after it.
+
+Nothing about the framebuffer is in the way any more, and the scanout behind
+it is written: the frame clock takes the swap at the head of the family's
+queue, copies its largest surface into the firmware's framebuffer and
+completes the swap. While no frame arrives it writes a small green block into
+the corner of the panel through that same mapping, so the geometry and the
+row stride can be checked by looking at the phone.
