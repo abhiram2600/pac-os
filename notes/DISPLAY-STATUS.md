@@ -132,3 +132,14 @@ queue, copies its largest surface into the firmware's framebuffer and
 completes the swap. While no frame arrives it writes a small green block into
 the corner of the panel through that same mapping, so the geometry and the
 row stride can be checked by looking at the phone.
+
+## The switch, tried
+
+`-disable_ws_acceleration` was passed on the kernel argument line and reached
+userspace (launchd prints the whole line, and it is there). It changed
+nothing: the same two daemons open the display and WindowServer still does
+not. So that switch is either read somewhere this board does not reach, or it
+disables something other than the requirement.
+
+That closes the cheap options. The renderer is the work, and
+[GPU-PLAN.md](GPU-PLAN.md) has its shape.
