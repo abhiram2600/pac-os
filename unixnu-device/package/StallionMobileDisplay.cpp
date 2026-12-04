@@ -2030,7 +2030,22 @@ stallion_mobile_display_publish (IOService *platform)
 		stallion_log_text ("mobile display: the AppleARMIODevice would not initialise");
 		return;
 	}
-	nub->setName ("display");
+	/*
+	 * Named the way the hardware this collection was built for names it.
+	 *
+	 * The kexts load properly now -- all five answered zero, and the repair
+	 * pass afterwards found three classes left to fix instead of a hundred
+	 * and fifty-four -- so their personalities are in the catalog, and a
+	 * personality matches on a name. IOMobileFramebufferShim's own matches
+	 * AppleARMIODevice nubs called disp0,t605x through dispext7,t605x. This
+	 * nub is an AppleARMIODevice; giving it the first of those names is the
+	 * cheapest way to find out whether the family will attach to it of its
+	 * own accord.
+	 */
+	nub->setName ("disp0,t605x");
+	nub->setProperty ("name", "disp0,t605x");
+	nub->setProperty ("compatible", "disp0,t605x");
+	nub->setProperty ("device_type", "display-subsystem");
 	/*
 	 * Below the accelerator, where a framebuffer is found.
 	 *
