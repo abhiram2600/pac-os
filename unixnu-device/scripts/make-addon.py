@@ -15,8 +15,8 @@ of the same name replaces it, which is how one file of a working addon is
 changed without rebuilding the rest. A directory source adds every file
 below it.
 
-Layout, little endian: "NGPUADD2", u32 count, u32 0, u64 total bytes; then per
-file u32 path bytes including its NUL, u32 mode, u64 size, u64 compressed
+Layout, little endian: "NGPUADD2", u32 count, u32 0, u64 the whole file's
+length; then per file u32 path bytes including its NUL, u32 mode, u64 size, u64 compressed
 size, the path padded to eight, the zlib stream padded to eight.
 """
 import struct
@@ -78,14 +78,17 @@ def main():
             mode = 0o755 if src.stat().st_mode & 0o111 else 0o644
             add(name, mode, src.read_bytes())
 
-    body, total = b'', 0
+    body = b''
     for name, mode, data in entries:
         path = name.encode() + b'\0'
         packed = zlib.compress(data, 9)
         body += struct.pack('<IIQQ', len(path), mode, len(data), len(packed))
         body += pad(path) + pad(packed)
-        total += len(data)
-    out.write_bytes(b'NGPUADD2' + struct.pack('<IIQ', len(entries), 0, total) + body)
+    # The total is the whole file's length, header included, and the loader
+    # refuses the boot outright if it disagrees -- with EFI_COMPROMISED_DATA,
+    # which says nothing about which of the things it verifies was wrong. It
+    # cost two boots to learn that it was this and not the trust bundle.
+    out.write_bytes(b'NGPUADD2' + struct.pack('<IIQ', len(entries), 0, 24 + len(body)) + body)
     print('%s: %d files' % (out, len(entries)))
     for name, mode, data in entries:
         print('  %-58s %o %d' % (name, mode, len(data)))
