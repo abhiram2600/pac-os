@@ -2485,6 +2485,7 @@ stallion_mali_identify (void)
 
 /* Where the tables live. One allocation, handed out a page at a time. */
 static IOBufferMemoryDescriptor *gTableMemory;
+static IOMemoryMap *gTableMap;
 static uint8_t  *gTables;
 static uint64_t  gTablesPhysical;
 static unsigned  gTablesUsed;
@@ -2504,6 +2505,7 @@ static uint64_t  gTopTablePhysical;
  * tables want a few dozen.
  */
 static IOBufferMemoryDescriptor *gRegionMemory;
+static IOMemoryMap *gRegionMap;
 static uint8_t *gRegions;
 static uint64_t gRegionsPhysical;
 static unsigned  gRegionsUsed;
@@ -2522,7 +2524,13 @@ stallion_pages_new (uint64_t pages, uint64_t *physical)
 			OSSafeReleaseNULL (gRegionMemory);
 			return nullptr;
 		}
-		gRegions = (uint8_t *)gRegionMemory->getBytesNoCopy ();
+		// Uncached for the same reason as the tables above.
+		gRegionMap = gRegionMemory->createMappingInTask (kernel_task, 0,
+		                                                kIOMapAnywhere | kIOMapInhibitCache);
+		if (gRegionMap == nullptr) {
+			return nullptr;
+		}
+		gRegions = (uint8_t *)gRegionMap->getVirtualAddress ();
 		IOByteCount length = 0;
 		gRegionsPhysical = gRegionMemory->getPhysicalSegment (0, &length, 0);
 		if (gRegions == nullptr || gRegionsPhysical == 0 ||
@@ -2582,7 +2590,31 @@ stallion_tables_begin (unsigned pages)
 		return false;
 	}
 
-	gTables = (uint8_t *)gTableMemory->getBytesNoCopy ();
+	/*
+	 * Written through an uncached mapping, not the cacheable one the
+	 * allocation comes with.
+	 *
+	 * The software walk proved the tables were right and the hardware still
+	 * reported a translation fault at level 0 on the very descriptor the
+	 * walk had just read as valid, at the address TRANSTAB holds. The only
+	 * way both can be true is that the GPU is not seeing our writes, which
+	 * on a system where it does not snoop us is a matter of where those
+	 * writes are sitting.
+	 *
+	 * Flushing a cacheable mapping was the first attempt at that, and its
+	 * return value was never checked. An uncached mapping is better than a
+	 * checked flush: there is nothing to get wrong per update, no window
+	 * between writing an entry and the hardware being able to read it, and
+	 * no second copy of the question later when entries are changed while
+	 * the GPU is running.
+	 */
+	gTableMap = gTableMemory->createMappingInTask (kernel_task, 0,
+	                                              kIOMapAnywhere | kIOMapInhibitCache);
+	if (gTableMap == nullptr) {
+		stallion_log_text ("gpu: the page tables could not be mapped uncached");
+		return false;
+	}
+	gTables = (uint8_t *)gTableMap->getVirtualAddress ();
 	IOByteCount length = 0;
 	gTablesPhysical = gTableMemory->getPhysicalSegment (0, &length, 0);
 	gTablesCount = pages;
@@ -3320,16 +3352,6 @@ stallion_mali_try_mcu (void)
 	 * is the firmware answering, which is the end of P1.
 	 */
 	if (gShared != nullptr && gSharedBytes >= 0x18) {
-		/*
-		 * Read past our own caches, for the same reason as the flush:
-		 * whatever the coprocessor wrote here, it wrote without our
-		 * caches knowing.
-		 */
-		if (gRegionMemory != nullptr) {
-			gRegionMemory->performOperation (kIOMemoryIncoherentIOFlush, 0,
-			                                 (IOByteCount)gRegionsCount * kMaliPageBytes);
-		}
-
 		const uint32_t *iface = (const uint32_t *)gShared;
 
 		snprintf (line, sizeof (line),
@@ -3382,15 +3404,31 @@ stallion_mali_prepare_address_space (void)
 	 * see what is still sitting in a processor cache. Without this the
 	 * hardware reads whatever was in memory before.
 	 */
+	/*
+	 * Both pools are written through uncached mappings, so this is belt and
+	 * braces -- but its answer is logged rather than discarded, which is
+	 * what hid it as a possibility the first time round.
+	 */
+	IOReturn flushed = kIOReturnSuccess;
+	IOReturn flushedRegions = kIOReturnSuccess;
+
 	if (gTableMemory != nullptr) {
-		gTableMemory->performOperation (kIOMemoryIncoherentIOFlush, 0,
-		                                (IOByteCount)gTablesCount * kMaliPageBytes);
+		flushed = gTableMemory->performOperation (kIOMemoryIncoherentIOFlush, 0,
+		                                          (IOByteCount)gTablesCount * kMaliPageBytes);
 	}
 	if (gRegionMemory != nullptr) {
-		gRegionMemory->performOperation (kIOMemoryIncoherentIOFlush, 0,
-		                                 (IOByteCount)gRegionsCount * kMaliPageBytes);
+		flushedRegions = gRegionMemory->performOperation (
+			kIOMemoryIncoherentIOFlush, 0,
+			(IOByteCount)gRegionsCount * kMaliPageBytes);
 	}
-	stallion_log_text ("gpu: the tables and the firmware are out of our caches");
+	{
+		char flushLine[160];
+
+		snprintf (flushLine, sizeof (flushLine),
+		          "gpu: the flush answered %#x for the tables and %#x for the firmware",
+		          flushed, flushedRegions);
+		stallion_log_text (flushLine);
+	}
 
 	/*
 	 * The protection unit is deliberately left alone. See

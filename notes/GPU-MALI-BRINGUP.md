@@ -751,3 +751,45 @@ If the descriptors are there and correct, the mapping is right and something
 about how the unit reaches them is wrong. If they are not, the bug is ours and
 it is in the mapping code, not the hardware. Either answer is progress, and
 guessing between them is not.
+
+
+## The tables were right all along
+
+The software walk settled it in one boot:
+
+    gpu: walking 0, level 0 table at 0x88f391000
+    gpu:   level 0 slot   0 of the table at 0x88f391000 holds 0x88f392403
+    gpu:   level 1 slot   0 of the table at 0x88f392000 holds 0x88f393403
+    gpu:   level 2 slot   0 of the table at 0x88f393000 holds 0x88f395403
+    gpu:   level 3 slot   0 of the table at 0x88f395000 holds 0x4000088f4714c3
+
+Every descriptor valid, every level chaining to the next, the leaf pointing at
+the physical page the mapping log named, with attribute index 0, read-only and
+no-execute -- which is exactly what the firmware asks for that region. The
+walks for 0x800000 and 0x4000000 are equally clean and land in level 2 slots 4
+and 32, as those addresses require. And the mailbox holds the image's own
+bytes:
+
+    gpu: the shared region holds 00000000 00000000 04002000 04006000
+
+So the mapping is not the problem. The hardware reports a translation fault at
+level 0 while our level-0 descriptor is plainly valid, in the table whose
+address `TRANSTAB` holds. Both cannot be true of the same memory, which means
+the GPU is not reading the memory we wrote.
+
+On a system where it does not snoop us, that is a question of where our writes
+are sitting. Flushing a cacheable mapping was the first answer, and **its
+return value was never checked** -- so "we flushed" was an assumption, not an
+observation, for two boots.
+
+The fix is better than checking it. Both pools are now written through
+**uncached mappings** (`kIOMapInhibitCache`, the same idiom the display's
+scanout already uses in this file), so there is nothing to flush and nothing
+to get wrong: no window between writing a descriptor and the hardware being
+able to read it, and no second copy of the problem later when entries are
+edited while the GPU is running. The flush stays as belt and braces, and now
+its answer is logged instead of discarded.
+
+Worth keeping generally: **an unchecked return value is an assumption wearing
+the costume of a fact.** Two boots were spent on "the flush happened" without
+ever asking the flush.
