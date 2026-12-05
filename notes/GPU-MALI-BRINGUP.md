@@ -1033,3 +1033,47 @@ So the address space is programmed again after the cache is up, and the
 registers are logged beforehand so the next boot says outright whether they
 had been lost. If they read back as zero and mode 1, that is the whole
 explanation for every fault since the firmware was first mapped.
+
+
+## The order was not it either, and the image is fine
+
+    gpu: after powering the cache: transtab 0x88f391000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+
+The address space registers survive the cache coming on, unchanged. So that
+theory is wrong too. The ordering now matches the driver -- cache, tables,
+boot -- which is right on its own terms and stays, but it fixed nothing.
+
+Two host-side checks, costing no boots, confirm the image and our mapping of
+it are correct. Every interface entry's `virtual_exe_start` equals its virtual
+start, so the firmware does not expect to be relocated. And the region mapped
+at virtual 0 is a textbook Cortex-M vector table:
+
+    VA +00  02033000     initial stack pointer, inside the 0x02000000 region
+    VA +04  00801fb5     reset vector, Thumb, inside the 0x00800000 code region
+    VA +08  00802079     fault handlers
+    ...
+
+Both targets land in regions we map, with the permissions they need: the stack
+in a read-write region, the reset vector in the one region left executable.
+
+**A mistake of mine, caught here:** the first attempt at this dump read file
+offset 0x131c and found zeros where the stack pointer and reset vector should
+be, which looked like a damning result. 0x131c is **r54p2's** offset for that
+region; this image is r54p0, where it is 0x117c. Reading one firmware's layout
+out of another's file produced a convincing wrong answer, and I nearly wrote
+it up as a finding. The offsets come from the entry being parsed, never from
+memory of another build.
+
+So the image is right and the mappings are right, and the question narrows
+again. The liveness test has been watching the **wrong memory**: the mailbox
+is written when the firmware reaches the global interface, which is a late
+step. The stack is at 0x02033000, inside the writable region, and the very
+first instruction the core executes pushes to it. So the next boot snapshots
+that region as well, and logs every `MCU_STATUS` transition over three seconds
+rather than sampling once at the end -- a core that boots, faults and restarts
+would show as a flicker that a single sample cannot see.
+
+One changed word in the writable region means the core executed and the
+problem is what it does next. None means not a single instruction ran, with a
+valid vector table in correctly mapped memory, and the cause is in the release
+rather than anywhere this file has looked so far.

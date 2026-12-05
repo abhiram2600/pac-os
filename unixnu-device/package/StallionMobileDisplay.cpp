@@ -2160,6 +2160,16 @@ static uint8_t *gShared;
 static uint64_t gSharedBytes;
 
 /*
+ * The writable data region, which is where the firmware's stack is. The vector
+ * table's first word is 0x02033000, inside the region mapped at 0x02000000, so
+ * the very first instruction the core executes writes here. Watching this
+ * rather than the mailbox is the difference between "did it reach the
+ * interface" and "did it execute one instruction".
+ */
+static uint8_t *gWritable;
+static uint64_t gWritableBytes;
+
+/*
  * A call to the secure monitor.
  *
  * This is not optional and it is not a detail. The power management unit at
@@ -3216,6 +3226,10 @@ stallion_firmware_load (const uint8_t *image, uint64_t bytes)
 			gShared = where;
 			gSharedBytes = span;
 		}
+		if (from == 0x02000000ULL) {
+			gWritable = where;
+			gWritableBytes = span;
+		}
 
 		/*
 		 * The cache attribute, including the substitution a non-coherent
@@ -3457,6 +3471,7 @@ stallion_mali_try_mcu (void)
 	 * mappings and faults has been beside the point.
 	 */
 	uint8_t *before = nullptr;
+	uint8_t *dataBefore = nullptr;
 
 	if (gShared != nullptr && gSharedBytes != 0) {
 		before = (uint8_t *)IOMallocData ((vm_size_t)gSharedBytes);
@@ -3464,6 +3479,14 @@ stallion_mali_try_mcu (void)
 			memcpy (before, gShared, gSharedBytes);
 		}
 	}
+	if (gWritable != nullptr && gWritableBytes != 0) {
+		dataBefore = (uint8_t *)IOMallocData ((vm_size_t)gWritableBytes);
+		if (dataBefore != nullptr) {
+			memcpy (dataBefore, gWritable, gWritableBytes);
+		}
+	}
+
+
 
 	/*
 	 * ENABLE, not AUTO.
@@ -3534,8 +3557,23 @@ stallion_mali_try_mcu (void)
 	 */
 	uint32_t version = 0;
 	unsigned took = 0;
+	uint32_t seen = status;
+	unsigned changes = 0;
 
 	for (took = 0; took < 3000; took++) {
+		const uint32_t now = *(gMali + 0x704 / 4);
+
+		if (now != seen) {
+			char moved[160];
+
+			snprintf (moved, sizeof (moved), "gpu: at %u ms MCU_STATUS went %#x to %#x",
+			          took, seen, now);
+			stallion_log_text (moved);
+			seen = now;
+			if (++changes > 8) {
+				break;
+			}
+		}
 		version = *(const volatile uint32_t *)gShared;
 		if (version != 0) {
 			break;
@@ -3583,8 +3621,7 @@ stallion_mali_try_mcu (void)
 			}
 		}
 		if (changed == 0) {
-			stallion_log_text ("gpu: not one word of the shared region changed -- "
-			                   "the coprocessor never ran");
+			stallion_log_text ("gpu: not one word of the shared region changed");
 		} else {
 			snprintf (line, sizeof (line),
 			          "gpu: %u words of the shared region changed, first at %#llx: "
@@ -3593,6 +3630,36 @@ stallion_mali_try_mcu (void)
 			stallion_log_text (line);
 		}
 		IOFreeData (before, (vm_size_t)gSharedBytes);
+	}
+
+	/*
+	 * And the writable region, which answers the real question: the stack
+	 * is at 0x02033000 and the first instruction pushes to it, so a single
+	 * changed word here means the core executed.
+	 */
+	if (dataBefore != nullptr) {
+		unsigned changed = 0;
+		uint64_t firstAt = 0;
+
+		for (uint64_t at = 0; at + 4 <= gWritableBytes; at += 4) {
+			if (memcmp (dataBefore + at, gWritable + at, 4) == 0) {
+				continue;
+			}
+			if (changed++ == 0) {
+				firstAt = at;
+			}
+		}
+		if (changed == 0) {
+			stallion_log_text ("gpu: the writable region is untouched too -- "
+			                   "not one instruction was executed");
+		} else {
+			snprintf (line, sizeof (line),
+			          "gpu: %u words of the writable region changed, first at %#llx "
+			          "-- the core executed",
+			          changed, (unsigned long long)firstAt);
+			stallion_log_text (line);
+		}
+		IOFreeData (dataBefore, (vm_size_t)gWritableBytes);
 	}
 
 	/*
