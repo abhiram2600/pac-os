@@ -140,3 +140,41 @@ command-line arguments, and a payload built without the trust cache boots as
 far as launchd and then has AMFI refuse it, with `trust_cache_init` reporting
 `no external trust caches found (segment length is zero)` hundreds of lines
 earlier. Check that line before suspecting the trust cache's contents.
+
+## The arguments, all of them, in one place
+
+None of the payload's inputs are remembered between runs, and all of them are
+required. Leaving one out does not fail the build; it fails the boot, each in
+its own misleading way. Reconstructing them once from a payload manifest was
+enough, so they now live in `notes/rebuild.sh`:
+
+    ./notes/rebuild.sh
+
+which builds the kernel and then the payload with the unique chip id, the
+bundled trust cache, the Data seed and the GPU addon. The firmware image does
+not need rebuilding unless the firmware itself changed.
+
+Two things that script has to do and that are easy to miss by hand:
+
+- The build's sub-scripts run `python3`, not whatever interpreter started the
+  build. On this machine that is the system 3.9, which has no `tomllib`, and
+  the failure is an `ImportError` deep in a component build that reads like a
+  broken checkout. The script puts 3.11 on PATH as `python3` for the whole
+  run.
+- `--gpu-addon` must be passed on every payload build, even when nothing about
+  the addon changed. Without it the apfs boot shim never reaches the Data
+  volume, and the boot dies in the mount phase with a SIGABRT that says
+  nothing about addons.
+
+Then the payload goes to `macosroot` and is read back and compared, because a
+payload that wrote short is a boot that fails for no visible reason:
+
+    adb push payload.img /data/local/tmp/payload.img
+    adb shell "su -c 'dd if=/data/local/tmp/payload.img \
+        of=/dev/block/by-name/macosroot bs=4M conv=fsync'"
+    adb shell "su -c 'dd if=/dev/block/by-name/macosroot bs=4M count=48 \
+        2>/dev/null | sha256sum'"   # against payload_sha256 in payload.json
+
+`notes/capture.sh` flashes only the boot image. It does not touch the payload,
+so the payload has to be written first, by hand, every time the kernel
+changes.
