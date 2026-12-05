@@ -1,0 +1,218 @@
+# P1 — waking the Mali GPU
+
+Everything above the hardware is answered (see GPU-PHASE-PLAN.md): Metal loads our
+plugin, the device class and user client are built, the nub carries the registers.
+What is left is the GPU itself. This file is the specification for that, taken from
+the phone's own sources rather than guessed.
+
+Three independent pieces, in this order: **power and clocks**, then **reset**, then
+**the MCU and its firmware**. The first two are Samsung/Google silicon and come from
+the SoC's PMU tables. The third is Arm's command-stream frontend and comes from
+`mali_kbase`.
+
+Sources, all local:
+- `~/Documents/pac/zumapro-kernel/google-modules/gpu/mali_kbase` — Arm's driver, CSF variant (r54)
+- `~/Documents/pac/zumapro-kernel/google-modules/soc/gs/drivers/soc/google/cal-if/zuma` — the PMU register sequences
+- `~/Documents/pac/zumapro-kernel/google-devices/zumapro/dts` — the device tree
+- `/vendor/firmware/mali_csffw-r54p2.bin` on the phone — the MCU firmware
+
+
+## 1. Power and clocks
+
+Two power domains, nested. From `zumapro-pm-domains.dtsi`:
+
+| domain             | PMU block    | cal_id     | notes                        |
+|--------------------|--------------|------------|------------------------------|
+| `pd_g3d`           | `0x15461A80` | 0xB1380000 | top; `need_smc = 0x1EE10204` |
+| `pd_embedded_g3d`  | `0x15461C80` | 0xB1380001 | the cores; child of pd_g3d   |
+
+The GPU's clock block (CMU_G3D) is at **`0x1EE00000`**, the PMU at **`0x15460000`**.
+
+The exact sequences are in `cal-if/zuma/flexpmu_cal_local_zuma.h` as
+`g3d_on` / `embedded_g3d_on`. They are plain MMIO writes and polls — no secure
+monitor, no genpd, nothing we cannot do from our own driver. Transcribed:
+
+**`g3d_on` — the top domain (2 operations)**
+
+    write  PMU + 0x1a80  G3D_CONFIGURATION   bit 0 = 1
+    poll   PMU + 0x1a84  G3D_STATUS          bit 0 == 1
+
+**`embedded_g3d_on` — the PLLs, the clock muxes, then the cores (12 operations)**
+
+    write  CMU + 0x0104  PLL_CON1_PLL_G3D                      = 0x38000003
+    write  CMU + 0x0100  PLL_CON0_PLL_G3D                      bit 4  = 1   (enable)
+    write  CMU + 0x0184  PLL_CON1_PLL_G3D_L2                   = 0x38000003
+    write  CMU + 0x0180  PLL_CON0_PLL_G3D_L2                   bit 4  = 1
+    write  CMU + 0x0630  MUX_CLK_G3DCORE_COREGROUP_USER        bit 4  = 1
+    write  CMU + 0x0640  MUX_CLK_G3DCORE_STACKS_USER           bit 4  = 1
+    write  CMU + 0x0650  MUX_CLK_G3DCORE_TOP_USER              bit 4  = 1
+    write  CMU + 0x0660  MUX_CLK_G3DCORE_TRACE_USER            bit 4  = 1
+    set    PMU + 0x1ca0  EMBEDDED_G3D_OUT                      |= 0x2   (atomic)
+    delay  280 us
+    write  PMU + 0x1c80  EMBEDDED_G3D_CONFIGURATION            bit 0  = 1
+    poll   PMU + 0x1c84  EMBEDDED_G3D_STATUS                   bit 0 == 1
+
+Powering down is `g3d_off` / `embedded_g3d_off` in the same file; we need those
+eventually but not to light a pixel.
+
+**Open question — the secure monitor.** `pd_g3d` carries `need_smc = 0x1EE10204`,
+and after running the `on` sequence the Linux driver calls
+`exynos_pd_tz_restore(0x1EE10204)` (`cal-if/pmucal_local.c:52`), an SMC that restores
+TrustZone's view of the CMU's protection. Separately `pixel_gpu_power.c:297` issues
+`exynos_smc(SMC_PROTECTION_SET, 0, PROT_G3D, ENABLE)` for the S2MPU. Neither is
+obviously required for a GPU we drive without protected mode and without the S2MPU
+in the path; the cheap experiment is to run the two sequences above and read back
+`GPU_ID` from the Mali block. If that reads sensibly, we skip both. If it reads back
+zeroes or faults, we need the SMC, and we find out whether the Google firmware under
+us answers it.
+
+
+## 2. Reset
+
+The Mali block is at **`0x1F000000`**, length `0x480000` (already on the nub).
+Register offsets below are all confirmed against
+`hw_access/regmap/mali_kbase_regmap_csf.c`, which assigns them literally:
+
+    GPU_ID        0x000      GPU_IRQ_RAWSTAT  0x020      GPU_IRQ_CLEAR   0x024
+    GPU_IRQ_MASK  0x028      GPU_IRQ_STATUS   0x02c      GPU_COMMAND     0x030
+    MCU_CONTROL   0x700      MCU_STATUS       0x704
+    MMU IRQ_RAWSTAT 0x2000   IRQ_CLEAR 0x2004   IRQ_MASK 0x2008   IRQ_STATUS 0x200c
+    AS0: TRANSTAB 0x2400  MEMATTR 0x2408  LOCKADDR 0x2410  COMMAND 0x2418
+         FAULTSTATUS 0x241c  FAULTADDRESS 0x2420  STATUS 0x2428  TRANSCFG 0x2430
+         FAULTEXTRA 0x2438      (later address spaces are 0x40 apart)
+
+Soft reset, from `backend/gpu/mali_kbase_pm_driver.c` (`kbase_pm_do_reset`):
+
+    write  GPU_IRQ_MASK   (0x28)  = RESET_COMPLETED      — unmask only that one first
+    write  GPU_COMMAND    (0x30)  = GPU_COMMAND_SOFT_RESET
+    wait   for the RESET_COMPLETED interrupt (or poll GPU_IRQ_RAWSTAT)
+    write  GPU_IRQ_CLEAR  (0x24)  = RESET_COMPLETED
+
+The comment on the mask write is Google's own bug 290409680: the mask must be set
+*before* the reset is issued or the completion is lost. Worth obeying.
+
+This build of the driver can also reset through a "host power interface"
+(`PWR_COMMAND`) on newer GPUs; `has_host_pwr_iface` decides. We read `GPU_ID` first
+and pick the same way the driver does.
+
+
+## 3. The MCU and its firmware
+
+### The blob
+
+`/vendor/firmware/mali_csffw-r54p2.bin`, 299008 bytes,
+sha256 `be93bec3f63d9e4f85a1b5e9c7dd358bdb2e1021bf4590f0945b19c5f4174edc`.
+The driver would ask for `mali_csffw-r54p0.bin` by name
+(`csf/mali_kbase_csf_firmware.c:release_fw_name`); five revisions ship on the phone
+and the newest is r54p2.
+
+It is Arm's and Google's, not ours, so it is not committed here. It lives at
+`~/Documents/pac/firmware/mali_csffw-r54p2.bin` alongside `parse.py`, the parser
+that produced the table below; pull a fresh copy with
+
+    adb shell 'su -c "cat /vendor/firmware/mali_csffw-r54p2.bin"' > mali_csffw-r54p2.bin
+
+Header (`FIRMWARE_HEADER_LENGTH` 0x14):
+
+    +0x00  u32   magic 0xC3F13A6E
+    +0x04  u8    version minor (3)
+    +0x05  u8    version major (0)
+    +0x08  u32   version hash (0x02080000 here)
+    +0x10  u32   end of the entry list (0x318 here)
+
+then entries from 0x14 to that end. Each entry starts with a u32:
+type = bits 0..7, size in bytes = bits 8..15, optional = bit 29, update = bit 30
+(`entry_type` / `entry_size`, line 124). Types: 0 interface, 1 configuration,
+3 trace buffer, 4 timeline metadata, 6 build info, 7 function call list,
+8 page-fault counter, 9 core dump.
+
+An interface entry (type 0) is five u32 — flags, virtual start, virtual end, file
+start, file end — then a NUL-terminated name at +0x14 from the entry body, then
+`virtual_exe_start`. Flag bits (`csf/mali_kbase_csf_defs.h:61`): r=1, w=2, x=4,
+cache mode = bits 3..4, protected = bit 5, shared = bit 30, zero = bit 31.
+
+The eight interface regions this blob asks for, parsed from the image itself
+(names are empty in the release build, which the driver permits):
+
+| MCU virtual        | pages | file range          | perm | cache            | flags            |
+|--------------------|-------|---------------------|------|------------------|------------------|
+| 00400000–00410000  | 16    | 0000131c–0000139c   | r    | cached           |                  |
+| 00410000–00420000  | 16    | 000013a0–000028b4   | r    | cached           |                  |
+| 00000000–00010000  | 16    | 0000131c–0000139c   | r    | cached           |                  |
+| 00800000–00820000  | 32    | 000028b4–0001907c   | r-x  | cached           | the code         |
+| 02000000–02040000  | 64    | 00019080–00046200   | rw   | cached           | zero             |
+| 01000000–01040000  | 64    | 00019080–00046200   | r    | cached           | zero             |
+| 03000000–03040000  | 64    | —                   | rw   | cached           | protected        |
+| 04000000–04010000  | 16    | 00047000–00049000   | rw   | cached-coherent  | shared — the one |
+
+The last region is the shared interface: the mailbox the host and the MCU talk
+through. The protected-mode region we can skip, exactly as the driver does when
+there is no protected memory allocator (`parse_memory_setup_entry`, the
+`pma_dev == NULL` branch, which returns 0 and carries on).
+
+`scripts/` has no parser for this yet; the one used to produce the table above is
+worth committing when the driver needs it.
+
+### The address space
+
+The MCU runs behind the GPU's own MMU, in address space 0 (`MCU_AS_NR`,
+`csf/mali_kbase_csf_firmware.h:54`). So before the MCU can boot we need: page
+tables in the Mali format (Arm LPAE, 4 KB granule — `mmu/mali_kbase_mmu.c` and
+`mmu/backend/mali_kbase_mmu_mode_aarch64.c`), the eight regions above mapped at the
+virtual addresses they ask for with their permissions and cache modes, and AS0's
+`TRANSTAB`/`MEMATTR`/`TRANSCFG` (0x2400/0x2408/0x2430) programmed to point at
+them, with `AS0__COMMAND` (0x2418) used to update and flush.
+
+This is the largest single piece of P1 and the one with no shortcut.
+
+### Boot
+
+Once the memory is in place (`csf/mali_kbase_csf_firmware.c`, `boot_csf_firmware`):
+
+    write  MCU_CONTROL (GPU_CONTROL + 0x700) = MCU_CONTROL_REQ_AUTO (2)
+    wait   for the global interface interrupt
+
+AUTO rather than ENABLE(1) deliberately — on a reset out of protected mode the MCU
+will not reboot itself otherwise (the comment on `enable_mcu`). Boot timeout is
+`CSF_FIRMWARE_BOOT_TIMEOUT`. `MCU_STATUS` is at `+0x704`.
+
+### The global interface
+
+The firmware answers in the shared region (`04000000` above). Its layout is
+`csf/mali_kbase_csf_registers.h` — 2141 lines, the complete ABI, which is the
+reference to work from rather than anything we invent:
+
+    GLB_VERSION       0x0000    GLB_INPUT_VA      0x0008
+    GLB_FEATURES      0x0004    GLB_OUTPUT_VA     0x000C
+    GLB_GROUP_NUM     0x0010    GLB_GROUP_STRIDE  0x0014
+    GROUP_CONTROL_0   0x1000    (16 groups, GROUP_CONTROL_COUNT)
+    in the input/output blocks: GLB_REQ 0x0, GLB_ACK 0x0, GLB_ACK_IRQ_MASK, …
+    per group: CSG_REQ 0x0, CSG_ACK 0x0, CSG_DB_REQ 0x8
+    per stream: CS_REQ 0x0, CS_ACK 0x0, CS_SIZE 0x18, CS_BASE, CS_INSERT, CS_EXTRACT
+
+The handshake is request/acknowledge: write a bit in `GLB_REQ`, ring the doorbell,
+wait for the same bit to appear in `GLB_ACK`. `global_init` (line 1922) is the
+sequence — enable the endpoints for our shader-core mask, set the power-off and
+progress timers, unmask the acknowledge interrupts, ring doorbell 0. Our version can
+be much shorter than the driver's: no sleep-on-idle, no performance counters, no
+tracing, no protected mode.
+
+Then: one command-stream group, one queue inside it, a ring buffer, and a fence we
+can wait on. That is the end of P1.
+
+
+## Order of work
+
+1. A `StallionGPU` that maps the PMU and CMU, runs the two power sequences, and
+   reads `GPU_ID` back. One boot tells us whether the SMC question matters.
+2. Soft reset, and the interrupt path for `RESET_COMPLETED`.
+3. The firmware blob onto the phone — the payload's `--gpu-addon` already carries
+   arbitrary files into the Data volume, and 292 KB is nothing. A `GPUFirmware/`
+   prefix beside the existing `GPUBundles/` one, or simply inside the bundle.
+4. Page tables and AS0, the eight regions mapped.
+5. `MCU_CONTROL = AUTO`, and read `GLB_VERSION` out of the shared region. That read
+   returning a sensible version is the moment the GPU is alive.
+6. `GLB_REQ`/`GLB_ACK` round trip. One group, one queue, one fence.
+
+Steps 1–2 need no firmware and no page tables, so they can be tested on their own,
+which is how they should be.
