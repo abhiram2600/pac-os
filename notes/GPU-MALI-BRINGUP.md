@@ -367,3 +367,36 @@ Six facts, each worth having:
 
 What remains of P1 is the address space and the firmware, in that order, and
 the notes above specify both.
+
+
+## The GPU's wide registers are two 32-bit halves
+
+Two boots went to this, so it goes near the top of anyone's attention.
+
+Half the registers in the Mali block are 64 bits wide -- `TRANSTAB`,
+`MEMATTR`, `TRANSCFG`, `FAULTADDRESS`, `GPU_FEATURES`, `SHADER_PRESENT`, and
+most of what the command stream interface will want. **There is no 64-bit
+access to the bank.** A single 64-bit load or store is never claimed on the
+bus, and the interconnect monitor turns an unclaimed transaction into a system
+reset: the machine goes straight back to the firmware's entry point with no
+abort, no panic, and nothing in the log naming the address. It looks like a
+watchdog, not a fault.
+
+The register map does not hint at it. It says `KBASE_REGMAP_WIDTH_64_BIT`,
+which describes the register and not how to reach it. The truth is in
+`common/include/linux/mali_hw_access.h`:
+
+    #define mali_readl(addr) readl(addr)
+    #define mali_writel(val, addr) writel(val, addr)
+    #define mali_readq(addr) ((u64)mali_readl(addr) | ((u64)mali_readl(addr + 4) << 32))
+    #define mali_writeq(val, addr) { mali_writel(lo, addr); mali_writel(hi, addr + 4); }
+
+Low word first, both ways. Every wide register in this driver goes through
+those, so every wide register here does too.
+
+How it was found, which is the reusable part: the second attempt logged a line
+*before* each individual access rather than after the group, and the log
+survives the reset. Step 1 -- a 32-bit read of `AS0_STATUS` at 0x2428 --
+printed and returned. Step 2 -- a 64-bit read of `AS0_TRANSTAB` at 0x2400 --
+printed and never came back. One boot, and the difference between the two
+accesses was the width and nothing else.
