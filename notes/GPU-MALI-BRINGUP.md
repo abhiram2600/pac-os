@@ -259,9 +259,8 @@ can wait on. That is the end of P1.
 1. A `StallionGPU` that maps the PMU and CMU, runs the two power sequences, and
    reads `GPU_ID` back. One boot tells us whether the SMC question matters.
 2. Soft reset, and the interrupt path for `RESET_COMPLETED`.
-3. The firmware blob onto the phone — the payload's `--gpu-addon` already carries
-   arbitrary files into the Data volume, and 292 KB is nothing. A `GPUFirmware/`
-   prefix beside the existing `GPUBundles/` one, or simply inside the bundle.
+3. The firmware blob onto the phone. See below: it rides in the Metal plugin's
+   bundle and is handed down from userspace, which needs no new plumbing.
 4. Page tables and AS0, the eight regions mapped.
 5. `MCU_CONTROL = AUTO`, and read `GLB_VERSION` out of the shared region. That read
    returning a sensible version is the moment the GPU is alive.
@@ -269,3 +268,37 @@ can wait on. That is the end of P1.
 
 Steps 1–2 need no firmware and no page tables, so they can be tested on their own,
 which is how they should be.
+
+
+## How the firmware gets to the kernel
+
+Worth settling before it is needed, because the obvious answer is the wrong
+one.
+
+The loader does hand blobs to the kernel through `/chosen/memory-map`, and the
+board already reads one that way -- `RootPolicies`, in
+`package/SourceRootPolicies.cpp`, found in the device tree and mapped with
+`ml_static_ptovirt`. But the names are not generic: `DarwinBoot.c` matches
+`RAMDisk`, `PackedRAMDisk`, `TrustCache`, `GpuAddon`, `RootPolicies` and the
+loader's own records, each by a hard-coded string. A sixth would mean changing
+the loader, the device tree writer and the payload builder, all of which are
+shared with every other board.
+
+There is no need. The firmware is not wanted early. It is wanted after the
+page tables, which are wanted after the reset, which happens whenever we ask
+-- and the thing that actually needs a working GPU is Metal, which does not
+exist until userspace. By then the filesystem is mounted and our own plugin is
+running inside the process that wants the device.
+
+So the firmware travels in the plugin's bundle, which `--gpu-addon` already
+carries into `/Library/GPUBundles`, and the plugin reads it and hands the
+bytes down through the channel that is already proven to work: the accelerator
+accepts a dictionary through `IORegistryEntrySetCFProperties`, which is how
+the plugin's log messages already reach the kernel log. A second key carrying
+292 KB of firmware is the same path with a larger value.
+
+That also puts the delivery on the right side of a question we have not
+answered: whether this blob is ours to ship at all. It is Arm's and Google's,
+it is already on the phone in `/vendor/firmware`, and a plugin reading it from
+a bundle is the same shape as a plugin reading it from the vendor partition if
+that turns out to be the better answer.
