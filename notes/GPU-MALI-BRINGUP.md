@@ -55,16 +55,40 @@ monitor, no genpd, nothing we cannot do from our own driver. Transcribed:
 Powering down is `g3d_off` / `embedded_g3d_off` in the same file; we need those
 eventually but not to light a pixel.
 
-**Open question — the secure monitor.** `pd_g3d` carries `need_smc = 0x1EE10204`,
-and after running the `on` sequence the Linux driver calls
-`exynos_pd_tz_restore(0x1EE10204)` (`cal-if/pmucal_local.c:52`), an SMC that restores
-TrustZone's view of the CMU's protection. Separately `pixel_gpu_power.c:297` issues
-`exynos_smc(SMC_PROTECTION_SET, 0, PROT_G3D, ENABLE)` for the S2MPU. Neither is
-obviously required for a GPU we drive without protected mode and without the S2MPU
-in the path; the cheap experiment is to run the two sequences above and read back
-`GPU_ID` from the Mali block. If that reads sensibly, we skip both. If it reads back
-zeroes or faults, we need the SMC, and we find out whether the Google firmware under
-us answers it.
+**The secure monitor — answered, the hard way.** The sequences above are not
+all ours to perform. The block at `0x15460000` is PMU_ALIVE, and this silicon
+does not accept writes to it from our level: the bus refuses them, and the
+refusal comes back as an asynchronous external abort reported as
+
+    Unhandled implementation specific error: esr 0xbe000011 far <some VA>
+
+which names a virtual address and nothing whatever about what was touched.
+That cost one boot.
+
+Linux does not write them either. `pmucal_write_reg` in
+`cal-if/pmucal_rae.c` compares the base against `PMU_ALIVE_BASE_ADDR` --
+0x15460000 on this SoC -- and hands matching writes to EL3 through
+`set_priv_reg` (`exynos-pd_el3.c`), an SMCCC call:
+
+    x0 = 0x82000504     the privileged-register service
+    x1 = the register's physical address
+    x2 = 0 to read, 1 to write, 2 to read-modify-write
+    x3 = the value
+
+Reads it performs directly on the mapping, so those are ours. The atomic
+set-bit alias goes through the monitor too (`exynos-pmu-if.c`).
+
+So of the fourteen operations: the four touching the power unit are monitor
+calls, and the eight touching the clock unit at `0x1EE00000` -- a different
+block, not PMU_ALIVE -- are ordinary stores. The two polls are reads.
+
+Still open, and smaller than it looked: `pd_g3d` carries
+`need_smc = 0x1EE10204`, and Linux additionally calls
+`exynos_pd_tz_restore(0x1EE10204)` after the power-on sequence
+(`pmucal_local.c:52`), which asks EL3 to restore TrustZone's view of the
+clock unit's protection. Whether a GPU we drive without protected mode needs
+that is still a question for a boot, and now a cheap one, since the monitor
+is already being called.
 
 
 ## 2. Reset
@@ -256,8 +280,9 @@ can wait on. That is the end of P1.
 
 ## Order of work
 
-1. A `StallionGPU` that maps the PMU and CMU, runs the two power sequences, and
-   reads `GPU_ID` back. One boot tells us whether the SMC question matters.
+1. Map the PMU and CMU, run the two power sequences, read `GPU_ID` back.
+   Done, behind `gpu-power=1`. The first boot answered the monitor question by
+   crashing on it; the second will say what the chip is.
 2. Soft reset, and the interrupt path for `RESET_COMPLETED`.
 3. The firmware blob onto the phone. See below: it rides in the Metal plugin's
    bundle and is handed down from userspace, which needs no new plumbing.
