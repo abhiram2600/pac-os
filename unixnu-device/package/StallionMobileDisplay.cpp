@@ -3918,6 +3918,27 @@ stallion_mali_try_mcu (void)
 	stallion_log_text (line);
 
 	/*
+	 * The tables re-walked, now that the coprocessor has had its turn.
+	 *
+	 * The bus fault is gone -- the slice hash was its cause -- and what
+	 * remains is a translation fault at the bottom level on address 0,
+	 * whose descriptors the walk before the release read as valid. Either
+	 * something changed them in between, or the hardware is reading
+	 * something else. Walking them again afterwards tells those apart
+	 * without a theory, and FAULTEXTRA is the last fault register nothing
+	 * here has ever read.
+	 */
+	stallion_mali_walk (0x00000000ULL);
+
+	snprintf (line, sizeof (line),
+	          "gpu: mmu irq %#x, AS0 fault %#x at %#llx extra %#llx, status %#x",
+	          *(gMali + 0x2000 / 4), *(gMali + 0x241c / 4),
+	          (unsigned long long)stallion_mali_read64 (0x2420),
+	          (unsigned long long)stallion_mali_read64 (0x2438),
+	          *(gMali + 0x2428 / 4));
+	stallion_log_text (line);
+
+	/*
 	 * Whether anything moved.
 	 */
 	if (before != nullptr) {

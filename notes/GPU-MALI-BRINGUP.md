@@ -1421,3 +1421,40 @@ values came from **the running system**, not from reasoning. The driver log
 named them, the device tree confirmed them, and our own registers showed the
 gap. Everything in the previous dozen boots was an attempt to deduce what one
 `dmesg` and one `grep` could state outright.
+
+
+## The slice hash was the bus fault
+
+    gpu: slice hash set: L2_CONFIG 0x1140000, hash 0x36db6d 0x5b6db6 0
+    gpu: after 3000 ms: mcu 0x1 GLB_VERSION 0 gpu irq 0x600 status 0x11 fault 0 at 0
+
+**`fault 0 at 0`.** For a dozen boots that register read `0x6e000e80` naming a
+page of our own table pool, every single time. It is now clean, and `gpu irq`
+has dropped from `0x601` to `0x600` -- the fault bit is gone with it.
+
+So the level 2 slice hash was the cause, exactly as the device tree and the
+running Android said it would be. The GPU can read our memory. That is the
+blocker that stood for the longest and it is down.
+
+What is left is smaller and different:
+
+    gpu: mcu 0x1 (enabled) ... mmu irq 0x10001 fault 0x7cd002c4 at 0
+
+`mmu irq 0x10001` is a page fault *and* a bus error on address space 0, and
+the exception is **0xC4**, `TRANSLATION_FAULT_4` -- a fault at the bottom of
+the walk rather than the top, on a read, at address 0. The descriptors for
+address 0 were walked in software immediately before the release and were
+valid, with the access flag set and read permission.
+
+So either something changes them between the walk and the access, or the
+hardware is reading something other than what we walked. Those are
+distinguishable without a theory: walk them again *after* the coprocessor has
+had its turn. If they still read valid, the tables are not the problem and the
+hardware's view of them is. `FAULTEXTRA` goes in the same boot, being the last
+fault register nothing here has ever read.
+
+Worth recording what actually broke the dozen-boot deadlock, because it was
+not cleverness: reading `dmesg` on the running phone and grepping its device
+tree. The symptom was a GPU bus fault, and the cause was a device tree
+property this driver had never heard of. No amount of reasoning about MMU
+semantics would have produced `l2-hash-values`.
