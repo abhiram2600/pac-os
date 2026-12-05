@@ -163,7 +163,60 @@ virtual addresses they ask for with their permissions and cache modes, and AS0's
 `TRANSTAB`/`MEMATTR`/`TRANSCFG` (0x2400/0x2408/0x2430) programmed to point at
 them, with `AS0__COMMAND` (0x2418) used to update and flush.
 
-This is the largest single piece of P1 and the one with no shortcut.
+This is the largest single piece of P1 and the one with no shortcut. It is,
+however, fully specified, and the specification is short.
+
+**The tables.** Four levels, 4 KB granule, 512 entries of 8 bytes each per
+table, so one page per table; levels 0 to 3, bottom level 3
+(`MIDGARD_MMU_BOTTOMLEVEL`). An entry's low two bits say what it is:
+
+    0   invalid
+    3   a table descriptor, at any level -- the next table's address
+    3   a page at level 3
+    1   a block at levels 0 to 2
+
+so a table descriptor and a level-3 page share the value 3 and are told apart
+by the level they were found at. A table descriptor is just
+`next & ~0xfff | (1 << 10) | 3`. Bit 10 is the access flag and is set on every
+live entry, descriptors included.
+
+**A page entry**, from `entry_set_ate` and `get_mmu_flags`:
+
+    bits 1:0    3 at level 3, 1 above it
+    bits 4:2    the MEMATTR index -- which of the eight attributes below
+    bits 7:6    1 = read/write, 3 = read-only, 0 = no access
+                (stage 1 has no write-only, so writable means read/write)
+    bits 9:8    2 = inner and outer shareable, 3 = inner shareable, 0 = none
+    bit 10      the access flag, always set
+    bits 47:12  the physical address
+    bit 54      no-execute
+
+**MEMATTR**, the eight attributes the indices above select, is one 64-bit
+register holding eight bytes. Computed from the driver's own constants, for
+this GPU it is exactly:
+
+    AS0_MEMATTR = 0x00084c8d888d8f88
+
+        index 0  implementation-defined cache policy   0x88
+        index 1  force to cache all                    0x8f
+        index 2  write-allocate                        0x8d
+        index 3  outer implementation-defined          0x88
+        index 4  outer write-allocate                  0x8d
+        index 5  non-cacheable                         0x4c
+        index 6  shared between MCU and host           0x08
+
+The firmware's eight regions want index 0 or 2 for the cached ones and index 6
+for the shared mailbox, which is the one the MCU and we both write.
+
+**AS0_TRANSTAB** is the level-0 table's physical address, unshifted and with
+no flags. **AS0_TRANSCFG** is mode 6, `AARCH64_4K`; mode 1 means unmapped and
+is what an address space is left at when idle.
+
+Nothing here is Apple's or ours to invent, and none of it depends on the
+firmware, so the tables can be built and the registers programmed before the
+firmware is ever delivered -- a mapping that faults will say so in
+`AS0_FAULTSTATUS` and `AS0_FAULTADDRESS`, which is a better first experiment
+than booting an MCU into a broken address space.
 
 ### Boot
 
