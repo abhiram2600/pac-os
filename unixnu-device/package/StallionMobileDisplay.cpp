@@ -2337,8 +2337,28 @@ stallion_mali_power_on (void)
 	 * it the right place to start -- the GPU only has to execute, not to be
 	 * fast.
 	 */
-	stallion_poke (gCmu, 0x0000, 0xfffff, 300);            // PLL_LOCKTIME_PLL_G3D
-	stallion_poke (gCmu, 0x0008, 0xfffff, 300);            // PLL_LOCKTIME_PLL_G3D_L2
+	/*
+	 * The lock time is the spec's own factor times P, not a round number.
+	 *
+	 * The first attempt wrote 300 to both and the level 2 loop locked while
+	 * the core loop did not -- 0x80920303, enabled and never stable, with
+	 * the right M, P and S in it. `frd4312rpll_spec` in pll_spec.c ends
+	 * with a lock-time factor of **150**, and cal-if multiplies that by P:
+	 * 450 for the core loop at P=3 and 600 for the level 2 one at P=4.
+	 * Both of mine were short, and the one that needed the most was the one
+	 * that failed.
+	 *
+	 * The rest of that spec is worth recording because it rules out the
+	 * other explanations: P may be 1 to 63, M 8 to 1023, S 0 to 6, and
+	 * **K 0 to 0** -- there is no fractional value to program despite the
+	 * name, so PLL_CON8 is irrelevant. The voltage-controlled frequency
+	 * must land between 650 and 3300 MHz, and ours are 24 x 146 / 3 =
+	 * 1168 MHz and 24 x 196 / 4 = 1176 MHz. The reference after division
+	 * must be 4 to 13 MHz, and ours are 8 and 6. Every parameter is inside
+	 * its range; only the waiting was wrong.
+	 */
+	stallion_poke (gCmu, 0x0000, 0xfffff, 3 * 150);        // PLL_LOCKTIME_PLL_G3D
+	stallion_poke (gCmu, 0x0008, 0xfffff, 4 * 150);        // PLL_LOCKTIME_PLL_G3D_L2
 
 	const uint32_t core = (1u << 31) | (146u << 16) | (3u << 8) | 3u;
 	const uint32_t cache = (1u << 31) | (196u << 16) | (4u << 8) | 3u;

@@ -1571,3 +1571,40 @@ The divider values are the SoC's own, not arithmetic: `pll_g3d_rate_table` gives
 S=3. 150 MHz is the slowest entry in both and what `vdd_g3d_uud_lut_params`
 asks for, which makes it the right place to start -- the GPU has to execute, not
 to be fast.
+
+
+## One loop locked and the other did not
+
+    gpu: the loops hold 0x80920303 and 0xa0c40403, stable no and yes
+
+Both were written correctly -- the core loop carries M=146, P=3, S=3 and the
+level 2 one M=196, P=4, S=3, exactly the rate tables' values, with the enable
+bit set in both. The level 2 loop reports stable. **The core loop does not.**
+
+Same code, same procedure, different outcome, which narrows it to the one thing
+that differed: I wrote a lock time of 300 to both because 300 looked like a
+reasonable number. `frd4312rpll_spec` in `pll_spec.c` ends with a lock-time
+factor of **150**, which cal-if multiplies by P -- so 450 for the core loop at
+P=3 and 600 for the level 2 one at P=4. Both of mine were short, and the loop
+that needed more time is the one that failed. A made-up constant where the
+source had a real one.
+
+The rest of that spec is worth keeping, because it rules out the alternatives
+rather than leaving them open:
+
+| field | range | ours (core / L2) |
+|-------|-------|------------------|
+| P | 1 to 63 | 3 / 4 |
+| M | 8 to 1023 | 146 / 196 |
+| S | 0 to 6 | 3 / 3 |
+| **K** | **0 to 0** | 0 / 0 |
+| reference after P | 4 to 13 MHz | 8 / 6 MHz |
+| controlled frequency | 650 to 3300 MHz | 1168 / 1176 MHz |
+
+So despite the `FRD` in its name there is **no fractional value to program** --
+`PLL_CON8` is irrelevant, which was my next guess and would have been wrong.
+Every parameter is inside its range. Only the waiting was wrong.
+
+Also noted from the same boot: the GPU's fault address moved from `0x88f39403f`
+to `0x3f`. With one loop locked and one not, the GPU is in a half-clocked state
+and the register is reporting accordingly; it is not a new kind of problem.
