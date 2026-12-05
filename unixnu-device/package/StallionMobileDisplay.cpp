@@ -2413,6 +2413,37 @@ stallion_mali_power_on (void)
 		IODelay (10);
 	}
 
+	/*
+	 * And the top multiplexer set to match the rate we chose.
+	 *
+	 * `cmucal_vclk_vdd_g3d_lut` pairs each voltage level with two loop
+	 * rates and one multiplexer value, and the pairs identify themselves:
+	 * the 700/750 MHz entry matches the two rate tables' 700 and 750 MHz
+	 * rows exactly, so the two rates come first and the multiplexer last.
+	 * At 900 MHz it is 2; at 150 MHz, which is what we programmed, it is
+	 * **1**.
+	 *
+	 * The register reads 2, the bootloader's choice for its own higher
+	 * rate. Left alone, the top clock -- the domain the coprocessor runs in
+	 * -- is sourced for a frequency the loops are no longer producing.
+	 *
+	 * 150 MHz rather than 900 deliberately: the voltage for the faster
+	 * levels comes from the power management coprocessor's own tables,
+	 * which nothing here sets, and asking for 900 MHz at whatever voltage
+	 * the bootloader left would be a guess with the phone's silicon as the
+	 * stake. The slowest level is the one that needs nothing.
+	 */
+	{
+		char mux[160];
+		const uint32_t before = *(gCmu + 0x1008 / 4);
+
+		stallion_poke (gCmu, 0x1008, 0x7, 1);              // MUX_CLK_G3D_TOP
+
+		snprintf (mux, sizeof (mux), "gpu: the top multiplexer held %#x, now %#x",
+		          before, *(gCmu + 0x1008 / 4));
+		stallion_log_text (mux);
+	}
+
 	{
 		char locked[200];
 

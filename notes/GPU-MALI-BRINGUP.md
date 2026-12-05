@@ -1640,3 +1640,31 @@ performed it. The PMU table writes `PLL_CON0` and `PLL_CON1` before the cores
 come up because those are a multiplexer and a configuration word, which cost
 nothing while the domain is dark. It never starts the loop there -- cal-if does
 that later, when something asks for a frequency and the domain is alive.
+
+
+## Both loops lock
+
+    gpu: the loops hold 0xa0920303 and 0xa0c40403, stable yes and yes
+
+The ordering was the cause. A loop cannot lock in an unpowered domain, and
+moving the enable to after the cores report up fixed the core loop without
+touching anything else. So the clocks are real now: two loops locked at
+roughly 146 and 147 MHz, which is the 150 MHz level the rate tables name.
+
+The coprocessor still executes nothing, and one thing from the clock survey
+remains unaddressed. `cmucal_vclk_vdd_g3d_lut` pairs each voltage level with
+two loop rates and a multiplexer value, and the entries identify their own
+layout: the 700/750 MHz row matches the two rate tables' 700 and 750 MHz rows
+exactly, so the rates come first and the multiplexer last. At 900 MHz the
+multiplexer is 2; at 150 MHz it is **1**.
+
+Our register reads **2** -- the bootloader's selection for its own higher rate.
+Left that way, the top clock, which is the domain the coprocessor runs in, is
+sourced for a frequency the loops no longer produce. So it is set to 1 to match
+what we programmed.
+
+On choosing 150 MHz over 900: the voltage for the faster levels comes from the
+power management coprocessor's tables, which nothing here sets. Asking for
+900 MHz at whatever voltage the bootloader happened to leave would be a guess
+with the phone's silicon as the stake, and the slowest level is the one that
+needs nothing. The GPU has to execute, not to be fast.
