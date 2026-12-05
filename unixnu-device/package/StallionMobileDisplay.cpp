@@ -2384,6 +2384,42 @@ stallion_mali_reset (void)
 	}
 	*(gMali + 0x24 / 4) = kResetCompleted;                      // GPU_IRQ_CLEAR
 	stallion_log_text ("gpu: reset, and answering");
+
+	/*
+	 * And which bus protocol the GPU should speak, which nothing here had
+	 * ever told it.
+	 *
+	 * This is in the driver's power-on path, right after the reset, and it
+	 * was in a listing of that path I read on the first day and then never
+	 * implemented:
+	 *
+	 *     kbase_cache_set_coherency_mode(kbdev, kbdev->system_coherency);
+	 *     kbase_amba_set_shareable_cache_support(kbdev);
+	 *
+	 * For an architecture below 12.0.1 -- ours is 11.8.10 -- that resolves
+	 * to a single write of the coherency mode to COHERENCY_ENABLE, and the
+	 * AMBA half does nothing at all because those registers do not exist
+	 * yet.
+	 *
+	 * The mode is COHERENCY_NONE, which is 31, because this GPU's device
+	 * tree node declares neither dma-coherent nor system-coherency. If the
+	 * register instead holds its reset value, the GPU is speaking a
+	 * coherent protocol -- ACE or ACE-lite -- on an integration that does
+	 * not wire one up, and every read it issues would be refused by the
+	 * interconnect. Which is exactly the symptom: a bus fault on an
+	 * ordinary DRAM read, with the protection unit reporting nothing,
+	 * because the protection unit was never the thing refusing.
+	 */
+	const uint32_t features = *(gMali + 0x300 / 4);        // COHERENCY_FEATURES
+	const uint32_t wasEnabled = *(gMali + 0x304 / 4);      // COHERENCY_ENABLE
+
+	*(gMali + 0x304 / 4) = 31;                             // COHERENCY_NONE
+
+	char bus[180];
+	snprintf (bus, sizeof (bus),
+	          "gpu: coherency features %#x, enable held %#x, now %#x",
+	          features, wasEnabled, *(gMali + 0x304 / 4));
+	stallion_log_text (bus);
 }
 
 /*
@@ -2786,7 +2822,7 @@ stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t f
 #define kS2mpuReadOnlyFirst   4
 #define kS2mpuReadOnlyLast    33
 
-static void
+__attribute__ ((unused)) static void
 stallion_mali_permit (uint64_t physical, uint64_t bytes, const char *what)
 {
 	char line[200];
@@ -3531,10 +3567,6 @@ stallion_mali_try_mcu (void)
 	          *(gMali + 0x2000 / 4), *(gMali + 0x20 / 4));
 	stallion_log_text (line);
 
-	stallion_mali_permit (gTablesPhysical, (uint64_t)gTablesCount * kMaliPageBytes,
-	                      "the page tables");
-	stallion_mali_permit (gRegionsPhysical, (uint64_t)gRegionsCount * kMaliPageBytes,
-	                      "the firmware");
 	stallion_mali_power_l2 ();
 
 	/*

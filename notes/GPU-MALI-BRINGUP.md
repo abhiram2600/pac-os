@@ -1275,3 +1275,60 @@ busy nor the invalidating bit remains.
 
 That is the whole of this change: the entries were already correct, and now
 the unit is told to re-read them.
+
+
+## The protection unit was never the problem
+
+The invalidation worked -- status 0, barrier complete, Trusty untouched -- and
+the fault did not move. Then reading the unit's *actual* initialisation
+function explained why, in one line of its own comment:
+
+    /* Enable the S2MPU, otherwise all traffic would be allowed through. */
+    writel_relaxed(ALL_VIDS_BITMAP, dev->va + REG_NS_V9_CTRL_PROT_EN_PER_VID_SET);
+
+**Enforcement is off until someone turns it on.** At reset the unit permits
+everything, which is why its fault status read 0 at every single reading --
+there was nothing to report, because it was not refusing anything. The entries
+reading `MPT_PROT_NONE` were real but irrelevant: nothing consults them while
+enforcement is disabled.
+
+So the whole protection-unit line was wrong, and several things follow:
+
+- The L1 entry writes are **removed**. They were harmless but pointless, and
+  writing a security block for no benefit is not something to leave in.
+- The earlier "bypass" was functionally a no-op -- it cleared an
+  enable bit that was already clear. Whatever upset Trusty that boot, the
+  simple story I told about it was wrong too.
+- The unit's fault status stays as a diagnostic read, which is all it ever
+  should have been.
+
+And the same mistake caused both this and the `TRANSCFG` error and the
+`enable_mcu` error: **copying the function that does the obvious write instead
+of the one the system actually calls.** Three times now. The entry point is
+`initialize_with_prot`, and it ends with a step called "set control registers,
+enable the S2MPU" that I had no equivalent of.
+
+## What nothing here had ever told the GPU
+
+Back to the bus fault, with the authoritative power-on path re-read rather
+than theorised about. From `kbase_pm_init_hw`, immediately after the reset:
+
+    kbase_cache_set_coherency_mode(kbdev, kbdev->system_coherency);
+    kbase_amba_set_shareable_cache_support(kbdev);
+
+This was in a listing of that path I read on the first day and never
+implemented. For an architecture below 12.0.1 -- ours is 11.8.10 -- the first
+resolves to a single write of the coherency mode to **`COHERENCY_ENABLE` at
+0x304**, and the second does nothing at all, because the AMBA registers do not
+exist before 12.0.1.
+
+The mode is `COHERENCY_NONE`, which is **31**, since this GPU's node declares
+neither `dma-coherent` nor `system-coherency`. If the register instead holds
+its reset value, the GPU is speaking a *coherent* protocol -- ACE or ACE-lite
+-- on an integration that wires neither up, and every read it issues is
+refused by the interconnect. Which is precisely the symptom: a bus fault on an
+ordinary DRAM read, with the protection unit silent because the protection
+unit was never involved.
+
+`COHERENCY_FEATURES` and the register's previous value are logged beside it, so
+the next boot says what it had been set to as well as whether this helps.
