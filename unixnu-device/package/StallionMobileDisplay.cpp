@@ -2139,6 +2139,46 @@ static volatile uint32_t *gPmu;
 static volatile uint32_t *gCmu;
 static volatile uint32_t *gMali;
 
+/*
+ * A call to the secure monitor.
+ *
+ * This is not optional and it is not a detail. The power management unit at
+ * 0x15460000 is what Samsung calls PMU_ALIVE, and on this silicon it does not
+ * accept writes from our level at all: the bus refuses them, and the refusal
+ * arrives as an asynchronous external abort that the kernel reports as
+ * "Unhandled implementation specific error" with no mention of what was
+ * touched. That cost one boot to learn.
+ *
+ * Linux never writes those registers either. It looks the base address up
+ * against PMU_ALIVE_BASE_ADDR and, when it matches, hands the write to EL3
+ * instead -- pmucal_write_reg in cal-if/pmucal_rae.c, through set_priv_reg in
+ * exynos-pd_el3.c. Reads it does perform directly, and so do we.
+ *
+ * The call is ordinary SMCCC: the function number in x0, which is 0x82000504
+ * for the privileged-register service, then the register's physical address,
+ * whether to read or write, and the value. Fast calls may use x4 to x17 as
+ * they please, so they are given up.
+ */
+#define kSmcPrivilegedRegister 0x82000504ULL
+#define kSmcRegisterRead       0ULL
+#define kSmcRegisterWrite      1ULL
+
+static uint64_t
+stallion_smc (uint64_t function, uint64_t a1, uint64_t a2, uint64_t a3)
+{
+	register uint64_t x0 asm ("x0") = function;
+	register uint64_t x1 asm ("x1") = a1;
+	register uint64_t x2 asm ("x2") = a2;
+	register uint64_t x3 asm ("x3") = a3;
+
+	asm volatile ("smc #0"
+	              : "+r" (x0), "+r" (x1), "+r" (x2), "+r" (x3)
+	              :
+	              : "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11",
+	                "x12", "x13", "x14", "x15", "x16", "x17", "memory");
+	return x0;
+}
+
 static volatile uint32_t *
 stallion_map_registers (uint64_t where, uint64_t length)
 {
@@ -2166,6 +2206,22 @@ stallion_poke (volatile uint32_t *block, uint32_t offset, uint32_t mask, uint32_
 	volatile uint32_t *reg = block + offset / 4;
 
 	*reg = (*reg & ~mask) | (value & mask);
+}
+
+/*
+ * The same against the power unit, where the read is ours and the write is
+ * the monitor's. The read-modify-write is done here rather than asking the
+ * monitor for its own read-modify-write service, because that is what the
+ * Linux side does and matching it exactly is worth more than saving a call.
+ */
+static uint64_t
+stallion_pmu_poke (uint32_t offset, uint32_t mask, uint32_t value)
+{
+	uint32_t word = *(gPmu + offset / 4);
+
+	word = (word & ~mask) | (value & mask);
+	return stallion_smc (kSmcPrivilegedRegister, kStallionPmu + offset,
+	                     kSmcRegisterWrite, word);
 }
 
 /*
@@ -2205,9 +2261,24 @@ stallion_mali_power_on (void)
 		return false;
 	}
 
+	/*
+	 * A read before a write, always. Reads of this block are ours to make
+	 * and tell us two things at once: that the mapping is good, and whether
+	 * the domain is already powered -- which it may well be, since the
+	 * phone's own firmware ran before us.
+	 */
+	char line[200];
+	snprintf (line, sizeof (line), "gpu: G3D_STATUS %#x EMBEDDED_G3D_STATUS %#x",
+	          *(gPmu + 0x1a84 / 4), *(gPmu + 0x1c84 / 4));
+	stallion_log_text (line);
+
 	// g3d_on: the top domain. Two operations.
-	stallion_poke (gPmu, 0x1a80, 0x1, 0x1);                // G3D_CONFIGURATION
-	if (!stallion_await (gPmu, 0x1a84, 0x1, 0x1)) {        // G3D_STATUS
+	uint64_t answer = stallion_pmu_poke (0x1a80, 0x1, 0x1);  // G3D_CONFIGURATION
+
+	snprintf (line, sizeof (line), "gpu: the monitor answered %lld", (long long)answer);
+	stallion_log_text (line);
+
+	if (!stallion_await (gPmu, 0x1a84, 0x1, 0x1)) {          // G3D_STATUS
 		stallion_log_text ("gpu: the top power domain did not come up");
 		return false;
 	}
@@ -2229,13 +2300,14 @@ stallion_mali_power_on (void)
 	 * EMBEDDED_G3D_OUT, set rather than written: this register has more
 	 * than one master, and the unit provides an alias that sets the bits
 	 * given to it without a read. The alias is the offset with 0xc000 set
-	 * -- pmucal_set_bit_atomic in the Pixel kernel -- which is why the
-	 * power unit is mapped as far as 0x10000 and not just past 0x1ca0.
+	 * -- pmucal_set_bit_atomic in the Pixel kernel, and exynos-pmu-if.c
+	 * sends it to the monitor exactly like every other write here.
 	 */
-	*(gPmu + (0x1ca0 | 0xc000) / 4) = 0x2;
+	stallion_smc (kSmcPrivilegedRegister, kStallionPmu + (0x1ca0 | 0xc000),
+	              kSmcRegisterWrite, 0x2);
 	IODelay (280);                                         // the table's own delay
 
-	stallion_poke (gPmu, 0x1c80, 0x1, 0x1);                // EMBEDDED_G3D_CONFIGURATION
+	stallion_pmu_poke (0x1c80, 0x1, 0x1);                // EMBEDDED_G3D_CONFIGURATION
 	if (!stallion_await (gPmu, 0x1c84, 0x1, 0x1)) {        // EMBEDDED_G3D_STATUS
 		stallion_log_text ("gpu: the cores did not come up");
 		return false;
@@ -2597,9 +2669,21 @@ stallion_mobile_display_publish (IOService *platform)
 	/*
 	 * Before any of that, the chip itself. Power first: a GPU nub whose
 	 * registers read as zeroes teaches nobody anything.
+	 *
+	 * Behind a boot argument, because this is the one part of the boot that
+	 * reaches hardware nothing else here touches, and the first attempt
+	 * brought the whole kernel down with an external abort. A healthy boot
+	 * should not depend on it, and turning it off is a payload rebuild
+	 * rather than a kernel one.
 	 */
-	if (stallion_mali_power_on ()) {
-		stallion_mali_identify ();
+	uint32_t wanted = 0;
+
+	if (PE_parse_boot_argn ("gpu-power", &wanted, sizeof (wanted)) && wanted != 0) {
+		if (stallion_mali_power_on ()) {
+			stallion_mali_identify ();
+		}
+	} else {
+		stallion_log_text ("gpu: not asked to power the GPU");
 	}
 
 	uint64_t *gpuNubTable = nullptr;
