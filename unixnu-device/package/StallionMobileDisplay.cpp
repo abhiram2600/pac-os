@@ -2585,28 +2585,71 @@ stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t f
 }
 
 /*
- * The address space told where its tables are. These three are 64 bits wide,
- * written as one store each, and the command at the end is what makes the
- * unit read them.
+ * The address space told where its tables are -- one access at a time, with a
+ * log line before each.
+ *
+ * The first attempt at this did all of it at once and the machine did not
+ * panic: it reset, back to the firmware's entry point, with no abort and no
+ * message. A reset rather than a fault means the access never completed on
+ * the bus -- an unclaimed or refused transaction that the interconnect
+ * monitor turns into a system reset -- and nothing in the log said which of
+ * the four accesses did it.
+ *
+ * So each one announces itself first. The log survives the reset, so whatever
+ * line is last is the access that did not return. Reads come before writes,
+ * because a read that resets the machine means the whole register window is
+ * unreachable -- protected or unclocked -- while reads that work and writes
+ * that reset mean something narrower.
+ *
+ * The offsets are right for this architecture: our arch id is 11.8.10, which
+ * selects kbase_regmap_v11_init, and that builds on v10_8 and overrides only
+ * GPU_CONTROL registers, leaving the address space block at 0x2400 where
+ * v10_8 put it.
  */
 static void
 stallion_mali_address_space (void)
 {
-	volatile uint64_t *as = (volatile uint64_t *)(gMali + 0x2400 / 4);
+	char line[200];
 
-	as[0] = gTopTablePhysical;        // AS0_TRANSTAB, 0x2400
-	as[1] = kMaliMemAttr;             // AS0_MEMATTR,  0x2408
-	*(volatile uint64_t *)(gMali + 0x2430 / 4) = 6ULL;  // AS0_TRANSCFG, aarch64_4k
-	*(gMali + 0x2418 / 4) = 1;        // AS0_COMMAND, update
+	stallion_log_text ("gpu: mmu step 1, reading AS0_STATUS");
+	uint32_t status = *(gMali + 0x2428 / 4);
 
-	if (!stallion_await (gMali, 0x2428, 0x1, 0x0)) {    // AS0_STATUS, not active
+	stallion_log_text ("gpu: mmu step 2, reading AS0_TRANSTAB");
+	uint64_t transtab = *(volatile uint64_t *)(gMali + 0x2400 / 4);
+
+	stallion_log_text ("gpu: mmu step 3, reading AS0_TRANSCFG and the fault registers");
+	uint64_t transcfg = *(volatile uint64_t *)(gMali + 0x2430 / 4);
+	uint32_t faulted = *(gMali + 0x241c / 4);
+
+	snprintf (line, sizeof (line),
+	          "gpu: reads are fine: status %#x transtab %#llx transcfg %#llx fault %#x",
+	          status, (unsigned long long)transtab,
+	          (unsigned long long)transcfg, faulted);
+	stallion_log_text (line);
+
+	stallion_log_text ("gpu: mmu step 4, writing AS0_TRANSCFG");
+	*(volatile uint64_t *)(gMali + 0x2430 / 4) = 6ULL;      // aarch64_4k
+	stallion_log_text ("gpu: step 4 returned");
+
+	stallion_log_text ("gpu: mmu step 5, writing AS0_MEMATTR");
+	*(volatile uint64_t *)(gMali + 0x2408 / 4) = kMaliMemAttr;
+	stallion_log_text ("gpu: step 5 returned");
+
+	stallion_log_text ("gpu: mmu step 6, writing AS0_TRANSTAB");
+	*(volatile uint64_t *)(gMali + 0x2400 / 4) = gTopTablePhysical;
+	stallion_log_text ("gpu: step 6 returned");
+
+	stallion_log_text ("gpu: mmu step 7, writing AS0_COMMAND");
+	*(gMali + 0x2418 / 4) = 1;                              // update
+	stallion_log_text ("gpu: step 7 returned");
+
+	if (!stallion_await (gMali, 0x2428, 0x1, 0x0)) {
 		stallion_log_text ("gpu: the address space stayed busy");
 	}
 
-	char line[200];
 	snprintf (line, sizeof (line),
 	          "gpu: address space 0: transtab %#llx transcfg %#llx status %#x fault %#x at %#llx",
-	          (unsigned long long)as[0],
+	          (unsigned long long)*(volatile uint64_t *)(gMali + 0x2400 / 4),
 	          (unsigned long long)*(volatile uint64_t *)(gMali + 0x2430 / 4),
 	          *(gMali + 0x2428 / 4), *(gMali + 0x241c / 4),
 	          (unsigned long long)*(volatile uint64_t *)(gMali + 0x2420 / 4));
