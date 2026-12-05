@@ -3364,6 +3364,43 @@ stallion_mali_try_mcu (void)
 	stallion_mali_power_l2 ();
 
 	/*
+	 * And the address space programmed again, now that the cache is on.
+	 *
+	 * The order was wrong, and the driver says so plainly:
+	 *
+	 *     // Make sure L2 cache is powered up
+	 *     kbase_pm_wait_for_l2_powered(kbdev);
+	 *     ...
+	 *     // Load the MMU tables into the selected address space
+	 *     load_mmu_tables(kbdev);
+	 *     boot_csf_firmware(kbdev);
+	 *
+	 * L2 first, then the tables, then the boot. This driver has been doing
+	 * the tables, then L2, then the boot -- and powering a cache is exactly
+	 * the sort of event that resets the unit behind it.
+	 *
+	 * That also explains the one thing nothing else could. The fault is a
+	 * translation fault at *level 0*, and our level 0 slot 0 covers every
+	 * address below 512 GB and is valid, so a level 0 fault means the walk
+	 * never reached our table at all. An address space whose registers have
+	 * been cleared behind us produces precisely that, with a fault address
+	 * of zero.
+	 *
+	 * The log below says whether they were in fact lost.
+	 */
+	{
+		char order[200];
+
+		snprintf (order, sizeof (order),
+		          "gpu: after powering the cache: transtab %#llx transcfg %#llx memattr %#llx",
+		          (unsigned long long)stallion_mali_read64 (0x2400),
+		          (unsigned long long)stallion_mali_read64 (0x2430),
+		          (unsigned long long)stallion_mali_read64 (0x2408));
+		stallion_log_text (order);
+	}
+	stallion_mali_address_space ();
+
+	/*
 	 * The halt bit cleared, which is the step that was missing.
 	 *
 	 * What this code has been doing is `enable_mcu` -- the inner helper,

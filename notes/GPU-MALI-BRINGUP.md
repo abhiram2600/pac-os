@@ -986,3 +986,50 @@ this driver has never looked -- plus `CSF_ID`, `GPU_FEATURES` and
 blocks, which have been zero at every release so far, and watches
 `GLB_VERSION` for three seconds rather than half of one, since the driver's own
 boot timeout is measured in seconds.
+
+
+## The order was wrong: the cache comes before the tables
+
+The survey boot produced the first genuinely new facts in several attempts:
+
+    gpu: before: status 0 fault 0 at 0 csf_id 0x4100412 features 0xf mcu_features 0
+    gpu: after 3000 ms: mcu 0x1 GLB_VERSION 0 gpu irq 0x600 status 0x11 fault 0 at 0
+    gpu: mcu 0x1 (enabled) ... mmu irq 0x1 fault 0x7cd002c0 at 0
+
+Three readings matter:
+
+- **`GPU_STATUS` goes from 0 to 0x11** once the core is released. The GPU
+  becomes active; something is happening.
+- **`mmu irq 0x1` is fresh**, cleared immediately beforehand. So an access
+  really was made through address space 0 and really did fault. The core is
+  fetching.
+- **`MCU_FEATURES` reading 0 is expected, not a symptom**: that register is
+  assigned in the v12 regmap and ours is v11, so it does not exist here.
+  `GPU_FEATURES` 0xf and `CSF_ID` 0x4100412 are real.
+
+And then the reasoning that had been available all along. The exception is
+`TRANSLATION_FAULT_0` -- a fault at **level 0**. Our level 0 table has slot 0
+valid, and slot 0 covers every virtual address below 512 GB. So a level-0
+fault cannot happen for any address the firmware uses *if the walk reaches our
+table*. It means the walk did not: the address space is not configured when
+the access happens, which also accounts for a fault address of zero.
+
+Why would it not be configured, when we programmed it and read the values
+back? Because of the order. The driver's own sequence is explicit:
+
+    /* Make sure L2 cache is powered up */
+    kbase_pm_wait_for_l2_powered(kbdev);
+    ...
+    /* Load the MMU tables into the selected address space */
+    load_mmu_tables(kbdev);
+    boot_csf_firmware(kbdev);
+
+**Cache first, then the tables, then the boot.** This driver has been doing
+the tables, then the cache, then the boot -- and powering a cache is exactly
+the kind of event that resets the unit sitting behind it. Everything we read
+back was read before the L2 came on.
+
+So the address space is programmed again after the cache is up, and the
+registers are logged beforehand so the next boot says outright whether they
+had been lost. If they read back as zero and mode 1, that is the whole
+explanation for every fault since the firmware was first mapped.
