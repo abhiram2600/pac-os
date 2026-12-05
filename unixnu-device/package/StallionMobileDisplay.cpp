@@ -2314,6 +2314,57 @@ stallion_mali_power_on (void)
 	}
 	stallion_log_text ("gpu: the top power domain is up");
 
+	/*
+	 * The two phase-locked loops actually started, which the PMU table
+	 * does not do and nothing here had done either.
+	 *
+	 * The clock survey said it plainly: PLL_CON0 read 0x10, which is only
+	 * the multiplexer select this code writes below, and the loops were
+	 * never enabled or locked. The cores therefore had no clock, which is
+	 * why registers answered, memory worked, every domain reported ready,
+	 * and nothing ever executed.
+	 *
+	 * PLL_CON0 is not the control register. `cmucal-node.c` declares the
+	 * loop as a FRD_4312_RPLL whose enable, stable, and P/M/S fields all
+	 * live in **PLL_CON3** -- 0x10c for the core loop, 0x18c for the level
+	 * 2 one -- with enable at bit 31, stable at 29, M at 16 for ten bits,
+	 * P at 8 for six, and S at 0 for three.
+	 *
+	 * The dividers come from the SoC's own rate table rather than
+	 * arithmetic. `pll_g3d_rate_table` gives 150 MHz as M=146 P=3 S=3 and
+	 * `pll_g3d_l2_rate_table` gives it as M=196 P=4 S=3; 150 MHz is the
+	 * slowest entry and what `vdd_g3d_uud_lut_params` asks for, which makes
+	 * it the right place to start -- the GPU only has to execute, not to be
+	 * fast.
+	 */
+	stallion_poke (gCmu, 0x0000, 0xfffff, 300);            // PLL_LOCKTIME_PLL_G3D
+	stallion_poke (gCmu, 0x0008, 0xfffff, 300);            // PLL_LOCKTIME_PLL_G3D_L2
+
+	const uint32_t core = (1u << 31) | (146u << 16) | (3u << 8) | 3u;
+	const uint32_t cache = (1u << 31) | (196u << 16) | (4u << 8) | 3u;
+
+	*(gCmu + 0x010c / 4) = core;                           // PLL_CON3_PLL_G3D
+	*(gCmu + 0x018c / 4) = cache;                          // PLL_CON3_PLL_G3D_L2
+
+	for (unsigned tries = 0; tries < 10000; tries++) {
+		if ((*(gCmu + 0x010c / 4) & (1u << 29)) &&
+		    (*(gCmu + 0x018c / 4) & (1u << 29))) {         // both stable
+			break;
+		}
+		IODelay (10);
+	}
+
+	{
+		char locked[200];
+
+		snprintf (locked, sizeof (locked),
+		          "gpu: the loops hold %#x and %#x, stable %s and %s",
+		          *(gCmu + 0x010c / 4), *(gCmu + 0x018c / 4),
+		          (*(gCmu + 0x010c / 4) & (1u << 29)) ? "yes" : "no",
+		          (*(gCmu + 0x018c / 4) & (1u << 29)) ? "yes" : "no");
+		stallion_log_text (locked);
+	}
+
 	// embedded_g3d_on: first the two loops that make the GPU's clocks.
 	stallion_poke (gCmu, 0x0104, 0xffffffff, 0x38000003);  // PLL_CON1_PLL_G3D
 	stallion_poke (gCmu, 0x0100, 0x1u << 4, 0x1u << 4);    // PLL_CON0_PLL_G3D, enable

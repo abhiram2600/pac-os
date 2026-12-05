@@ -1534,3 +1534,40 @@ internal multiplexers, the four user multiplexers and all six dividers. If the
 loops are unlocked or a divider leaves the core at nothing, that is the answer
 and the remaining work is the clock. If they all look sane, the clock is ruled
 out for the price of one boot and nothing was broken to find out.
+
+
+## The cores had no clock
+
+    gpu: PLL_G3D con0 0x10 con1 0x38000003, L2 con0 0x10 con1 0x38000003
+    gpu: muxes 0 0 0x2, users 0x10 0x10 0x10 0x10
+    gpu: dividers 0xb 0 0x2 0 0 0
+
+`PLL_CON0` reads `0x10`, and bit 4 is the multiplexer select this driver writes
+itself. Nothing else is set: the loops were never enabled and never locked, and
+we had pointed the core's clock multiplexers at their output. `MUX_CLK_G3D_STACKS`
+is 0 and `DIV_CLK_G3D_STACKS` is 0 beside it.
+
+**So the cores have had no clock this entire time.** Which explains, at last and
+all together, why registers answer, memory reads succeed, every power domain and
+all seven shader cores report ready, no fault is raised anywhere -- and not one
+instruction is ever executed. Registers and the bus interface are clocked
+separately from the cores. A core with no clock does exactly this.
+
+It also explains the fault registers that have wasted so many boots. They were
+never reporting live accesses, because there were no live accesses: they held
+whatever they held, and read back as noise whose exception type drifted between
+boots of identical code.
+
+`PLL_CON0` is not the control register, which is why enabling the loop never
+came up. `cmucal-node.c` declares the loop as a `FRD_4312_RPLL` whose enable,
+stable and divider fields all live in **`PLL_CON3`** -- 0x10c for the core loop,
+0x18c for the level 2 one -- with enable at bit 31, stable at 29, M at 16 for
+ten bits, P at 8 for six and S at 0 for three. The PMU table this file
+transcribed on the first day touches `PLL_CON0` and `PLL_CON1` only: **it powers
+a domain and selects a source, and never starts the source.**
+
+The divider values are the SoC's own, not arithmetic: `pll_g3d_rate_table` gives
+150 MHz as M=146 P=3 S=3, and `pll_g3d_l2_rate_table` gives it as M=196 P=4
+S=3. 150 MHz is the slowest entry in both and what `vdd_g3d_uud_lut_params`
+asks for, which makes it the right place to start -- the GPU has to execute, not
+to be fast.
