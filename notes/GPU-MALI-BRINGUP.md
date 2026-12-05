@@ -288,8 +288,8 @@ can wait on. That is the end of P1.
 3. The firmware blob onto the phone. See below: it rides in the Metal plugin's
    bundle and is handed down from userspace, which needs no new plumbing.
 4. Page tables and AS0. Done -- see below. The eight regions still to map.
-5. `MCU_CONTROL = AUTO`, and read `GLB_VERSION` out of the shared region. That read
-   returning a sensible version is the moment the GPU is alive.
+5. Power the level 2 cache, then `MCU_CONTROL = AUTO`. Done: the core runs.
+   Then read `GLB_VERSION` out of the shared region, which needs the firmware.
 6. `GLB_REQ`/`GLB_ACK` round trip. One group, one queue, one fence.
 
 Steps 1–2 need no firmware and no page tables, so they can be tested on their own,
@@ -538,3 +538,46 @@ our case exactly, and it is left in place for that reason.
 What it is *not*, on the evidence so far, is the cause of the bus fault: the
 fault bit was unchanged by the bypass, and that bit may well have predated
 everything we did. See the section above.
+
+
+## The coprocessor runs
+
+    gpu: l2 present 0x1 ready 0, tilers present 0x1
+    gpu: the level 2 cache is on after 40 us
+    gpu: letting the coprocessor go with only zeroes mapped
+    gpu: MCU_CONTROL reads back 0x2
+    gpu: mcu 0x1 (enabled) gpu irq 0x601 mmu irq 0x1 fault 0x7cd002c0 at 0 extra 0
+
+`mcu 0x1` is `MCU_STATUS_VALUE_ENABLED`. The core is executing.
+
+And it faulted, which is the point. `mmu irq 0x1` is `MMU_PAGE_FAULT(0)` -- a
+page fault on address space 0, raised fresh after the register was cleared, so
+this one is unambiguously ours. The fault word decodes against
+`hw_access/mali_kbase_hw_access_regmap.h` as:
+
+    exception type 0xc0   AS_FAULTSTATUS_EXCEPTION_TYPE_TRANSLATION_FAULT_0
+    access type    0x2    AS_FAULTSTATUS_ACCESS_TYPE_READ
+    source id      0x7cd0
+    fault address  0
+
+A read of virtual address 0 that found no translation at level 0. Which is
+exactly right: the only thing mapped was one page at 0x800000, and the
+firmware's reset vector is the region at virtual 0. The core came up, fetched
+from 0, and the MMU correctly reported that nothing was there.
+
+So the whole chain is verified on hardware, each link by its own evidence:
+
+| link | evidence |
+|------|----------|
+| power domains, clocks | the monitor answers, status bits set |
+| the block is addressable | `GPU_ID` reads a real architecture |
+| it executes commands | the soft reset completes |
+| wide registers | two halves work where one did not |
+| the level 2 cache | `READY` matches `PRESENT` in 40 us |
+| the coprocessor | `MCU_STATUS` is enabled |
+| our page tables | a translation fault, at level 0, from our tables |
+| fault reporting | the exact address and access type come back |
+
+Nothing above the hardware is unknown any more, and nothing in the hardware is
+either. What is left in P1 is one thing only: put the firmware's eight regions
+at the addresses it asks for, and the core will have something to run.
