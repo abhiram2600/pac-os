@@ -2753,6 +2753,77 @@ stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t f
  * this block is not the power unit and does not need the monitor.
  */
 /*
+ * The protection unit given correct tables for the memory we allocated.
+ *
+ * This is the explanation that fits every reading. The unit keeps one entry
+ * per gigabyte per stream, as registers at 0x4004 + stream * 0x200 + gigabyte
+ * * 8, and `kvm_s2mpu.h` says what they hold when nobody has programmed them:
+ *
+ *     Iterate over S2MPU gigabyte regions. Skip those that cannot be modified
+ *     (the MMIO registers are read only, with reset value MPT_PROT_NONE).
+ *
+ * MPT_PROT_NONE is no access at all. Without a hypervisor nothing ever writes
+ * them, so the GPU may reach no memory whatever, and its reads come back as
+ * bus errors -- which is exactly what GPU_FAULTSTATUS reported, on a page of
+ * our own table pool, while the unit's non-secure fault registers stayed
+ * silent because the secure side owns that reporting.
+ *
+ * This is deliberately *not* the bypass that was withdrawn. That cleared the
+ * protection-enable bit for all eight streams and switched the unit's
+ * enforcement off wholesale, and the Android boot after it crashed Trusty.
+ * This writes one entry per stream for the single gigabyte our pools occupy,
+ * granting read and write there and leaving enforcement untouched everywhere
+ * else. It is the operation the owning software performs, narrowly scoped.
+ *
+ * Gigabytes 4 to 33 cannot be written at all -- their registers are read-only.
+ * This phone's memory begins around 0x880000000, which is gigabyte 34, just
+ * past that range, so the entries we need are the ones we are allowed to set.
+ * The code refuses to touch anything inside the read-only window rather than
+ * writing where writes are not accepted.
+ */
+#define kS2mpuL1Attr(vid, gb) (0x4004 + (vid) * 0x200 + (gb) * 8)
+#define kS2mpuProtReadWrite   (3ULL << 1)   // MPT_PROT_RW in L1ENTRY_ATTR_1G
+#define kS2mpuReadOnlyFirst   4
+#define kS2mpuReadOnlyLast    33
+
+static void
+stallion_mali_permit (uint64_t physical, uint64_t bytes, const char *what)
+{
+	char line[200];
+
+	if (gS2mpu == nullptr) {
+		gS2mpu = stallion_map_registers (kStallionS2mpu, 0x10000);
+	}
+	if (gS2mpu == nullptr || bytes == 0) {
+		return;
+	}
+
+	const unsigned first = (unsigned)(physical >> 30);
+	const unsigned last = (unsigned)((physical + bytes - 1) >> 30);
+
+	for (unsigned gb = first; gb <= last && gb < 64; gb++) {
+		if (gb >= kS2mpuReadOnlyFirst && gb <= kS2mpuReadOnlyLast) {
+			snprintf (line, sizeof (line),
+			          "gpu: %s is in gigabyte %u, whose entries are read-only",
+			          what, gb);
+			stallion_log_text (line);
+			continue;
+		}
+
+		const uint32_t was = *(gS2mpu + kS2mpuL1Attr (0, gb) / 4);
+
+		for (unsigned vid = 0; vid < 8; vid++) {
+			*(gS2mpu + kS2mpuL1Attr (vid, gb) / 4) = (uint32_t)kS2mpuProtReadWrite;
+		}
+
+		snprintf (line, sizeof (line),
+		          "gpu: %s is in gigabyte %u: stream 0 held %#x, now %#x",
+		          what, gb, was, *(gS2mpu + kS2mpuL1Attr (0, gb) / 4));
+		stallion_log_text (line);
+	}
+}
+
+/*
  * The GPU's memory protection, opened through the monitor rather than by hand.
  *
  * The bus fault that stopped everything is almost certainly this: with no
@@ -2778,7 +2849,7 @@ stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t f
 #define kSmcProtectionSet 0x82002010ULL
 #define kProtectionG3d    12ULL
 
-static void
+__attribute__ ((unused)) static void
 stallion_mali_ask_for_memory (void)
 {
 	const uint64_t answer = stallion_smc (kSmcProtectionSet, 0, kProtectionG3d, 0);
@@ -3429,7 +3500,10 @@ stallion_mali_try_mcu (void)
 	          *(gMali + 0x2000 / 4), *(gMali + 0x20 / 4));
 	stallion_log_text (line);
 
-	stallion_mali_ask_for_memory ();
+	stallion_mali_permit (gTablesPhysical, (uint64_t)gTablesCount * kMaliPageBytes,
+	                      "the page tables");
+	stallion_mali_permit (gRegionsPhysical, (uint64_t)gRegionsCount * kMaliPageBytes,
+	                      "the firmware");
 	stallion_mali_power_l2 ();
 
 	/*

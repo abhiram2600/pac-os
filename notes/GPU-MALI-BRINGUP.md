@@ -1194,3 +1194,51 @@ it leaves the decision with the code that owns it. Asking it to *disable*
 protection for the GPU is a request EL3 is free to refuse, and its answer is
 logged either way -- which is the difference between this and the bypass:
 last time we took the decision, this time we ask for it.
+
+
+## The protection unit permits nothing until someone programs it
+
+Two eliminations and one answer.
+
+**The monitor's refusal decoded.** It answered 12298, which is
+`E_DRMDRV_INVALID_REFCOUNT` -- a disable with no matching enable. So that
+interface works and talks to us, but it is the wrong one: `pixel_gpu_power.c`
+calls it with ENABLE on power-on and DISABLE on power-off, it is gated behind
+`CONFIG_MALI_PIXEL_GPU_SECURE_RENDERING`, and its errors are named
+`E_DRMDRV_*`. It governs protected-mode rendering of secure content, not
+ordinary GPU access to memory, and calling ENABLE blindly could have put the
+GPU into a protected state. Removed rather than inverted. Trusty did not
+crash, so asking through the monitor is at least safe.
+
+**No address translation for the GPU.** There is no `dma-ranges` anywhere in
+these device trees, so GPU physical equals CPU physical and the theory that
+the GPU sees DRAM at a different base is dead. Free to check, worth checking.
+
+**And the answer, from the hypervisor's own header.** The unit keeps one entry
+per gigabyte per stream, as registers at `0x4004 + stream * 0x200 + gigabyte *
+8`, and `kvm_s2mpu.h` says what they contain when nobody has written them:
+
+    Iterate over S2MPU gigabyte regions. Skip those that cannot be modified
+    (the MMIO registers are read only, with reset value MPT_PROT_NONE).
+
+`MPT_PROT_NONE` is **no access at all**. Without a hypervisor nothing ever
+programs them, so the GPU may reach no memory whatever and its reads return
+bus errors -- precisely what `GPU_FAULTSTATUS` reported on a page of our own
+table pool, while the unit's non-secure fault registers stayed silent because
+the secure side owns that reporting. Google's bypass exists for exactly this
+case, which is the same fact seen from the other side.
+
+`RO_GIGABYTES_FIRST` is 4 and `RO_GIGABYTES_LAST` is 33, so gigabytes 4 to 33
+can never be written. This phone's memory begins around `0x880000000`, which
+is **gigabyte 34** -- just past that window, so the entries we need are ones
+we are permitted to set.
+
+**Why this is not the bypass that was withdrawn.** That cleared the
+protection-enable bit for all eight streams and switched the unit's
+enforcement off wholesale; the Android boot after it crashed Trusty. This
+writes one entry per stream for the single gigabyte our pools occupy, granting
+read and write there and leaving enforcement untouched everywhere else. It is
+the operation the owning software performs, narrowly scoped, and the code
+refuses to touch anything inside the read-only window rather than writing
+where writes are not accepted. The next boot's Trusty count is checked as
+carefully as the GPU's.
