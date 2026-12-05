@@ -946,3 +946,43 @@ the region being snapshotted, and a snapshot taken before would have reported
 our own write as a word the firmware changed -- which would have read exactly
 like the success the test exists to detect. The first version had it in the
 wrong order and would have produced a false positive on this very boot.
+
+
+## The halt bit was already clear
+
+    gpu: GLB_REQ was 0, now 0 -- the halt bit is clear
+    gpu: not one word of the shared region changed -- the coprocessor never ran
+
+A well-grounded theory, wrong about the data. The driver really does clear that
+bit before every boot, and this image really does have it clear already, so
+clearing it changes nothing. The write stays because it is what the driver
+does and costs nothing, but it was not the answer.
+
+Two other candidates checked and eliminated without spending a boot on either:
+
+- **A firmware carveout.** `zuma-gpu.dtsi` has no `memory-region` and no
+  reserved memory for the GPU at all, so there is no address range the
+  firmware was supposed to live in and does not.
+- **The pre-boot init steps.** `init_page_fault_cnt_firmware_memory` returns
+  immediately without a page-fault-counter address, and
+  `kbase_csf_firmware_cfg_fw_wa_init` returns 0 without a `quirks-ext`
+  property in the device tree, which this board's node does not have. Neither
+  is required. Trace buffer init is likewise skipped when no trace buffers
+  were parsed.
+
+One thing I had wrong by my own choice, now corrected: the driver on this
+phone asks for **`mali_csffw-r54p0.bin`** by name, and I shipped r54p2 on
+"newest is best" reasoning that was mine and not the platform's. The addon now
+carries r54p0. Both images have the same version hash (0x2080000) and the same
+entry layout, so this is unlikely to be the blocker -- but shipping what the
+platform names is right regardless, and reasoning the platform does not share
+is exactly the kind of thing that costs a day later.
+
+So the next boot stops theorising and gathers what has never been read:
+`GPU_STATUS`, **`GPU_FAULTSTATUS` and `GPU_FAULTADDRESS`** -- a fault at the
+GPU's level rather than the MMU's would appear there and nowhere else, and
+this driver has never looked -- plus `CSF_ID`, `GPU_FEATURES` and
+`MCU_FEATURES`, before and after the release. It also unmasks both interrupt
+blocks, which have been zero at every release so far, and watches
+`GLB_VERSION` for three seconds rather than half of one, since the driver's own
+boot timeout is measured in seconds.

@@ -3442,6 +3442,27 @@ stallion_mali_try_mcu (void)
 	 * which is what we actually want, and if that is still not enough the
 	 * reason it waits for is a doorbell -- so one is rung below.
 	 */
+	/*
+	 * Everything about the GPU's own state that has never been read, before
+	 * and after. GPU_FAULTSTATUS in particular: a fault at the GPU's level
+	 * rather than the MMU's would appear here and nowhere else, and this
+	 * driver has never once looked at it.
+	 */
+	snprintf (line, sizeof (line),
+	          "gpu: before: status %#x fault %#x at %#llx csf_id %#x features %#llx mcu_features %#x",
+	          *(gMali + 0x34 / 4), *(gMali + 0x3c / 4),
+	          (unsigned long long)stallion_mali_read64 (0x40), *(gMali + 0x1c / 4),
+	          (unsigned long long)stallion_mali_read64 (0x60), *(gMali + 0x708 / 4));
+	stallion_log_text (line);
+
+	/*
+	 * And the interrupts unmasked. Nothing here consumes them, but the
+	 * firmware's own boot path signals through this block, and a mask of
+	 * zero is the state we have been releasing it into every time.
+	 */
+	*(gMali + 0x28 / 4) = 0xffffffff;          // GPU_IRQ_MASK
+	*(gMali + 0x2008 / 4) = 0xffffffff;        // MMU_IRQ_MASK
+
 	stallion_log_text ("gpu: letting the coprocessor go, with ENABLE rather than AUTO");
 	*(gMali + 0x700 / 4) = 1;                  // MCU_CONTROL, enable
 
@@ -3468,13 +3489,30 @@ stallion_mali_try_mcu (void)
 
 	*(gMali + 0x80000 / 4) = 1;                // DOORBELL_BLOCK_0
 
-	for (unsigned waited = 0; waited < 500; waited++) {
-		if (*(gMali + 0x704 / 4) != status) {
+	/*
+	 * Three seconds, watching the one word that matters. Everything so far
+	 * has waited half a second for a status register to change; the
+	 * driver's own boot timeout is measured in seconds, and the question
+	 * here is whether the firmware ever writes its version at all.
+	 */
+	uint32_t version = 0;
+	unsigned took = 0;
+
+	for (took = 0; took < 3000; took++) {
+		version = *(const volatile uint32_t *)gShared;
+		if (version != 0) {
 			break;
 		}
 		IODelay (1000);
 	}
 	status = *(gMali + 0x704 / 4);
+
+	snprintf (line, sizeof (line),
+	          "gpu: after %u ms: mcu %#x GLB_VERSION %#x gpu irq %#x "
+	          "status %#x fault %#x at %#llx",
+	          took, status, version, *(gMali + 0x20 / 4), *(gMali + 0x34 / 4),
+	          *(gMali + 0x3c / 4), (unsigned long long)stallion_mali_read64 (0x40));
+	stallion_log_text (line);
 
 	snprintf (line, sizeof (line),
 	          "gpu: mcu %#x (%s) gpu irq %#x mmu irq %#x fault %#x at %#llx extra %#llx",
