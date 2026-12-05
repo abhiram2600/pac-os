@@ -1706,3 +1706,63 @@ the cores had no clock. That is fixed, so the guess has outlived its reason,
 and the right value is the one `enable_mcu` writes -- AUTO, for the reason its
 comment gives, that on a reset out of protected mode the core will not reboot
 itself otherwise.
+
+
+## Where this stops, and what the next person needs
+
+AUTO with working clocks behaves exactly as ENABLE did: `MCU_CONTROL` reads
+back, `MCU_STATUS` reads enabled, and not one word of the firmware's stack
+moves in three seconds.
+
+**P1 is complete except the release.** Every piece of the hardware is up and
+proven by its own evidence, listed in the table above. The remaining statement
+is narrow and precise:
+
+> With both power domains on, both phase-locked loops locked at the rate the
+> SoC's own tables name, the top multiplexer matched to that rate, the cache
+> and tiler and all seven shader cores ready, the slice hash programmed, the
+> firmware's seven regions mapped at the addresses the image asks for, address
+> space 0 programmed and reading back, and no fault reported anywhere in the
+> GPU or its protection unit -- writing `MCU_CONTROL` is accepted, `MCU_STATUS`
+> reports enabled, and the coprocessor executes nothing.
+
+### What has been eliminated, so nobody repeats it
+
+Protection unit (permits everything until enabled, and its own fault status is
+clean), coherency mode (`COHERENCY_FEATURES` is 0x1, so ACE-lite is the only
+mode and the register already held it), physical address width (40 bits, and
+DRAM starts at 0x880000000 so there is no low memory), address translation for
+the GPU (no `dma-ranges` anywhere), PBHA (the platform does not program it
+either), firmware carveout (none in the device tree), firmware revision (r54p2
+by git_sha from the running driver), the halt bit (already clear), hardware
+quirks (`CSF_CONFIG` read back plus a vertex-shading group size), trace buffers
+and page-fault counters and firmware workarounds (all no-ops without device
+tree properties this board lacks), the doorbell, interrupt masks, three-second
+waits, cache-before-tables ordering, and AUTO versus ENABLE.
+
+### What a next attempt should try, in order
+
+1. **Get the register state from a working system.** This is the one tool that
+   broke the deadlock twice and it is not exhausted: `/dev/mem` is absent, but
+   a small kernel module on the Android side, or `mali0`'s `firmware_config`
+   directory, could expose what the live driver leaves in registers this
+   driver never writes. Every guess below is worse than one such comparison.
+2. **The power management coprocessor.** Nothing here speaks to ACPM. The
+   clocks were brought up by hand from the SoC's tables, which worked, but
+   voltage was never touched: the GPU may be clocked at 146 MHz on a voltage
+   intended for a lower state, or ACPM may hold a gate this driver cannot see.
+   `acpm_dvfs.c` and `cal-if` are the sources.
+3. **A second reset after everything.** The reset happens once, early. Arm's
+   driver resets with the clocks and voltages already established by the
+   platform callback; this driver resets, then builds everything, then
+   releases. A reset immediately before the release would match that order
+   more closely, at the cost of re-applying the slice hash afterwards.
+
+### The lesson worth carrying
+
+Thirty-nine boots, and the two findings that mattered -- the slice hash and the
+unstarted loops -- both came from reading what the phone itself reports:
+`dmesg` on the running Android, its device tree, and the GPU's own clock
+registers. The theories derived from the driver source were reasonable and
+almost all wrong. **When the hardware can be asked, ask it before reasoning
+about it.**
