@@ -2134,11 +2134,13 @@ prepare (const struct StallionClass &which)
 #define kStallionPmu     0x15460000ULL   // SoC power management, 0x10000 wanted
 #define kStallionCmuG3d  0x1EE00000ULL   // the GPU's clocks, 0x4000 wanted
 #define kStallionMali    0x1F000000ULL   // the GPU itself
+#define kStallionS2mpu   0x1EE70000ULL   // the GPU's stage 2 protection unit
 
 // What is mapped, once, and kept: these are needed again on every power change.
 static volatile uint32_t *gPmu;
 static volatile uint32_t *gCmu;
 static volatile uint32_t *gMali;
+static volatile uint32_t *gS2mpu;
 
 /*
  * A call to the secure monitor.
@@ -2585,6 +2587,45 @@ stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t f
 }
 
 /*
+ * The stage 2 protection unit, told to stand aside.
+ *
+ * Found by the coprocessor refusing to start. The MMU raised 0x10000 in its
+ * raw status, which is bit 16: a *bus* fault on address space 0, not a page
+ * fault. That distinction is the whole answer. A page fault would mean the
+ * walk found nothing; a bus fault means the walk read our tables, produced a
+ * physical address, and something downstream refused the access.
+ *
+ * That something is this unit. Every master on this SoC has one -- the GPU's
+ * is at 0x1EE70000, google,s2mpu-v9, in the GPU's own power domain -- and it
+ * refuses any access to physical memory it has not been told about. Normally
+ * Google's hypervisor owns it and maintains its tables. There is no
+ * hypervisor here, and their driver says what to do in exactly that case:
+ *
+ *     // Need to bypass S2MPU if pKVM is not there (ex: in userspace fastboot).
+ *     writel_relaxed(0xFF, data->base + REG_NS_V9_CTRL_PROT_EN_PER_VID_CLR);
+ *
+ * So bypassing it is not a workaround, it is the configuration this hardware
+ * is meant to run in without a hypervisor. 0xFF clears the protection-enable
+ * bit for all eight stream identifiers, and it is an ordinary 32-bit store:
+ * this block is not the power unit and does not need the monitor.
+ */
+static bool
+stallion_mali_open_protection (void)
+{
+	if (gS2mpu == nullptr) {
+		gS2mpu = stallion_map_registers (kStallionS2mpu, 0x10000);
+	}
+	if (gS2mpu == nullptr) {
+		stallion_log_text ("gpu: the protection unit could not be mapped");
+		return false;
+	}
+
+	*(gS2mpu + 0x54 / 4) = 0xff;   // CTRL_PROT_EN_PER_VID_CLR, every identifier
+	stallion_log_text ("gpu: the protection unit is bypassed");
+	return true;
+}
+
+/*
  * The GPU's wide registers, as two halves.
  *
  * This is not a style choice and it cost two boots to find. Half the
@@ -2745,6 +2786,7 @@ stallion_mali_prepare_address_space (void)
 	          (unsigned long long)scratchPhysical, gTablesUsed);
 	stallion_log_text (line);
 
+	stallion_mali_open_protection ();
 	stallion_mali_address_space ();
 
 	uint32_t loose = 0;

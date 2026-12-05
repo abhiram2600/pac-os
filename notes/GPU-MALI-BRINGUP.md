@@ -428,3 +428,42 @@ plus the page -- so the walk-and-create path builds what it should.
 
 What is left in P1 is the firmware: deliver it, map the eight regions it asks
 for, let the coprocessor go, and read `GLB_VERSION` out of the shared one.
+
+
+## The stage 2 protection unit
+
+The throwaway MCU experiment paid for itself immediately. With one page of
+zeroes mapped at the code region and the coprocessor let go:
+
+    gpu: letting the coprocessor go with only zeroes mapped
+    gpu: mcu 0 (disabled) gpu irq 0 mmu irq 0x10000 fault 0 at 0 extra 0
+
+`mmu irq 0x10000` is bit 16 of the MMU's raw status, and the MMU's status
+register is split: bits 0-15 are page faults, one per address space, and bits
+16-31 are **bus** faults. So this is a bus fault on address space 0, and that
+distinction is the entire result. A page fault would have meant the walk found
+nothing -- our tables wrong, or not where we said. A bus fault means the walk
+read our tables, produced a physical address, and something downstream refused
+the access.
+
+That something is the stage 2 protection unit. Every master on this SoC has
+one; the GPU's is at **`0x1EE70000`**, `google,s2mpu-v9`, 0x10000 bytes, in
+the GPU's own power domain (`zuma-s2mpu.dtsi`). It refuses any access to
+physical memory it has not been told about, and normally Google's hypervisor
+owns it and maintains its tables. There is no hypervisor here, and their
+driver states what to do in precisely that case
+(`pkvm-s2mpu/common/pkvm_s2mpu.c:189`):
+
+    /* Need to bypass S2MPU if pKVM is not there (ex: in userspace fastboot). */
+    writel_relaxed(0xFF, data->base + REG_NS_V9_CTRL_PROT_EN_PER_VID_CLR);
+
+`REG_NS_V9_CTRL_PROT_EN_PER_VID_CLR` is at **`0x54`**, and `0xFF` clears the
+protection-enable bit for all eight stream identifiers. An ordinary 32-bit
+store: this block is not the power unit and does not need the monitor.
+
+So bypassing it is not a workaround to feel bad about. It is the configuration
+this hardware is designed to run in when no hypervisor is present, which is
+our case exactly.
+
+This also retires the last open question from the power section. The
+`need_smc` TrustZone restore was never the issue; the protection unit was.
