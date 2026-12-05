@@ -2600,19 +2600,30 @@ stallion_mali_reset (void)
 	 * because the protection unit was never the thing refusing.
 	 */
 	/*
-	 * The coherency mode is left alone. Writing COHERENCY_NONE here was
-	 * wrong: COHERENCY_FEATURES read 0x1, and that register is a bitmap of
-	 * the modes this GPU supports, so mode 0 -- ACE-lite -- is the only one
-	 * available and 31 is not a value it accepts. The register already held
-	 * 0, which is the one mode it can be in.
+	 * The coherency mode, written as the real driver writes it.
+	 *
+	 * This went in once, was removed, and is now back -- and the removal was
+	 * the mistake. I had read COHERENCY_FEATURES as 0x1, decided it was a
+	 * bitmap of supported modes, and concluded that 31 could not be one of
+	 * them. The register access history taken from the running Android
+	 * settles it: at index 14, immediately after the reset and before
+	 * anything else, the driver writes **0x1f** -- COHERENCY_NONE, 31 --
+	 * and does so on every pass. Whatever COHERENCY_FEATURES means, it does
+	 * not mean what I decided it meant.
+	 *
+	 * That ordering is `kbase_pm_init_hw`'s own: reset, clear, then the
+	 * coherency mode, then the interrupt mask.
 	 */
 	const uint32_t features = *(gMali + 0x300 / 4);        // COHERENCY_FEATURES
 	const uint32_t wasEnabled = *(gMali + 0x304 / 4);      // COHERENCY_ENABLE
 
+	*(gMali + 0x304 / 4) = 31;                             // COHERENCY_NONE
+	*(gMali + 0x28 / 4) = 0x00080503;                      // GPU_IRQ_MASK, as the driver sets it
+
 	char bus[180];
 	snprintf (bus, sizeof (bus),
-	          "gpu: coherency features %#x, enable %#x, left as it was",
-	          features, wasEnabled);
+	          "gpu: coherency features %#x, enable held %#x, now %#x",
+	          features, wasEnabled, *(gMali + 0x304 / 4));
 	stallion_log_text (bus);
 }
 
@@ -3926,15 +3937,19 @@ stallion_mali_try_mcu (void)
 	 * but the physical arrangement of them, and guessing it would have been
 	 * wrong.
 	 */
+	/*
+	 * The tiler only. The register history never writes 0x1110055 anywhere
+	 * in a full reset and firmware boot, so the host does not power the
+	 * shader cores on this platform -- the firmware does, once it runs.
+	 * Powering them here was harmless and is not what the driver does.
+	 */
 	const uint64_t tilers = stallion_mali_read64 (0x110);   // TILER_PRESENT
 	const uint64_t shaders = stallion_mali_read64 (0x100);  // SHADER_PRESENT
 
 	stallion_mali_write64 (0x190, tilers);                  // TILER_PWRON
-	stallion_mali_write64 (0x180, shaders);                 // SHADER_PWRON
 
 	for (unsigned tries = 0; tries < 2000; tries++) {
-		if (stallion_mali_read64 (0x150) == tilers &&
-		    stallion_mali_read64 (0x140) == shaders) {      // TILER_READY, SHADER_READY
+		if (stallion_mali_read64 (0x150) == tilers) {   // TILER_READY
 			break;
 		}
 		IODelay (10);

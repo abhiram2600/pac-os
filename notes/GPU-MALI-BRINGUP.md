@@ -1766,3 +1766,56 @@ unstarted loops -- both came from reading what the phone itself reports:
 registers. The theories derived from the driver source were reasonable and
 almost all wrong. **When the hardware can be asked, ask it before reasoning
 about it.**
+
+
+## The register history from the working driver
+
+The right tool existed all along and is now used. `debugfs` was simply not
+mounted; mounting it reveals `/sys/kernel/debug/mali0`, and inside it:
+
+    regs_history          the driver's own log of every register access
+    regs_history_enabled  a switch for it
+    reset                 a trigger that makes the driver redo the whole boot
+    quirks_gpu/mmu/sc/tiler, fw_core_dump, fw_traces, pbha, scheduler_state
+
+So: enable the log, write to `reset`, and read back **714 register accesses**
+of a real reset and firmware boot on this exact phone. Saved as
+`notes/mali-register-history.txt`.
+
+The offsets print as zero -- a formatting bug in this kernel's build -- but the
+values and their order are intact, and they map onto `kbase_pm_init_hw` without
+ambiguity:
+
+     6: w 00000100   GPU_IRQ_MASK = RESET_COMPLETED
+     7: w 00000101   GPU_COMMAND = SOFT_RESET
+     8: r 00000100   GPU_IRQ_RAWSTAT
+     9: w 00000100   GPU_IRQ_CLEAR
+    14: w 0000001f   COHERENCY_ENABLE = 31
+    15: w e491e269   the timestamp offset, not boot-critical
+    18: w 00080503   GPU_IRQ_MASK, every CSF interrupt
+   119: w 0036db6d   ASN_HASH[0]
+   120: w 005b6db6   ASN_HASH[1]
+   122: w 01140000   L2_CONFIG, slice hash enabled
+   167: w 00000002   MCU_CONTROL = AUTO
+
+Three things confirmed and two corrected.
+
+**Confirmed:** the soft reset really is `0x101`, the slice hash values and the
+`L2_CONFIG` enable bit are exactly what this driver now writes, and
+`MCU_CONTROL = AUTO` is right.
+
+**Corrected -- and this one was my error, twice over.** At index 14 the driver
+writes **`0x1f` to `COHERENCY_ENABLE`**, immediately after the reset, on every
+pass. I wrote that once, then removed it after reading `COHERENCY_FEATURES` as
+0x1 and deciding that register was a bitmap of supported modes in which 31
+could not appear. The hardware's own driver disagrees. Whatever that register
+means, it does not mean what I decided it meant, and I deleted a correct write
+on the strength of my own inference.
+
+**Corrected:** nowhere in 714 accesses does the driver write `0x1110055`. The
+host does not power the shader cores on this platform -- the firmware does,
+once it runs -- so that write is removed. Harmless, but not what the hardware
+expects, and the point of this exercise is to stop inventing.
+
+`quirks_gpu`, `quirks_mmu`, `quirks_sc` and `quirks_tiler` all read **0**,
+which independently confirms the earlier elimination of the hardware quirks.
