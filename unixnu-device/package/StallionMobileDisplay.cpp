@@ -2387,7 +2387,14 @@ static void
 stallion_mali_identify (void)
 {
 	if (gMali == nullptr) {
-		gMali = stallion_map_registers (kStallionMali, 0x3000);
+		/*
+		 * The whole block, not the first three pages. The doorbells live
+		 * at 0x80000 and beyond -- DOORBELL_BLOCK_0 at 0x80000, each
+		 * block 0x10000 further on -- so a mapping that stops at 0x3000
+		 * cannot reach them. The device tree says 0x480000 and that is
+		 * what the GPU has.
+		 */
+		gMali = stallion_map_registers (kStallionMali, 0x480000);
 	}
 	if (gMali == nullptr) {
 		stallion_log_text ("gpu: the GPU's own registers could not be mapped");
@@ -3382,8 +3389,22 @@ stallion_mali_try_mcu (void)
 		}
 	}
 
-	stallion_log_text ("gpu: letting the coprocessor go");
-	*(gMali + 0x700 / 4) = 2;                  // MCU_CONTROL, auto
+	/*
+	 * ENABLE, not AUTO.
+	 *
+	 * The snapshot settled what five boots of fault registers could not:
+	 * not one word of the shared region moved, so the core was never
+	 * executing, and MCU_STATUS reading 1 means the request was accepted
+	 * rather than that anything is running.
+	 *
+	 * AUTO is what the driver uses, and it means the coprocessor manages
+	 * its own power: available, and started when there is reason to start.
+	 * Nothing here has ever given it a reason. ENABLE asks for it to run,
+	 * which is what we actually want, and if that is still not enough the
+	 * reason it waits for is a doorbell -- so one is rung below.
+	 */
+	stallion_log_text ("gpu: letting the coprocessor go, with ENABLE rather than AUTO");
+	*(gMali + 0x700 / 4) = 1;                  // MCU_CONTROL, enable
 
 	snprintf (line, sizeof (line), "gpu: MCU_CONTROL reads back %#x",
 	          *(gMali + 0x700 / 4));
@@ -3397,6 +3418,24 @@ stallion_mali_try_mcu (void)
 		}
 		IODelay (1000);
 	}
+
+	/*
+	 * And a knock, in case it is waiting for one. Doorbell block 0 is the
+	 * kernel's -- CSF_KERNEL_DOORBELL_NR is 0 -- and ringing it is a single
+	 * 32-bit 1, which is all kbase_csf_ring_doorbell does.
+	 */
+	snprintf (line, sizeof (line), "gpu: mcu %#x before the doorbell", status);
+	stallion_log_text (line);
+
+	*(gMali + 0x80000 / 4) = 1;                // DOORBELL_BLOCK_0
+
+	for (unsigned waited = 0; waited < 500; waited++) {
+		if (*(gMali + 0x704 / 4) != status) {
+			break;
+		}
+		IODelay (1000);
+	}
+	status = *(gMali + 0x704 / 4);
 
 	snprintf (line, sizeof (line),
 	          "gpu: mcu %#x (%s) gpu irq %#x mmu irq %#x fault %#x at %#llx extra %#llx",

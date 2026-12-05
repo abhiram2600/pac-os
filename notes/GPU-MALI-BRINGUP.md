@@ -867,3 +867,44 @@ afterwards:
 
 That fork is the only thing worth knowing right now, and nothing established
 so far distinguishes its two sides.
+
+
+## The coprocessor never ran
+
+    gpu: mcu 0x1 (enabled) ... fault 0x7cd002c0 at 0
+    gpu: not one word of the shared region changed -- the coprocessor never ran
+
+Sixty-four kilobytes of shared memory, copied before the core was released and
+compared afterwards, and nothing moved. So:
+
+- **`MCU_STATUS` reading 1 does not mean the core is executing.** It means the
+  request was accepted. That single misreading is what every theory since the
+  firmware was mapped has rested on.
+- **The MMU faults were never about the firmware.** Our tables are provably
+  correct, the regions are provably mapped, and no instruction was ever fetched
+  through any of it. The fault registers were reporting something stale and
+  unpopulated, which the alternating exception types and the undefined core
+  type had already suggested.
+
+The fixes made along the way were real bugs and they stay -- the physical mask
+read from `MMU_FEATURES`, the walker's attribute in `TRANSCFG`, the cache mode
+downgrade for a non-coherent system, uncached mappings, invalidating what the
+bootloader left. Each is correct and necessary. None of them was *this*.
+
+What is left is the release itself, and there are two candidates in one boot.
+
+**AUTO is not a request to run.** `MCU_CONTROL_REQ_AUTO` means the coprocessor
+manages its own power: available, and started when there is reason to start.
+The driver uses it because on a fast reset out of protected mode the core must
+reboot itself, which is a reason it supplies elsewhere. Nothing here has ever
+supplied one. `MCU_CONTROL_REQ_ENABLE` asks for it to run, which is what we
+actually want.
+
+**And if it still waits, it waits for a doorbell.** `kbase_csf_ring_doorbell`
+is a single 32-bit 1 to `DOORBELL_BLOCK_0` -- which this driver could not have
+rung even by accident, because **the register window was mapped as 0x3000
+bytes and the doorbells begin at 0x80000.** The device tree says the block is
+0x480000 and that is what is mapped now.
+
+That last point is worth sitting with: a whole class of register was simply
+unreachable, and nothing complained, because no code had tried yet.
