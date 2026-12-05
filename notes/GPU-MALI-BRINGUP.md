@@ -298,37 +298,29 @@ which is how they should be.
 
 ## How the firmware gets to the kernel
 
-Worth settling before it is needed, because the obvious answer is the wrong
-one.
+It rides in the payload's addon, the same file that already carries the Metal
+plugin and the libexec shims, as `firmware/mali_csffw.bin`. 292 KB of
+firmware compresses to make the whole addon 78 KB.
 
-The loader does hand blobs to the kernel through `/chosen/memory-map`, and the
-board already reads one that way -- `RootPolicies`, in
-`package/SourceRootPolicies.cpp`, found in the device tree and mapped with
-`ml_static_ptovirt`. But the names are not generic: `DarwinBoot.c` matches
-`RAMDisk`, `PackedRAMDisk`, `TrustCache`, `GpuAddon`, `RootPolicies` and the
-loader's own records, each by a hard-coded string. A sixth would mean changing
-the loader, the device tree writer and the payload builder, all of which are
-shared with every other board.
+The kernel reaches it with no new plumbing at all: the block driver exports
 
-There is no need. The firmware is not wanted early. It is wanted after the
-page tables, which are wanted after the reset, which happens whenever we ask
--- and the thing that actually needs a working GPU is Metal, which does not
-exist until userspace. By then the filesystem is mounted and our own plugin is
-running inside the process that wants the device.
+    int native_ram_block_gpu_addon(const uint8_t **data, uint64_t *bytes)
 
-So the firmware travels in the plugin's bundle, which `--gpu-addon` already
-carries into `/Library/GPUBundles`, and the plugin reads it and hands the
-bytes down through the channel that is already proven to work: the accelerator
-accepts a dictionary through `IORegistryEntrySetCFProperties`, which is how
-the plugin's log messages already reach the kernel log. A second key carrying
-292 KB of firmware is the same path with a larger value.
+which hands back the addon where the loader left it. Those pages are only
+returned to the VM under `boot-payload-release=1`, which this board does not
+pass, so they stay wired for the session and the bytes are simply there when
+the driver wants them. Entries are zlib streams and `libkern/zlib.h` is in
+the kernel, which is how the installer reads them too.
 
-That also puts the delivery on the right side of a question we have not
-answered: whether this blob is ours to ship at all. It is Arm's and Google's,
-it is already on the phone in `/vendor/firmware`, and a plugin reading it from
-a bundle is the same shape as a plugin reading it from the vendor partition if
-that turns out to be the better answer.
+Two alternatives were considered and rejected:
 
+- **A name in the device tree's memory map**, the way the root policies
+  arrive. That means a sixth hard-coded string in the loader, the device tree
+  writer and the payload builder, all shared with every other board.
+- **Reading it from userspace**, which an earlier version of this file
+  proposed. That one is not a trade-off, it is simply wrong: the coprocessor
+  has to be running long before there is a filesystem to read from, and
+  nothing is gained by waiting for one. The earlier note is replaced.
 
 ## What the chip said
 

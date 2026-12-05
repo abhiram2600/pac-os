@@ -37,6 +37,7 @@
 #include <libkern/c++/OSBoolean.h>
 #include <IOKit/IOMemoryDescriptor.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
+#include <libkern/zlib.h>
 #include <IOKit/IOTimerEventSource.h>
 #include <IOKit/IOWorkLoop.h>
 #include <pexpert/pexpert.h>
@@ -2448,6 +2449,7 @@ stallion_mali_identify (void)
 #define kAttrCached    0ULL          // index 0: implementation-defined
 #define kAttrWriteAlloc 2ULL         // index 2
 #define kAttrShared    6ULL          // index 6: between coprocessor and host
+#define kAttrNonCacheable 5ULL       // index 5
 
 /* Where the tables live. One allocation, handed out a page at a time. */
 static IOBufferMemoryDescriptor *gTableMemory;
@@ -2463,6 +2465,50 @@ static uint64_t  gTopTablePhysical;
  * pool's plus an offset, rather than a separate lookup per page: the GPU
  * walks these by physical address and never sees our virtual ones.
  */
+/*
+ * Pages for the firmware itself, from a second contiguous pool. Kept apart
+ * from the tables so that running out of one is not silently an overrun of
+ * the other, and because the firmware wants a few hundred pages where the
+ * tables want a few dozen.
+ */
+static IOBufferMemoryDescriptor *gRegionMemory;
+static uint8_t *gRegions;
+static uint64_t gRegionsPhysical;
+static unsigned  gRegionsUsed;
+static unsigned  gRegionsCount;
+
+static uint8_t *
+stallion_pages_new (uint64_t pages, uint64_t *physical)
+{
+	if (gRegions == nullptr) {
+		gRegionsCount = 512;   // 2 MiB; the eight regions want 288 pages
+		gRegionMemory = IOBufferMemoryDescriptor::inTaskWithPhysicalMask (
+			kernel_task,
+			IOOptionBits (kIOMemoryPhysicallyContiguous) | IOOptionBits (kIODirectionInOut),
+			gRegionsCount * kMaliPageBytes, 0x0000fffffffff000ULL);
+		if (gRegionMemory == nullptr || gRegionMemory->prepare () != kIOReturnSuccess) {
+			OSSafeReleaseNULL (gRegionMemory);
+			return nullptr;
+		}
+		gRegions = (uint8_t *)gRegionMemory->getBytesNoCopy ();
+		IOByteCount length = 0;
+		gRegionsPhysical = gRegionMemory->getPhysicalSegment (0, &length, 0);
+		if (gRegions == nullptr || gRegionsPhysical == 0 ||
+		    length < (IOByteCount)gRegionsCount * kMaliPageBytes) {
+			return nullptr;
+		}
+	}
+	if (pages == 0 || gRegionsUsed + pages > gRegionsCount) {
+		return nullptr;
+	}
+
+	uint8_t *where = gRegions + (uint64_t)gRegionsUsed * kMaliPageBytes;
+
+	*physical = gRegionsPhysical + (uint64_t)gRegionsUsed * kMaliPageBytes;
+	gRegionsUsed += (unsigned)pages;
+	return where;
+}
+
 static uint64_t *
 stallion_table_new (uint64_t *physical)
 {
@@ -2704,6 +2750,318 @@ stallion_mali_address_space (void)
 }
 
 /*
+ * ---------------------------------------------------------------------------
+ * The firmware, found, unpacked, and put where it asks to be.
+ *
+ * It travels in the payload's addon -- the same file that carries the Metal
+ * plugin and the libexec shims -- as firmware/mali_csffw.bin. That was chosen
+ * over the two obvious alternatives for a reason each.
+ *
+ * Handing it over in the device tree's memory map, the way the root policies
+ * arrive, would mean a sixth hard-coded name in the loader, the device tree
+ * writer and the payload builder, all shared with every other board.
+ *
+ * Reading it from userspace, which an earlier note here proposed, cannot work
+ * at all: the coprocessor has to be running long before there is a filesystem,
+ * and nothing is gained by waiting. That note was wrong and this replaces it.
+ *
+ * The addon is already in memory and already wired for the session -- the
+ * block driver's native_ram_block_gpu_addon hands back a pointer and a length,
+ * and the pages are only returned to the VM under boot-payload-release=1,
+ * which this board does not pass. So the bytes are simply there.
+ */
+extern "C" int native_ram_block_gpu_addon (const uint8_t **, uint64_t *) __attribute__ ((weak_import));
+
+#define kAddonMagic "NGPUADD2"
+#define kFirmwarePath "firmware/mali_csffw.bin"
+
+/*
+ * zlib hands back no size when it frees, and IOFreeData wants one, so each
+ * block carries its own length in a header ahead of what zlib is given. The
+ * alternative -- not freeing, since this runs once at boot -- would leak the
+ * inflate window on every boot and there is no reason to.
+ */
+static void *
+stallion_addon_zalloc (void *, unsigned int items, unsigned int size)
+{
+	const vm_size_t bytes = (vm_size_t)items * size + 16;
+	uint8_t *block = (uint8_t *)IOMallocData (bytes);
+
+	if (block == nullptr) {
+		return nullptr;
+	}
+	*(vm_size_t *)block = bytes;
+	return block + 16;
+}
+
+static void
+stallion_addon_zfree (void *, void *address)
+{
+	if (address == nullptr) {
+		return;
+	}
+	uint8_t *block = (uint8_t *)address - 16;
+
+	IOFreeData (block, *(vm_size_t *)block);
+}
+
+/*
+ * One file out of the addon, inflated. The layout is the one
+ * scripts/make-addon.py writes: a magic, a count, a padding word, the whole
+ * file's length, then per entry a path length including its NUL, a mode, the
+ * unpacked and packed sizes, the path padded to eight, and the zlib stream
+ * padded to eight.
+ */
+static uint8_t *
+stallion_addon_find (const char *wanted, uint64_t *bytes)
+{
+	const uint8_t *addon = nullptr;
+	uint64_t total = 0;
+
+	if (native_ram_block_gpu_addon == nullptr ||
+	    !native_ram_block_gpu_addon (&addon, &total) || addon == nullptr) {
+		stallion_log_text ("gpu: there is no addon to read the firmware from");
+		return nullptr;
+	}
+	if (total < 24 || memcmp (addon, kAddonMagic, 8) != 0) {
+		stallion_log_text ("gpu: the addon does not begin like one");
+		return nullptr;
+	}
+
+	uint32_t count = 0;
+	uint64_t claimed = 0;
+	memcpy (&count, addon + 8, 4);
+	memcpy (&claimed, addon + 16, 8);
+	if (claimed != total) {
+		char line[160];
+
+		snprintf (line, sizeof (line), "gpu: the addon says %llu bytes and is %llu",
+		          (unsigned long long)claimed, (unsigned long long)total);
+		stallion_log_text (line);
+		return nullptr;
+	}
+
+	uint64_t at = 24;
+	for (uint32_t which = 0; which < count && at + 24 <= total; which++) {
+		uint32_t pathBytes = 0;
+		uint32_t mode = 0;
+		uint64_t size = 0;
+		uint64_t packed = 0;
+
+		memcpy (&pathBytes, addon + at, 4);
+		memcpy (&mode, addon + at + 4, 4);
+		memcpy (&size, addon + at + 8, 8);
+		memcpy (&packed, addon + at + 16, 8);
+
+		const uint64_t pathAt = at + 24;
+		const uint64_t streamAt = pathAt + ((pathBytes + 7) & ~7ULL);
+
+		if (streamAt + packed > total) {
+			stallion_log_text ("gpu: an addon entry runs past the end");
+			return nullptr;
+		}
+
+		const char *path = (const char *)(addon + pathAt);
+		if (pathBytes != 0 && path[pathBytes - 1] == '\0' && strcmp (path, wanted) == 0) {
+			uint8_t *data = (uint8_t *)IOMallocData ((vm_size_t)size);
+
+			if (data == nullptr) {
+				stallion_log_text ("gpu: no memory to unpack the firmware");
+				return nullptr;
+			}
+
+			z_stream stream;
+			bzero (&stream, sizeof (stream));
+			stream.zalloc = stallion_addon_zalloc;
+			stream.zfree = stallion_addon_zfree;
+			stream.next_in = (Bytef *)(uintptr_t)(addon + streamAt);
+			stream.avail_in = (uInt)packed;
+			stream.next_out = data;
+			stream.avail_out = (uInt)size;
+
+			if (inflateInit (&stream) != Z_OK) {
+				IOFreeData (data, (vm_size_t)size);
+				stallion_log_text ("gpu: the unpacker would not start");
+				return nullptr;
+			}
+			const int result = inflate (&stream, Z_FINISH);
+			const uint64_t produced = stream.total_out;
+			inflateEnd (&stream);
+
+			if (result != Z_STREAM_END || produced != size) {
+				IOFreeData (data, (vm_size_t)size);
+				stallion_log_text ("gpu: the firmware would not unpack");
+				return nullptr;
+			}
+			*bytes = size;
+			return data;
+		}
+		at = streamAt + ((packed + 7) & ~7ULL);
+	}
+
+	stallion_log_text ("gpu: the addon carries no firmware");
+	return nullptr;
+}
+
+/*
+ * The firmware image's own format, from csf/mali_kbase_csf_firmware.c: a magic
+ * at 0, a version at 4 and 5, and the end of the entry list at 0x10. Entries
+ * begin at 0x14, each with a type in the low byte of its first word and its
+ * size in the next.
+ */
+#define kFirmwareMagic 0xC3F13A6EU
+#define kEntryInterface 0
+
+/*
+ * The shared region: the one the coprocessor and we both write, and the only
+ * one whose host address is worth keeping. GLB_VERSION lives at its start, and
+ * reading a sensible version out of it is how the firmware says it is awake.
+ */
+static uint8_t *gShared;
+static uint64_t gSharedBytes;
+
+static bool
+stallion_firmware_load (const uint8_t *image, uint64_t bytes)
+{
+	char line[220];
+	uint32_t magic = 0;
+	uint32_t end = 0;
+
+	if (bytes < 0x14) {
+		stallion_log_text ("gpu: the firmware is too short to have a header");
+		return false;
+	}
+	memcpy (&magic, image, 4);
+	memcpy (&end, image + 0x10, 4);
+
+	if (magic != kFirmwareMagic || image[5] != 0 || image[4] != 3 || end > bytes) {
+		snprintf (line, sizeof (line),
+		          "gpu: the firmware header reads %#x version %u.%u end %#x of %#llx",
+		          magic, image[5], image[4], end, (unsigned long long)bytes);
+		stallion_log_text (line);
+		return false;
+	}
+
+	uint32_t hash = 0;
+	memcpy (&hash, image + 8, 4);
+	snprintf (line, sizeof (line), "gpu: firmware %#x, %llu bytes, entries to %#x",
+	          hash, (unsigned long long)bytes, end);
+	stallion_log_text (line);
+
+	unsigned mapped = 0;
+	unsigned skipped = 0;
+
+	for (uint32_t at = 0x14; at + 4 <= end;) {
+		uint32_t header = 0;
+		memcpy (&header, image + at, 4);
+
+		const unsigned type = header & 0xff;
+		const unsigned size = (header >> 8) & 0xff;
+
+		if (size < 4 || at + size > end) {
+			stallion_log_text ("gpu: a firmware entry has an impossible size");
+			return false;
+		}
+		if (type != kEntryInterface) {
+			at += size;
+			continue;
+		}
+		if (size < 4 + 20) {
+			stallion_log_text ("gpu: an interface entry is too short");
+			return false;
+		}
+
+		uint32_t flags = 0, from = 0, to = 0, fileFrom = 0, fileTo = 0;
+		memcpy (&flags, image + at + 4, 4);
+		memcpy (&from, image + at + 8, 4);
+		memcpy (&to, image + at + 12, 4);
+		memcpy (&fileFrom, image + at + 16, 4);
+		memcpy (&fileTo, image + at + 20, 4);
+
+		/*
+		 * Protected mode is declined, exactly as the driver declines it
+		 * when there is no protected memory allocator: parse it, say
+		 * nothing of it to the hardware, and carry on.
+		 */
+		if ((flags & (1U << 5)) != 0) {
+			skipped++;
+			at += size;
+			continue;
+		}
+		if (to < from || fileTo < fileFrom || fileTo > bytes) {
+			stallion_log_text ("gpu: an interface entry describes nothing sensible");
+			return false;
+		}
+
+		const uint64_t span = to - from;
+		uint64_t physical = 0;
+		uint8_t *where = stallion_pages_new (span / kMaliPageBytes, &physical);
+
+		if (where == nullptr) {
+			stallion_log_text ("gpu: out of memory for a firmware region");
+			return false;
+		}
+
+		/*
+		 * The file's bytes, then zeroes. A region without the zero flag
+		 * is only guaranteed as far as its file contents; the pool is
+		 * cleared on the way out either way, which costs nothing and
+		 * means a region never starts out holding whatever was there.
+		 */
+		const uint64_t carried = fileTo - fileFrom;
+		bzero (where, span);
+		if (carried != 0) {
+			memcpy (where, image + fileFrom, carried > span ? span : carried);
+		}
+
+		/* The permissions and cache attribute, as convert_mem_flags has them. */
+		uint64_t entry = kEntryAccess | kAteBottom;
+
+		if ((flags & 2) != 0) {
+			entry |= kEntryReadWrite;
+		} else if ((flags & 1) != 0) {
+			entry |= kEntryReadOnly;
+		}
+		if ((flags & 4) == 0) {
+			entry |= kEntryNoExecute;
+		}
+
+		if ((flags & (1U << 30)) != 0) {
+			gShared = where;
+			gSharedBytes = span;
+		}
+
+		const unsigned cache = (flags >> 3) & 3;
+		if (cache == 0) {
+			entry |= kAttrNonCacheable << 2;
+		} else if (cache == 1) {
+			entry |= kAttrCached << 2;
+		} else {
+			entry |= (kAttrShared << 2) | kShareBoth;
+		}
+
+		if (!stallion_mali_map (from, physical, span, entry & ~(kEntryAccess | kAteBottom))) {
+			return false;
+		}
+
+		snprintf (line, sizeof (line),
+		          "gpu: %08x-%08x %4llu pages from %#llx, file %08x-%08x, entry %#llx",
+		          from, to, (unsigned long long)(span / kMaliPageBytes),
+		          (unsigned long long)physical, fileFrom, fileTo,
+		          (unsigned long long)entry);
+		stallion_log_text (line);
+		mapped++;
+		at += size;
+	}
+
+	snprintf (line, sizeof (line),
+	          "gpu: %u regions mapped, %u declined, %u tables used of %u",
+	          mapped, skipped, gTablesUsed, gTablesCount);
+	stallion_log_text (line);
+	return mapped != 0;
+}
+
+/*
  * The level 2 cache, powered.
  *
  * This is why the coprocessor would not start. With the status register
@@ -2808,7 +3166,7 @@ stallion_mali_try_mcu (void)
 
 	stallion_mali_power_l2 ();
 
-	stallion_log_text ("gpu: letting the coprocessor go with only zeroes mapped");
+	stallion_log_text ("gpu: letting the coprocessor go");
 	*(gMali + 0x700 / 4) = 2;                  // MCU_CONTROL, auto
 
 	snprintf (line, sizeof (line), "gpu: MCU_CONTROL reads back %#x",
@@ -2831,9 +3189,33 @@ stallion_mali_try_mcu (void)
 	          (unsigned long long)stallion_mali_read64 (0x2438));
 	stallion_log_text (line);
 
-	// And held off again, so nothing is left running into zeroes.
-	*(gMali + 0x700 / 4) = 0;                  // MCU_CONTROL, disable
-	stallion_log_text ("gpu: the coprocessor is held off again");
+	/*
+	 * And what the firmware has to say for itself. The global interface
+	 * lives at the start of the shared region: a version, then the
+	 * features, then the addresses of the input and output blocks and how
+	 * many command stream groups the hardware has. A sensible version here
+	 * is the firmware answering, which is the end of P1.
+	 */
+	if (gShared != nullptr && gSharedBytes >= 0x18) {
+		const uint32_t *iface = (const uint32_t *)gShared;
+
+		snprintf (line, sizeof (line),
+		          "gpu: GLB_VERSION %#x features %#x input %#x output %#x groups %u stride %#x",
+		          iface[0], iface[1], iface[2], iface[3], iface[4], iface[5]);
+		stallion_log_text (line);
+	} else {
+		stallion_log_text ("gpu: there is no shared region to read");
+	}
+
+	/*
+	 * Left running if it came up, held off if it did not: a core sitting in
+	 * a fault with its interrupt unserviced has nothing to contribute to
+	 * the rest of the boot.
+	 */
+	if (status != 1) {
+		*(gMali + 0x700 / 4) = 0;          // MCU_CONTROL, disable
+		stallion_log_text ("gpu: the coprocessor is held off again");
+	}
 }
 
 /*
@@ -2850,21 +3232,15 @@ stallion_mali_prepare_address_space (void)
 		return;
 	}
 
-	uint64_t scratchPhysical = 0;
-	if (stallion_table_new (&scratchPhysical) == nullptr) {
-		stallion_log_text ("gpu: no page to map");
-		return;
-	}
-	if (!stallion_mali_map (0x00800000ULL, scratchPhysical, kMaliPageBytes,
-	                        (kAttrCached << 2) | kEntryReadWrite | kShareBoth)) {
-		return;
-	}
+	uint64_t bytes = 0;
+	uint8_t *image = stallion_addon_find (kFirmwarePath, &bytes);
 
-	char line[160];
-	snprintf (line, sizeof (line),
-	          "gpu: mapped one page at 0x800000 from %#llx, %u tables used",
-	          (unsigned long long)scratchPhysical, gTablesUsed);
-	stallion_log_text (line);
+	if (image == nullptr || !stallion_firmware_load (image, bytes)) {
+		stallion_log_text ("gpu: there is no firmware to run");
+	}
+	if (image != nullptr) {
+		IOFreeData (image, (vm_size_t)bytes);
+	}
 
 	stallion_mali_open_protection ();
 	stallion_mali_address_space ();
