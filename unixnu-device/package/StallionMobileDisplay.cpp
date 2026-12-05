@@ -2434,29 +2434,26 @@ stallion_mali_identify (void)
 	const unsigned paBits = (features >> 8) & 0xff;
 
 	/*
-	 * What MMU_FEATURES advertises, capped at 32 bits.
+	 * What MMU_FEATURES advertises, believed.
 	 *
-	 * The register says 40 physical address bits and the translation unit
-	 * may well emit them, but the bus underneath does not carry them. With
-	 * our tables at 0x88f391000 the GPU raised a bus fault -- GPU_FAULTSTATUS
-	 * exception 0x80, a read -- naming 0x88f39403f, a page of our own table
-	 * pool, while the protection unit reported no fault at all. The walk's
-	 * read was refused by the interconnect, not by permission.
+	 * An earlier version of this capped the mask at 32 bits, on the theory
+	 * that the bus could not carry the 40 bits the register claims -- the
+	 * GPU had raised a bus fault naming a page of our own table pool at
+	 * 0x88f39403f. The cap was wrong twice over. The allocation failed
+	 * outright ("no memory for page tables"), because **this phone has no
+	 * DRAM below 4 GB**: the firmware's own log places pages at 0x8F0000000
+	 * and the kernel log at 0x8858B4000, so memory begins somewhere around
+	 * 0x880000000 and 0x88f391000 is about 243 MB into it. An ordinary
+	 * address, and one Android reaches constantly.
 	 *
-	 * So the pools are allocated below 4 GB. They are small -- 64 pages of
-	 * tables and 512 for the firmware, under 2.5 MB together -- so there is
-	 * no cost to it, and a wider window can be established later by
-	 * experiment rather than by trusting a register that overstates what
-	 * the path can carry.
+	 * So the bus fault was never about the address being too high, and the
+	 * register is not overstating anything. It is read and believed.
 	 */
 	if (paBits >= 32 && paBits <= 48) {
 		gPhysicalMask = ((1ULL << paBits) - 1) & ~0xfffULL;
 	}
-	if (gPhysicalMask > 0x00000000fffff000ULL) {
-		gPhysicalMask = 0x00000000fffff000ULL;
-	}
 	snprintf (line, sizeof (line),
-	          "gpu: MMU_FEATURES %#x: %u virtual bits, %u physical, mask %#llx (capped)",
+	          "gpu: MMU_FEATURES %#x: %u virtual bits, %u physical, mask %#llx",
 	          features, features & 0xff, paBits, (unsigned long long)gPhysicalMask);
 	stallion_log_text (line);
 
@@ -2755,6 +2752,44 @@ stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t f
  * bit for all eight stream identifiers, and it is an ordinary 32-bit store:
  * this block is not the power unit and does not need the monitor.
  */
+/*
+ * The GPU's memory protection, opened through the monitor rather than by hand.
+ *
+ * The bus fault that stopped everything is almost certainly this: with no
+ * hypervisor present the stage 2 protection unit sits in its reset state,
+ * which refuses the GPU's accesses, and the refusal reaches the GPU as a bus
+ * error rather than as an entry in the unit's own non-secure fault registers
+ * -- which is why those read zero. Google's driver says as much by having a
+ * bypass for exactly this case.
+ *
+ * Writing that unit directly is what crashed Trusty, and it is not ours to
+ * write: Android runs it as a hypervisor-protected module. But the platform
+ * does not write it directly either when it wants protection changed. It asks
+ * the secure monitor, in pixel_gpu_power.c:
+ *
+ *     exynos_smc(SMC_PROTECTION_SET, 0, PROT_G3D, SMC_PROTECTION_ENABLE)
+ *
+ * Function 0x82002010, with the G3D protection identifier 12. That is the
+ * sanctioned interface, it is the one the secure side expects to be asked
+ * through, and it leaves the decision with the code that owns it. Asking it to
+ * disable protection for the GPU is a request EL3 is free to refuse, and its
+ * answer is logged either way.
+ */
+#define kSmcProtectionSet 0x82002010ULL
+#define kProtectionG3d    12ULL
+
+static void
+stallion_mali_ask_for_memory (void)
+{
+	const uint64_t answer = stallion_smc (kSmcProtectionSet, 0, kProtectionG3d, 0);
+	char line[160];
+
+	snprintf (line, sizeof (line),
+	          "gpu: the monitor answered %lld when asked to open the GPU's memory",
+	          (long long)answer);
+	stallion_log_text (line);
+}
+
 __attribute__ ((unused)) static bool
 stallion_mali_open_protection (void)
 {
@@ -3394,6 +3429,7 @@ stallion_mali_try_mcu (void)
 	          *(gMali + 0x2000 / 4), *(gMali + 0x20 / 4));
 	stallion_log_text (line);
 
+	stallion_mali_ask_for_memory ();
 	stallion_mali_power_l2 ();
 
 	/*

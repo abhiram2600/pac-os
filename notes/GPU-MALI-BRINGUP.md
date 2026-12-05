@@ -1153,3 +1153,44 @@ Two lessons, both already paid for:
   `GPU_FAULTSTATUS` and `GPU_FAULTADDRESS` sat unread through eight boots of
   increasingly elaborate theories about the MMU, and they named the faulting
   physical address on the first boot that asked.
+
+
+## This phone has no memory below 4 GB
+
+Capping the mask at 32 bits produced:
+
+    gpu: MMU_FEATURES 0x2830: 48 virtual bits, 40 physical, mask 0xfffff000 (capped)
+    gpu: no memory for page tables
+
+The allocation failed outright, and that corrects the conclusion of the
+previous section as well as the change. **DRAM on this phone does not start at
+zero.** Our own firmware log has been saying so all along -- it clears a page
+at `0x8F0000000` and looks for the kernel log at `0x8858B4000` -- so memory
+begins somewhere around `0x880000000`, and `0x88f391000` is roughly 243 MB
+into it. An entirely ordinary address, and one Android reaches constantly.
+
+So the bus fault was never about the address being too high, `MMU_FEATURES` was
+not overstating anything, and the cap was wrong in both directions at once: it
+answered a question that was not being asked, and it asked for memory that
+does not exist. The mask is read from the register and believed again.
+
+What remains is the bus fault itself, and the explanation that now fits every
+reading: with no hypervisor present the stage 2 protection unit sits in its
+reset state, which refuses the GPU's accesses, and the refusal arrives at the
+GPU as a **bus error** rather than as an entry in the unit's own non-secure
+fault registers -- which is exactly why those read zero while
+`GPU_FAULTSTATUS` reported a bus fault on our page table. Google's driver
+implies the same by carrying a bypass for precisely this case.
+
+Writing that unit directly is what crashed Trusty and is not ours to do.
+But the platform does not write it directly either when it wants protection
+changed -- it asks the secure monitor (`pixel_gpu_power.c`):
+
+    exynos_smc(SMC_PROTECTION_SET, 0, PROT_G3D, SMC_PROTECTION_ENABLE)
+
+Function **0x82002010**, protection identifier **12** for G3D. That is the
+sanctioned interface, the one the secure side expects to be asked through, and
+it leaves the decision with the code that owns it. Asking it to *disable*
+protection for the GPU is a request EL3 is free to refuse, and its answer is
+logged either way -- which is the difference between this and the bypass:
+last time we took the decision, this time we ask for it.
