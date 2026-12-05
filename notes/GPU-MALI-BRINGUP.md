@@ -1668,3 +1668,41 @@ power management coprocessor's tables, which nothing here sets. Asking for
 900 MHz at whatever voltage the bootloader happened to leave would be a guess
 with the phone's silicon as the stake, and the slowest level is the one that
 needs nothing. The GPU has to execute, not to be fast.
+
+
+## Where the hardware actually stands
+
+The multiplexer took the value and the loops stay locked:
+
+    gpu: the top multiplexer held 0x2, now 0x1
+    gpu: the loops hold 0xa0920303 and 0xa0c40403, stable yes and yes
+    gpu: after 3000 ms: mcu 0x1 GLB_VERSION 0 gpu irq 0x600 status 0x11 fault 0 at 0
+
+Everything that can be verified is verified, and it is worth setting out plainly
+because it is a great deal:
+
+| piece | state | evidence |
+|-------|-------|----------|
+| power domains, top and cores | up | status bits, the monitor answering 0 |
+| both phase-locked loops | locked at ~146 and ~147 MHz | stable bits set in PLL_CON3 |
+| top multiplexer | matched to that rate | reads 1, as the voltage LUT asks |
+| soft reset | completes | RESET_COMPLETED raised and cleared |
+| level 2 cache | on | READY matches PRESENT |
+| tiler and all seven shader cores | on | READY matches PRESENT, mask 0x1110055 |
+| level 2 slice hash | programmed | from the device tree; the bus fault went with it |
+| physical addressing | 40 bits, understood | MMU_FEATURES, and DRAM is at 0x880000000 |
+| page tables | correct | walked in software, before and after, every level |
+| firmware | delivered and mapped | seven regions at their own addresses, protected one declined |
+| address space 0 | programmed | transtab, transcfg 0x42000006, memattr all read back |
+| faults | none | GPU_FAULTSTATUS 0, protection unit 0 |
+
+And the coprocessor executes nothing. Not one word of its stack moves in three
+seconds, with `MCU_CONTROL` accepted and `MCU_STATUS` reading enabled.
+
+One deviation is being put back on principle rather than as another guess.
+`MCU_CONTROL` was changed from AUTO to ENABLE early on, when the core would not
+start and nothing was known about why; what was actually wrong then was that
+the cores had no clock. That is fixed, so the guess has outlived its reason,
+and the right value is the one `enable_mcu` writes -- AUTO, for the reason its
+comment gives, that on a reset out of protected mode the core will not reboot
+itself otherwise.

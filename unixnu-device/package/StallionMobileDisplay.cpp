@@ -3991,8 +3991,23 @@ stallion_mali_try_mcu (void)
 		stallion_log_text (clocks);
 	}
 
-	stallion_log_text ("gpu: letting the coprocessor go, with ENABLE rather than AUTO");
-	*(gMali + 0x700 / 4) = 1;                  // MCU_CONTROL, enable
+	/*
+	 * AUTO, which is what the driver writes.
+	 *
+	 * This was changed to ENABLE early on, as a guess, when the core would
+	 * not start and nothing was known about why. What was actually wrong
+	 * then was that the cores had no clock -- the loops were never
+	 * enabled -- and that is fixed. So the guess has outlived its reason,
+	 * and the right value is the one `enable_mcu` uses, for the reason its
+	 * comment gives: AUTO rather than ENABLE because on a reset out of
+	 * protected mode the core will not reboot itself otherwise.
+	 *
+	 * Putting it back is not another guess. It is restoring the driver's
+	 * own choice now that the condition which prompted the deviation is
+	 * gone.
+	 */
+	stallion_log_text ("gpu: letting the coprocessor go, with AUTO as the driver does");
+	*(gMali + 0x700 / 4) = 2;                  // MCU_CONTROL, auto
 
 	snprintf (line, sizeof (line), "gpu: MCU_CONTROL reads back %#x",
 	          *(gMali + 0x700 / 4));
