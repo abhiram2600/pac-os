@@ -1242,3 +1242,36 @@ the operation the owning software performs, narrowly scoped, and the code
 refuses to touch anything inside the read-only window rather than writing
 where writes are not accepted. The next boot's Trusty count is checked as
 carefully as the GPU's.
+
+
+## The entries were right and the unit had already decided
+
+    gpu: the page tables is in gigabyte 34: stream 0 held 0, now 0x6
+    gpu: the firmware is in gigabyte 34: stream 0 held 0x6, now 0x6
+    gpu: ... fault 0x6e000e80 at 0x88f39403f
+    trusty crashes: 0
+
+Three things established, and they are worth separating.
+
+- **The reset state really is no access.** The entry held **0**, which is
+  `MPT_PROT_NONE`, exactly as the header said it would. The diagnosis was
+  right.
+- **The write lands.** It reads back `0x6`, which is `MPT_PROT_RW` in the
+  one-gigabyte entry's protection field. The second call found 0x6 already
+  there, since both pools share gigabyte 34.
+- **And it is safe.** Trusty did not crash. Programming the unit narrowly is
+  not the same operation as switching its enforcement off, and the phone's
+  secure world agrees.
+
+The fault is unchanged, because granting a permission is not the same as
+having it noticed. **This unit caches its decisions**, and it had already
+decided to refuse that address. The hypervisor never changes an entry without
+following it with an invalidation (`hyp/s2mpu.c`, `__all_invalidation`): write
+INVALIDATE to `ALL_INVALIDATION` at 0x1000, start the synchronisation barrier
+at 0x102C, and wait. The waiting is not optional in either direction -- the
+driver's own comment is *"Must not access SFRs while S2MPU is busy
+invalidating"* -- so the status register at 0x68 is polled until neither the
+busy nor the invalidating bit remains.
+
+That is the whole of this change: the entries were already correct, and now
+the unit is told to re-read them.

@@ -2821,6 +2821,37 @@ stallion_mali_permit (uint64_t physical, uint64_t bytes, const char *what)
 		          what, gb, was, *(gS2mpu + kS2mpuL1Attr (0, gb) / 4));
 		stallion_log_text (line);
 	}
+
+	/*
+	 * And the unit told to forget what it decided before.
+	 *
+	 * Writing the entries was not enough on its own: the first attempt did
+	 * exactly that, the entry went from 0 to 0x6 -- proving both that the
+	 * reset state really is no-access and that the write lands -- and the
+	 * GPU still took a bus fault at the same address. This unit caches its
+	 * decisions, so a permission granted after a denial is not seen until
+	 * the cache is invalidated.
+	 *
+	 * The hypervisor's own sequence (hyp/s2mpu.c, __all_invalidation):
+	 * write INVALIDATE to ALL_INVALIDATION, start the synchronisation
+	 * barrier, and wait. The wait matters in both directions -- its
+	 * comment is "Must not access SFRs while S2MPU is busy invalidating"
+	 * -- so the status register is polled until neither the busy nor the
+	 * invalidating bit is set.
+	 */
+	*(gS2mpu + 0x1000 / 4) = 1;             // ALL_INVALIDATION
+	*(gS2mpu + 0x102c / 4) = 1;             // INVALIDATION_BARRIER_CMD
+
+	unsigned waited = 0;
+	while (waited < 10000 && (*(gS2mpu + 0x68 / 4) & 0x3) != 0) {   // STATUS
+		IODelay (10);
+		waited++;
+	}
+
+	snprintf (line, sizeof (line),
+	          "gpu: the protection unit invalidated in %u us, status %#x, barrier %#x",
+	          waited * 10, *(gS2mpu + 0x68 / 4), *(gS2mpu + 0x1030 / 4));
+	stallion_log_text (line);
 }
 
 /*
