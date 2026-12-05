@@ -2706,32 +2706,45 @@ stallion_mali_address_space (void)
 /*
  * The coprocessor, let go with nothing but zeroes in front of it.
  *
- * This is deliberately a throwaway experiment, and it is worth a boot because
- * it de-risks the expensive part. Delivering the firmware means a path from a
- * bundle in userspace, through the accelerator, into physically contiguous
- * memory, mapped as eight regions with the right attributes. That is a lot to
- * write before learning whether MCU_CONTROL does anything at all.
+ * The first version of this read the MMU's raw status after starting the core,
+ * saw bit 16 -- a bus fault on address space 0 -- and concluded that something
+ * downstream was refusing the GPU's memory. That conclusion was unearned.
  *
- * So: one page of zeroes is already mapped at 0x800000, where the firmware's
- * code region goes, and the coprocessor is told to start. It will execute
- * zeroes, which is nonsense, and the interesting part is how it fails:
+ * MMU_IRQ_RAWSTAT is sticky. It holds a bit until someone writes to
+ * MMU_IRQ_CLEAR, and nothing here ever had. So the bit could have been raised
+ * by the soft reset, or by the bootloader's own use of the GPU long before we
+ * touched it, and reading it once after an action says nothing about whether
+ * that action caused it. Bypassing the protection unit changed the bit not at
+ * all, which is what finally made the gap obvious.
  *
- *   MCU_STATUS leaving 0 means the core started -- MCU_CONTROL reaches it.
- *   An MMU fault, with an address, means the walk read our tables.
- *   Nothing at all means neither, and the firmware was not the problem.
- *
- * The coprocessor is a small core inside the GPU, so garbage should fault it
- * rather than the system. Behind its own boot argument even so, because it is
- * the first thing here that sets something running rather than reading or
- * writing a register.
+ * So now: read it, clear it, check it reads zero, and only then start the
+ * core. A bit that comes back is ours. A bit that does not was never ours.
+ * MCU_CONTROL is read back too, because a write that does not stick would
+ * look exactly like a core that will not start.
  */
 static void
 stallion_mali_try_mcu (void)
 {
 	char line[220];
+	static const char *const kStates[] = { "disabled", "enabled", "halted", "fatal" };
+
+	snprintf (line, sizeof (line), "gpu: before anything: mmu irq %#x gpu irq %#x mcu %#x",
+	          *(gMali + 0x2000 / 4), *(gMali + 0x20 / 4), *(gMali + 0x704 / 4));
+	stallion_log_text (line);
+
+	*(gMali + 0x2004 / 4) = 0xffffffff;        // MMU_IRQ_CLEAR, everything
+	*(gMali + 0x24 / 4) = 0xffffffff;          // GPU_IRQ_CLEAR, everything
+
+	snprintf (line, sizeof (line), "gpu: after clearing: mmu irq %#x gpu irq %#x",
+	          *(gMali + 0x2000 / 4), *(gMali + 0x20 / 4));
+	stallion_log_text (line);
 
 	stallion_log_text ("gpu: letting the coprocessor go with only zeroes mapped");
 	*(gMali + 0x700 / 4) = 2;                  // MCU_CONTROL, auto
+
+	snprintf (line, sizeof (line), "gpu: MCU_CONTROL reads back %#x",
+	          *(gMali + 0x700 / 4));
+	stallion_log_text (line);
 
 	uint32_t status = 0;
 	for (unsigned waited = 0; waited < 500; waited++) {
@@ -2741,8 +2754,6 @@ stallion_mali_try_mcu (void)
 		}
 		IODelay (1000);
 	}
-
-	static const char *const kStates[] = { "disabled", "enabled", "halted", "fatal" };
 
 	snprintf (line, sizeof (line),
 	          "gpu: mcu %#x (%s) gpu irq %#x mmu irq %#x fault %#x at %#llx extra %#llx",

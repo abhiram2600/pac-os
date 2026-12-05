@@ -430,6 +430,36 @@ What is left in P1 is the firmware: deliver it, map the eight regions it asks
 for, let the coprocessor go, and read `GLB_VERSION` out of the shared one.
 
 
+## A sticky status register, and a conclusion that was not earned
+
+Recorded because the mistake is more instructive than the fact.
+
+The MCU experiment reported `mmu irq 0x10000`, bit 16, which really is
+`MMU_BUS_ERROR(0)` -- a bus fault on address space 0, confirmed against
+`MMU_BUS_ERROR(n) (1UL << ((n) + MMU_PAGE_FAULT_FLAGS))`. From that I
+concluded the walk had read our tables and something downstream was refusing
+the physical access, identified the stage 2 protection unit as that something,
+bypassed it, and booted again.
+
+The bit did not move.
+
+`MMU_IRQ_RAWSTAT` is **sticky**: it holds a bit until someone writes
+`MMU_IRQ_CLEAR`, and nothing here ever had. The bit could have been raised by
+the soft reset, or by the bootloader's own use of the GPU long before we
+touched anything. Reading a sticky register once, after an action, and
+attributing the contents to that action is simply unsound -- and the bypass
+changing nothing is what made it obvious.
+
+The method, which should have been the method from the start: read it, clear
+it, read it again to confirm zero, *then* act, then read. A bit that comes
+back is ours. A bit that does not was never ours. `MCU_CONTROL` gets read back
+in the same boot, because a write that does not stick looks exactly like a
+core that will not start, and those want telling apart.
+
+So the protection unit section below stands as *what the unit is and how it is
+configured*, which is worth knowing and was correctly researched. It does not
+stand as the cause of anything yet.
+
 ## The stage 2 protection unit
 
 The throwaway MCU experiment paid for itself immediately. With one page of
@@ -463,7 +493,8 @@ store: this block is not the power unit and does not need the monitor.
 
 So bypassing it is not a workaround to feel bad about. It is the configuration
 this hardware is designed to run in when no hypervisor is present, which is
-our case exactly.
+our case exactly, and it is left in place for that reason.
 
-This also retires the last open question from the power section. The
-`need_smc` TrustZone restore was never the issue; the protection unit was.
+What it is *not*, on the evidence so far, is the cause of the bus fault: the
+fault bit was unchanged by the bypass, and that bit may well have predated
+everything we did. See the section above.
