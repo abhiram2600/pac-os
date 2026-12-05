@@ -208,3 +208,28 @@ untouched.
 | `stallion-factory/` | Factory images, for recovery. |
 | `UniXNU/`, `macOS-uke/`, `macOS-ForSheng/` | The loader and the Snapdragon macOS port, for steps 5 onward. |
 | `pac-os/device-tree.dts` | The phone's own device tree, decompiled. Answer hardware questions here first. |
+
+## The two generated tables disagree about the kernel's base
+
+Noticed while checking, after a build, that the generated tables still match
+the kernel. They do not match each other.
+
+`package/StallionClasses.h` holds addresses based at `0xfffffff0...`, and
+`package/StallionMetaClasses.h` holds the same classes based at
+`0xfffffe00...`. The low 32 bits are identical in both -- `AppleARMIODevice`
+is `...0cb10c00` either way -- so it is the base alone, and regenerating
+`StallionMetaClasses.h` from the kernelcache now on disk produces the
+`0xfffffff0` form, not the committed one.
+
+At most one base can be right, and yet both work today: classes are built
+from the first table and the display runs, while the repair loop walks the
+second, reads 216 non-zero words without faulting and repairs 3. Both ranges
+appear to be mapped, which is why nothing has complained.
+
+Not touched, on purpose. Changing a table that works, on a guess about which
+base is live, is how boots get spent. What would settle it is one log line
+printing `vm_kernel_slide` and the word actually found at one known class
+address under each base; until then the risk is only that a future
+regeneration silently changes the base under a table that currently works,
+and this note is here so that is recognised rather than debugged from
+scratch.
