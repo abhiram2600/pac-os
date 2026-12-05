@@ -2422,17 +2422,45 @@ stallion_mali_reset (void)
 	*(gMali + 0x24 / 4) = kResetCompleted;                      // GPU_IRQ_CLEAR
 	stallion_log_text ("gpu: reset, and answering");
 
-	/* And the slice hash put back, before the cache is powered with it. */
-	*(gMali + 0x2c0 / 4) = savedHash0;
-	*(gMali + 0x2c4 / 4) = savedHash1;
-	*(gMali + 0x2c8 / 4) = savedHash2;
-	*(gMali + 0x48 / 4) = savedL2Config;
+	/*
+	 * And the slice hash programmed, which is a step nobody here had taken.
+	 *
+	 * The first version of this saved the registers before the reset and
+	 * put them back after, on the theory that the reset was taking away
+	 * what the bootloader had set. The boot disproved that neatly: before
+	 * the reset they read 0, 0, 0 with L2_CONFIG at 0x140000, bit 24 clear.
+	 * Nothing had ever set them, so nothing was being lost.
+	 *
+	 * **kbase sets them**, from this phone's own device tree
+	 * (`zuma-gpu.dtsi`):
+	 *
+	 *     l2-hash-values = <0x0036DB6D 0x005B6DB6 0x0>;
+	 *
+	 * which is exactly what the running Android reports back as
+	 * "Overridden ASN_HASH[0..2]", with L2_CONFIG reading 0x01140000 --
+	 * our 0x140000 with bit 24, the slice hash enable, added.
+	 *
+	 * These decide how the level 2 cache spreads physical addresses across
+	 * its slices. Left at zero the hash sends every address to the same
+	 * place, and on an integration whose slices are not arranged that way
+	 * the result is a refused transaction: a bus fault on an ordinary read,
+	 * reported by the GPU and by nothing else.
+	 *
+	 * The values are the device tree's, not a guess, and the enable bit is
+	 * added to whatever the register already holds rather than replacing
+	 * it.
+	 */
+	*(gMali + 0x2c0 / 4) = 0x0036db6d;      // ASN_HASH_0, from the device tree
+	*(gMali + 0x2c4 / 4) = 0x005b6db6;      // ASN_HASH_1
+	*(gMali + 0x2c8 / 4) = 0x00000000;      // ASN_HASH_2
+	*(gMali + 0x48 / 4) = savedL2Config | (1u << 24);   // L2_CONFIG, hash enabled
 
 	snprintf (hash, sizeof (hash),
-	          "gpu: after the reset L2_CONFIG %#x, slice hash %#x %#x %#x",
+	          "gpu: slice hash set: L2_CONFIG %#x, hash %#x %#x %#x",
 	          *(gMali + 0x48 / 4), *(gMali + 0x2c0 / 4), *(gMali + 0x2c4 / 4),
 	          *(gMali + 0x2c8 / 4));
 	stallion_log_text (hash);
+	(void)savedHash0; (void)savedHash1; (void)savedHash2;
 
 	/*
 	 * And which bus protocol the GPU should speak, which nothing here had

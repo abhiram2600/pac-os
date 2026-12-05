@@ -1385,3 +1385,39 @@ Also corrected: the `COHERENCY_ENABLE` write is removed. `COHERENCY_FEATURES`
 read **0x1**, and that register is a bitmap of the modes the GPU supports, so
 mode 0 (ACE-lite) is the only one available and 31 was never a value it would
 accept. The register already held 0. That change was wrong and did nothing.
+
+
+## The slice hash was never set, not lost
+
+    gpu: before the reset L2_CONFIG 0x140000, slice hash 0 0 0
+    gpu: after the reset  L2_CONFIG 0x140000, slice hash 0 0 0
+
+The save-and-restore theory is disproved cleanly by its own measurement.
+Before the reset the hash registers read **0, 0, 0** and `L2_CONFIG` holds
+`0x140000` with bit 24 clear. Nothing had ever programmed them, so the reset
+was taking nothing away. The bootloader is not the source.
+
+**kbase is**, from this phone's own device tree -- `zuma-gpu.dtsi` line 24:
+
+    l2-hash-values = <0x0036DB6D 0x005B6DB6 0x0>;
+
+which is precisely what the running Android reports back as `Overridden
+ASN_HASH[0..2]`, with `L2_CONFIG` at `0x01140000`: our `0x140000` with bit 24,
+the slice hash enable, added. The driver reads the property, writes the three
+registers and sets the enable bit, and nothing in this driver ever has.
+
+Those registers decide how the level 2 cache spreads physical addresses across
+its slices. Left at zero the hash sends everything to one place, and on an
+integration whose slices are not arranged that way the transaction is refused
+-- a bus fault on an ordinary read, reported by the GPU and by nothing else.
+Which has been the single remaining symptom for a dozen boots.
+
+So they are programmed, with the device tree's values rather than a guess, and
+the enable bit is added to what the register already holds rather than
+replacing it.
+
+Worth noting how this was found, because it is the same lesson twice over: the
+values came from **the running system**, not from reasoning. The driver log
+named them, the device tree confirmed them, and our own registers showed the
+gap. Everything in the previous dozen boots was an attempt to deduce what one
+`dmesg` and one `grep` could state outright.
