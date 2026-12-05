@@ -1458,3 +1458,46 @@ not cleverness: reading `dmesg` on the running phone and grepping its device
 tree. The symptom was a GPU bus fault, and the cause was a device tree
 property this driver had never heard of. No amount of reasoning about MMU
 semantics would have produced `l2-hash-values`.
+
+
+## The tables are intact, so the fault report is not
+
+The post-attempt walk is byte-identical to the one before the release:
+
+    gpu: walking 0, level 0 table at 0x88f393000
+    gpu:   level 0 slot   0 ... holds 0x88f394403
+    gpu:   level 1 slot   0 ... holds 0x88f395403
+    gpu:   level 2 slot   0 ... holds 0x88f397403
+    gpu:   level 3 slot   0 ... holds 0x4000088f4734c3
+    gpu: mmu irq 0x10001, AS0 fault 0x7cd002e4 at 0 extra 0, status 0
+
+Valid before, valid after, nothing touched them. And the exception type has
+now been **0xC0, 0xC4 and 0xE4 on three boots of identical code**, with the
+fault address zero every time and `FAULTEXTRA` zero as well. That is the same
+signature this file identified once before and then forgot: a register that is
+not reporting a real access. The MMU fault bits are set; their detail is noise.
+
+So the position is clean, and better than it was:
+
+- The GPU **can** read our memory. `GPU_FAULTSTATUS` is 0, which it never was
+  before the slice hash went in.
+- The page tables are provably correct, before and after.
+- The coprocessor executes **nothing** -- not one word of its stack moves --
+  with `MCU_CONTROL` accepted and `MCU_STATUS` reading enabled.
+
+Eliminated for the MCU specifically, by boot or by reading: AUTO versus ENABLE,
+the doorbell, the halt bit, cache-before-tables ordering, both firmware
+revisions, interrupt masks, three-second waits, the protection unit, the
+coherency mode, the hardware quirks (`hw_quirks_gpu` is just `CSF_CONFIG` read
+back plus an index-driven-vertex-shading group size, which cannot gate a boot).
+
+What is left and untried is the core power. The driver powers the tiler
+alongside the level 2 when core power-off is suppressed, and leaves shader
+cores to the firmware only when `firmware_hctl_core_pwr` is clear -- this
+driver has powered neither. A coprocessor ought not to need shader cores to
+fetch its own first instruction, but that is an assumption, not a finding, and
+everything cheaper has been tried.
+
+The masks come from the hardware's own `PRESENT` registers rather than a
+guess, which matters here: the phone reports `Available core mask : 0x1110055`,
+which is not `0x7f` for seven cores but their physical arrangement.

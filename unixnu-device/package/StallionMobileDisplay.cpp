@@ -3797,6 +3797,43 @@ stallion_mali_try_mcu (void)
 	*(gMali + 0x28 / 4) = 0xffffffff;          // GPU_IRQ_MASK
 	*(gMali + 0x2008 / 4) = 0xffffffff;        // MMU_IRQ_MASK
 
+	/*
+	 * The tiler and the shader cores powered, which the host does on this
+	 * platform rather than leaving to the coprocessor.
+	 *
+	 * The driver's own state machine powers the tiler alongside the level 2
+	 * when core power-off is suppressed (`need_tiler_control`), and leaves
+	 * shader cores to the firmware only when `firmware_hctl_core_pwr` is
+	 * clear. Nothing here has powered either, and while a coprocessor ought
+	 * not to need shader cores to fetch its own first instruction, that is
+	 * an assumption rather than something established -- and everything
+	 * cheaper than this has been tried.
+	 *
+	 * The mask is the phone's own: the running Android reports
+	 * "Available core mask : 0x1110055", which is not 0x7f for seven cores
+	 * but the physical arrangement of them, and guessing it would have been
+	 * wrong.
+	 */
+	const uint64_t tilers = stallion_mali_read64 (0x110);   // TILER_PRESENT
+	const uint64_t shaders = stallion_mali_read64 (0x100);  // SHADER_PRESENT
+
+	stallion_mali_write64 (0x190, tilers);                  // TILER_PWRON
+	stallion_mali_write64 (0x180, shaders);                 // SHADER_PWRON
+
+	for (unsigned tries = 0; tries < 2000; tries++) {
+		if (stallion_mali_read64 (0x150) == tilers &&
+		    stallion_mali_read64 (0x140) == shaders) {      // TILER_READY, SHADER_READY
+			break;
+		}
+		IODelay (10);
+	}
+
+	snprintf (line, sizeof (line),
+	          "gpu: tilers present %#llx ready %#llx, shaders present %#llx ready %#llx",
+	          (unsigned long long)tilers, (unsigned long long)stallion_mali_read64 (0x150),
+	          (unsigned long long)shaders, (unsigned long long)stallion_mali_read64 (0x140));
+	stallion_log_text (line);
+
 	stallion_log_text ("gpu: letting the coprocessor go, with ENABLE rather than AUTO");
 	*(gMali + 0x700 / 4) = 1;                  // MCU_CONTROL, enable
 
