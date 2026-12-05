@@ -830,3 +830,40 @@ on `CLEAN_CACHES_COMPLETED` in the raw status rather than assuming it.
 
 `AS_PRESENT` and `MMU_IRQ_MASK` get logged in the same boot, because both are
 one read each and neither has ever been looked at.
+
+
+## The fault registers cannot be trusted, so stop reading them
+
+Invalidating what the bootloader left behind was right to do and did not help:
+
+    gpu: AS_PRESENT 0x4100412000000ff, MMU_IRQ_MASK 0
+    gpu: the caches are clean and the translations are thrown away
+    gpu: mcu 0x1 (enabled) ... mmu irq 0x1 fault 0x7cd002e4 at 0
+
+(`AS_PRESENT` is a 32-bit register and was read as 64 here, so the low word is
+the real answer: `0xff`, eight address spaces. The high half is whatever sits
+at 0x1c. Harmless, but the read is wrong and worth not repeating.)
+
+The important observation is about the evidence itself. Across these boots the
+exception type has alternated between `TRANSLATION_FAULT_0` and
+`ADDRESS_SIZE_FAULT_OUT0` **with no change in the code that could cause
+either**, the fault address has been 0 every single time, and the source
+identifier decodes to core type 7 where this architecture defines only six.
+Three independent signs that this is not a live description of an access.
+
+I have been reading those registers as ground truth for five boots and
+drawing a new theory from each reading. The theories were reasonable and all
+of them were wrong, because the input was not data.
+
+So the next boot asks a question the registers cannot answer and memory can.
+The whole shared region -- everything the coprocessor and the host have in
+common -- is copied before the core is released and compared word for word
+afterwards:
+
+- **If any word changed**, the firmware is executing, and the question
+  becomes where it stops.
+- **If not one word moved**, it never ran, and every theory about mappings,
+  coherency, attributes and caches has been beside the point from the start.
+
+That fork is the only thing worth knowing right now, and nothing established
+so far distinguishes its two sides.

@@ -3356,6 +3356,32 @@ stallion_mali_try_mcu (void)
 
 	stallion_mali_power_l2 ();
 
+	/*
+	 * A snapshot of everything the coprocessor and we share, taken before
+	 * it is let go.
+	 *
+	 * Every boot so far has been read through the fault registers, and they
+	 * cannot be trusted: the source identifier decodes to core type 7 when
+	 * this architecture defines only six, the fault address is always zero,
+	 * and the exception type has alternated between a translation fault and
+	 * an address size fault across boots with no change in the code that
+	 * could explain either. That is not a description of an access.
+	 *
+	 * So ask a question those registers cannot answer and memory can. If
+	 * any word of the shared region changes once the core is released, the
+	 * firmware is executing and the problem is where it gets stuck. If not
+	 * a single word moves, it never ran at all, and everything about
+	 * mappings and faults has been beside the point.
+	 */
+	uint8_t *before = nullptr;
+
+	if (gShared != nullptr && gSharedBytes != 0) {
+		before = (uint8_t *)IOMallocData ((vm_size_t)gSharedBytes);
+		if (before != nullptr) {
+			memcpy (before, gShared, gSharedBytes);
+		}
+	}
+
 	stallion_log_text ("gpu: letting the coprocessor go");
 	*(gMali + 0x700 / 4) = 2;                  // MCU_CONTROL, auto
 
@@ -3378,6 +3404,43 @@ stallion_mali_try_mcu (void)
 	          *(gMali + 0x241c / 4), (unsigned long long)stallion_mali_read64 (0x2420),
 	          (unsigned long long)stallion_mali_read64 (0x2438));
 	stallion_log_text (line);
+
+	/*
+	 * Whether anything moved.
+	 */
+	if (before != nullptr) {
+		unsigned changed = 0;
+		uint64_t firstAt = 0;
+		uint32_t wasThere = 0;
+		uint32_t isThere = 0;
+
+		for (uint64_t at = 0; at + 4 <= gSharedBytes; at += 4) {
+			uint32_t was = 0;
+			uint32_t is = 0;
+
+			memcpy (&was, before + at, 4);
+			memcpy (&is, gShared + at, 4);
+			if (was == is) {
+				continue;
+			}
+			if (changed++ == 0) {
+				firstAt = at;
+				wasThere = was;
+				isThere = is;
+			}
+		}
+		if (changed == 0) {
+			stallion_log_text ("gpu: not one word of the shared region changed -- "
+			                   "the coprocessor never ran");
+		} else {
+			snprintf (line, sizeof (line),
+			          "gpu: %u words of the shared region changed, first at %#llx: "
+			          "%08x became %08x -- the coprocessor is alive",
+			          changed, (unsigned long long)firstAt, wasThere, isThere);
+			stallion_log_text (line);
+		}
+		IOFreeData (before, (vm_size_t)gSharedBytes);
+	}
 
 	/*
 	 * And what the firmware has to say for itself. The global interface
