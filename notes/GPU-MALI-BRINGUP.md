@@ -573,3 +573,51 @@ So the whole chain is verified on hardware, each link by its own evidence:
 Nothing above the hardware is unknown any more, and nothing in the hardware is
 either. What is left in P1 is one thing only: put the firmware's eight regions
 at the addresses it asks for, and the core will have something to run.
+
+
+## The firmware is mapped, and the walk faults on its own output
+
+    gpu: firmware 0x2080000, 299008 bytes, entries to 0x318
+    gpu: 00400000-00410000   16 pages from 0x88f44f000, entry 0x400000000004c3
+    gpu: 00410000-00420000   16 pages from 0x88f45f000, entry 0x400000000004c3
+    gpu: 00000000-00010000   16 pages from 0x88f46f000, entry 0x400000000004c3
+    gpu: 00800000-00820000   32 pages from 0x88f47f000, entry 0x4c3
+    gpu: 02000000-02040000   64 pages from 0x88f49f000, entry 0x40000000000443
+    gpu: 01000000-01040000   64 pages from 0x88f4df000, entry 0x400000000004c3
+    gpu: 04000000-04010000   16 pages from 0x88f51f000, entry 0x4000000000065b
+    gpu: 7 regions mapped, 1 declined, 9 tables used of 64
+
+Everything on the delivery side works. The addon carried the firmware, the
+kernel found and unpacked it, the header parsed, all seven usable regions were
+mapped at the virtual addresses the image asks for, and the protected one was
+declined exactly as the driver declines it. The code region is the only one
+without the no-execute bit, which is right, and the shared region is the only
+one with the shareable bits and attribute index 6, which is also right.
+
+The interface block even reads back partly populated:
+
+    gpu: GLB_VERSION 0 features 0 input 0x4002000 output 0x4006000 groups 8 stride 0xa0
+
+Those last four are the image's own static contents -- the input and output
+blocks at 0x4002000 and 0x4006000, eight command stream groups of 0xa0 stride
+-- copied in with the region. `GLB_VERSION` staying 0 is the firmware not yet
+having written anything, which fits the fault:
+
+    gpu: mcu 0x1 (enabled) ... mmu irq 0x1 fault 0x7cd002e4 at 0
+
+Exception `0xe4` is `AS_FAULTSTATUS_EXCEPTION_TYPE_ADDRESS_SIZE_FAULT_OUT0`:
+not a missing translation this time, but one whose **output** address is
+outside what the unit may emit. Our pages are at `0x88f...`, above 32 GB, and
+nothing told the allocator that mattered.
+
+`AS_TRANSCFG` has no field for it -- its only fields are the mode, the page
+table walker's memory attribute and shareability, and read-allocate. The limit
+is the hardware's, and it is reported: **`MMU_FEATURES` at offset 0x14, virtual
+address bits in the low byte and physical address bits in the next**, which is
+how `kbase_gpuprops` reads it.
+
+So the allocator now takes its mask from that register instead of assuming 48
+bits. This is a good failure to have had cheaply: a physical mask that is too
+generous does not fail at allocation time, where it would be obvious, but
+hundreds of microseconds later as a fault on an address that looks perfectly
+reasonable in the log.

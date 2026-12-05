@@ -2144,6 +2144,14 @@ static volatile uint32_t *gMali;
 static volatile uint32_t *gS2mpu;
 
 /*
+ * How wide a physical address this GPU's MMU can emit, as a mask for the
+ * allocator. Not a guess: MMU_FEATURES reports it, and getting it wrong is not
+ * a refused allocation but a translation that faults with
+ * ADDRESS_SIZE_FAULT_OUT0 long afterwards, which is how this was found.
+ */
+static uint64_t gPhysicalMask = 0x0000fffffffff000ULL;
+
+/*
  * A call to the secure monitor.
  *
  * This is not optional and it is not a detail. The power management unit at
@@ -2393,6 +2401,22 @@ stallion_mali_identify (void)
 	}
 
 	/*
+	 * What the MMU can address, which decides where our page tables and the
+	 * firmware's pages are allowed to live. VA bits in the low byte, PA bits
+	 * in the next, read exactly the way gpuprops reads them.
+	 */
+	const uint32_t features = *(gMali + 0x14 / 4);
+	const unsigned paBits = (features >> 8) & 0xff;
+
+	if (paBits >= 32 && paBits <= 48) {
+		gPhysicalMask = ((1ULL << paBits) - 1) & ~0xfffULL;
+	}
+	snprintf (line, sizeof (line),
+	          "gpu: MMU_FEATURES %#x: %u virtual bits, %u physical, mask %#llx",
+	          features, features & 0xff, paBits, (unsigned long long)gPhysicalMask);
+	stallion_log_text (line);
+
+	/*
 	 * The packing Arm has used since Bifrost: an architecture in the top
 	 * three nibbles, then the product, then a version whose exact split
 	 * between minor and status this tree's headers do not define -- the
@@ -2485,7 +2509,7 @@ stallion_pages_new (uint64_t pages, uint64_t *physical)
 		gRegionMemory = IOBufferMemoryDescriptor::inTaskWithPhysicalMask (
 			kernel_task,
 			IOOptionBits (kIOMemoryPhysicallyContiguous) | IOOptionBits (kIODirectionInOut),
-			gRegionsCount * kMaliPageBytes, 0x0000fffffffff000ULL);
+			gRegionsCount * kMaliPageBytes, gPhysicalMask);
 		if (gRegionMemory == nullptr || gRegionMemory->prepare () != kIOReturnSuccess) {
 			OSSafeReleaseNULL (gRegionMemory);
 			return nullptr;
@@ -2539,7 +2563,7 @@ stallion_tables_begin (unsigned pages)
 	gTableMemory = IOBufferMemoryDescriptor::inTaskWithPhysicalMask (
 		kernel_task,
 		IOOptionBits (kIOMemoryPhysicallyContiguous) | IOOptionBits (kIODirectionInOut),
-		pages * kMaliPageBytes, 0x0000fffffffff000ULL);
+		pages * kMaliPageBytes, gPhysicalMask);
 	if (gTableMemory == nullptr) {
 		stallion_log_text ("gpu: no memory for page tables");
 		return false;
