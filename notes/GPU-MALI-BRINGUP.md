@@ -287,7 +287,7 @@ can wait on. That is the end of P1.
    completes.
 3. The firmware blob onto the phone. See below: it rides in the Metal plugin's
    bundle and is handed down from userspace, which needs no new plumbing.
-4. Page tables and AS0, the eight regions mapped.
+4. Page tables and AS0. Done -- see below. The eight regions still to map.
 5. `MCU_CONTROL = AUTO`, and read `GLB_VERSION` out of the shared region. That read
    returning a sensible version is the moment the GPU is alive.
 6. `GLB_REQ`/`GLB_ACK` round trip. One group, one queue, one fence.
@@ -400,3 +400,31 @@ survives the reset. Step 1 -- a 32-bit read of `AS0_STATUS` at 0x2428 --
 printed and returned. Step 2 -- a 64-bit read of `AS0_TRANSTAB` at 0x2400 --
 printed and never came back. One boot, and the difference between the two
 accesses was the width and nothing else.
+
+
+## Address space 0, programmed
+
+    gpu: 64 pages of page table at 0x88f37f000, level 0 at 0x88f37f000
+    gpu: mapped one page at 0x800000 from 0x88f380000, 5 tables used
+    gpu: address space 0 before: transtab 0 transcfg 0x1 status 0
+    gpu: address space 0 after: transtab 0x88f37f000 transcfg 0x6 memattr 0x84c8d888d8f88
+    gpu: status 0 fault 0 at 0 extra 0
+
+Three independent confirmations in there, which is more than the test was
+designed to give:
+
+- `transcfg` read `0x1` before we touched it. That is
+  `AS_TRANSCFG_MODE_UNMAPPED`, precisely how the Linux driver leaves an
+  address space it is not using. Reading the value the driver would have left
+  means the offset is right, the mode field is where we think it is, and the
+  encoding matches -- none of which the write alone would have proven.
+- `memattr` read back as `0x00084c8d888d8f88`, bit for bit the word computed
+  in this file from the driver's six nested macros across three headers.
+- `status` is 0 and all three fault registers are 0: the unit took the update
+  command, went idle, and nothing faulted.
+
+Five tables for one mapped page is also exactly right -- one table per level,
+plus the page -- so the walk-and-create path builds what it should.
+
+What is left in P1 is the firmware: deliver it, map the eight regions it asks
+for, let the coprocessor go, and read `GLB_VERSION` out of the shared one.
