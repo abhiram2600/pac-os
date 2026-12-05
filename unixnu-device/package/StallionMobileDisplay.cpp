@@ -2663,6 +2663,59 @@ stallion_mali_address_space (void)
 }
 
 /*
+ * The coprocessor, let go with nothing but zeroes in front of it.
+ *
+ * This is deliberately a throwaway experiment, and it is worth a boot because
+ * it de-risks the expensive part. Delivering the firmware means a path from a
+ * bundle in userspace, through the accelerator, into physically contiguous
+ * memory, mapped as eight regions with the right attributes. That is a lot to
+ * write before learning whether MCU_CONTROL does anything at all.
+ *
+ * So: one page of zeroes is already mapped at 0x800000, where the firmware's
+ * code region goes, and the coprocessor is told to start. It will execute
+ * zeroes, which is nonsense, and the interesting part is how it fails:
+ *
+ *   MCU_STATUS leaving 0 means the core started -- MCU_CONTROL reaches it.
+ *   An MMU fault, with an address, means the walk read our tables.
+ *   Nothing at all means neither, and the firmware was not the problem.
+ *
+ * The coprocessor is a small core inside the GPU, so garbage should fault it
+ * rather than the system. Behind its own boot argument even so, because it is
+ * the first thing here that sets something running rather than reading or
+ * writing a register.
+ */
+static void
+stallion_mali_try_mcu (void)
+{
+	char line[220];
+
+	stallion_log_text ("gpu: letting the coprocessor go with only zeroes mapped");
+	*(gMali + 0x700 / 4) = 2;                  // MCU_CONTROL, auto
+
+	uint32_t status = 0;
+	for (unsigned waited = 0; waited < 500; waited++) {
+		status = *(gMali + 0x704 / 4);     // MCU_STATUS
+		if (status != 0) {
+			break;
+		}
+		IODelay (1000);
+	}
+
+	static const char *const kStates[] = { "disabled", "enabled", "halted", "fatal" };
+
+	snprintf (line, sizeof (line),
+	          "gpu: mcu %#x (%s) gpu irq %#x mmu irq %#x fault %#x at %#llx extra %#llx",
+	          status, kStates[status & 3], *(gMali + 0x20 / 4), *(gMali + 0x2000 / 4),
+	          *(gMali + 0x241c / 4), (unsigned long long)stallion_mali_read64 (0x2420),
+	          (unsigned long long)stallion_mali_read64 (0x2438));
+	stallion_log_text (line);
+
+	// And held off again, so nothing is left running into zeroes.
+	*(gMali + 0x700 / 4) = 0;                  // MCU_CONTROL, disable
+	stallion_log_text ("gpu: the coprocessor is held off again");
+}
+
+/*
  * What can be done before the firmware exists: build the tables, map one
  * page of our own at the address the firmware's code region will occupy, and
  * hand the lot to the unit. If the registers take the values and the space
@@ -2693,6 +2746,11 @@ stallion_mali_prepare_address_space (void)
 	stallion_log_text (line);
 
 	stallion_mali_address_space ();
+
+	uint32_t loose = 0;
+	if (PE_parse_boot_argn ("gpu-mcu", &loose, sizeof (loose)) && loose != 0) {
+		stallion_mali_try_mcu ();
+	}
 }
 
 void

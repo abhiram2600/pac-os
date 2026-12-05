@@ -229,7 +229,7 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # bundle an accelerator names in MetalPluginName -- and
 # /private/var/ngpu/daemons over /System/Library/LaunchDaemons. Only with
 # this argument, and it records a status rather than panicking.
-                "gpu-addon=1", "gpu-power=1"]
+                "gpu-addon=1", "gpu-power=1", "gpu-mcu=1"]
 
 # The signed root policy headers the payload carries to the kernel.
 #
