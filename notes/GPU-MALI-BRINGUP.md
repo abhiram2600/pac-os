@@ -1501,3 +1501,36 @@ everything cheaper has been tried.
 The masks come from the hardware's own `PRESENT` registers rather than a
 guess, which matters here: the phone reports `Available core mask : 0x1110055`,
 which is not `0x7f` for seven cores but their physical arrangement.
+
+
+## Everything is powered and nothing executes, so: the clock
+
+    gpu: tilers present 0x1 ready 0x1, shaders present 0x1110055 ready 0x1110055
+    gpu: after 3000 ms: mcu 0x1 GLB_VERSION 0 gpu irq 0x600 status 0x11 fault 0 at 0
+    gpu: the writable region is untouched too -- not one instruction was executed
+
+The tiler and all seven shader cores power up and report ready, with the mask
+matching the one Android reports exactly. So the entire GPU is powered, its
+memory is reachable, its tables are correct, and it raises no faults -- and the
+coprocessor still executes nothing.
+
+That combination is itself the clue, and it has been in front of me for several
+boots. **Register reads work. Memory reads work. Nothing executes.** Registers
+and the bus interface live on different clocks from the cores. A core with no
+clock answers nothing, faults on nothing, and reports whatever its status
+register was left holding -- which is precisely the shape of everything
+observed.
+
+The power sequence enabled two phase-locked loops and selected them in four
+multiplexers, because that is what the PMU table does. It never established a
+**frequency**. On this SoC the GPU's frequency is set by the power management
+coprocessor through cal-if, and the running Android's `clock_info` reports
+150 MHz to 940 MHz; this driver has never spoken to that coprocessor at all.
+Nothing in the fourteen operations transcribed from `flexpmu_cal_local_zuma.h`
+does either -- that table powers a domain, it does not clock it.
+
+So the next boot reads before it writes: both loops' control words, the three
+internal multiplexers, the four user multiplexers and all six dividers. If the
+loops are unlocked or a divider leaves the core at nothing, that is the answer
+and the remaining work is the clock. If they all look sane, the clock is ruled
+out for the price of one boot and nothing was broken to find out.

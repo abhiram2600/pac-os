@@ -3834,6 +3834,51 @@ stallion_mali_try_mcu (void)
 	          (unsigned long long)shaders, (unsigned long long)stallion_mali_read64 (0x140));
 	stallion_log_text (line);
 
+	/*
+	 * What clock the GPU is actually running on, which nothing here has
+	 * ever asked.
+	 *
+	 * This is where the symptom points. Register reads work, memory reads
+	 * work, every power domain and core reports ready, and nothing
+	 * executes. Registers and the bus live on different clocks from the
+	 * cores: a core with no clock answers nothing and faults on nothing,
+	 * which is exactly what we have.
+	 *
+	 * The power sequence enabled the two phase-locked loops and selected
+	 * them in four multiplexers, because that is what the PMU table does.
+	 * It never established a *frequency*. On this SoC the GPU's frequency
+	 * is set by the power management coprocessor through cal-if, and the
+	 * running Android reports 150 to 940 MHz through its clock_info; this
+	 * driver has never spoken to that coprocessor at all.
+	 *
+	 * So before writing any of it: read the loops and the dividers and say
+	 * what they hold. If the loops are unlocked or the dividers leave the
+	 * core at nothing, that is the answer and the work is the clock. If
+	 * they look sane, the clock is not it and this rules it out cheaply.
+	 */
+	{
+		char clocks[220];
+
+		snprintf (clocks, sizeof (clocks),
+		          "gpu: PLL_G3D con0 %#x con1 %#x, L2 con0 %#x con1 %#x",
+		          *(gCmu + 0x0100 / 4), *(gCmu + 0x0104 / 4),
+		          *(gCmu + 0x0180 / 4), *(gCmu + 0x0184 / 4));
+		stallion_log_text (clocks);
+
+		snprintf (clocks, sizeof (clocks),
+		          "gpu: muxes %#x %#x %#x, users %#x %#x %#x %#x",
+		          *(gCmu + 0x1000 / 4), *(gCmu + 0x1004 / 4), *(gCmu + 0x1008 / 4),
+		          *(gCmu + 0x0630 / 4), *(gCmu + 0x0640 / 4),
+		          *(gCmu + 0x0650 / 4), *(gCmu + 0x0660 / 4));
+		stallion_log_text (clocks);
+
+		snprintf (clocks, sizeof (clocks),
+		          "gpu: dividers %#x %#x %#x %#x %#x %#x",
+		          *(gCmu + 0x1800 / 4), *(gCmu + 0x1804 / 4), *(gCmu + 0x1808 / 4),
+		          *(gCmu + 0x180c / 4), *(gCmu + 0x1810 / 4), *(gCmu + 0x1814 / 4));
+		stallion_log_text (clocks);
+	}
+
 	stallion_log_text ("gpu: letting the coprocessor go, with ENABLE rather than AUTO");
 	*(gMali + 0x700 / 4) = 1;                  // MCU_CONTROL, enable
 
