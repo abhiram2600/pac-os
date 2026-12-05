@@ -3589,6 +3589,53 @@ stallion_mali_try_mcu (void)
 	          *(gMali + 0x3c / 4), (unsigned long long)stallion_mali_read64 (0x40));
 	stallion_log_text (line);
 
+	/*
+	 * And what the protection unit thinks, which is the one party never
+	 * asked.
+	 *
+	 * If it is refusing the GPU's accesses then the page table walk itself
+	 * never completes, the coprocessor never receives an instruction, and
+	 * nothing executes -- which is exactly the state observed. It was
+	 * suspected early, bypassed, and the bypass crashed the secure world,
+	 * so the bypass was withdrawn. But withdrawing it settled only that
+	 * switching protection off is not allowed here; it never established
+	 * that the unit is innocent.
+	 *
+	 * These are reads. Nothing is written to this block -- that is what
+	 * upset Trusty -- and its own fault registers will say plainly whether
+	 * it has been turning our accesses away: a status bit per stream
+	 * identifier, with the refused physical address and a reason beside it.
+	 */
+	if (gS2mpu == nullptr) {
+		gS2mpu = stallion_map_registers (kStallionS2mpu, 0x10000);
+	}
+	if (gS2mpu != nullptr) {
+		const uint32_t faulted = *(gS2mpu + 0x2000 / 4);   // FAULT_STATUS
+
+		snprintf (line, sizeof (line), "gpu: the protection unit's fault status is %#x",
+		          faulted);
+		stallion_log_text (line);
+
+		for (unsigned vid = 0; vid < 8; vid++) {
+			if ((faulted & (1u << vid)) == 0) {
+				continue;
+			}
+
+			const uint32_t low = *(gS2mpu + (0x2004 + vid * 0x20) / 4);
+			const uint32_t high = *(gS2mpu + (0x2008 + vid * 0x20) / 4);
+			const uint32_t info = *(gS2mpu + (0x2010 + vid * 0x20) / 4);
+			static const char *const kWhy[] = {
+				"none", "table walk", "permission", "three",
+				"context", "five", "six", "seven" };
+
+			snprintf (line, sizeof (line),
+			          "gpu:   stream %u refused %08x%08x, %s, %s, info %#x",
+			          vid, high, low, (info & (1u << 20)) ? "write" : "read",
+			          kWhy[(info >> 21) & 7], info);
+			stallion_log_text (line);
+		}
+	}
+
 	snprintf (line, sizeof (line),
 	          "gpu: mcu %#x (%s) gpu irq %#x mmu irq %#x fault %#x at %#llx extra %#llx",
 	          status, kStates[status & 3], *(gMali + 0x20 / 4), *(gMali + 0x2000 / 4),

@@ -1077,3 +1077,39 @@ One changed word in the writable region means the core executed and the
 problem is what it does next. None means not a single instruction ran, with a
 valid vector table in correctly mapped memory, and the cause is in the release
 rather than anywhere this file has looked so far.
+
+
+## Not one instruction
+
+    gpu: after 3000 ms: mcu 0x1 GLB_VERSION 0 gpu irq 0x600 status 0x11 fault 0 at 0
+    gpu: not one word of the shared region changed
+    gpu: the writable region is untouched too -- not one instruction was executed
+
+The stack is written by the first instruction a Cortex-M executes, and in
+three seconds not a byte of it moved. No `MCU_STATUS` transition was logged
+either, so the core did not boot, fault and retry; it simply never started.
+
+Which reopens the question I closed too early. If the stage 2 protection unit
+is refusing the GPU's accesses to DRAM, then the **page table walk itself**
+never completes, the coprocessor never receives an instruction, and nothing
+executes -- precisely the state observed, and consistent with every other
+reading including the fault registers never being populated with anything
+sensible.
+
+I suspected that unit early, bypassed it, and the bypass crashed the secure
+world, so I withdrew the bypass and wrote that it "has not been shown to have
+caused anything". That was the right thing to withdraw and the wrong
+conclusion to draw. Withdrawing it established that *switching protection off
+is not allowed here*. It never established that the unit is innocent, and I
+should not have let the two run together.
+
+So ask the unit. It keeps its own fault registers -- a status bit per stream
+identifier at 0x2000, with the refused physical address and a reason beside
+each -- and reading them involves **no writes to that block at all**, which is
+what upset Trusty. If it has been turning our accesses away it will say so,
+with the address.
+
+If it has, the fix is not the bypass but giving it tables that permit the
+pages we allocated, which is real work and the right kind. If it has not, the
+unit is cleared on evidence this time rather than by assumption, and the cause
+is elsewhere.
