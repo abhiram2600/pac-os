@@ -36,6 +36,7 @@
 #include <libkern/c++/OSNumber.h>
 #include <libkern/c++/OSBoolean.h>
 #include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IOTimerEventSource.h>
 #include <IOKit/IOWorkLoop.h>
 #include <pexpert/pexpert.h>
@@ -2403,6 +2404,248 @@ stallion_mali_identify (void)
 	stallion_mali_reset ();
 }
 
+/*
+ * ---------------------------------------------------------------------------
+ * The GPU's own address space.
+ *
+ * The coprocessor inside the GPU does not see physical memory. It runs behind
+ * the GPU's MMU, in address space 0, and every byte of its firmware has to be
+ * mapped at the virtual address the firmware image asks for before it can be
+ * let go. So page tables come before the firmware, and this is them.
+ *
+ * The format is Arm's long-descriptor format, which the driver calls
+ * aarch64_4k: four levels, a 4 KB granule, 512 entries of eight bytes in each
+ * table, so one page per table. Levels are numbered 0 to 3 and the bottom is
+ * 3. notes/GPU-MALI-BRINGUP.md has the entry layout and where every field
+ * came from.
+ *
+ * Nothing here is observable on its own -- no fault can happen until
+ * something walks these tables -- which is exactly why it is written and
+ * tested before the firmware rather than with it. What one boot can say is
+ * that the tables were allocated, that their physical addresses are sane, and
+ * that the address space registers took the values and report themselves
+ * idle afterwards.
+ */
+
+#define kMaliPageBytes   4096ULL
+#define kMaliTableSlots  512
+#define kMaliBottomLevel 3
+
+/* The entry bits, from mmu/mali_kbase_mmu_mode_aarch64.c. */
+#define kAteBottom     3ULL          // a page, at level 3
+#define kAteAbove      1ULL          // a block, at levels 0 to 2
+#define kTableEntry    3ULL          // a table descriptor, at any level
+#define kEntryAccess   (1ULL << 10)  // the access flag, set on everything live
+#define kEntryReadWrite (1ULL << 6)
+#define kEntryReadOnly  (3ULL << 6)
+#define kEntryNoExecute (1ULL << 54)
+#define kShareBoth     (2ULL << 8)
+
+/* The eight cache attributes, computed in the notes from the driver's own. */
+#define kMaliMemAttr   0x00084c8d888d8f88ULL
+#define kAttrCached    0ULL          // index 0: implementation-defined
+#define kAttrWriteAlloc 2ULL         // index 2
+#define kAttrShared    6ULL          // index 6: between coprocessor and host
+
+/* Where the tables live. One allocation, handed out a page at a time. */
+static IOBufferMemoryDescriptor *gTableMemory;
+static uint8_t  *gTables;
+static uint64_t  gTablesPhysical;
+static unsigned  gTablesUsed;
+static unsigned  gTablesCount;
+static uint64_t  gTopTablePhysical;
+
+/*
+ * One page of table, zeroed, with its physical address. The whole pool is
+ * allocated physically contiguous so that a page's physical address is the
+ * pool's plus an offset, rather than a separate lookup per page: the GPU
+ * walks these by physical address and never sees our virtual ones.
+ */
+static uint64_t *
+stallion_table_new (uint64_t *physical)
+{
+	if (gTablesUsed >= gTablesCount) {
+		return nullptr;
+	}
+
+	uint64_t *table = (uint64_t *)(gTables + gTablesUsed * kMaliPageBytes);
+
+	*physical = gTablesPhysical + gTablesUsed * kMaliPageBytes;
+	gTablesUsed++;
+	bzero (table, kMaliPageBytes);
+	return table;
+}
+
+static bool
+stallion_tables_begin (unsigned pages)
+{
+	if (gTables != nullptr) {
+		return true;
+	}
+
+	/*
+	 * Physically contiguous, and below the 48-bit mark the entries can
+	 * describe. The mask is what inTaskWithPhysicalMask takes: addresses
+	 * are acceptable when they have no bits outside it.
+	 */
+	gTableMemory = IOBufferMemoryDescriptor::inTaskWithPhysicalMask (
+		kernel_task,
+		IOOptionBits (kIOMemoryPhysicallyContiguous) | IOOptionBits (kIODirectionInOut),
+		pages * kMaliPageBytes, 0x0000fffffffff000ULL);
+	if (gTableMemory == nullptr) {
+		stallion_log_text ("gpu: no memory for page tables");
+		return false;
+	}
+	if (gTableMemory->prepare () != kIOReturnSuccess) {
+		stallion_log_text ("gpu: the page table memory would not be prepared");
+		OSSafeReleaseNULL (gTableMemory);
+		return false;
+	}
+
+	gTables = (uint8_t *)gTableMemory->getBytesNoCopy ();
+	IOByteCount length = 0;
+	gTablesPhysical = gTableMemory->getPhysicalSegment (0, &length, 0);
+	gTablesCount = pages;
+	gTablesUsed = 0;
+
+	if (gTables == nullptr || gTablesPhysical == 0 || length < pages * kMaliPageBytes) {
+		char line[180];
+
+		snprintf (line, sizeof (line),
+		          "gpu: the page table pool is not usable: %p at %#llx for %llu of %llu",
+		          gTables, (unsigned long long)gTablesPhysical,
+		          (unsigned long long)length, (unsigned long long)(pages * kMaliPageBytes));
+		stallion_log_text (line);
+		return false;
+	}
+
+	uint64_t top = 0;
+	if (stallion_table_new (&top) == nullptr) {
+		return false;
+	}
+	gTopTablePhysical = top;
+
+	char line[180];
+	snprintf (line, sizeof (line),
+	          "gpu: %u pages of page table at %#llx, level 0 at %#llx",
+	          pages, (unsigned long long)gTablesPhysical, (unsigned long long)top);
+	stallion_log_text (line);
+	return true;
+}
+
+/* The table a descriptor points at, made if it is not there yet. */
+static uint64_t *
+stallion_table_below (uint64_t *table, unsigned slot)
+{
+	uint64_t entry = table[slot];
+
+	if ((entry & 3) == kTableEntry) {
+		uint64_t physical = entry & 0x0000fffffffff000ULL;
+
+		return (uint64_t *)(gTables + (physical - gTablesPhysical));
+	}
+
+	uint64_t physical = 0;
+	uint64_t *below = stallion_table_new (&physical);
+
+	if (below == nullptr) {
+		return nullptr;
+	}
+	table[slot] = physical | kEntryAccess | kTableEntry;
+	return below;
+}
+
+/*
+ * One range mapped, a page at a time. Blocks at the upper levels would be
+ * fewer entries, and are not worth the arithmetic for the sixteen to
+ * sixty-four pages each firmware region needs.
+ */
+static bool
+stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t flags)
+{
+	uint64_t *top = (uint64_t *)gTables;   // the level 0 table is the first page
+
+	for (uint64_t done = 0; done < bytes; done += kMaliPageBytes) {
+		const uint64_t at = where + done;
+		uint64_t *table = top;
+
+		for (unsigned level = 0; level < kMaliBottomLevel; level++) {
+			const unsigned shift = 39 - level * 9;
+
+			table = stallion_table_below (table, (at >> shift) & (kMaliTableSlots - 1));
+			if (table == nullptr) {
+				stallion_log_text ("gpu: the page tables ran out");
+				return false;
+			}
+		}
+		table[(at >> 12) & (kMaliTableSlots - 1)] =
+			((physical + done) & 0x0000fffffffff000ULL) | flags | kEntryAccess | kAteBottom;
+	}
+	return true;
+}
+
+/*
+ * The address space told where its tables are. These three are 64 bits wide,
+ * written as one store each, and the command at the end is what makes the
+ * unit read them.
+ */
+static void
+stallion_mali_address_space (void)
+{
+	volatile uint64_t *as = (volatile uint64_t *)(gMali + 0x2400 / 4);
+
+	as[0] = gTopTablePhysical;        // AS0_TRANSTAB, 0x2400
+	as[1] = kMaliMemAttr;             // AS0_MEMATTR,  0x2408
+	*(volatile uint64_t *)(gMali + 0x2430 / 4) = 6ULL;  // AS0_TRANSCFG, aarch64_4k
+	*(gMali + 0x2418 / 4) = 1;        // AS0_COMMAND, update
+
+	if (!stallion_await (gMali, 0x2428, 0x1, 0x0)) {    // AS0_STATUS, not active
+		stallion_log_text ("gpu: the address space stayed busy");
+	}
+
+	char line[200];
+	snprintf (line, sizeof (line),
+	          "gpu: address space 0: transtab %#llx transcfg %#llx status %#x fault %#x at %#llx",
+	          (unsigned long long)as[0],
+	          (unsigned long long)*(volatile uint64_t *)(gMali + 0x2430 / 4),
+	          *(gMali + 0x2428 / 4), *(gMali + 0x241c / 4),
+	          (unsigned long long)*(volatile uint64_t *)(gMali + 0x2420 / 4));
+	stallion_log_text (line);
+}
+
+/*
+ * What can be done before the firmware exists: build the tables, map one
+ * page of our own at the address the firmware's code region will occupy, and
+ * hand the lot to the unit. If the registers take the values and the space
+ * reports itself idle with no fault, the remaining unknown is the firmware
+ * and not this.
+ */
+static void
+stallion_mali_prepare_address_space (void)
+{
+	if (!stallion_tables_begin (64)) {
+		return;
+	}
+
+	uint64_t scratchPhysical = 0;
+	if (stallion_table_new (&scratchPhysical) == nullptr) {
+		stallion_log_text ("gpu: no page to map");
+		return;
+	}
+	if (!stallion_mali_map (0x00800000ULL, scratchPhysical, kMaliPageBytes,
+	                        (kAttrCached << 2) | kEntryReadWrite | kShareBoth)) {
+		return;
+	}
+
+	char line[160];
+	snprintf (line, sizeof (line),
+	          "gpu: mapped one page at 0x800000 from %#llx, %u tables used",
+	          (unsigned long long)scratchPhysical, gTablesUsed);
+	stallion_log_text (line);
+
+	stallion_mali_address_space ();
+}
+
 void
 stallion_mobile_display_publish (IOService *platform)
 {
@@ -2687,6 +2930,7 @@ stallion_mobile_display_publish (IOService *platform)
 	if (PE_parse_boot_argn ("gpu-power", &wanted, sizeof (wanted)) && wanted != 0) {
 		if (stallion_mali_power_on ()) {
 			stallion_mali_identify ();
+			stallion_mali_prepare_address_space ();
 		}
 	} else {
 		stallion_log_text ("gpu: not asked to power the GPU");
