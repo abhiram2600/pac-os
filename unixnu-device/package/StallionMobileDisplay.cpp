@@ -2388,11 +2388,17 @@ stallion_mali_identify (void)
 		return;
 	}
 
-	// The packing Arm uses: architecture major.minor.rev, then the product.
-	snprintf (line, sizeof (line),
-	          "gpu: arch %u.%u.%u product %#x revision r%up%u",
+	/*
+	 * The packing Arm has used since Bifrost: an architecture in the top
+	 * three nibbles, then the product, then a version whose exact split
+	 * between minor and status this tree's headers do not define -- the
+	 * GPU_ID_PRODUCT_* constants are not in the kernel source Google
+	 * publishes -- so the version is printed raw rather than decoded into
+	 * an rNpM that might be wrong.
+	 */
+	snprintf (line, sizeof (line), "gpu: arch %u.%u.%u product %u version %#x",
 	          (id >> 28) & 0xf, (id >> 24) & 0xf, (id >> 20) & 0xf,
-	          (id >> 16) & 0xf, (id >> 12) & 0xf, id & 0xf);
+	          (id >> 16) & 0xf, id & 0xffff);
 	stallion_log_text (line);
 	stallion_mali_reset ();
 }

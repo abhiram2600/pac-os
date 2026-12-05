@@ -283,7 +283,8 @@ can wait on. That is the end of P1.
 1. Map the PMU and CMU, run the two power sequences, read `GPU_ID` back.
    Done, behind `gpu-power=1`. The first boot answered the monitor question by
    crashing on it; the second will say what the chip is.
-2. Soft reset, and the interrupt path for `RESET_COMPLETED`.
+2. Soft reset, and the interrupt path for `RESET_COMPLETED`. Done; it
+   completes.
 3. The firmware blob onto the phone. See below: it rides in the Metal plugin's
    bundle and is handed down from userspace, which needs no new plumbing.
 4. Page tables and AS0, the eight regions mapped.
@@ -327,3 +328,42 @@ answered: whether this blob is ours to ship at all. It is Arm's and Google's,
 it is already on the phone in `/vendor/firmware`, and a plugin reading it from
 a bundle is the same shape as a plugin reading it from the vendor partition if
 that turns out to be the better answer.
+
+
+## What the chip said
+
+Second boot, with `gpu-power=1`:
+
+    gpu: G3D_STATUS 0x1 EMBEDDED_G3D_STATUS 0x1
+    gpu: the monitor answered 0
+    gpu: the top power domain is up
+    gpu: the cores are up
+    gpu: GPU_ID 0xb8a21030 status 0 mcu 0
+    gpu: reset, and answering
+
+Six facts, each worth having:
+
+- **Both power domains were already on** before we touched anything. The
+  phone's own firmware powers the GPU and leaves it powered, so the fourteen
+  operations were largely confirming a state that already held. That is good
+  news and a trap: it means a sequence with a mistake in it could still look
+  like it worked, and the reset below is the real evidence, not the status
+  bits.
+- **The secure monitor accepts our calls and answers 0.** An SMC from this
+  kernel's level reaches EL3 and comes back, which was not obvious and is now
+  load-bearing: it is how every PMU write will be done from here on.
+- **`GPU_ID` reads `0xb8a21030`** -- architecture 11.8.10, product major 2.
+  Arm's `GPU_ID_PRODUCT_*` constants are not in the kernel source Google
+  publishes, so the marketing name is not derived here; architecture 11 is
+  Valhall with a command stream frontend, and product 2 at 11.8 with seven
+  cores is consistent with the `mali-g715` the device tree already claims.
+- **`GPU_STATUS` is 0** -- idle, nothing in flight.
+- **`MCU_STATUS` is 0** -- `MCU_STATUS_VALUE_DISABLED`. The coprocessor is
+  held off, exactly as it should be before its firmware exists.
+- **The soft reset completed.** `RESET_COMPLETED` appeared in
+  `GPU_IRQ_RAWSTAT` and was cleared. This is the fact that matters: it means
+  the block is powered, clocked, addressable, and executing commands we give
+  it. Steps 1 and 2 are done on hardware.
+
+What remains of P1 is the address space and the firmware, in that order, and
+the notes above specify both.
