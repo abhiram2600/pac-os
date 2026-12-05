@@ -2704,6 +2704,73 @@ stallion_mali_address_space (void)
 }
 
 /*
+ * The level 2 cache, powered.
+ *
+ * This is why the coprocessor would not start. With the status register
+ * baselined and cleared, letting it go produced nothing at all: MCU_CONTROL
+ * read back 0x2 so the write stuck, and yet MCU_STATUS stayed disabled, no
+ * interrupt was raised, and the MMU recorded no fault -- not even a
+ * translation fault, which is what a core fetching from an unmapped address
+ * would have caused. A core that faults is running. A core that produces
+ * silence was never started.
+ *
+ * The driver's own state machine says what is missing.
+ * backend/gpu/mali_kbase_pm_driver.c:
+ *
+ *     case KBASE_MCU_OFF:
+ *         if (kbase_pm_is_mcu_desired(kbdev) && ... && backend->l2_state == KBASE_L2_ON)
+ *
+ * The coprocessor is only ever started once the level 2 cache is on. It runs
+ * out of memory behind that cache, so until the host powers it there is
+ * nothing for the core to execute from and it stays held.
+ *
+ * Powering it is a mask of which slices to turn on, written to PWRON, then a
+ * wait for READY to match PRESENT and for PWRTRANS to fall to zero. Every one
+ * of those registers is 64 bits, so every one of them is two halves.
+ */
+static bool
+stallion_mali_power_l2 (void)
+{
+	char line[200];
+	const uint64_t present = stallion_mali_read64 (0x120);   // L2_PRESENT
+	const uint64_t tilers  = stallion_mali_read64 (0x110);   // TILER_PRESENT
+
+	snprintf (line, sizeof (line),
+	          "gpu: l2 present %#llx ready %#llx, tilers present %#llx",
+	          (unsigned long long)present,
+	          (unsigned long long)stallion_mali_read64 (0x160),
+	          (unsigned long long)tilers);
+	stallion_log_text (line);
+
+	if (present == 0) {
+		stallion_log_text ("gpu: the GPU claims no level 2 cache at all");
+		return false;
+	}
+
+	stallion_mali_write64 (0x1a0, present);                  // L2_PWRON
+
+	/* READY matching PRESENT with nothing in transition is "on". */
+	for (unsigned waited = 0; waited < 2000; waited++) {
+		if (stallion_mali_read64 (0x160) == present &&
+		    stallion_mali_read64 (0x220) == 0) {             // L2_READY, L2_PWRTRANS
+			snprintf (line, sizeof (line), "gpu: the level 2 cache is on after %u us",
+			          waited * 10);
+			stallion_log_text (line);
+			return true;
+		}
+		IODelay (10);
+	}
+
+	snprintf (line, sizeof (line),
+	          "gpu: the level 2 cache did not come on: ready %#llx trans %#llx of %#llx",
+	          (unsigned long long)stallion_mali_read64 (0x160),
+	          (unsigned long long)stallion_mali_read64 (0x220),
+	          (unsigned long long)present);
+	stallion_log_text (line);
+	return false;
+}
+
+/*
  * The coprocessor, let go with nothing but zeroes in front of it.
  *
  * The first version of this read the MMU's raw status after starting the core,
@@ -2738,6 +2805,8 @@ stallion_mali_try_mcu (void)
 	snprintf (line, sizeof (line), "gpu: after clearing: mmu irq %#x gpu irq %#x",
 	          *(gMali + 0x2000 / 4), *(gMali + 0x20 / 4));
 	stallion_log_text (line);
+
+	stallion_mali_power_l2 ();
 
 	stallion_log_text ("gpu: letting the coprocessor go with only zeroes mapped");
 	*(gMali + 0x700 / 4) = 2;                  // MCU_CONTROL, auto

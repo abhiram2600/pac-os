@@ -430,6 +430,46 @@ What is left in P1 is the firmware: deliver it, map the eight regions it asks
 for, let the coprocessor go, and read `GLB_VERSION` out of the shared one.
 
 
+## The bus fault was stale, and the coprocessor needs the cache
+
+The baselined probe settled both questions in one boot:
+
+    gpu: before anything: mmu irq 0x10000 gpu irq 0 mcu 0
+    gpu: after clearing:  mmu irq 0 gpu irq 0
+    gpu: MCU_CONTROL reads back 0x2
+    gpu: mcu 0 (disabled) gpu irq 0 mmu irq 0 fault 0 at 0 extra 0
+
+The bus fault **predated everything we did**. It was already set before the
+first access of the run, so it was never evidence about our tables, our
+mapping, or the protection unit. It clears cleanly when asked.
+
+And with it cleared, letting the core go produced *nothing*. `MCU_CONTROL`
+reads back `0x2`, so the write reaches the register. `MCU_STATUS` stayed
+disabled, no interrupt was raised, and the MMU recorded no fault at all --
+not even a translation fault, which is what a core fetching from an unmapped
+address would have caused. That absence is the finding: a core that faults is
+running, and a core that produces silence was never started.
+
+The driver says why, in `backend/gpu/mali_kbase_pm_driver.c`:
+
+    case KBASE_MCU_OFF:
+        if (kbase_pm_is_mcu_desired(kbdev) && ... && backend->l2_state == KBASE_L2_ON)
+
+**The coprocessor is only started once the level 2 cache is on.** It executes
+out of memory behind that cache, so until the host powers it there is nothing
+to fetch and the core stays held. Powering it is a mask of slices written to
+`L2_PWRON` (0x1a0), then waiting for `L2_READY` (0x160) to match `L2_PRESENT`
+(0x120) with `L2_PWRTRANS` (0x220) back at zero -- all 64-bit, so all of them
+two halves. The tiler has the same four registers at 0x110/0x150/0x190/0x210
+and is only needed when core power-off is suppressed, which is not our case
+yet.
+
+Incidentally this also explains the firmware's own region list: the MCU's
+reset vector is the region at virtual 0, not the code at 0x800000, so the
+single page mapped at 0x800000 was never going to be the first thing fetched.
+That matters for the next step but did not matter for this one, because the
+core never fetched anything.
+
 ## A sticky status register, and a conclusion that was not earned
 
 Recorded because the mistake is more instructive than the fact.
