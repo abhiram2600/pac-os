@@ -908,3 +908,41 @@ bytes and the doorbells begin at 0x80000.** The device tree says the block is
 
 That last point is worth sitting with: a whole class of register was simply
 unreachable, and nothing complained, because no code had tried yet.
+
+
+## The firmware was being asked to halt
+
+ENABLE instead of AUTO, and a doorbell, and still nothing moved:
+
+    gpu: MCU_CONTROL reads back 0x1
+    gpu: mcu 0x1 before the doorbell
+    gpu: not one word of the shared region changed -- the coprocessor never ran
+
+So the release is not about the mode and not about a doorbell. What it is
+about is a step this code never performed, and the reason it was missed is the
+same reason `TRANSCFG` was wrong: **the function that does the obvious write
+is not the function the driver calls.**
+
+This driver has been doing `enable_mcu` -- the inner helper, one register
+write, which is what `boot_csf_firmware` calls and what these notes quoted.
+What the driver's power state machine actually calls is
+`kbase_csf_firmware_enable_mcu`, and it does something first:
+
+    /* Clear the HALT bit before triggering the boot of MCU firmware,
+     * regardless of FW I/O status.
+     */
+    kbase_csf_fw_io_global_write_mask(fw_io, GLB_REQ, 0, GLB_REQ_HALT_MASK);
+
+`GLB_REQ` is the first word of the global **input** block, `GLB_REQ_HALT` is
+bit 0, and the image told us where that block is: `GLB_INPUT_VA` reads
+`0x04002000`, which is offset 0x2000 inside the shared region we map. So the
+firmware has been asked to halt -- by the image's own static contents -- every
+single time we released it. A core that reports enabled and then does
+absolutely nothing is precisely what that produces.
+
+One detail worth recording about the test rather than the bug: the liveness
+snapshot now runs **after** the halt bit is cleared. Clearing it is a write to
+the region being snapshotted, and a snapshot taken before would have reported
+our own write as a word the firmware changed -- which would have read exactly
+like the success the test exists to detect. The first version had it in the
+wrong order and would have produced a false positive on this very boot.

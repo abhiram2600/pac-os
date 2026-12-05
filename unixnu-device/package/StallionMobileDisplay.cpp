@@ -3364,8 +3364,47 @@ stallion_mali_try_mcu (void)
 	stallion_mali_power_l2 ();
 
 	/*
-	 * A snapshot of everything the coprocessor and we share, taken before
-	 * it is let go.
+	 * The halt bit cleared, which is the step that was missing.
+	 *
+	 * What this code has been doing is `enable_mcu` -- the inner helper,
+	 * one register write. What the driver actually calls is
+	 * `kbase_csf_firmware_enable_mcu`, and that does something first:
+	 *
+	 *     // Clear the HALT bit before triggering the boot of MCU firmware
+	 *     kbase_csf_fw_io_global_write_mask(fw_io, GLB_REQ, 0, GLB_REQ_HALT_MASK);
+	 *
+	 * GLB_REQ is the first word of the global input block, and the image
+	 * itself told us where that is: GLB_INPUT_VA reads 0x04002000, which is
+	 * offset 0x2000 inside the shared region we mapped. GLB_REQ_HALT is bit
+	 * 0. So the firmware has been asked to halt, by its own static
+	 * contents, every time we released it -- which is a complete
+	 * explanation for a core that reports enabled and does nothing.
+	 *
+	 * This is the same mistake as TRANSCFG, in the same shape: the helper
+	 * that does the obvious write is not the function the driver calls.
+	 */
+	if (gShared != nullptr && gSharedBytes >= 0x2004) {
+		volatile uint32_t *request = (volatile uint32_t *)(gShared + 0x2000);
+		const uint32_t was = *request;
+
+		*request = was & ~1u;                      // GLB_REQ, halt cleared
+
+		snprintf (line, sizeof (line),
+		          "gpu: GLB_REQ was %#x, now %#x -- the halt bit is clear",
+		          was, *request);
+		stallion_log_text (line);
+	} else {
+		stallion_log_text ("gpu: no input block to clear the halt bit in");
+	}
+
+	/*
+	 * A snapshot of everything the coprocessor and we share, taken after
+	 * the halt bit is cleared and before the core is let go.
+	 *
+	 * After, deliberately. Clearing the halt bit is a write to this very
+	 * region, and a snapshot taken before it would report our own write as
+	 * a word the firmware changed -- which would have read exactly like the
+	 * success this is meant to detect.
 	 *
 	 * Every boot so far has been read through the fault registers, and they
 	 * cannot be trusted: the source identifier decodes to core type 7 when
