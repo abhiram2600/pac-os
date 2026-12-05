@@ -1819,3 +1819,48 @@ expects, and the point of this exercise is to stop inventing.
 
 `quirks_gpu`, `quirks_mmu`, `quirks_sc` and `quirks_tiler` all read **0**,
 which independently confirms the earlier elimination of the hardware quirks.
+
+
+## This phone has two banks of memory, and the driver uses the low one
+
+The register history decoded completely once `kptr_restrict` was dropped. The
+addresses still print hashed rather than real, but **the hash is stable per
+register**, which makes them identities -- and anchoring a few on writes whose
+values are unmistakable decodes the rest. 132 distinct registers, 585
+accesses, and the structure is plain:
+
+- Indices 24 to 85 are **eight identical groups of nine accesses**: TRANSCFG
+  low and high, TRANSTAB low and high, MEMATTR low and high, a status read,
+  then `AS_COMMAND = 1`. The driver configures **all eight address spaces**,
+  giving AS0 `TRANSCFG = 0x42000006` and the real table address, and AS1 to
+  AS7 `0x42000001` -- mode 1, `UNMAPPED` -- with a zero table.
+- `MEMATTR` is written as `888d8f88` then `00084c8d`, which is our
+  `0x00084c8d888d8f88` exactly, to every address space.
+- `TRANSCFG` for AS0 is `0x42000006`, which is our value exactly.
+
+So the address space programming is right, and now confirmed against the
+hardware rather than inferred.
+
+**And one number is not like ours at all.** The driver's `TRANSTAB` is
+`0x8d8ea000` with a **zero high word** -- about 2.37 GB. Ours is
+`0x88f391000`, about 36.7 GB.
+
+`/proc/iomem` explains why both are legitimate: this phone has System RAM from
+`0x80000000` to `0xffffffff` and again from `0x880000000` to `0x9ffffffff` --
+two gigabytes low, six high, eight installed. **Two banks.** Ours is in the
+high one because that is what the allocator hands out, and an earlier attempt
+to demand anything below 4 GB failed outright, so this kernel appears to have
+been given only the high bank.
+
+Which leaves a question worth exactly one boot rather than a week of theory:
+is the low bank merely *where Linux happened to allocate*, or is it *the range
+the GPU's port can reach*? If the latter, every address we have ever handed
+the GPU has pointed outside what it can address, and that is the whole of the
+remaining problem.
+
+So the next boot asks two things and assumes neither. It prints the
+framebuffer's physical address -- a bus master is scanning that out right now,
+so it says which bank masters on this phone demonstrably work from -- and it
+maps one page of the low bank, writes a pattern, reads it back and restores
+it, which says whether that bank is real memory this boot is not already
+using.

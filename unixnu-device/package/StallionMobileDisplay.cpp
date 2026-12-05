@@ -4271,6 +4271,68 @@ stallion_mali_prepare_address_space (void)
 		return;
 	}
 
+	/*
+	 * Which bank of memory the GPU is actually expected to use.
+	 *
+	 * The phone has two: /proc/iomem on the running Android shows System
+	 * RAM from 0x80000000 to 0xffffffff, and again from 0x880000000 to
+	 * 0x9ffffffff -- two gigabytes low and six high, which is the eight
+	 * installed. Our pools land in the high bank because that is what
+	 * IOBufferMemoryDescriptor hands out, and an earlier attempt to ask for
+	 * anything below 4 GB failed outright, so this kernel appears to have
+	 * only the high bank.
+	 *
+	 * The working driver's page tables are in the **low** bank: the
+	 * register history has it writing TRANSTAB = 0x8d8ea000 with a zero
+	 * high word. That may be nothing more than where Linux happened to
+	 * allocate, or it may be the range the GPU's port can reach. The
+	 * difference matters enormously and guessing it would be another
+	 * week.
+	 *
+	 * So ask. The framebuffer is a physical address a bus master is
+	 * demonstrably using right now -- the display scans it out every frame
+	 * -- so printing it says which bank masters on this phone work from.
+	 * And a page of the low bank is mapped, written and read back, which
+	 * says whether it is real memory that nothing else is using. Both are
+	 * reads and one harmless write to a page we would otherwise never
+	 * touch.
+	 */
+	{
+		char banks[220];
+
+		snprintf (banks, sizeof (banks),
+		          "gpu: the framebuffer a master is scanning out is at %#llx",
+		          (unsigned long long)(gVideo.v_baseAddr & ~3UL));
+		stallion_log_text (banks);
+
+		IOMemoryDescriptor *low = IOMemoryDescriptor::withPhysicalAddress (
+			0x90000000ULL, kMaliPageBytes, kIODirectionInOut);
+		IOMemoryMap *lowMap = nullptr;
+
+		if (low != nullptr) {
+			lowMap = low->createMappingInTask (kernel_task, 0,
+			                                   kIOMapAnywhere | kIOMapInhibitCache);
+		}
+		if (lowMap != nullptr) {
+			volatile uint32_t *probe = (volatile uint32_t *)lowMap->getVirtualAddress ();
+			const uint32_t held = probe[0];
+
+			probe[0] = 0x5aa51234;
+			const uint32_t back = probe[0];
+			probe[0] = held;
+
+			snprintf (banks, sizeof (banks),
+			          "gpu: the low bank at 0x90000000 held %#x, took %#x, %s",
+			          held, back,
+			          back == 0x5aa51234 ? "so it is real memory" : "so it is not usable");
+			stallion_log_text (banks);
+			lowMap->release ();
+		} else {
+			stallion_log_text ("gpu: the low bank could not be mapped");
+		}
+		OSSafeReleaseNULL (low);
+	}
+
 	uint64_t bytes = 0;
 	uint8_t *image = stallion_addon_find (kFirmwarePath, &bytes);
 
