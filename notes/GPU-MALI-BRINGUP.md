@@ -1608,3 +1608,35 @@ Every parameter is inside its range. Only the waiting was wrong.
 Also noted from the same boot: the GPU's fault address moved from `0x88f39403f`
 to `0x3f`. With one loop locked and one not, the GPU is in a half-clocked state
 and the register is reporting accordingly; it is not a new kind of problem.
+
+
+## The core loop is inside the domain that was still off
+
+The lock time was wrong and fixing it changed nothing:
+
+    gpu: the loops hold 0x80920303 and 0xa0c40403, stable no and yes
+
+Identical to before. So the spec's factor was the right value to use and was
+not the cause -- one of those corrections that is right on its own terms and
+fixes nothing, of which this file now has several.
+
+The asymmetry is the whole of the information. Two loops, the same code, the
+same register layout, lock times taken from the same spec, and one locks. What
+differs is **where they live**. `PLL_G3D_L2` belongs to the GPU's top domain,
+which the first two operations of the power sequence had already switched on.
+`PLL_G3D` belongs to the cores -- and the cores were still unpowered when it
+was asked to lock, because the enable was placed *before* `embedded_g3d_on`.
+
+A loop in an unpowered domain cannot lock. It accepts its dividers, holds its
+enable bit, and never reports stable, which is precisely `0x80920303`.
+
+So the enable moves to after the cores report up. The ordering now reads:
+top domain on, loops configured and selected, cores on, **then** the loops
+started and waited for.
+
+This is the fourth time the same shape of mistake has appeared here: taking a
+sequence from one place and performing it at a point that place never
+performed it. The PMU table writes `PLL_CON0` and `PLL_CON1` before the cores
+come up because those are a multiplexer and a configuration word, which cost
+nothing while the domain is dark. It never starts the loop there -- cal-if does
+that later, when something asks for a frequency and the domain is alive.

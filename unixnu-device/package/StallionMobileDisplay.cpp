@@ -2314,9 +2314,48 @@ stallion_mali_power_on (void)
 	}
 	stallion_log_text ("gpu: the top power domain is up");
 
+	// embedded_g3d_on: first the two loops that make the GPU's clocks.
+	stallion_poke (gCmu, 0x0104, 0xffffffff, 0x38000003);  // PLL_CON1_PLL_G3D
+	stallion_poke (gCmu, 0x0100, 0x1u << 4, 0x1u << 4);    // PLL_CON0_PLL_G3D, enable
+	stallion_poke (gCmu, 0x0184, 0xffffffff, 0x38000003);  // PLL_CON1_PLL_G3D_L2
+	stallion_poke (gCmu, 0x0180, 0x1u << 4, 0x1u << 4);    // PLL_CON0_PLL_G3D_L2
+
+	// Then the four selectors that carry those clocks into the core.
+	stallion_poke (gCmu, 0x0630, 0x1u << 4, 0x1u << 4);    // COREGROUP
+	stallion_poke (gCmu, 0x0640, 0x1u << 4, 0x1u << 4);    // STACKS
+	stallion_poke (gCmu, 0x0650, 0x1u << 4, 0x1u << 4);    // TOP
+	stallion_poke (gCmu, 0x0660, 0x1u << 4, 0x1u << 4);    // TRACE
+
 	/*
-	 * The two phase-locked loops actually started, which the PMU table
-	 * does not do and nothing here had done either.
+	 * EMBEDDED_G3D_OUT, set rather than written: this register has more
+	 * than one master, and the unit provides an alias that sets the bits
+	 * given to it without a read. The alias is the offset with 0xc000 set
+	 * -- pmucal_set_bit_atomic in the Pixel kernel, and exynos-pmu-if.c
+	 * sends it to the monitor exactly like every other write here.
+	 */
+	stallion_smc (kSmcPrivilegedRegister, kStallionPmu + (0x1ca0 | 0xc000),
+	              kSmcRegisterWrite, 0x2);
+	IODelay (280);                                         // the table's own delay
+
+	stallion_pmu_poke (0x1c80, 0x1, 0x1);                // EMBEDDED_G3D_CONFIGURATION
+	if (!stallion_await (gPmu, 0x1c84, 0x1, 0x1)) {        // EMBEDDED_G3D_STATUS
+		stallion_log_text ("gpu: the cores did not come up");
+		return false;
+	}
+	stallion_log_text ("gpu: the cores are up");
+
+	/*
+	 * The two phase-locked loops actually started -- after the cores'
+	 * power domain, not before it.
+	 *
+	 * The first attempt enabled them before `embedded_g3d_on`, and the
+	 * level 2 loop locked while the core loop never did, with correct M, P
+	 * and S in it and a lock time taken from the spec. Same code, same
+	 * procedure, one works. The asymmetry is the clue: the level 2 loop
+	 * belongs to the GPU's top domain, which was already powered, and the
+	 * core loop belongs to the cores -- and the cores were still off when
+	 * it was asked to lock. A loop in an unpowered domain cannot lock, and
+	 * reports exactly what we saw.
 	 *
 	 * The clock survey said it plainly: PLL_CON0 read 0x10, which is only
 	 * the multiplexer select this code writes below, and the loops were
@@ -2385,35 +2424,6 @@ stallion_mali_power_on (void)
 		stallion_log_text (locked);
 	}
 
-	// embedded_g3d_on: first the two loops that make the GPU's clocks.
-	stallion_poke (gCmu, 0x0104, 0xffffffff, 0x38000003);  // PLL_CON1_PLL_G3D
-	stallion_poke (gCmu, 0x0100, 0x1u << 4, 0x1u << 4);    // PLL_CON0_PLL_G3D, enable
-	stallion_poke (gCmu, 0x0184, 0xffffffff, 0x38000003);  // PLL_CON1_PLL_G3D_L2
-	stallion_poke (gCmu, 0x0180, 0x1u << 4, 0x1u << 4);    // PLL_CON0_PLL_G3D_L2
-
-	// Then the four selectors that carry those clocks into the core.
-	stallion_poke (gCmu, 0x0630, 0x1u << 4, 0x1u << 4);    // COREGROUP
-	stallion_poke (gCmu, 0x0640, 0x1u << 4, 0x1u << 4);    // STACKS
-	stallion_poke (gCmu, 0x0650, 0x1u << 4, 0x1u << 4);    // TOP
-	stallion_poke (gCmu, 0x0660, 0x1u << 4, 0x1u << 4);    // TRACE
-
-	/*
-	 * EMBEDDED_G3D_OUT, set rather than written: this register has more
-	 * than one master, and the unit provides an alias that sets the bits
-	 * given to it without a read. The alias is the offset with 0xc000 set
-	 * -- pmucal_set_bit_atomic in the Pixel kernel, and exynos-pmu-if.c
-	 * sends it to the monitor exactly like every other write here.
-	 */
-	stallion_smc (kSmcPrivilegedRegister, kStallionPmu + (0x1ca0 | 0xc000),
-	              kSmcRegisterWrite, 0x2);
-	IODelay (280);                                         // the table's own delay
-
-	stallion_pmu_poke (0x1c80, 0x1, 0x1);                // EMBEDDED_G3D_CONFIGURATION
-	if (!stallion_await (gPmu, 0x1c84, 0x1, 0x1)) {        // EMBEDDED_G3D_STATUS
-		stallion_log_text ("gpu: the cores did not come up");
-		return false;
-	}
-	stallion_log_text ("gpu: the cores are up");
 	return true;
 }
 
