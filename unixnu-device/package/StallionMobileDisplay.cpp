@@ -2433,11 +2433,30 @@ stallion_mali_identify (void)
 	const uint32_t features = *(gMali + 0x14 / 4);
 	const unsigned paBits = (features >> 8) & 0xff;
 
+	/*
+	 * What MMU_FEATURES advertises, capped at 32 bits.
+	 *
+	 * The register says 40 physical address bits and the translation unit
+	 * may well emit them, but the bus underneath does not carry them. With
+	 * our tables at 0x88f391000 the GPU raised a bus fault -- GPU_FAULTSTATUS
+	 * exception 0x80, a read -- naming 0x88f39403f, a page of our own table
+	 * pool, while the protection unit reported no fault at all. The walk's
+	 * read was refused by the interconnect, not by permission.
+	 *
+	 * So the pools are allocated below 4 GB. They are small -- 64 pages of
+	 * tables and 512 for the firmware, under 2.5 MB together -- so there is
+	 * no cost to it, and a wider window can be established later by
+	 * experiment rather than by trusting a register that overstates what
+	 * the path can carry.
+	 */
 	if (paBits >= 32 && paBits <= 48) {
 		gPhysicalMask = ((1ULL << paBits) - 1) & ~0xfffULL;
 	}
+	if (gPhysicalMask > 0x00000000fffff000ULL) {
+		gPhysicalMask = 0x00000000fffff000ULL;
+	}
 	snprintf (line, sizeof (line),
-	          "gpu: MMU_FEATURES %#x: %u virtual bits, %u physical, mask %#llx",
+	          "gpu: MMU_FEATURES %#x: %u virtual bits, %u physical, mask %#llx (capped)",
 	          features, features & 0xff, paBits, (unsigned long long)gPhysicalMask);
 	stallion_log_text (line);
 

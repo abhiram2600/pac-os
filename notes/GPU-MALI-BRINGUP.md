@@ -1113,3 +1113,43 @@ If it has, the fix is not the bypass but giving it tables that permit the
 pages we allocated, which is real work and the right kind. If it has not, the
 unit is cleared on evidence this time rather than by assumption, and the cause
 is elsewhere.
+
+
+## The GPU cannot reach the memory we gave it
+
+The one register never read until now answered everything:
+
+    gpu: after 3000 ms: ... fault 0x6e000e80 at 0x88f39403f
+    gpu: the protection unit's fault status is 0
+
+`GPU_FAULTSTATUS` 0x6e000e80 decodes as exception **0x80**, which is
+`AS_FAULTSTATUS_EXCEPTION_TYPE_GPU_BUS_FAULT`, on a **read**, and
+`GPU_FAULTADDRESS` names **0x88f39403f** -- a *physical* address three pages
+into our own page table pool, which began at 0x88f391000.
+
+So the page table walk's read of our table was **refused by the bus**. Not a
+translation problem, not permissions, not coherency, not caches: the GPU
+cannot reach that address at all. And the protection unit reports zero faults,
+which clears it properly this time, on its own evidence.
+
+`MMU_FEATURES` advertises 40 physical address bits, and the translation unit
+may well emit them, but the path underneath does not carry them. Our pages sat
+at 36.7 GB because `IOBufferMemoryDescriptor` was given a mask derived from
+that register and handed back whatever was free -- which on this machine is
+high memory.
+
+The pools are now allocated **below 4 GB**. They are small together -- 64
+pages of tables and 512 for the firmware, under 2.5 MB -- so the constraint
+costs nothing, and a wider window can be found later by experiment instead of
+by trusting a register that overstates what the interconnect will carry.
+
+Two lessons, both already paid for:
+
+- **A capability register describes one unit, not the path to memory.**
+  `MMU_FEATURES` was read correctly and believed too broadly. The earlier
+  `ADDRESS_SIZE_FAULT_OUT0` was pointing at this and I answered it by widening
+  the mask to what the register claimed, which was the wrong direction.
+- **Read every fault register the hardware has before theorising.**
+  `GPU_FAULTSTATUS` and `GPU_FAULTADDRESS` sat unread through eight boots of
+  increasingly elaborate theories about the MMU, and they named the faulting
+  physical address on the first boot that asked.
