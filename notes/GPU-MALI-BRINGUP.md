@@ -621,3 +621,55 @@ bits. This is a good failure to have had cheaply: a physical mask that is too
 generous does not fail at allocation time, where it would be obvious, but
 hundreds of microseconds later as a fault on an address that looks perfectly
 reasonable in the log.
+
+
+## Three things a non-coherent system changes
+
+`MMU_FEATURES` read `0x2830`: **48 virtual address bits and 40 physical**. So
+our pages at `0x88f...` were always inside the GPU's range and the mask was
+never the problem -- the fault simply came back as `TRANSLATION_FAULT_0`
+instead, on a read of address 0 whose region is now mapped. The physical mask
+is still read from the register rather than assumed, which is right, but it
+fixed nothing.
+
+The actual cause is that this GPU is **not cache-coherent with the CPU**. Its
+device tree node carries neither `dma-coherent` nor `system-coherency`, so
+`kbase_device_coherency_init` leaves `system_coherency` at `COHERENCY_NONE`.
+Three separate things follow from that, and all three were wrong here.
+
+**1. `TRANSCFG` is not just the mode.** What the hardware gets is built in
+`kbase_mmu_hw_configure` (`mmu/mali_kbase_mmu_hw_direct.c:317`):
+
+    transcfg  = current_setup->transcfg;                       // the mode, 6
+    transcfg |= AS_TRANSCFG_PTW_MEMATTR_WRITE_BACK << 24;      // the walker's attribute
+    transcfg |= AS_TRANSCFG_R_ALLOCATE_MASK;                   // bit 30
+    if (coherent) transcfg |= AS_TRANSCFG_PTW_SH_OUTER_SHAREABLE << 28;
+
+`get_as_setup` only ever sets the mode, so reading that function alone -- as
+this file did -- gives a value the driver never writes. Zero in the walker's
+attribute field is `AS_TRANSCFG_PTW_MEMATTR_INVALID`: an invalid memory
+attribute for every walk the unit performs. The correct value here is
+`0x42000006`, without the shareable bits, because this system is not coherent.
+
+**2. The firmware's coherent cache modes must be downgraded.**
+`convert_mem_flags` substitutes cached-coherent for uncached-coherent without
+ACE, and uncached-coherent for plain uncached without ACE-lite. With neither,
+both coherent modes become non-cacheable and neither gets the shareable bits.
+This file had mapped them as attribute index 6 with `SHARE_BOTH`, which is
+what a coherent system would use. It applies to exactly one region -- the
+shared mailbox -- and mapping that cacheable on a system where the GPU does
+not snoop us means we and the coprocessor never see each other's writes.
+
+**3. Our caches must be flushed, and read past.** The GPU walks the tables and
+the coprocessor fetches its firmware with their own reads, which on a
+non-coherent system do not see what is still in a processor cache. Nothing
+here had flushed anything, so the hardware was reading whatever was in that
+memory beforehand -- which is a complete explanation for a translation fault
+on a region whose entries we had, as far as our own caches were concerned,
+written correctly. `performOperation(kIOMemoryIncoherentIOFlush, ...)` on both
+pools before handing over, and again before believing what the shared region
+says.
+
+The lesson for the rest of this work: **reading the function that builds a
+value is not the same as reading the one that writes it.** `get_as_setup`
+looked like the whole answer and was two thirds of it.

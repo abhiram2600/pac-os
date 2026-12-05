@@ -2750,9 +2750,29 @@ stallion_mali_address_space (void)
 	          *(gMali + 0x2428 / 4));
 	stallion_log_text (line);
 
-	stallion_mali_write64 (0x2430, 6ULL);              // AS0_TRANSCFG, aarch64_4k
-	stallion_mali_write64 (0x2408, kMaliMemAttr);      // AS0_MEMATTR
+	/*
+	 * TRANSCFG is not just the mode, which is what the first version of
+	 * this wrote and why the walk failed. kbase_mmu_hw_configure in
+	 * mmu/mali_kbase_mmu_hw_direct.c builds the value the hardware
+	 * actually gets: the mode from the setup, then the page table walker's
+	 * memory attribute set to write-back, then read-allocate so the walk's
+	 * reads are cached in the level 2. A zero there is
+	 * AS_TRANSCFG_PTW_MEMATTR_INVALID -- an invalid attribute for every
+	 * walk the unit makes.
+	 *
+	 * The outer-shareable bit it adds only when the system is coherent.
+	 * This one is not: the GPU's device tree node carries neither
+	 * dma-coherent nor system-coherency, so kbase_device_coherency_init
+	 * leaves COHERENCY_NONE, and that governs the cache attributes above
+	 * and the flushing below as well.
+	 */
+	const uint64_t transcfg = 6ULL                     // aarch64_4k
+	                        | (2ULL << 24)             // PTW_MEMATTR, write-back
+	                        | (1ULL << 30);            // R_ALLOCATE
+
+	stallion_mali_write64 (0x2430, transcfg);          // AS0_TRANSCFG
 	stallion_mali_write64 (0x2400, gTopTablePhysical); // AS0_TRANSTAB
+	stallion_mali_write64 (0x2408, kMaliMemAttr);      // AS0_MEMATTR
 	*(gMali + 0x2418 / 4) = 1;                         // AS0_COMMAND, update
 
 	if (!stallion_await (gMali, 0x2428, 0x1, 0x0)) {   // AS0_STATUS, idle again
@@ -3055,13 +3075,24 @@ stallion_firmware_load (const uint8_t *image, uint64_t bytes)
 			gSharedBytes = span;
 		}
 
+		/*
+		 * The cache attribute, including the substitution a non-coherent
+		 * system forces. convert_mem_flags turns cached-coherent into
+		 * uncached-coherent without ACE, and uncached-coherent into
+		 * plain uncached without ACE-lite; this system has neither, so
+		 * both coherent modes become non-cacheable and neither gets the
+		 * shareable bits.
+		 *
+		 * This matters most for the one region it applies to: the shared
+		 * mailbox. Mapped cacheable on a system where the GPU does not
+		 * snoop us, we and the coprocessor would simply not see each
+		 * other's writes.
+		 */
 		const unsigned cache = (flags >> 3) & 3;
-		if (cache == 0) {
-			entry |= kAttrNonCacheable << 2;
-		} else if (cache == 1) {
+		if (cache == 1) {
 			entry |= kAttrCached << 2;
 		} else {
-			entry |= (kAttrShared << 2) | kShareBoth;
+			entry |= kAttrNonCacheable << 2;
 		}
 
 		if (!stallion_mali_map (from, physical, span, entry & ~(kEntryAccess | kAteBottom))) {
@@ -3221,6 +3252,16 @@ stallion_mali_try_mcu (void)
 	 * is the firmware answering, which is the end of P1.
 	 */
 	if (gShared != nullptr && gSharedBytes >= 0x18) {
+		/*
+		 * Read past our own caches, for the same reason as the flush:
+		 * whatever the coprocessor wrote here, it wrote without our
+		 * caches knowing.
+		 */
+		if (gRegionMemory != nullptr) {
+			gRegionMemory->performOperation (kIOMemoryIncoherentIOFlush, 0,
+			                                 (IOByteCount)gRegionsCount * kMaliPageBytes);
+		}
+
 		const uint32_t *iface = (const uint32_t *)gShared;
 
 		snprintf (line, sizeof (line),
@@ -3265,6 +3306,23 @@ stallion_mali_prepare_address_space (void)
 	if (image != nullptr) {
 		IOFreeData (image, (vm_size_t)bytes);
 	}
+
+	/*
+	 * And out of our caches, because nothing here snoops them. The GPU
+	 * walks the tables and the coprocessor fetches its firmware with their
+	 * own reads, and on a system with COHERENCY_NONE those reads do not
+	 * see what is still sitting in a processor cache. Without this the
+	 * hardware reads whatever was in memory before.
+	 */
+	if (gTableMemory != nullptr) {
+		gTableMemory->performOperation (kIOMemoryIncoherentIOFlush, 0,
+		                                (IOByteCount)gTablesCount * kMaliPageBytes);
+	}
+	if (gRegionMemory != nullptr) {
+		gRegionMemory->performOperation (kIOMemoryIncoherentIOFlush, 0,
+		                                 (IOByteCount)gRegionsCount * kMaliPageBytes);
+	}
+	stallion_log_text ("gpu: the tables and the firmware are out of our caches");
 
 	stallion_mali_open_protection ();
 	stallion_mali_address_space ();
