@@ -2837,6 +2837,10 @@ stallion_mali_address_space (void)
 {
 	char line[200];
 
+	snprintf (line, sizeof (line), "gpu: AS_PRESENT %#llx, MMU_IRQ_MASK %#x",
+	          (unsigned long long)stallion_mali_read64 (0x18), *(gMali + 0x2008 / 4));
+	stallion_log_text (line);
+
 	snprintf (line, sizeof (line),
 	          "gpu: address space 0 before: transtab %#llx transcfg %#llx status %#x",
 	          (unsigned long long)stallion_mali_read64 (0x2400),
@@ -2872,6 +2876,37 @@ stallion_mali_address_space (void)
 	if (!stallion_await (gMali, 0x2428, 0x1, 0x0)) {   // AS0_STATUS, idle again
 		stallion_log_text ("gpu: the address space stayed busy");
 	}
+
+	/*
+	 * And the stale translations thrown away.
+	 *
+	 * This is the one thing never done here, and it fits what the hardware
+	 * has been saying. Our tables are provably correct -- walked in
+	 * software, descriptor by descriptor -- and provably visible, written
+	 * through uncached mappings with a flush that answers success. Yet the
+	 * unit reports no translation for an address whose descriptors are
+	 * valid. A unit that has cached a walk cannot be argued out of it, and
+	 * this GPU ran under the bootloader before we touched it: whatever its
+	 * page table caches hold, we inherited.
+	 *
+	 * FLUSH_PT on the address space, then a clean and invalidate of the
+	 * level 2 and the other caches, which is what the driver's own
+	 * GPU_COMMAND_CACHE_CLN_INV_L2 does with the invalidate payload added.
+	 */
+	*(gMali + 0x2418 / 4) = 4;                         // AS0_COMMAND, flush page tables
+	if (!stallion_await (gMali, 0x2428, 0x1, 0x0)) {
+		stallion_log_text ("gpu: the page table flush stayed busy");
+	}
+
+	*(gMali + 0x24 / 4) = 0x20000;                     // GPU_IRQ_CLEAR, clean-caches-completed
+	*(gMali + 0x30 / 4) = 0x20304;                     // GPU_COMMAND, clean and invalidate
+
+	if (!stallion_await (gMali, 0x20, 0x20000, 0x20000)) {
+		stallion_log_text ("gpu: the cache clean did not report completion");
+	} else {
+		stallion_log_text ("gpu: the caches are clean and the translations are thrown away");
+	}
+	*(gMali + 0x24 / 4) = 0x20000;                     // GPU_IRQ_CLEAR
 
 	snprintf (line, sizeof (line),
 	          "gpu: address space 0 after: transtab %#llx transcfg %#llx memattr %#llx",

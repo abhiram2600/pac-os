@@ -793,3 +793,40 @@ its answer is logged instead of discarded.
 Worth keeping generally: **an unchecked return value is an assumption wearing
 the costume of a fact.** Two boots were spent on "the flush happened" without
 ever asking the flush.
+
+
+## Not coherency either, so: stale translations
+
+The uncached mappings changed nothing, and the flush reported success:
+
+    gpu: the flush answered 0 for the tables and 0 for the firmware
+    gpu:   level 3 slot 0 of the table at 0x88f396000 holds 0x4000088f4724c3
+    gpu: mcu 0x1 (enabled) ... mmu irq 0x1 fault 0x7cd002c0 at 0
+
+So the flush had been working all along, and writing through uncached mappings
+-- which is still the better arrangement and stays -- did not help either.
+Coherency is not the answer. Two theories spent.
+
+What the fault's own source says is more interesting than either. Decoding
+`SOURCE_ID` 0x7cd0 with the driver's field layout gives **core type 7**, and
+arch 11's table of core types has only six entries: shader, l2c, tiler, mmu,
+csf, memsys. There is no type 7. Together with `FAULTADDRESS` reading 0, this
+does not look like a live report of a real access; it looks like a value that
+was never populated.
+
+Which reframes the whole thing. The unit is not necessarily describing
+something the coprocessor just did -- it may be repeating a conclusion it
+reached earlier and kept. And **nothing in this driver has ever invalidated
+anything**: no `FLUSH_PT` on the address space, no cache maintenance on the
+GPU side. This GPU ran under the bootloader before we touched it, so whatever
+its page table caches and level 2 hold, we inherited and have been arguing
+with.
+
+A unit that has cached a walk cannot be reasoned out of it. So now, after the
+address space update: `AS_COMMAND = FLUSH_PT`, then `GPU_COMMAND = 0x20304` --
+clean and invalidate the level 2 with the other caches invalidated too, which
+is `GPU_COMMAND_CACHE_CLN_INV_L2` with the invalidate payload added -- waiting
+on `CLEAN_CACHES_COMPLETED` in the raw status rather than assuming it.
+
+`AS_PRESENT` and `MMU_IRQ_MASK` get logged in the same boot, because both are
+one read each and neither has ever been looked at.
