@@ -673,3 +673,48 @@ says.
 The lesson for the rest of this work: **reading the function that builds a
 value is not the same as reading the one that writes it.** `get_as_setup`
 looked like the whole answer and was two thirds of it.
+
+
+## The protection unit bypass is withdrawn
+
+The boot after the coherency fixes came back with **no log at all** -- zero
+bytes of pmsg -- and the bootloader log explained why. It was not our log; it
+was Android's, and it contained something no previous capture had:
+
+    [ 47.843814] Kernel panic - not syncing: trusty crashed
+    [ 47.846584] trusty-log: panic (caller 0x***): Unclean exit from critical app
+
+Android booted after the restore, Trusty -- the secure world -- crashed 47
+seconds in, the kernel panicked, and the reboot that followed overwrote the
+pstore buffer holding our own log. So the diagnostic loss and the crash are
+the same event.
+
+Checked against the twelve previous captures committed in this repository:
+`trusty crashed` appears in none of them. It is new, and the only new thing is
+this GPU work.
+
+The bypass is the obvious suspect and it has no defence. Android's own command
+line on this phone is
+
+    kvm-arm.mode=protected ... kvm-arm.protected_modules=exynos-pd,pkvm_s2mpu-v9
+
+so the stage 2 protection unit is a module the hypervisor owns and protects.
+Clearing its protection for all eight stream identifiers is not a
+configuration choice on such a device, whatever the driver's fastboot comment
+says about machines where pKVM is absent. And it was never shown to achieve
+anything here: the fault originally blamed on it predated it, as the baselined
+probe later proved.
+
+So it is withdrawn -- the call is gone and the reason is at the call site. The
+research stays in this file because knowing what the unit is and where it
+lives is still worth having, and if a future fault genuinely points at it the
+answer will be to give it correct tables rather than to switch it off.
+
+Two things to carry forward from this:
+
+- **Our boots can leave the secure world in a state that outlives them.** The
+  phone recovered on its own, but a capture that costs the next boot's log is
+  a capture that costs two boots. Anything touching a security block deserves
+  the same suspicion as anything touching power.
+- **Check the bootloader log, not only ours.** An empty log of our own is not
+  an empty boot; the other log named the cause immediately.

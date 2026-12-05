@@ -2679,7 +2679,7 @@ stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t f
  * bit for all eight stream identifiers, and it is an ordinary 32-bit store:
  * this block is not the power unit and does not need the monitor.
  */
-static bool
+__attribute__ ((unused)) static bool
 stallion_mali_open_protection (void)
 {
 	if (gS2mpu == nullptr) {
@@ -3324,7 +3324,15 @@ stallion_mali_prepare_address_space (void)
 	}
 	stallion_log_text ("gpu: the tables and the firmware are out of our caches");
 
-	stallion_mali_open_protection ();
+	/*
+	 * The protection unit is deliberately left alone. See
+	 * notes/GPU-MALI-BRINGUP.md: bypassing it was never shown to fix
+	 * anything -- the fault it was blamed for turned out to predate it --
+	 * and the boot that first did it ended with Trusty crashing on the
+	 * Android that followed, which had not happened in any of the twelve
+	 * captures before. On this phone that unit is a pKVM-protected module,
+	 * and clearing its protection is not ours to do.
+	 */
 	stallion_mali_address_space ();
 
 	uint32_t loose = 0;
