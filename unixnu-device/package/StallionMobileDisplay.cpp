@@ -2364,6 +2364,43 @@ stallion_mali_power_on (void)
 static void
 stallion_mali_reset (void)
 {
+	/*
+	 * The level 2 slice hash, saved before the reset takes it away.
+	 *
+	 * The running Android reports these at probe:
+	 *
+	 *     Reflected L2_CONFIG is 0x01140000
+	 *     Overridden ASN_HASH[0] is [0x0036db6d]
+	 *     Overridden ASN_HASH[1] is [0x005b6db6]
+	 *     Overridden ASN_HASH[2] is [0x00000000]
+	 *
+	 * "Overridden" rather than "Default" is the driver's way of saying bit
+	 * 24 of L2_CONFIG is set, which enables the slice hash -- so something
+	 * before the driver had already programmed these, and on this phone
+	 * that something is the bootloader. They decide how the level 2 cache
+	 * spreads addresses across its slices, and this SoC does not use the
+	 * reset arrangement.
+	 *
+	 * A soft reset returns them to that reset arrangement. We reset the GPU
+	 * and never put them back, so every access since has been hashed to
+	 * slices this integration does not have -- which is a bus fault on an
+	 * ordinary read, reported by the GPU and by nothing else, which is
+	 * exactly what we have been looking at.
+	 *
+	 * Saved and restored rather than hardcoded, so the phone tells us its
+	 * own values instead of us trusting a log line.
+	 */
+	const uint32_t savedL2Config = *(gMali + 0x48 / 4);
+	const uint32_t savedHash0 = *(gMali + 0x2c0 / 4);
+	const uint32_t savedHash1 = *(gMali + 0x2c4 / 4);
+	const uint32_t savedHash2 = *(gMali + 0x2c8 / 4);
+
+	char hash[180];
+	snprintf (hash, sizeof (hash),
+	          "gpu: before the reset L2_CONFIG %#x, slice hash %#x %#x %#x",
+	          savedL2Config, savedHash0, savedHash1, savedHash2);
+	stallion_log_text (hash);
+
 	stallion_poke (gMali, 0x28, 0xffffffff, kResetCompleted);   // GPU_IRQ_MASK
 	/*
 	 * GPU_COMMAND is an opcode in the low byte and a payload above it:
@@ -2384,6 +2421,18 @@ stallion_mali_reset (void)
 	}
 	*(gMali + 0x24 / 4) = kResetCompleted;                      // GPU_IRQ_CLEAR
 	stallion_log_text ("gpu: reset, and answering");
+
+	/* And the slice hash put back, before the cache is powered with it. */
+	*(gMali + 0x2c0 / 4) = savedHash0;
+	*(gMali + 0x2c4 / 4) = savedHash1;
+	*(gMali + 0x2c8 / 4) = savedHash2;
+	*(gMali + 0x48 / 4) = savedL2Config;
+
+	snprintf (hash, sizeof (hash),
+	          "gpu: after the reset L2_CONFIG %#x, slice hash %#x %#x %#x",
+	          *(gMali + 0x48 / 4), *(gMali + 0x2c0 / 4), *(gMali + 0x2c4 / 4),
+	          *(gMali + 0x2c8 / 4));
+	stallion_log_text (hash);
 
 	/*
 	 * And which bus protocol the GPU should speak, which nothing here had
@@ -2410,15 +2459,20 @@ stallion_mali_reset (void)
 	 * ordinary DRAM read, with the protection unit reporting nothing,
 	 * because the protection unit was never the thing refusing.
 	 */
+	/*
+	 * The coherency mode is left alone. Writing COHERENCY_NONE here was
+	 * wrong: COHERENCY_FEATURES read 0x1, and that register is a bitmap of
+	 * the modes this GPU supports, so mode 0 -- ACE-lite -- is the only one
+	 * available and 31 is not a value it accepts. The register already held
+	 * 0, which is the one mode it can be in.
+	 */
 	const uint32_t features = *(gMali + 0x300 / 4);        // COHERENCY_FEATURES
 	const uint32_t wasEnabled = *(gMali + 0x304 / 4);      // COHERENCY_ENABLE
 
-	*(gMali + 0x304 / 4) = 31;                             // COHERENCY_NONE
-
 	char bus[180];
 	snprintf (bus, sizeof (bus),
-	          "gpu: coherency features %#x, enable held %#x, now %#x",
-	          features, wasEnabled, *(gMali + 0x304 / 4));
+	          "gpu: coherency features %#x, enable %#x, left as it was",
+	          features, wasEnabled);
 	stallion_log_text (bus);
 }
 

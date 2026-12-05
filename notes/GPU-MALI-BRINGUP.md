@@ -1332,3 +1332,56 @@ unit was never involved.
 
 `COHERENCY_FEATURES` and the register's previous value are logged beside it, so
 the next boot says what it had been set to as well as whether this helps.
+
+
+## Ground truth from the phone, which should have come first
+
+`devmem` cannot help -- this kernel has no `/dev/mem` -- but the running
+Android's own driver says a great deal, and reading it cost no boots at all.
+
+    mali: Kernel DDK version r54p2-00eac0
+    mali: GPU identified as 0x2 arch 11.8.10 r1p3 status 0
+    mali: Reflected L2_FEATURES is 0x8140306
+    mali: Reflected L2_CONFIG is 0x01140000
+    mali: Overridden ASN_HASH[0] is [0x0036db6d]
+    mali: Overridden ASN_HASH[1] is [0x005b6db6]
+    mali: Overridden ASN_HASH[2] is [0x00000000]
+    mali: Loading Mali firmware 0x2080000
+    mali: Mali firmware git_sha: 8e60d6128f5bdc3fbbe8526cf16690eb7b47d9b0
+    mali: Firmware boot completed
+
+Three things come out of that.
+
+**The firmware choice was right the first time, and I talked myself out of
+it.** The blob the working driver loads has git_sha `8e60d612…`, which is
+**r54p2** -- the one originally shipped here. The source tree's
+`release_fw_name` says `mali_csffw-r54p0.bin`, so I "corrected" the addon to
+r54p0 and wrote that private reasoning the platform does not share is what
+costs a day later. The irony is complete: the deployed driver is
+`r54p2-00eac0` and the source tree simply does not match it. **The deployed
+system outranks the source tree.** Switched back.
+
+**`arch 11.8.10 r1p3`** confirms the identification exactly, including the
+revision this file declined to decode from the raw 0x1030. It is r1p3.
+
+**And the likely cause of the bus fault.** "Overridden" rather than "Default"
+is the driver's way of reporting that bit 24 of `L2_CONFIG` is set, which
+enables the level 2 slice hash -- so something programmed these before the
+driver ran, and on this phone that something is the bootloader. They decide
+how the cache spreads physical addresses across its slices, and this SoC does
+not use the reset arrangement.
+
+**A soft reset returns them to the reset arrangement.** We reset the GPU on
+every boot and never put them back. Every access since has been hashed to
+slices this integration does not have, which presents as a bus fault on an
+ordinary read, reported by the GPU and by nothing else -- precisely what we
+have been staring at for a dozen boots.
+
+So they are read before the reset and written back after, before the cache is
+powered. Saved and restored rather than hardcoded, so the phone supplies its
+own values instead of us trusting a log line.
+
+Also corrected: the `COHERENCY_ENABLE` write is removed. `COHERENCY_FEATURES`
+read **0x1**, and that register is a bitmap of the modes the GPU supports, so
+mode 0 (ACE-lite) is the only one available and 31 was never a value it would
+accept. The register already held 0. That change was wrong and did nothing.
