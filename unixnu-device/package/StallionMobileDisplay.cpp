@@ -2113,6 +2113,218 @@ prepare (const struct StallionClass &which)
 	}
 }
 
+/*
+ * ---------------------------------------------------------------------------
+ * The GPU's own silicon: power, clocks, and the first word out of it.
+ *
+ * Everything above this point answers macOS. This answers the chip. The two
+ * are unrelated problems and this one has an exact published answer: the
+ * Pixel kernel carries the register sequences that power the GPU domain, in
+ * cal-if/zuma/flexpmu_cal_local_zuma.h, as tables rather than as code. They
+ * are fourteen plain stores and polls against two blocks -- the SoC's power
+ * management unit and the GPU's clock unit -- with no secure monitor call and
+ * no Linux power framework in the way. So they can simply be performed.
+ *
+ * notes/GPU-MALI-BRINGUP.md has the transcription and the provenance of every
+ * line below. Where this disagrees with that file, that file is right and
+ * this is a typing mistake.
+ */
+
+#define kStallionPmu     0x15460000ULL   // SoC power management, 0x10000 wanted
+#define kStallionCmuG3d  0x1EE00000ULL   // the GPU's clocks, 0x4000 wanted
+#define kStallionMali    0x1F000000ULL   // the GPU itself
+
+// What is mapped, once, and kept: these are needed again on every power change.
+static volatile uint32_t *gPmu;
+static volatile uint32_t *gCmu;
+static volatile uint32_t *gMali;
+
+static volatile uint32_t *
+stallion_map_registers (uint64_t where, uint64_t length)
+{
+	IOMemoryDescriptor *memory =
+		IOMemoryDescriptor::withPhysicalAddress (where, length, kIODirectionInOut);
+	if (memory == nullptr) {
+		return nullptr;
+	}
+
+	// Device memory, so the writes below reach the silicon in the order
+	// they are written and none of them are invented or withheld.
+	IOMemoryMap *map = memory->createMappingInTask (kernel_task, 0,
+	                                                kIOMapAnywhere | kIOMapInhibitCache);
+	memory->release ();
+	if (map == nullptr) {
+		return nullptr;
+	}
+	return (volatile uint32_t *)map->getVirtualAddress ();
+}
+
+/* A masked store: the tables give a mask and the value already shifted into it. */
+static void
+stallion_poke (volatile uint32_t *block, uint32_t offset, uint32_t mask, uint32_t value)
+{
+	volatile uint32_t *reg = block + offset / 4;
+
+	*reg = (*reg & ~mask) | (value & mask);
+}
+
+/*
+ * A poll. The tables do not say how long to wait, and the Linux side waits
+ * essentially forever; a tenth of a second is far longer than any of these
+ * take and still short enough that a failure is a log line rather than a
+ * hang.
+ */
+static bool
+stallion_await (volatile uint32_t *block, uint32_t offset, uint32_t mask, uint32_t value)
+{
+	for (unsigned tries = 0; tries < 10000; tries++) {
+		if ((*(block + offset / 4) & mask) == (value & mask)) {
+			return true;
+		}
+		IODelay (10);
+	}
+	return false;
+}
+
+/*
+ * Powering the GPU on, exactly as the tables have it: g3d_on for the top
+ * domain, then embedded_g3d_on for the phase-locked loops, the clock
+ * selectors and finally the shader cores.
+ */
+static bool
+stallion_mali_power_on (void)
+{
+	if (gPmu == nullptr) {
+		gPmu = stallion_map_registers (kStallionPmu, 0x10000);
+	}
+	if (gCmu == nullptr) {
+		gCmu = stallion_map_registers (kStallionCmuG3d, 0x4000);
+	}
+	if (gPmu == nullptr || gCmu == nullptr) {
+		stallion_log_text ("gpu: the power and clock blocks could not be mapped");
+		return false;
+	}
+
+	// g3d_on: the top domain. Two operations.
+	stallion_poke (gPmu, 0x1a80, 0x1, 0x1);                // G3D_CONFIGURATION
+	if (!stallion_await (gPmu, 0x1a84, 0x1, 0x1)) {        // G3D_STATUS
+		stallion_log_text ("gpu: the top power domain did not come up");
+		return false;
+	}
+	stallion_log_text ("gpu: the top power domain is up");
+
+	// embedded_g3d_on: first the two loops that make the GPU's clocks.
+	stallion_poke (gCmu, 0x0104, 0xffffffff, 0x38000003);  // PLL_CON1_PLL_G3D
+	stallion_poke (gCmu, 0x0100, 0x1u << 4, 0x1u << 4);    // PLL_CON0_PLL_G3D, enable
+	stallion_poke (gCmu, 0x0184, 0xffffffff, 0x38000003);  // PLL_CON1_PLL_G3D_L2
+	stallion_poke (gCmu, 0x0180, 0x1u << 4, 0x1u << 4);    // PLL_CON0_PLL_G3D_L2
+
+	// Then the four selectors that carry those clocks into the core.
+	stallion_poke (gCmu, 0x0630, 0x1u << 4, 0x1u << 4);    // COREGROUP
+	stallion_poke (gCmu, 0x0640, 0x1u << 4, 0x1u << 4);    // STACKS
+	stallion_poke (gCmu, 0x0650, 0x1u << 4, 0x1u << 4);    // TOP
+	stallion_poke (gCmu, 0x0660, 0x1u << 4, 0x1u << 4);    // TRACE
+
+	/*
+	 * EMBEDDED_G3D_OUT, set rather than written: this register has more
+	 * than one master, and the unit provides an alias that sets the bits
+	 * given to it without a read. The alias is the offset with 0xc000 set
+	 * -- pmucal_set_bit_atomic in the Pixel kernel -- which is why the
+	 * power unit is mapped as far as 0x10000 and not just past 0x1ca0.
+	 */
+	*(gPmu + (0x1ca0 | 0xc000) / 4) = 0x2;
+	IODelay (280);                                         // the table's own delay
+
+	stallion_poke (gPmu, 0x1c80, 0x1, 0x1);                // EMBEDDED_G3D_CONFIGURATION
+	if (!stallion_await (gPmu, 0x1c84, 0x1, 0x1)) {        // EMBEDDED_G3D_STATUS
+		stallion_log_text ("gpu: the cores did not come up");
+		return false;
+	}
+	stallion_log_text ("gpu: the cores are up");
+	return true;
+}
+
+/*
+ * A soft reset, which is step two and the last thing that can be done without
+ * either the firmware or page tables.
+ *
+ * The order here is not arbitrary and not ours: the interrupt is unmasked
+ * before the command is issued, because on this silicon the completion is
+ * lost otherwise. That is Google's own finding, carried in their driver as a
+ * bug number against the line that does it, and it is the sort of thing that
+ * would have cost a week to rediscover.
+ *
+ * Nothing is listening for interrupts yet, so the raw status register is
+ * polled instead of waiting on one.
+ */
+#define kResetCompleted 0x00000100u
+
+static void
+stallion_mali_reset (void)
+{
+	stallion_poke (gMali, 0x28, 0xffffffff, kResetCompleted);   // GPU_IRQ_MASK
+	/*
+	 * GPU_COMMAND is an opcode in the low byte and a payload above it:
+	 * reset is 0x01, and the soft variant -- stop the bus interfaces, then
+	 * reset everything -- is payload 0x01, so 0x101. Writing a bare 0x01
+	 * asks for a fast reset instead, which is a different thing.
+	 */
+	*(gMali + 0x30 / 4) = 0x101;                                // GPU_COMMAND, soft reset
+
+	if (!stallion_await (gMali, 0x20, kResetCompleted, kResetCompleted)) {
+		char line[160];
+
+		snprintf (line, sizeof (line),
+		          "gpu: the reset did not complete -- rawstat %#x status %#x",
+		          *(gMali + 0x20 / 4), *(gMali + 0x34 / 4));
+		stallion_log_text (line);
+		return;
+	}
+	*(gMali + 0x24 / 4) = kResetCompleted;                      // GPU_IRQ_CLEAR
+	stallion_log_text ("gpu: reset, and answering");
+}
+
+/*
+ * The first thing worth knowing: whether the block answers at all, and as
+ * what. GPU_ID is at offset zero and reads as an architecture, product and
+ * revision packed together. A sensible answer here means the power sequence
+ * above worked and the TrustZone question the notes raise does not apply to
+ * us; zero or all-ones means it does.
+ */
+static void
+stallion_mali_identify (void)
+{
+	if (gMali == nullptr) {
+		gMali = stallion_map_registers (kStallionMali, 0x3000);
+	}
+	if (gMali == nullptr) {
+		stallion_log_text ("gpu: the GPU's own registers could not be mapped");
+		return;
+	}
+
+	uint32_t id = *gMali;                                  // GPU_ID
+	uint32_t status = *(gMali + 0x34 / 4);                 // GPU_STATUS
+	uint32_t mcu = *(gMali + 0x704 / 4);                   // MCU_STATUS
+	char line[200];
+
+	snprintf (line, sizeof (line), "gpu: GPU_ID %#x status %#x mcu %#x",
+	          id, status, mcu);
+	stallion_log_text (line);
+
+	if (id == 0 || id == 0xffffffff) {
+		stallion_log_text ("gpu: that is not an answer -- the block is still dark");
+		return;
+	}
+
+	// The packing Arm uses: architecture major.minor.rev, then the product.
+	snprintf (line, sizeof (line),
+	          "gpu: arch %u.%u.%u product %#x revision r%up%u",
+	          (id >> 28) & 0xf, (id >> 24) & 0xf, (id >> 20) & 0xf,
+	          (id >> 16) & 0xf, (id >> 12) & 0xf, id & 0xf);
+	stallion_log_text (line);
+	stallion_mali_reset ();
+}
+
 void
 stallion_mobile_display_publish (IOService *platform)
 {
@@ -2382,6 +2594,14 @@ stallion_mobile_display_publish (IOService *platform)
 	 * thirty tuning properties have defaults and are left to them until
 	 * something asks.
 	 */
+	/*
+	 * Before any of that, the chip itself. Power first: a GPU nub whose
+	 * registers read as zeroes teaches nobody anything.
+	 */
+	if (stallion_mali_power_on ()) {
+		stallion_mali_identify ();
+	}
+
 	uint64_t *gpuNubTable = nullptr;
 	IOService *gpuNub = build (kAppleARMIODevice, &gpuNubTable);
 
