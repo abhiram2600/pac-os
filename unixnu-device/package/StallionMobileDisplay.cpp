@@ -2152,6 +2152,14 @@ static volatile uint32_t *gS2mpu;
 static uint64_t gPhysicalMask = 0x0000fffffffff000ULL;
 
 /*
+ * The shared region: the one the coprocessor and we both write, and the only
+ * one whose host address is worth keeping. GLB_VERSION lives at its start, and
+ * reading a sensible version out of it is how the firmware says it is awake.
+ */
+static uint8_t *gShared;
+static uint64_t gSharedBytes;
+
+/*
  * A call to the secure monitor.
  *
  * This is not optional and it is not a detail. The power management unit at
@@ -2731,6 +2739,60 @@ stallion_mali_write64 (uint32_t offset, uint64_t value)
 }
 
 /*
+ * Our own tables, walked in software, exactly as the hardware would.
+ *
+ * The unit reports a translation fault at level 0 on an address whose region
+ * the log says we mapped. One of those two things is wrong, and it is cheaper
+ * to check our own memory than to keep theorising about the hardware: this
+ * reads back every descriptor on the path to an address and prints it, so a
+ * table that does not contain what the mapping code believed is visible
+ * immediately.
+ *
+ * It also dumps the first words the region holds, which says whether the
+ * firmware's bytes actually arrived in the pages we handed over.
+ */
+static void
+stallion_mali_walk (uint64_t where)
+{
+	char line[220];
+	uint64_t *table = (uint64_t *)gTables;
+	uint64_t at = gTablesPhysical;
+
+	snprintf (line, sizeof (line), "gpu: walking %#llx, level 0 table at %#llx",
+	          (unsigned long long)where, (unsigned long long)at);
+	stallion_log_text (line);
+
+	for (unsigned level = 0; level <= kMaliBottomLevel; level++) {
+		const unsigned shift = 39 - level * 9;
+		const unsigned slot = (unsigned)((where >> shift) & (kMaliTableSlots - 1));
+		const uint64_t entry = table[slot];
+
+		snprintf (line, sizeof (line),
+		          "gpu:   level %u slot %3u of the table at %#llx holds %#llx%s",
+		          level, slot, (unsigned long long)at, (unsigned long long)entry,
+		          (entry & 3) == 0 ? "  <- invalid, the walk ends here" : "");
+		stallion_log_text (line);
+
+		if ((entry & 3) == 0 || level == kMaliBottomLevel) {
+			break;
+		}
+
+		const uint64_t next = entry & 0x0000fffffffff000ULL;
+
+		if (next < gTablesPhysical ||
+		    next >= gTablesPhysical + (uint64_t)gTablesCount * kMaliPageBytes) {
+			snprintf (line, sizeof (line),
+			          "gpu:   that points to %#llx, which is outside our pool",
+			          (unsigned long long)next);
+			stallion_log_text (line);
+			return;
+		}
+		table = (uint64_t *)(gTables + (next - gTablesPhysical));
+		at = next;
+	}
+}
+
+/*
  * The address space told where its tables are.
  *
  * The offsets are right for this chip: our arch id is 11.8.10, which selects
@@ -2785,6 +2847,19 @@ stallion_mali_address_space (void)
 	          (unsigned long long)stallion_mali_read64 (0x2430),
 	          (unsigned long long)stallion_mali_read64 (0x2408));
 	stallion_log_text (line);
+
+	stallion_mali_walk (0x00000000ULL);
+	stallion_mali_walk (0x00800000ULL);
+	stallion_mali_walk (0x04000000ULL);
+
+	if (gShared != nullptr) {
+		const uint32_t *first = (const uint32_t *)gShared;
+
+		snprintf (line, sizeof (line),
+		          "gpu: the shared region holds %08x %08x %08x %08x",
+		          first[0], first[1], first[2], first[3]);
+		stallion_log_text (line);
+	}
 
 	snprintf (line, sizeof (line), "gpu: status %#x fault %#x at %#llx extra %#llx",
 	          *(gMali + 0x2428 / 4), *(gMali + 0x241c / 4),
@@ -2956,13 +3031,6 @@ stallion_addon_find (const char *wanted, uint64_t *bytes)
 #define kFirmwareMagic 0xC3F13A6EU
 #define kEntryInterface 0
 
-/*
- * The shared region: the one the coprocessor and we both write, and the only
- * one whose host address is worth keeping. GLB_VERSION lives at its start, and
- * reading a sensible version out of it is how the firmware says it is awake.
- */
-static uint8_t *gShared;
-static uint64_t gSharedBytes;
 
 static bool
 stallion_firmware_load (const uint8_t *image, uint64_t bytes)

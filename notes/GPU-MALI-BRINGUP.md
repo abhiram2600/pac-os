@@ -718,3 +718,36 @@ Two things to carry forward from this:
   the same suspicion as anything touching power.
 - **Check the bootloader log, not only ours.** An empty log of our own is not
   an empty boot; the other log named the cause immediately.
+
+
+## The bypass was the Trusty crash, and the walk still fails
+
+Withdrawing the bypass settled its own question cleanly:
+
+    firmware log:    70584 bytes
+    trusty crashed:  0 occurrences
+
+So the stage 2 protection unit really was what upset the secure world, and
+with it left alone the phone behaves and our log comes back. That is the
+bypass closed off for good, on evidence rather than suspicion.
+
+`TRANSCFG` now reads `0x42000006`, which is the mode with the walker's
+write-back attribute and read-allocate, exactly what `kbase_mmu_hw_configure`
+writes on a non-coherent system. The cache attributes are downgraded and both
+pools are flushed before the hardware sees them.
+
+And the fault is unchanged: `TRANSLATION_FAULT_0`, a read of virtual address
+0, whose region the same log says we mapped sixteen pages for.
+
+Those two statements cannot both be true, so the next boot checks ours rather
+than theirs. The driver now walks its own tables in software, the way the
+hardware would -- every descriptor on the path to an address, printed with the
+table it came from and the slot it sat in -- for the reset vector at 0, the
+code at 0x800000 and the mailbox at 0x4000000. It also dumps the first words
+the mailbox holds, which says whether the firmware's bytes actually arrived in
+the pages we handed over.
+
+If the descriptors are there and correct, the mapping is right and something
+about how the unit reaches them is wrong. If they are not, the bug is ours and
+it is in the mapping code, not the hardware. Either answer is progress, and
+guessing between them is not.
