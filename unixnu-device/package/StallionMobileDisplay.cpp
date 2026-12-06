@@ -3027,7 +3027,7 @@ stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t f
 #define kS2mpuReadOnlyFirst   4
 #define kS2mpuReadOnlyLast    33
 
-__attribute__ ((unused)) static void
+static void
 stallion_mali_permit (uint64_t physical, uint64_t bytes, const char *what)
 {
 	char line[200];
@@ -3771,6 +3771,55 @@ stallion_mali_try_mcu (void)
 	snprintf (line, sizeof (line), "gpu: after clearing: mmu irq %#x gpu irq %#x",
 	          *(gMali + 0x2000 / 4), *(gMali + 0x20 / 4));
 	stallion_log_text (line);
+
+	/*
+	 * Whether the protection unit is actually enforcing, which was assumed
+	 * and never read.
+	 *
+	 * Its header says traffic passes until the unit is enabled, and I took
+	 * that to mean enforcement is off here and the unit is innocent. That
+	 * was an assumption about a register nobody had looked at. If the
+	 * bootloader enabled it, then an entry reading MPT_PROT_NONE really does
+	 * deny, and the arrangement would fit everything: the high bank denied,
+	 * the low bank left permitted, Linux allocating low and working, us
+	 * allocating high and getting bus faults.
+	 *
+	 * The phone has two banks -- 0x80000000 upward, which is gigabytes 2 and
+	 * 3, and 0x880000000 upward, which is gigabyte 34 -- so the entries for
+	 * both are worth printing beside the enable state.
+	 */
+	if (gS2mpu == nullptr) {
+		gS2mpu = stallion_map_registers (kStallionS2mpu, 0x10000);
+	}
+	if (gS2mpu != nullptr) {
+		char guard[220];
+
+		snprintf (guard, sizeof (guard),
+		          "gpu: protection enable %#x / %#x, ctrl0 %#x, status %#x",
+		          *(gS2mpu + 0x50 / 4), *(gS2mpu + 0x54 / 4),
+		          *(gS2mpu + 0x00 / 4), *(gS2mpu + 0x68 / 4));
+		stallion_log_text (guard);
+
+		snprintf (guard, sizeof (guard),
+		          "gpu: stream 0 gigabytes: 2 %#x, 3 %#x, 34 %#x, 35 %#x",
+		          *(gS2mpu + kS2mpuL1Attr (0, 2) / 4),
+		          *(gS2mpu + kS2mpuL1Attr (0, 3) / 4),
+		          *(gS2mpu + kS2mpuL1Attr (0, 34) / 4),
+		          *(gS2mpu + kS2mpuL1Attr (0, 35) / 4));
+		stallion_log_text (guard);
+	}
+
+	/*
+	 * And the high bank permitted again. This was tried once and did not
+	 * help -- but at that point the cores had no clock and the level 2 slice
+	 * hash was unprogrammed, so the test could not have shown anything.
+	 * Both are fixed, so it is worth asking again rather than inheriting a
+	 * conclusion from a boot that was broken in two other ways.
+	 */
+	stallion_mali_permit (gTablesPhysical, (uint64_t)gTablesCount * kMaliPageBytes,
+	                      "the page tables");
+	stallion_mali_permit (gRegionsPhysical, (uint64_t)gRegionsCount * kMaliPageBytes,
+	                      "the firmware");
 
 	stallion_mali_power_l2 ();
 

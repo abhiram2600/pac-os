@@ -1864,3 +1864,40 @@ so it says which bank masters on this phone demonstrably work from -- and it
 maps one page of the low bank, writes a pattern, reads it back and restores
 it, which says whether that bank is real memory this boot is not already
 using.
+
+
+## The low bank is real, and an assumption needs auditing
+
+    gpu: the framebuffer a master is scanning out is at 0
+    gpu: the low bank at 0x90000000 held 0x41524150, took 0x5aa51234, so it is real memory
+
+The framebuffer reading is worthless and the fault is mine: the probe runs in
+the address-space setup, and `gVideo` is not filled until the display's own
+scanout begins, later. A probe placed where its input does not exist yet
+measures nothing.
+
+The other half is useful. `0x41524150` is ASCII **"PARA"**, so the low bank is
+real memory, mappable from this kernel with `withPhysicalAddress`, writable,
+and holding live bootloader data at that address. Usable, but not anywhere
+blindly.
+
+And it sharpens a question into one worth a boot. The two banks are
+`0x80000000` upward -- **gigabytes 2 and 3** -- and `0x880000000` upward --
+**gigabyte 34**. Earlier I read the protection unit's gigabyte-34 entry as
+`MPT_PROT_NONE`, wrote it to read-write, invalidated, saw no change, and then
+read its header's line about traffic passing until the unit is enabled and
+concluded enforcement was off and the unit innocent.
+
+**That conclusion rests on a register I never read.** If the bootloader enabled
+enforcement, `MPT_PROT_NONE` on gigabyte 34 genuinely denies, and the whole
+arrangement falls out: the high bank denied, the low bank permitted, Linux
+allocating low and working, us allocating high and taking bus faults on every
+page-table read.
+
+So this boot reads the enable state and both banks' entries, and re-applies the
+high-bank permission. That permission was tried once and did not help -- but at
+that point the cores had no clock and the slice hash was unprogrammed, so the
+test could not have shown anything either way. Re-running it now is not
+repetition; the earlier run was confounded by two bugs since fixed, and
+inheriting a conclusion from a broken experiment is how the last several days
+went wrong.
