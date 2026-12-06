@@ -1901,3 +1901,41 @@ test could not have shown anything either way. Re-running it now is not
 repetition; the earlier run was confounded by two bugs since fixed, and
 inheriting a conclusion from a broken experiment is how the last several days
 went wrong.
+
+
+## The protection unit is finally cleared, and the test may have been lying
+
+    gpu: protection enable 0 / 0, ctrl0 0, status 0
+    gpu: stream 0 gigabytes: 2 0, 3 0, 34 0, 35 0
+
+Enforcement is genuinely off, read rather than assumed this time. And **both
+banks read `MPT_PROT_NONE`** -- gigabytes 2 and 3 exactly like 34 -- so the low
+bank is not privileged either. The protection unit permits everything
+regardless of its entries, it is cleared for good, and the bank theory loses
+its mechanism: there was never a permission difference between where Linux
+allocates and where we do.
+
+Which turns attention to something much less comfortable: **the test may have
+been lying this whole time.**
+
+The firmware's writable region is mapped with attribute index 0 --
+implementation-defined, which is write-back. So everything the coprocessor
+writes to its stack lands in the **GPU's level 2 cache**. The GPU does not
+snoop us. And we read that same memory through an *uncached* mapping, which
+goes straight to DRAM. Dirty lines sitting in the GPU's cache are invisible
+that way, by construction.
+
+So "not one word of the writable region changed -- not one instruction was
+executed", reported on boot after boot and reasoned from extensively, may
+simply be a stale read. The firmware could have been booting correctly for
+some time.
+
+The fix is one command: clean and invalidate the level 2 before reading,
+exactly as is already done after the address space update, and wait for
+`CLEAN_CACHES_COMPLETED` rather than assuming it. Then read `GLB_VERSION` and
+the shared region again.
+
+This is the third time in this file that an instrument has been wrong rather
+than the hardware -- after the sticky MMU status register and the fault
+registers that reported nothing live. **A measurement on the far side of a
+cache that nobody flushed is not a measurement.**

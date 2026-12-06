@@ -4191,6 +4191,40 @@ stallion_mali_try_mcu (void)
 	stallion_log_text (line);
 
 	/*
+	 * The GPU's own cache emptied before believing anything we read.
+	 *
+	 * This may invalidate every "not one instruction was executed" in this
+	 * file. The firmware's writable region is mapped with attribute index
+	 * 0 -- implementation-defined, which is write-back -- so anything the
+	 * coprocessor writes to its stack lands in the GPU's level 2 cache. The
+	 * GPU does not snoop us, and we read that same memory through an
+	 * uncached mapping, which goes to DRAM. Dirty lines sitting in the GPU's
+	 * cache are invisible that way.
+	 *
+	 * So the liveness test could have been reading stale memory all along
+	 * while the firmware ran perfectly well. Clean and invalidate the level
+	 * 2 first -- the same command used after the address space update -- and
+	 * wait for it, then look again.
+	 */
+	*(gMali + 0x24 / 4) = 0x20000;             // GPU_IRQ_CLEAR, clean-caches-completed
+	*(gMali + 0x30 / 4) = 0x20304;             // GPU_COMMAND, clean and invalidate
+
+	if (!stallion_await (gMali, 0x20, 0x20000, 0x20000)) {
+		stallion_log_text ("gpu: the cache clean did not complete before the read");
+	} else {
+		stallion_log_text ("gpu: the GPU's cache is emptied to memory");
+	}
+	*(gMali + 0x24 / 4) = 0x20000;             // GPU_IRQ_CLEAR
+
+	snprintf (line, sizeof (line),
+	          "gpu: after the flush GLB_VERSION %#x, the shared region holds %08x %08x %08x",
+	          *(const volatile uint32_t *)gShared,
+	          ((const volatile uint32_t *)gShared)[0],
+	          ((const volatile uint32_t *)gShared)[1],
+	          ((const volatile uint32_t *)gShared)[2]);
+	stallion_log_text (line);
+
+	/*
 	 * The tables re-walked, now that the coprocessor has had its turn.
 	 *
 	 * The bus fault is gone -- the slice hash was its cause -- and what
