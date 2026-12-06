@@ -1939,3 +1939,32 @@ This is the third time in this file that an instrument has been wrong rather
 than the hardware -- after the sticky MMU status register and the fault
 registers that reported nothing live. **A measurement on the far side of a
 cache that nobody flushed is not a measurement.**
+
+
+## The test was sound after all
+
+    gpu: the GPU's cache is emptied to memory
+    gpu: after the flush GLB_VERSION 0, the shared region holds 00000000 00000000 04002000
+    gpu: the writable region is untouched too -- not one instruction was executed
+
+The clean and invalidate completed and changed nothing. So the liveness test
+was **not** lying: the coprocessor really does not execute, and every earlier
+report of that stands. Worth the boot to know, because the alternative was a
+whole line of reasoning built on a stale read -- and after three instruments
+had already proved untrustworthy, suspecting the fourth was the right instinct
+even though it came back clean.
+
+Which leaves the last structural difference between our sequence and the one
+captured from the phone, noted when the history was decoded and not acted on
+until now. Indices 24 to 85 are eight identical groups of nine accesses, so
+the driver programs **every** address space. The seven it does not use get
+`TRANSCFG = 0x42000001` -- mode 1, `UNMAPPED`, with the same walker attributes
+-- a zero table, and the same `MEMATTR` as AS0.
+
+Ours have been sitting at their reset values, where the mode field reads **0**,
+and 0 is not one of the defined modes: `UNMAPPED` is 1, `IDENTITY` is 2,
+`AARCH64_4K` is 6. Whether an address space parked in an undefined mode can
+disturb the one actually in use is not something to reason about from here --
+which is precisely the argument for matching the hardware rather than
+theorising about it. That has been the one reliable move in this whole
+exercise.

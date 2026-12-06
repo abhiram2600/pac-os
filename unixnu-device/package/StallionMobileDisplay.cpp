@@ -3292,6 +3292,44 @@ stallion_mali_address_space (void)
 	}
 
 	/*
+	 * And the seven address spaces we do not use, given the values the real
+	 * driver gives them.
+	 *
+	 * This is the last structural difference between our sequence and the
+	 * one captured from the running Android. Indices 24 to 85 of that
+	 * history are eight identical groups of nine accesses -- TRANSCFG,
+	 * TRANSTAB and MEMATTR as low and high halves, a status read, then
+	 * AS_COMMAND -- so the driver programs **every** address space, not
+	 * just the coprocessor's. The seven it does not use get
+	 * `TRANSCFG = 0x42000001`, which is mode 1, `UNMAPPED`, with the same
+	 * page-table-walker attributes; a zero table; and the same MEMATTR.
+	 *
+	 * Ours have been left at their reset values, where the mode field reads
+	 * 0 -- and 0 is not one of the modes. UNMAPPED is 1, IDENTITY is 2,
+	 * AARCH64_4K is 6. Whether an address space parked in an undefined mode
+	 * can affect the one we do use is not something I can reason about from
+	 * here, which is exactly why it is worth matching the hardware instead.
+	 *
+	 * Each address space is 0x40 further along, starting at 0x2400.
+	 */
+	for (unsigned space = 1; space < 8; space++) {
+		const uint32_t at = 0x2400 + space * 0x40;
+
+		stallion_mali_write64 (at + 0x30, 0x42000001ULL);   // TRANSCFG, unmapped
+		stallion_mali_write64 (at + 0x00, 0ULL);            // TRANSTAB
+		stallion_mali_write64 (at + 0x08, kMaliMemAttr);    // MEMATTR
+		*(gMali + (at + 0x18) / 4) = 1;                     // COMMAND, update
+
+		if (!stallion_await (gMali, at + 0x28, 0x1, 0x0)) { // STATUS
+			char busy[120];
+
+			snprintf (busy, sizeof (busy), "gpu: address space %u stayed busy", space);
+			stallion_log_text (busy);
+		}
+	}
+	stallion_log_text ("gpu: the seven unused address spaces are unmapped, as the driver leaves them");
+
+	/*
 	 * And the stale translations thrown away.
 	 *
 	 * This is the one thing never done here, and it fits what the hardware
