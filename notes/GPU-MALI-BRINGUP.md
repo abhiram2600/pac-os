@@ -1968,3 +1968,39 @@ disturb the one actually in use is not something to reason about from here --
 which is precisely the argument for matching the hardware rather than
 theorising about it. That has been the one reliable move in this whole
 exercise.
+
+
+## Measure the GPU instead of inferring it
+
+All eight address spaces now take `UNMAPPED`, none reports busy, and nothing
+changes. So that was not it either, and the sequence now matches the captured
+one closely enough that the remaining difference is not in the register
+writes.
+
+Every instrument used in this file so far has been indirect, and three of them
+were wrong:
+
+- the MMU's **sticky** interrupt status, read without a baseline
+- the MMU's **fault registers**, which reported nothing live at all -- the
+  exception type drifted across boots of identical code
+- **memory read across a cache nobody had flushed**, which turned out clean but
+  was the right suspicion
+
+What has never been used is a direct measurement. `CYCLE_COUNT` at 0x90 counts
+GPU clocks: start it with `GPU_COMMAND = 0x103` -- opcode 3, configure time
+sources, payload 1, enable -- and read it twice. No memory in the path, no
+cache, no coprocessor, no interpretation. Either the number moves or the GPU is
+not running.
+
+That answers a question this file has been assuming for a dozen boots. The
+loops report locked and the multiplexer takes its value, but "locked" is a
+property of the loop, not proof that the clock reaches the cores or that
+anything downstream of it ticks. If the counter is frozen, every power and
+clock conclusion here needs revisiting and the coprocessor was never going to
+run. If it advances, the GPU is alive and the problem is specifically the
+coprocessor's release -- and the count is read again after the release, since a
+running core should consume cycles.
+
+Two readings, one millisecond apart, and the answer is not open to
+interpretation. That should have been the first measurement rather than the
+fortieth.

@@ -4108,6 +4108,34 @@ stallion_mali_try_mcu (void)
 	 * own choice now that the condition which prompted the deviation is
 	 * gone.
 	 */
+	/*
+	 * The cycle counter started, so that "is the GPU running" becomes a
+	 * measurement rather than an inference.
+	 *
+	 * Every instrument used so far has been indirect and three of them
+	 * misled me: a sticky status register, fault registers reporting
+	 * nothing live, and memory read across a cache nobody had flushed. The
+	 * cycle counter is none of those. It is a register that counts GPU
+	 * clocks, so reading it twice says whether the GPU is clocked and
+	 * ticking at all, with no memory, no cache and no coprocessor in the
+	 * path.
+	 *
+	 * GPU_COMMAND 0x103 is opcode 3, configure time sources, with payload 1,
+	 * enable the cycle counter. The count is a 64-bit register at 0x90 and
+	 * therefore two halves like every other wide one.
+	 */
+	*(gMali + 0x30 / 4) = 0x103;               // GPU_COMMAND, cycle count start
+
+	const uint64_t ticksBefore = stallion_mali_read64 (0x90);
+	IODelay (1000);
+	const uint64_t ticksAfter = stallion_mali_read64 (0x90);
+
+	snprintf (line, sizeof (line),
+	          "gpu: the cycle counter went %#llx to %#llx in a millisecond, so the GPU is %s",
+	          (unsigned long long)ticksBefore, (unsigned long long)ticksAfter,
+	          ticksAfter != ticksBefore ? "clocked and ticking" : "not ticking at all");
+	stallion_log_text (line);
+
 	stallion_log_text ("gpu: letting the coprocessor go, with AUTO as the driver does");
 	*(gMali + 0x700 / 4) = 2;                  // MCU_CONTROL, auto
 
@@ -4166,6 +4194,17 @@ stallion_mali_try_mcu (void)
 		IODelay (1000);
 	}
 	status = *(gMali + 0x704 / 4);
+
+	{
+		const uint64_t ticksNow = stallion_mali_read64 (0x90);
+		char ticks[200];
+
+		snprintf (ticks, sizeof (ticks),
+		          "gpu: the cycle counter is now %#llx, %llu ticks since the release",
+		          (unsigned long long)ticksNow,
+		          (unsigned long long)(ticksNow - ticksAfter));
+		stallion_log_text (ticks);
+	}
 
 	snprintf (line, sizeof (line),
 	          "gpu: after %u ms: mcu %#x GLB_VERSION %#x gpu irq %#x "
