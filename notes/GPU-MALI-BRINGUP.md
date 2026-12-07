@@ -2289,3 +2289,17 @@ unidentified, and none of them sit on the translation path.
 the interface entry with the protected flag at bit 5, which the reference
 driver also skips when there is no protected memory allocator, and we skip for
 the same reason. Not a lead.
+
+## The firmware cache modes were already right
+
+Worth recording because it looked like a find and was not. With
+`system_coherency == COHERENCY_NONE`, the reference driver's
+`convert_mem_flags` turns both coherent cache modes into
+`CSF_FIRMWARE_CACHE_MODE_NONE` and maps those regions with memattr index
+**5**, `NON_CACHEABLE`, rather than index 0. Our regions mostly carry index 0,
+which looked like the substitution being skipped.
+
+It is not. The logged descriptor for the shared region at `0x04000000` is
+`0x40000000000457`, whose bits 4:2 are **5** -- the non-cacheable index --
+while the cached regions carry 0. The substitution is implemented, the shared
+mailbox is the region it applies to, and it applies. No divergence.
