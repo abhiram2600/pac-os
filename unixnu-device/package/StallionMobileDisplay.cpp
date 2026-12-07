@@ -4437,6 +4437,32 @@ stallion_mali_try_mcu (void)
 		          *(gCmu + 0x0620 / 4), *(gCmu + 0x0624 / 4));
 		stallion_log_text (clocks);
 
+		/*
+		 * And the Q-channels, which are how an Exynos block actually
+		 * gets its clock delivered. Each has ENABLE at bit 0, CLOCK_REQ
+		 * at bit 1 and IGNORE_FORCE_PM_EN at bit 2, and the power
+		 * domain's own table lists one for every port the GPU has:
+		 * LH_ACEL_SI_D0 through D3 at 0x3048-0x3054 are its four
+		 * ACE-Lite data ports to memory, SLH_AXI_SI_D_G3DMMU at 0x308c
+		 * is the address translator's, GPU_QCH at 0x3044 is the core's,
+		 * and the system MMU and its two private MMUs sit at
+		 * 0x30a0-0x30a8.
+		 *
+		 * A block whose data ports' Q-channels are shut answers
+		 * registers on its APB port and fails every access it makes
+		 * toward memory, which is what this GPU does.
+		 */
+		for (unsigned at = 0x3000; at < 0x30b0; at += 32) {
+			char qch[220];
+			int wrote = snprintf (qch, sizeof (qch), "gpu: qch %#x:", at);
+
+			for (unsigned word = 0; word < 8; word++) {
+				wrote += snprintf (qch + wrote, sizeof (qch) - (size_t)wrote,
+				                   " %08x", *(gCmu + at / 4 + word));
+			}
+			stallion_log_text (qch);
+		}
+
 		snprintf (clocks, sizeof (clocks),
 		          "gpu: dividers %#x %#x %#x %#x %#x %#x",
 		          *(gCmu + 0x1800 / 4), *(gCmu + 0x1804 / 4), *(gCmu + 0x1808 / 4),

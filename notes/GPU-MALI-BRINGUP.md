@@ -2422,3 +2422,49 @@ is `DIV_CLK_G3D_NOCP_LH`, `DIV_CLK_G3D_NOCP`, `DIV_CLK_G3D_TOP` -- the three
 dividers this driver reads as `0`, `0x2`, `0`. Nothing in either list touches
 CMU_TOP: those gates are enabled by the Linux clock framework when the GPU
 device is powered, which is exactly the free plumbing we do not get.
+
+## The Q-channels, which is how an Exynos block is actually given its clock
+
+The power domain's own sequence table is the vendor's complete list of what
+defines the G3D block's clock state, and it goes a long way past the PLLs.
+`flexpmu_cal_local_zuma.h` saves and restores, for `pd_g3d`:
+
+- the two loops and their `PLL_CON*` registers, which we program
+- `MUX_CLK_G3D_TOP/STACKS/L2_GLB` at `0x1000-0x1008` and the six dividers at
+  `0x1800-0x1814`, of which we program one
+- the three user multiplexers from the top at `0x600/0x610/0x620` and the four
+  `G3DCORE` ones at `0x630-0x660`, of which we program none
+- and then **a Q-channel for every port the block has**, at `0x3000-0x30a8`.
+
+The Q-channel is the part that matters, because on an Exynos SoC that is the
+handshake by which a clock is actually delivered to an IP. Each register has
+**`ENABLE` at bit 0, `CLOCK_REQ` at bit 1 and `IGNORE_FORCE_PM_EN` at bit 2**,
+and the list names the GPU's ports one by one:
+
+    QCH_CON_GPU_QCH                   0x3044   the core
+    QCH_CON_LH_ACEL_SI_D0_G3D_QCH     0x3048   its four ACE-Lite
+    QCH_CON_LH_ACEL_SI_D1_G3D_QCH     0x304c   data ports
+    QCH_CON_LH_ACEL_SI_D2_G3D_QCH     0x3050   to memory
+    QCH_CON_LH_ACEL_SI_D3_G3D_QCH     0x3054
+    QCH_CON_LH_AXI_SI_IP_G3D_QCH      0x3064
+    QCH_CON_SLH_AXI_SI_D_G3DMMU_QCH   0x308c   the translator's own port
+    QCH_CON_SYSMMU_S0_G3D_QCH_S0      0x30a0   and a system MMU in front
+    QCH_CON_SYSMMU_S0_PMMU0_G3D_QCH   0x30a4   of the whole thing, with
+    QCH_CON_SYSMMU_S0_PMMU1_G3D_QCH   0x30a8   two private MMUs
+
+**A block whose data ports' Q-channels are shut answers registers on its APB
+port and fails every access it makes toward memory.** That is this GPU exactly:
+registers respond, the cycle counter ticks, the level 2 reports ready, and
+`MMU_IRQ_RAWSTAT` carries a bus error on all eight address spaces.
+
+The register interface and the data ports are different ports with different
+clocks, and we have only ever been proving the first one works.
+
+Two other things in that list are new and want following up once this is
+settled: `SSMT_G3D0-3`, the stream security tables, and a **`SYSMMU_S0_G3D`
+with two private MMUs** -- a system MMU in front of the GPU that is not the
+S2MPU and that no boot has looked at.
+
+So the next boot reads `0x3000-0x30b0` whole, alongside CMU_TOP, and the same
+registers come off the live Android system for comparison. Reads only, both
+sides, and then the difference is the answer rather than a theory.
