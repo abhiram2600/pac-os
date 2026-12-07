@@ -2841,6 +2841,26 @@ static uint64_t  gTablesPhysical;
 static unsigned  gTablesUsed;
 static unsigned  gTablesCount;
 static uint64_t  gTopTablePhysical;
+static uint64_t *gTopTable;
+static IOMemoryMap *gLowTopMap;
+
+/*
+ * Where the top-level table lives, when it is not to live in the pool.
+ *
+ * The hardware raises a translation fault at level 0 on a descriptor our own
+ * walk reads as perfectly valid, which can only be true if the walk is reading
+ * somewhere we are not writing. Our pool is in the high bank, above 4 GB; the
+ * working driver's table is in the low bank on every capture. So put just this
+ * one page in the low bank and leave every other level and all the firmware
+ * high: if the fault moves to level 1 the top descriptor was read and the
+ * level 1 table was not, which is reachability, proven. If it stays at level 0
+ * the bank is innocent and the descriptor is the problem.
+ *
+ * Zero uses the pool and changes nothing. A low-bank address is only set once
+ * the survey has shown that window to be empty -- the low bank is not this
+ * kernel's memory and is not written to on a guess.
+ */
+#define kLowTopTable 0ULL
 
 /*
  * One page of table, zeroed, with its physical address. The whole pool is
@@ -2982,17 +3002,52 @@ stallion_tables_begin (unsigned pages)
 	}
 
 	uint64_t top = 0;
-	if (stallion_table_new (&top) == nullptr) {
-		return false;
+
+	if (kLowTopTable != 0ULL) {
+		IOMemoryDescriptor *page = IOMemoryDescriptor::withPhysicalAddress (
+			kLowTopTable, kMaliPageBytes, kIODirectionInOut);
+
+		if (page != nullptr) {
+			gLowTopMap = page->createMappingInTask (kernel_task, 0,
+			                                        kIOMapAnywhere | kIOMapInhibitCache);
+		}
+		OSSafeReleaseNULL (page);
+		if (gLowTopMap == nullptr) {
+			stallion_log_text ("gpu: the low bank top table could not be mapped");
+			return false;
+		}
+		gTopTable = (uint64_t *)gLowTopMap->getVirtualAddress ();
+		top = kLowTopTable;
+		bzero (gTopTable, kMaliPageBytes);
+	} else {
+		gTopTable = stallion_table_new (&top);
+		if (gTopTable == nullptr) {
+			return false;
+		}
 	}
 	gTopTablePhysical = top;
 
-	char line[180];
+	char line[200];
 	snprintf (line, sizeof (line),
-	          "gpu: %u pages of page table at %#llx, level 0 at %#llx",
-	          pages, (unsigned long long)gTablesPhysical, (unsigned long long)top);
+	          "gpu: %u pages of page table at %#llx, level 0 at %#llx%s",
+	          pages, (unsigned long long)gTablesPhysical, (unsigned long long)top,
+	          kLowTopTable != 0ULL ? " in the low bank" : "");
 	stallion_log_text (line);
 	return true;
+}
+
+/* Where a table page at this physical address is mapped for us. */
+static uint64_t *
+stallion_table_host (uint64_t physical)
+{
+	if (gTopTable != nullptr && physical == gTopTablePhysical) {
+		return gTopTable;
+	}
+	if (physical >= gTablesPhysical &&
+	    physical < gTablesPhysical + (uint64_t)gTablesCount * kMaliPageBytes) {
+		return (uint64_t *)(gTables + (physical - gTablesPhysical));
+	}
+	return nullptr;
 }
 
 /* The table a descriptor points at, made if it is not there yet. */
@@ -3004,7 +3059,7 @@ stallion_table_below (uint64_t *table, unsigned slot)
 	if ((entry & 3) == kTableEntry) {
 		uint64_t physical = entry & 0x0000fffffffff000ULL;
 
-		return (uint64_t *)(gTables + (physical - gTablesPhysical));
+		return stallion_table_host (physical);
 	}
 
 	uint64_t physical = 0;
@@ -3025,7 +3080,7 @@ stallion_table_below (uint64_t *table, unsigned slot)
 static bool
 stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t flags)
 {
-	uint64_t *top = (uint64_t *)gTables;   // the level 0 table is the first page
+	uint64_t *top = gTopTable;   // wherever the level 0 table was put
 
 	for (uint64_t done = 0; done < bytes; done += kMaliPageBytes) {
 		const uint64_t at = where + done;
@@ -3277,8 +3332,8 @@ static void
 stallion_mali_walk (uint64_t where)
 {
 	char line[220];
-	uint64_t *table = (uint64_t *)gTables;
-	uint64_t at = gTablesPhysical;
+	uint64_t *table = gTopTable;
+	uint64_t at = gTopTablePhysical;
 
 	snprintf (line, sizeof (line), "gpu: walking %#llx, level 0 table at %#llx",
 	          (unsigned long long)where, (unsigned long long)at);
@@ -3300,16 +3355,16 @@ stallion_mali_walk (uint64_t where)
 		}
 
 		const uint64_t next = entry & 0x0000fffffffff000ULL;
+		uint64_t *host = stallion_table_host (next);
 
-		if (next < gTablesPhysical ||
-		    next >= gTablesPhysical + (uint64_t)gTablesCount * kMaliPageBytes) {
+		if (host == nullptr) {
 			snprintf (line, sizeof (line),
 			          "gpu:   that points to %#llx, which is outside our pool",
 			          (unsigned long long)next);
 			stallion_log_text (line);
 			return;
 		}
-		table = (uint64_t *)(gTables + (next - gTablesPhysical));
+		table = host;
 		at = next;
 	}
 }
