@@ -2134,12 +2134,26 @@ prepare (const struct StallionClass &which)
 
 #define kStallionPmu     0x15460000ULL   // SoC power management, 0x10000 wanted
 #define kStallionCmuG3d  0x1EE00000ULL   // the GPU's clocks, 0x4000 wanted
+/*
+ * And the block the GPU's clocks are born in, which no boot has ever read.
+ *
+ * CMU_G3D holds the GPU's own two loops and the multiplexers fed by them. But
+ * three of its clocks arrive from CMU_TOP -- GLB, SWITCH and, most to the
+ * point, NOCD, the network-on-chip data clock, which is the GPU's path to
+ * memory -- each with a multiplexer at 0x106c-0x1074, a divider at
+ * 0x1864-0x186c and a gate at 0x2094-0x209c there, and a user multiplexer at
+ * 0x600, 0x610 and 0x620 on this side. Reads only for now: the point is to
+ * compare them against the same registers read from Android with the GPU
+ * live, and write what that says rather than what seems reasonable.
+ */
+#define kStallionCmuTop  0x26040000ULL   // where GLB, SWITCH and NOCD come from
 #define kStallionMali    0x1F000000ULL   // the GPU itself
 #define kStallionS2mpu   0x1EE70000ULL   // the GPU's stage 2 protection unit
 
 // What is mapped, once, and kept: these are needed again on every power change.
 static volatile uint32_t *gPmu;
 static volatile uint32_t *gCmu;
+static volatile uint32_t *gCmuTop;
 static volatile uint32_t *gMali;
 static volatile uint32_t *gS2mpu;
 
@@ -2307,6 +2321,9 @@ stallion_mali_power_on (void)
 	}
 	if (gCmu == nullptr) {
 		gCmu = stallion_map_registers (kStallionCmuG3d, 0x4000);
+	}
+	if (gCmuTop == nullptr) {
+		gCmuTop = stallion_map_registers (kStallionCmuTop, 0x4000);
 	}
 	if (gPmu == nullptr || gCmu == nullptr) {
 		stallion_log_text ("gpu: the power and clock blocks could not be mapped");
@@ -4394,6 +4411,30 @@ stallion_mali_try_mcu (void)
 		          *(gCmu + 0x1000 / 4), *(gCmu + 0x1004 / 4), *(gCmu + 0x1008 / 4),
 		          *(gCmu + 0x0630 / 4), *(gCmu + 0x0640 / 4),
 		          *(gCmu + 0x0650 / 4), *(gCmu + 0x0660 / 4));
+		stallion_log_text (clocks);
+
+		if (gCmuTop != nullptr) {
+			snprintf (clocks, sizeof (clocks),
+			          "gpu: top g3d mux %08x %08x %08x div %08x %08x %08x",
+			          *(gCmuTop + 0x106c / 4), *(gCmuTop + 0x1070 / 4),
+			          *(gCmuTop + 0x1074 / 4), *(gCmuTop + 0x1864 / 4),
+			          *(gCmuTop + 0x1868 / 4), *(gCmuTop + 0x186c / 4));
+			stallion_log_text (clocks);
+
+			snprintf (clocks, sizeof (clocks),
+			          "gpu: top g3d gate %08x %08x %08x, trace %08x",
+			          *(gCmuTop + 0x2094 / 4), *(gCmuTop + 0x2098 / 4),
+			          *(gCmuTop + 0x209c / 4), *(gCmuTop + 0x20a0 / 4));
+			stallion_log_text (clocks);
+		} else {
+			stallion_log_text ("gpu: CMU_TOP could not be mapped");
+		}
+
+		snprintf (clocks, sizeof (clocks),
+		          "gpu: from the top: glb %08x %08x nocd %08x %08x switch %08x %08x",
+		          *(gCmu + 0x0600 / 4), *(gCmu + 0x0604 / 4),
+		          *(gCmu + 0x0610 / 4), *(gCmu + 0x0614 / 4),
+		          *(gCmu + 0x0620 / 4), *(gCmu + 0x0624 / 4));
 		stallion_log_text (clocks);
 
 		snprintf (clocks, sizeof (clocks),
