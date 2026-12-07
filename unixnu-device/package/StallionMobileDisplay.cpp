@@ -4464,39 +4464,49 @@ stallion_mali_try_mcu (void)
 		}
 
 		/*
-		 * And then turn them on, because the vendor's own code says
-		 * what the bits mean and the comment is unambiguous:
+		 * And the one asymmetry in all of that, which is the answer.
 		 *
-		 *     QH ENABLE(offset) 1 : Skip
-		 *                       0 : REQ(status) control
+		 * The four G3DCORE user multiplexers read 0x10 -- MUX_SEL at
+		 * bit 4 set, selecting the clock arriving at them. The three
+		 * fed from CMU_TOP read 0, selecting the oscillator instead.
+		 * Meanwhile CMU_TOP's gates read 0x200000, CG_VAL at bit 21
+		 * set, and its NOCD multiplexer and divider are programmed to 2
+		 * and 5. So the clock is arriving at this block's door and the
+		 * door is shut, for GLB, for SWITCH, and for NOCD -- the
+		 * network-on-chip data clock, the GPU's path to memory.
 		 *
-		 * ENABLE set bypasses the handshake and the clock simply runs.
-		 * ENABLE clear means the clock arrives only when CLOCK_REQ asks
-		 * for it, so a Q-channel reading zero is a port with no clock at
-		 * all. `ra_set_qch` also clears the ignore bit when enabling,
-		 * which is bit 2, so the value wanted is bit 0 set and bit 2
-		 * clear with the request bit left as it is.
+		 * The four that are set are the ones fed by our own loops, which
+		 * we program. The three that are clear are the three no boot has
+		 * ever written. That is not a coincidence worth another theory.
 		 *
-		 * Every port in the block, because this is bring-up and nothing
-		 * here wants power management yet. The domain is already up, so
-		 * these are clock enables inside a block that is powered.
+		 * BUSY at bit 16 says the switch is still settling, so wait for
+		 * it rather than assuming. These are ordinary writes: the loops
+		 * at 0x10c and the multiplexer at 0x1008 take plain stores, and
+		 * only the Q-channel range refuses them -- a write there took an
+		 * external abort, esr 0x96000010, and panicked the boot. Those
+		 * are left alone, and want no writing anyway: every one of them
+		 * reads 2, which is CLOCK_REQ set, so each port's clock is
+		 * already being requested and delivered. ENABLE would only skip
+		 * the handshake.
 		 */
-		for (unsigned at = 0x3000; at <= 0x30a8; at += 4) {
+		static const unsigned kFromTheTop[] = { 0x0600, 0x0610, 0x0620 };
+
+		for (unsigned which = 0; which < 3; which++) {
+			const unsigned at = kFromTheTop[which];
 			const uint32_t held = *(gCmu + at / 4);
 
-			*(gCmu + at / 4) = (held | 1u) & ~(1u << 2);
-		}
-		stallion_log_text ("gpu: every q-channel in the block is enabled");
+			*(gCmu + at / 4) = held | (1u << 4);
 
-		for (unsigned at = 0x3000; at < 0x30b0; at += 32) {
-			char qch[220];
-			int wrote = snprintf (qch, sizeof (qch), "gpu: qch now %#x:", at);
-
-			for (unsigned word = 0; word < 8; word++) {
-				wrote += snprintf (qch + wrote, sizeof (qch) - (size_t)wrote,
-				                   " %08x", *(gCmu + at / 4 + word));
+			unsigned waited = 0;
+			while ((*(gCmu + at / 4) & (1u << 16)) != 0 && waited < 1000) {
+				IODelay (10);
+				waited++;
 			}
-			stallion_log_text (qch);
+
+			snprintf (clocks, sizeof (clocks),
+			          "gpu: the clock from the top at %#x held %08x, now %08x after %u us",
+			          at, held, *(gCmu + at / 4), waited * 10);
+			stallion_log_text (clocks);
 		}
 
 		snprintf (clocks, sizeof (clocks),

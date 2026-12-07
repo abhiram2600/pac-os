@@ -2522,3 +2522,58 @@ powered block -- and reads them back. If they were already set, nothing changes
 and that is worth knowing too. If they were zero, the GPU's four ACE-Lite data
 ports, its translator's port and its system MMU have just been given a clock
 for the first time.
+
+## The Q-channels were never the problem, and the answer is one bit above them
+
+The boot answered both halves at once.
+
+**The Q-channels are fine, and writing them is forbidden.** All forty-three read
+`0x00000002`: `CLOCK_REQ` set, `ENABLE` clear. By the vendor's own comment that
+is a *working* state -- `ENABLE` clear means "REQ(status) control", and the
+request bit is set, so every port's clock is being asked for and delivered.
+`ENABLE` would merely skip the handshake. Reading them zero would have meant no
+clock; none of them read zero. Lead closed.
+
+The write also panicked the boot:
+
+    stallion: panic: Unhandled implementation specific error:
+              esr 0x96000010 far 0xfffffff71c4f60bc
+
+`esr 0x96000010` is a data abort with an external abort on a write. So the
+`0x3000` Q-channel range refuses ordinary stores, the same way `PMU_ALIVE` does
+-- those need the secure monitor. The loops at `0x10c`/`0x18c` and the
+multiplexer at `0x1008` take plain stores and always have, so this is specific
+to that range. It cost a boot and bought the rule.
+
+**And one line above the Q-channels is the asymmetry that has been the problem
+all along:**
+
+    gpu: muxes 0 0 0x1, users 0x10 0x10 0x10 0x10
+    gpu: top g3d mux 00000000 00000002 00000000 div 00000000 00000005 00000000
+    gpu: top g3d gate 00200000 00200000 00200000, trace 00200000
+    gpu: from the top: glb 00000000 00000000 nocd 00000000 00000000 switch 00000000 00000000
+
+Read it in order:
+
+- CMU_TOP's three G3D **gates** read `0x00200000` -- `CG_VAL` at bit 21 set. The
+  clock is being produced and let out.
+- CMU_TOP's NOCD **multiplexer** reads 2 and its **divider** reads 5. It is
+  configured.
+- the four `G3DCORE` user multiplexers read `0x10` -- `MUX_SEL` at bit 4 **set**,
+  selecting the clock arriving at them. Those are the ones fed by our own two
+  loops, which we program.
+- the three fed **from CMU_TOP** -- `GLB` at `0x600`, `NOCD` at `0x610`,
+  `SWITCH` at `0x620` -- read `0x00000000`. `MUX_SEL` **clear**, which selects
+  the oscillator.
+
+So the clock arrives at this block's door and the door is shut. The four that
+are open are the four we program; the three that are shut are the three no boot
+has ever written. And the one that matters most is `NOCD`, the
+network-on-chip **data** clock -- the GPU's path to memory -- which has been
+running off the 24.576 MHz crystal, or off nothing, while its register
+interface ran off a properly locked loop. Which is why the register interface
+has answered every question correctly for a fortnight and every access the GPU
+makes toward DRAM bus-errors on all eight address spaces at once.
+
+The fix is one bit in each of three registers, with `BUSY` at bit 16 waited on
+rather than assumed. Next boot.
