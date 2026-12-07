@@ -2468,3 +2468,57 @@ S2MPU and that no boot has looked at.
 So the next boot reads `0x3000-0x30b0` whole, alongside CMU_TOP, and the same
 registers come off the live Android system for comparison. Reads only, both
 sides, and then the difference is the answer rather than a theory.
+
+## The survey came back, and the allocator's mask is a lie
+
+    gpu: a page below 4 GB was granted at 0x88f34f000
+
+That is not below 4 GB. `inTaskWithPhysicalMask` was asked for a page with no
+bits outside `0x00000000fffff000` and returned one at 36.7 GB, which means
+**this kernel silently ignores the physical mask** rather than failing. So the
+earlier reading -- "capping the mask at 32 bits made the allocation fail
+outright, so this kernel has only the high bank" -- was wrong about the
+mechanism: the mask is not honoured either way, and that failure was something
+else. No sub-4 GB memory can be had legitimately, and no conclusion about the
+banks can be drawn from asking for it.
+
+The low bank itself is almost entirely occupied. Of fifteen windows read, only
+`0x8c000000`, `0xe0000000` and `0x8d8ea000` are zero; the rest hold live data
+-- `0x90000000` still says `PARA`, `0xa0000000` says `AVB0`, `0xf0000000` and
+`0xfe000000` hold strings. The truncated alias of our own page table pool,
+`0x8f396000`, holds `00065801 00000000 00065803` -- somebody's table, not ours,
+which is at least consistent with truncation but proves nothing by itself.
+
+It does not matter yet, because the Q-channel lead outranks it, and if the
+GPU's data ports have no clock then the bank was never the question. The probe
+machinery stays in place and inert.
+
+## The vendor's own code says what a Q-channel bit means
+
+No guessing was needed in the end, and no Android read either -- `/dev/mem` is
+absent on this phone, so `devmem` cannot work, and the clock debugfs needs
+`mount -t debugfs` before it appears. But `ra.c` in `cal-if` states it outright,
+in `ra_req_enable_qch`:
+
+    /*
+     * QH ENABLE(offset) 1 : Skip
+     *                   0 : REQ(status) control
+     */
+
+**`ENABLE` set bypasses the handshake and the clock simply runs. `ENABLE` clear
+means the clock arrives only when `CLOCK_REQ` asks for it.** So a Q-channel
+reading zero is a port with no clock, full stop. `ra_set_qch` also clears the
+ignore bit -- bit 2 -- when enabling, so the value a port wants is bit 0 set,
+bit 2 clear, request bit left alone.
+
+That is the SoC vendor's own clock code rather than inference from the Mali
+driver, which is the distinction that has separated this project's findings
+from its detours.
+
+So the next boot reads all forty-three Q-channels in the block, sets `ENABLE`
+on every one of them -- this is bring-up and nothing here wants power
+management, and the domain is already up, so these are clock enables inside a
+powered block -- and reads them back. If they were already set, nothing changes
+and that is worth knowing too. If they were zero, the GPU's four ACE-Lite data
+ports, its translator's port and its system MMU have just been given a clock
+for the first time.

@@ -1,0 +1,127 @@
+=== clk_summary, every clock whose name mentions g3d or gpu ===
+grep: /sys/kernel/debug/clk/clk_summary: No such file or directory
+
+=== how physical memory can be read ===
+/system/bin/devmem
+/system/bin/toybox
+ls: /dev/mem: No such file or directory
+
+=== CMU_TOP 0x26040000: the G3D mux, divider and gate ===
+CMU_TOP+0x106c = 
+CMU_TOP+0x1070 = 
+CMU_TOP+0x1074 = 
+CMU_TOP+0x1864 = 
+CMU_TOP+0x1868 = 
+CMU_TOP+0x186c = 
+CMU_TOP+0x2094 = 
+CMU_TOP+0x2098 = 
+CMU_TOP+0x209c = 
+CMU_TOP+0x20a0 = 
+
+=== CMU_G3D 0x1ee00000: the user muxes, muxes, dividers ===
+CMU_G3D+0x0600 = 
+CMU_G3D+0x0604 = 
+CMU_G3D+0x0610 = 
+CMU_G3D+0x0614 = 
+CMU_G3D+0x0620 = 
+CMU_G3D+0x0624 = 
+CMU_G3D+0x0630 = 
+CMU_G3D+0x0640 = 
+CMU_G3D+0x0650 = 
+CMU_G3D+0x0660 = 
+CMU_G3D+0x1000 = 
+CMU_G3D+0x1004 = 
+CMU_G3D+0x1008 = 
+CMU_G3D+0x1800 = 
+CMU_G3D+0x1804 = 
+CMU_G3D+0x1808 = 
+CMU_G3D+0x180c = 
+CMU_G3D+0x1810 = 
+CMU_G3D+0x1814 = 
+
+=== CMU_G3D gates ===
+CMU_G3D+0x2018 = 
+CMU_G3D+0x2024 = 
+CMU_G3D+0x2084 = 
+CMU_G3D+0x20e8 = 
+CMU_G3D+0x20ec = 
+CMU_G3D+0x20f0 = 
+CMU_G3D+0x20f4 = 
+CMU_G3D+0x20f8 = 
+CMU_G3D+0x2100 = 
+CMU_G3D+0x2104 = 
+CMU_G3D+0x2108 = 
+
+=== CMU_G3D Q-channels 0x3000-0x30ac: how the clock is delivered ===
+CMU_G3D+0x3000 = 
+CMU_G3D+0x3004 = 
+CMU_G3D+0x3008 = 
+CMU_G3D+0x300c = 
+CMU_G3D+0x3010 = 
+CMU_G3D+0x3014 = 
+CMU_G3D+0x3018 = 
+CMU_G3D+0x301c = 
+CMU_G3D+0x3020 = 
+CMU_G3D+0x3024 = 
+CMU_G3D+0x3028 = 
+CMU_G3D+0x302c = 
+CMU_G3D+0x3030 = 
+CMU_G3D+0x3034 = 
+CMU_G3D+0x3038 = 
+CMU_G3D+0x303c = 
+CMU_G3D+0x3040 = 
+CMU_G3D+0x3044 = 
+CMU_G3D+0x3048 = 
+CMU_G3D+0x304c = 
+CMU_G3D+0x3050 = 
+CMU_G3D+0x3054 = 
+CMU_G3D+0x3058 = 
+CMU_G3D+0x305c = 
+CMU_G3D+0x3060 = 
+CMU_G3D+0x3064 = 
+CMU_G3D+0x3068 = 
+CMU_G3D+0x306c = 
+CMU_G3D+0x3070 = 
+CMU_G3D+0x3074 = 
+CMU_G3D+0x3078 = 
+CMU_G3D+0x307c = 
+CMU_G3D+0x3080 = 
+CMU_G3D+0x3084 = 
+CMU_G3D+0x3088 = 
+CMU_G3D+0x308c = 
+CMU_G3D+0x3090 = 
+CMU_G3D+0x3094 = 
+CMU_G3D+0x3098 = 
+CMU_G3D+0x309c = 
+CMU_G3D+0x30a0 = 
+CMU_G3D+0x30a4 = 
+CMU_G3D+0x30a8 = 
+CMU_G3D+0x30ac = 
+
+=== whether a system MMU sits in front of the GPU ===
+101c0000.sysmmu
+11040000.sysmmu
+16440000.sysmmu
+16c40000.sysmmu
+19090000.sysmmu
+19840000.sysmmu
+19c40000.sysmmu
+1a340000.sysmmu
+1a470000.sysmmu
+1a640000.sysmmu
+1a870000.sysmmu
+1c110000.sysmmu
+1c150000.sysmmu
+1c190000.sysmmu
+1c4a0000.sysmmu
+1c4e0000.sysmmu
+1c870000.sysmmu
+1cc80000.sysmmu
+1ccc0000.sysmmu
+1cd00000.sysmmu
+1d0a0000.sysmmu
+1d4c0000.sysmmu
+1d870000.sysmmu
+20a50000.sysmmu
+[    0.404448] pkvm-s2mpu-v9 1ee70000.s2mpu_s0_g3d: registered with hypervisor [7/29]
+[    2.795120] mali 1f000000.mali: s2mpu device 1ee70000.s2mpu_s0_g3d successfully configured

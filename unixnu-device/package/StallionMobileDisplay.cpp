@@ -4463,6 +4463,42 @@ stallion_mali_try_mcu (void)
 			stallion_log_text (qch);
 		}
 
+		/*
+		 * And then turn them on, because the vendor's own code says
+		 * what the bits mean and the comment is unambiguous:
+		 *
+		 *     QH ENABLE(offset) 1 : Skip
+		 *                       0 : REQ(status) control
+		 *
+		 * ENABLE set bypasses the handshake and the clock simply runs.
+		 * ENABLE clear means the clock arrives only when CLOCK_REQ asks
+		 * for it, so a Q-channel reading zero is a port with no clock at
+		 * all. `ra_set_qch` also clears the ignore bit when enabling,
+		 * which is bit 2, so the value wanted is bit 0 set and bit 2
+		 * clear with the request bit left as it is.
+		 *
+		 * Every port in the block, because this is bring-up and nothing
+		 * here wants power management yet. The domain is already up, so
+		 * these are clock enables inside a block that is powered.
+		 */
+		for (unsigned at = 0x3000; at <= 0x30a8; at += 4) {
+			const uint32_t held = *(gCmu + at / 4);
+
+			*(gCmu + at / 4) = (held | 1u) & ~(1u << 2);
+		}
+		stallion_log_text ("gpu: every q-channel in the block is enabled");
+
+		for (unsigned at = 0x3000; at < 0x30b0; at += 32) {
+			char qch[220];
+			int wrote = snprintf (qch, sizeof (qch), "gpu: qch now %#x:", at);
+
+			for (unsigned word = 0; word < 8; word++) {
+				wrote += snprintf (qch + wrote, sizeof (qch) - (size_t)wrote,
+				                   " %08x", *(gCmu + at / 4 + word));
+			}
+			stallion_log_text (qch);
+		}
+
 		snprintf (clocks, sizeof (clocks),
 		          "gpu: dividers %#x %#x %#x %#x %#x %#x",
 		          *(gCmu + 0x1800 / 4), *(gCmu + 0x1804 / 4), *(gCmu + 0x1808 / 4),
