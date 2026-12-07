@@ -2055,3 +2055,50 @@ It may still be wrong. But it is the first candidate in a long while that
 accounts for the whole symptom rather than part of it, and it came from the
 capture rather than from reasoning -- which is the only method here with a
 record of being right.
+
+
+## The capture has a blind spot the size of memory
+
+    gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
+    gpu: the cycle counter is now 0x5e8fadb, 88901105 ticks since the release
+    gpu: the writable region is untouched too -- not one instruction was executed
+
+`SYSC_ALLOC0` took the captured value and nothing changed, so the system cache
+allocation policy is eliminated too. But getting there exposed something worth
+more than the fix would have been.
+
+**`regs_history` records register accesses. The driver also writes memory.** So
+"our register sequence now matches the captured one" was never a complete
+statement -- it has a blind spot exactly the size of everything the driver
+writes into *firmware memory* before the boot, and none of that could ever
+appear in the capture I have been diffing against.
+
+The largest item in that blind spot is the trace buffers, which this file
+dismissed early on the grounds that `kbase_csf_firmware_trace_buffers_init`
+returns 0 when the list is empty. That is true and irrelevant: the list is
+only empty when the *host* parsed no trace buffers. The real driver parses
+them and writes, for each one it recognises, into the firmware's own memory at
+addresses the image names:
+
+    entry[1] size      entry[2] insert   entry[3] extract
+    entry[4] data      entry[5] enable   entry[6] enable bit count
+
+It recognises "fwlog", "benchmark" and "timeline" and skips the rest. Only
+fwlog is set up here, for two reasons.
+
+It is the one whose enable mask is non-zero on this platform. The Pixel build
+defines `CONFIG_MALI_PIXEL_GPU_SSCD`, which selects the `{ 0xFFFFFFFF }`
+variant of its table entry -- and the phone's own
+`/sys/kernel/debug/mali0/fw_trace_enable_mask` reads **`ffffffff`**, which
+agrees independently.
+
+And it is **the firmware's log**. If the coprocessor executes at all it writes
+text there. After forty-odd boots of inferring its state from registers that
+turned out to be sticky, unpopulated, or behind an unflushed cache, this makes
+the firmware its own witness. Four pages of log and a page of cursors, mapped
+into its address space above everything the image asked for, and dumped after
+the cache flush -- because anything it wrote is in the GPU's cache until then,
+which is a trap this file has already fallen into once.
+
+Either it stays empty, which is a real negative result, or the firmware tells
+us in its own words what it is waiting for.

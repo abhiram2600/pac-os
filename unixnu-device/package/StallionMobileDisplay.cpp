@@ -2170,6 +2170,28 @@ static uint8_t *gWritable;
 static uint64_t gWritableBytes;
 
 /*
+ * Every region we mapped, so that a firmware virtual address can be turned
+ * back into a host pointer. The firmware's trace buffer control words live
+ * inside its own memory, at virtual addresses its image names, and the host
+ * is expected to fill them in before the coprocessor runs.
+ */
+#define kMaxRegions 10
+static struct { uint64_t from; uint64_t to; uint8_t *host; } gRegions10[kMaxRegions];
+static unsigned gRegionCount;
+
+static uint32_t *
+stallion_firmware_word (uint64_t where)
+{
+	for (unsigned which = 0; which < gRegionCount; which++) {
+		if (where >= gRegions10[which].from && where + 4 <= gRegions10[which].to) {
+			return (uint32_t *)(gRegions10[which].host +
+			                    (where - gRegions10[which].from));
+		}
+	}
+	return nullptr;
+}
+
+/*
  * A call to the secure monitor.
  *
  * This is not optional and it is not a detail. The power management unit at
@@ -3596,6 +3618,137 @@ stallion_addon_find (const char *wanted, uint64_t *bytes)
 }
 
 /*
+ * The firmware's log buffer, set up so the firmware can talk.
+ *
+ * This is the one thing the register capture could never have shown, and
+ * realising that matters more than the fix: `regs_history` records register
+ * accesses, and these are **memory** writes. "Our register sequence now
+ * matches the captured one" was therefore never a complete statement -- it had
+ * a blind spot exactly the size of everything the driver writes into firmware
+ * memory, and this is the largest item in it.
+ *
+ * Each TRACE_BUFFER entry of the image names six virtual addresses *inside
+ * the firmware's own memory* which the host fills in before the coprocessor
+ * runs (`kbase_csf_firmware_parse_trace_buffer_entry`):
+ *
+ *     entry[1] size      entry[2] insert   entry[3] extract
+ *     entry[4] data      entry[5] enable   entry[6] enable bit count
+ *
+ * and `kbase_csf_firmware_trace_buffers_init` writes the address of a buffer
+ * it allocated into each. The driver only does this for buffers it recognises
+ * by name -- "fwlog", "benchmark", "timeline" -- and skips the rest.
+ *
+ * Only "fwlog" is set up here, for two reasons. It is the one whose enable
+ * mask is non-zero on this platform: the Pixel build defines
+ * CONFIG_MALI_PIXEL_GPU_SSCD, which selects the `{ 0xFFFFFFFF }` variant of
+ * its table entry, and the phone's own `fw_trace_enable_mask` reads
+ * `ffffffff`, which agrees. And it is the firmware's log: if the coprocessor
+ * executes at all, it writes text here, which turns the firmware itself into
+ * the instrument instead of another inference.
+ */
+static uint8_t *gLogBuffer;
+static uint64_t gLogBytes;
+
+static void
+stallion_firmware_trace_buffers (const uint8_t *image, uint32_t end)
+{
+	char line[220];
+
+	for (uint32_t at = 0x14; at + 4 <= end;) {
+		uint32_t header = 0;
+		memcpy (&header, image + at, 4);
+
+		const unsigned type = header & 0xff;
+		const unsigned size = (header >> 8) & 0xff;
+
+		if (size < 4) {
+			return;
+		}
+		if (type != 3 || size < 4 + 28) {        // CSF_FIRMWARE_ENTRY_TYPE_TRACE_BUFFER
+			at += size;
+			continue;
+		}
+
+		uint32_t field[7];
+		memcpy (field, image + at + 4, sizeof (field));
+
+		const char *name = (const char *)(image + at + 4 + 28);
+
+		if (strncmp (name, "fwlog", 6) != 0) {
+			at += size;
+			continue;
+		}
+
+		/*
+		 * Four pages of log, and one page holding the insert and extract
+		 * cursors. Both have to be visible to the coprocessor, so they
+		 * are mapped into its address space above everything the image
+		 * asked for.
+		 */
+		const uint64_t logAt = 0x05000000ULL;
+		const uint64_t cursorAt = 0x05100000ULL;
+		const uint64_t logSize = 4 * kMaliPageBytes;
+		uint64_t logPhysical = 0, cursorPhysical = 0;
+
+		gLogBuffer = stallion_pages_new (4, &logPhysical);
+		uint8_t *cursors = stallion_pages_new (1, &cursorPhysical);
+
+		if (gLogBuffer == nullptr || cursors == nullptr) {
+			stallion_log_text ("gpu: no memory for the firmware's log");
+			return;
+		}
+		gLogBytes = logSize;
+		bzero (gLogBuffer, logSize);
+		bzero (cursors, kMaliPageBytes);
+
+		const uint64_t writable = (kAttrCached << 2) | kEntryReadWrite | kEntryNoExecute;
+
+		if (!stallion_mali_map (logAt, logPhysical, logSize, writable) ||
+		    !stallion_mali_map (cursorAt, cursorPhysical, kMaliPageBytes, writable)) {
+			stallion_log_text ("gpu: the firmware's log could not be mapped");
+			return;
+		}
+
+		/* And the control words, in the firmware's own memory. */
+		uint32_t *sizeWord = stallion_firmware_word (field[0]);
+		uint32_t *insertWord = stallion_firmware_word (field[1]);
+		uint32_t *extractWord = stallion_firmware_word (field[2]);
+		uint32_t *dataWord = stallion_firmware_word (field[3]);
+		uint32_t *enableWord = stallion_firmware_word (field[4]);
+
+		if (sizeWord == nullptr || insertWord == nullptr || extractWord == nullptr ||
+		    dataWord == nullptr || enableWord == nullptr) {
+			snprintf (line, sizeof (line),
+			          "gpu: the log's control words are outside the mapped regions: "
+			          "%08x %08x %08x %08x %08x",
+			          field[0], field[1], field[2], field[3], field[4]);
+			stallion_log_text (line);
+			return;
+		}
+
+		*sizeWord = (uint32_t)logSize;
+		*dataWord = (uint32_t)logAt;
+		*insertWord = (uint32_t)cursorAt;
+		*extractWord = (uint32_t)(cursorAt + 64);
+
+		const unsigned words = (field[6] + 31) >> 5;
+		for (unsigned which = 0; which < words && which < 8; which++) {
+			enableWord[which] = 0xffffffff;
+		}
+
+		snprintf (line, sizeof (line),
+		          "gpu: the firmware's log is %llu bytes at %#llx, cursors at %#llx, "
+		          "%u enable words",
+		          (unsigned long long)logSize, (unsigned long long)logAt,
+		          (unsigned long long)cursorAt, words);
+		stallion_log_text (line);
+		return;
+	}
+
+	stallion_log_text ("gpu: the image declares no fwlog buffer");
+}
+
+/*
  * The firmware image's own format, from csf/mali_kbase_csf_firmware.c: a magic
  * at 0, a version at 4 and 5, and the end of the entry list at 0x10. Entries
  * begin at 0x14, each with a type in the low byte of its first word and its
@@ -3719,6 +3872,12 @@ stallion_firmware_load (const uint8_t *image, uint64_t bytes)
 			gWritable = where;
 			gWritableBytes = span;
 		}
+		if (gRegionCount < kMaxRegions) {
+			gRegions10[gRegionCount].from = from;
+			gRegions10[gRegionCount].to = to;
+			gRegions10[gRegionCount].host = where;
+			gRegionCount++;
+		}
 
 		/*
 		 * The cache attribute, including the substitution a non-coherent
@@ -3753,6 +3912,8 @@ stallion_firmware_load (const uint8_t *image, uint64_t bytes)
 		mapped++;
 		at += size;
 	}
+
+	stallion_firmware_trace_buffers (image, end);
 
 	snprintf (line, sizeof (line),
 	          "gpu: %u regions mapped, %u declined, %u tables used of %u",
@@ -4354,6 +4515,42 @@ stallion_mali_try_mcu (void)
 	          ((const volatile uint32_t *)gShared)[1],
 	          ((const volatile uint32_t *)gShared)[2]);
 	stallion_log_text (line);
+
+	/*
+	 * And what the firmware itself has to say, which is the point of giving
+	 * it a log at all. Read after the cache flush above, since anything it
+	 * wrote is in the GPU's cache until then.
+	 */
+	if (gLogBuffer != nullptr) {
+		unsigned used = 0;
+
+		for (uint64_t at = 0; at < gLogBytes; at++) {
+			if (gLogBuffer[at] != 0) {
+				used++;
+			}
+		}
+		if (used == 0) {
+			stallion_log_text ("gpu: the firmware's log is still empty");
+		} else {
+			char text[140];
+			unsigned taken = 0;
+
+			for (uint64_t at = 0; at < gLogBytes && taken < sizeof (text) - 1; at++) {
+				const uint8_t byte = gLogBuffer[at];
+
+				if (byte >= 0x20 && byte < 0x7f) {
+					text[taken++] = (char)byte;
+				} else if (taken != 0 && text[taken - 1] != ' ') {
+					text[taken++] = ' ';
+				}
+			}
+			text[taken] = '\0';
+
+			snprintf (line, sizeof (line),
+			          "gpu: the firmware wrote %u bytes of log: %s", used, text);
+			stallion_log_text (line);
+		}
+	}
 
 	/*
 	 * The tables re-walked, now that the coprocessor has had its turn.
