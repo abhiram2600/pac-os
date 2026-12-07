@@ -2869,3 +2869,32 @@ minutes, which still self-recovers into fastboot rather than waiting for a
 person. And the GPU experiment is parked for this boot -- `gpu-power` and
 `gpu-mcu` off, the addon left mounted -- so macOS boots as cleanly as it can
 and the display question is asked on its own.
+
+## The log is a three-minute window, and the console owns the panel
+
+The sixty-minute boot ran, and its log is almost no use for saying so. The
+timestamps span **03:23:48 to 03:26:49** -- three minutes. The pstore ring is
+about 70 KB and wraps, so whatever the boot did after its first three minutes
+overwrote itself, and there is no record of how long it survived or how far it
+got. Something to fix separately; `ramoops` can be given a larger `pmsg` area.
+
+What the log does say is that `WindowServer` **and** `loginwindow` are both in
+the final process snapshots. Userspace comes up. So the question is not whether
+macOS runs -- it does -- but why nothing of it reaches the panel.
+
+And the answer was in `board.toml` all along, in the comment above the
+arguments:
+
+    # -v asks the kernel to narrate its startup. vc-text=1 makes it draw that
+    # narration on the panel as text
+
+**The kernel console owns the framebuffer and keeps drawing boot text to it.**
+Every boot for a fortnight has been told to do that. The user looked at the
+phone and saw exactly what we asked for.
+
+So `-v` and `vc-text=1` come off. The cost is the log: that same comment says
+`vc-text=1` is what mirrors console characters to the writer this board records
+them through, so this boot will probably produce little or nothing in pstore.
+That is an acceptable trade for once, because the screen is the instrument that
+matters here and there is someone watching it -- and because a log that only
+remembers three minutes was not going to answer this question anyway.
