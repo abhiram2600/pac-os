@@ -4721,6 +4721,7 @@ stallion_mali_try_mcu (void)
 	unsigned took = 0;
 	uint32_t seen = status;
 	unsigned changes = 0;
+	unsigned serviced = 0;
 
 	for (took = 0; took < 3000; took++) {
 		const uint32_t now = *(gMali + 0x704 / 4);
@@ -4736,6 +4737,59 @@ stallion_mali_try_mcu (void)
 				break;
 			}
 		}
+		/*
+		 * And service any fault, which is the thing nothing here has
+		 * ever done.
+		 *
+		 * The reference driver's own comment is explicit about what a
+		 * fault does and what clearing it is for -- it clears the
+		 * interrupt "just before unblocking the MMU (which would in
+		 * turn unblock the MCU firmware)", and the command after it is
+		 * commented "Unlock to invalidate the TLB (and resume the
+		 * MMU)". **A page fault blocks the MMU, and a blocked MMU
+		 * blocks the coprocessor.**
+		 *
+		 * So one fault, from any cause, stalls the firmware for the
+		 * rest of the boot, and every reading we have is consistent
+		 * with exactly that: MCU_STATUS enabled, cycles consumed, not
+		 * one instruction executed, and a single fault latched in a
+		 * register nobody answered. The fault level even differed
+		 * between two boots with identical mappings -- level 0 on one
+		 * and level 1 on the next -- which is what you get when the
+		 * number is whichever transient happened to land first rather
+		 * than a property of the tables.
+		 *
+		 * There is nothing to repair in the page tables, so the
+		 * servicing is just the resume: clear the address space's bit
+		 * in MMU_IRQ_CLEAR, then flush its page tables, which the
+		 * reference driver uses for the side effect of restarting
+		 * stalled memory transactions.
+		 */
+		if ((*(gMali + 0x2000 / 4) & 1u) != 0) {
+			const uint32_t why = *(gMali + 0x241c / 4);
+			const uint64_t where = stallion_mali_read64 (0x2420);
+
+			*(gMali + 0x2004 / 4) = 1;                 // MMU_IRQ_CLEAR, AS0
+			*(gMali + 0x2418 / 4) = 4;                 // AS0_COMMAND, flush tables
+
+			unsigned settling = 0;
+			while ((*(gMali + 0x2428 / 4) & 1u) != 0 && settling < 1000) {
+				IODelay (10);
+				settling++;
+			}
+
+			if (++serviced <= 8) {
+				char fault[220];
+
+				snprintf (fault, sizeof (fault),
+				          "gpu: fault %u at %u ms: %#x at %#llx, cleared and "
+				          "the address space resumed in %u us",
+				          serviced, took, why, (unsigned long long)where,
+				          settling * 10);
+				stallion_log_text (fault);
+			}
+		}
+
 		version = *(const volatile uint32_t *)gShared;
 		if (version != 0) {
 			break;
@@ -4743,6 +4797,14 @@ stallion_mali_try_mcu (void)
 		IODelay (1000);
 	}
 	status = *(gMali + 0x704 / 4);
+
+	{
+		char many[200];
+
+		snprintf (many, sizeof (many),
+		          "gpu: %u faults were serviced while waiting", serviced);
+		stallion_log_text (many);
+	}
 
 	{
 		const uint64_t ticksNow = stallion_mali_read64 (0x90);

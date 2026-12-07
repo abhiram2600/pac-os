@@ -2672,3 +2672,69 @@ base; every firmware region is mapped a page at a time with that page's own
 address; and both pools report whether they turned out contiguous at all. If
 they did, this is eliminated in one boot and costs two log lines. If they did
 not, it is the answer.
+
+## Both pools are contiguous, and the fault level is not a fact about them
+
+    gpu: the table pool really is contiguous, all 64 pages
+
+and no region reported pages away from where the arithmetic put them. So the
+allocator honours `kIOMemoryPhysicallyContiguous` even though it ignores the
+physical mask, the per-page addresses were right all along, and the contiguity
+theory is eliminated. The code now asks rather than assumes anyway, which is
+the right way round regardless of this answer.
+
+**And the same boot retracts the reading of the one before it.** With identical
+mappings, the previous boot reported `AS0 fault 0x7cd002c1` -- level 1 -- with
+a GPU bus fault alongside it, and this one reports `0x7cd002c0` -- level 0 --
+with `GPU_FAULTSTATUS` back to zero. Same build but for the page-by-page
+mapping, same addresses, different fault.
+
+So "the fault moved from level 0 to level 1" was not the signal it was written
+up as. It was a single sample of something that varies run to run, and reading
+progress into it was exactly the over-interpretation this file exists to
+prevent. What does hold is the cycle counter: 88.8 million ticks before the
+clock change, 481.4 million and 481.3 million on the two boots after it. The
+`NOCD` fix is real and persistent. The fault level was never evidence about it.
+
+## A fault blocks the MMU, and a blocked MMU blocks the coprocessor
+
+Which turns out to be the whole thing, and the reference driver says so in
+plain comments rather than needing to be inferred.
+
+`kbase_mmu_hw_clear_fault` writes the address space's bit to `MMU_IRQ_CLEAR`,
+and the comment above its call site explains when and why:
+
+    /* clear MMU interrupt - this needs to be done after updating
+     * the page tables but before issuing a FLUSH command. The
+     * FLUSH cmd has a side effect that it restarts stalled memory
+     * transactions in other address spaces [...]
+     */
+
+and the command issued next is commented
+
+    /* Unlock to invalidate the TLB (and resume the MMU) */
+
+and the function itself says it is called
+
+    "just before unblocking the MMU (which would in turn unblock the
+     MCU firmware)"
+
+**A page fault stalls memory transactions and blocks the MMU, and the MCU
+firmware is blocked behind it.** The address space stays stopped until software
+clears the interrupt and issues a command to resume it.
+
+Nothing in this driver has ever done that. So one fault, from any cause -- a
+transient at release, a first touch, anything -- stalls the firmware for the
+remainder of the boot. And every single observation of the last fortnight is
+what that looks like from outside: `MCU_STATUS` reporting enabled, the cycle
+counter advancing, not one instruction executed, not one word of the shared
+region changed, and exactly one fault latched in a register nobody answered.
+It also explains the fault level wandering between boots, since the number is
+simply whichever transient landed first.
+
+There is nothing to repair in the page tables -- they are correct, verified,
+and now confirmed contiguous -- so the servicing is only the resume: clear
+AS0's bit in `MMU_IRQ_CLEAR`, issue `AS_COMMAND` `FLUSH_PT`, wait for the
+address space to go idle, and carry on waiting. Done in a loop for the whole
+three seconds, counting and logging each fault, so the log says how many there
+were and whether the firmware got further after each one.
