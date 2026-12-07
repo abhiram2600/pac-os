@@ -2349,3 +2349,55 @@ exposes every clock's rate and enable count at
 the rate and enable state of every G3D branch on a system where the GPU
 demonstrably reaches memory, to compare against what we program. Next step the
 moment the phone is back in Android.
+
+## The GPU's path to memory is clocked from a block we have never touched
+
+The SoC's own clock tables name the registers, and reading them through rather
+than around is decisive. `cmucal-sfr.c` gives the block bases:
+
+    SFR_BLOCK(CMU_TOP, 0x26040000, 0x8000)
+    SFR_BLOCK(CMU_G3D, 0x1ee00000, 0x8000)
+
+`CMU_G3D` is the one we program -- two PLLs and `MUX_CLK_G3D_TOP` at `0x1008`.
+**`CMU_TOP` at `0x26040000` we have never read or written in any boot**, and
+four of the GPU's clocks are born there:
+
+    CLK_CON_MUX_MUX_CLKCMU_G3D_GLB      0x106c      CMU_TOP
+    CLK_CON_MUX_MUX_CLKCMU_G3D_NOCD     0x1070
+    CLK_CON_MUX_MUX_CLKCMU_G3D_SWITCH   0x1074
+    CLK_CON_DIV_CLKCMU_G3D_GLB          0x1864
+    CLK_CON_DIV_CLKCMU_G3D_NOCD         0x1868
+    CLK_CON_DIV_CLKCMU_G3D_SWITCH       0x186c
+    CLK_CON_GAT_GATE_CLKCMU_G3D_GLB     0x2094      bit 21 CG_VAL, bit 20 MANUAL
+    CLK_CON_GAT_GATE_CLKCMU_G3D_NOCD    0x2098
+    CLK_CON_GAT_GATE_CLKCMU_G3D_SWITCH  0x209c
+
+and they arrive in `CMU_G3D` through three "user" multiplexers we have likewise
+never touched:
+
+    PLL_CON0_MUX_CLKCMU_G3D_GLB_USER     0x600
+    PLL_CON0_MUX_CLKCMU_G3D_NOCD_USER    0x610
+    PLL_CON0_MUX_CLKCMU_G3D_SWITCH_USER  0x620
+
+The four registers this driver reads as "users" -- `0x630`, `0x640`, `0x650`,
+`0x660` -- are the `G3DCORE_*` ones, fed by our own PLLs. The three that take
+the clock *from the top* are at `0x600`, `0x610` and `0x620`, and have never
+appeared in a single log line.
+
+**`NOCD` is the network-on-chip data clock: the GPU's data path to memory.**
+A GPU with `STACKS` and `COREGROUP` clocked from its own PLLs and no `NOCD`
+from the top is a GPU that runs, answers registers, powers its level 2, ticks
+its cycle counter 88 million times -- and bus-errors on every access it makes
+toward DRAM, on all eight address spaces at once, which is what the log has
+been saying all along.
+
+This is the best candidate the project has had since the slice hash, and it has
+the same shape: a block of SoC plumbing outside the GPU that nothing in the
+Mali documentation mentions, which the Linux driver gets for free from
+`cal-if` and we have to do by hand.
+
+And it is settled the same way, by reading the working phone rather than
+guessing: these are plain memory-mapped registers, so with the GPU live under
+Android their values can be read directly and written verbatim. That is the
+next measurement, ahead of the fault-level probe -- if the bus port has no
+clock then the bank question was never the question.
