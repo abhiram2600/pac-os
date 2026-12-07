@@ -2898,3 +2898,34 @@ them through, so this boot will probably produce little or nothing in pstore.
 That is an acceptable trade for once, because the screen is the instrument that
 matters here and there is someone watching it -- and because a log that only
 remembers three minutes was not going to answer this question anyway.
+
+## Watching the panel from inside, instead of asking someone to look
+
+The console-free boot ran the **full sixty minutes** and was ended by our own
+watchdog rather than by a crash, so macOS stays up for an hour. But the log is
+19 KB of this driver's own output and nothing else -- no process census, no
+`WindowServer` -- exactly the trade that was made. Which left the only
+instrument being a person looking at the phone, and that is not good enough as
+a way of working.
+
+So the driver now watches the panel itself. It already maps the framebuffer as
+`gScanout`, and the watchdog's feed loop already runs every fifteen seconds for
+the whole boot, so the sample costs no thread and needs no new plumbing:
+`stallion_display_sample` is called from that loop.
+
+Two numbers separate text from a desktop:
+
+- **a sum over a grid of pixels**, which changes whenever anything is redrawn.
+  A sum that never moves is a still image; a sum that moves means something is
+  presenting frames.
+- **a count of distinct pixel values**, capped at 64. A text console is a
+  foreground, a background and some antialiasing -- a handful. A rendered
+  interface is hundreds, so it will report "at least 64".
+
+Between them the log will say, every fifteen seconds for an hour, whether the
+panel is dead, holding a still frame, or being painted -- without anyone
+needing to be in the room.
+
+The function also had to be moved after `gScanout`'s declaration, which is the
+fourth time in this project a new function has been inserted above the thing it
+uses. Worth writing down as a habit to break rather than a mistake to repeat.

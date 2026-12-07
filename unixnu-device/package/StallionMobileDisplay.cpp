@@ -274,7 +274,75 @@ uint64_t gOriginal[512];
 
 static IOTimerEventSource *gVBL;
 static PE_Video gVideo;
+
+
 static uint8_t *gScanout;
+
+/*
+ * Whether anything is being painted on the panel, asked of the panel.
+ *
+ * The user looked at the phone and saw boot log text, which no amount of log
+ * reading had established -- and with the kernel console now off the display
+ * there is no log that can say what replaced it. So the driver samples the
+ * framebuffer it already maps and says what is in it.
+ *
+ * Two numbers are enough to tell text from a desktop. A sum over a grid of
+ * pixels changes whenever anything is redrawn, so a sum that never moves means
+ * a still image and one that moves means something is presenting. And a count
+ * of distinct pixel values says what kind of image it is: a text console is
+ * two colours and a background, a rendered interface is hundreds.
+ */
+extern "C" void
+stallion_display_sample (void)
+{
+	static unsigned when;
+	static uint64_t before;
+
+	if (gScanout == nullptr || gVideo.v_width == 0) {
+		return;
+	}
+
+	uint64_t sum = 0;
+	uint32_t seen[64];
+	unsigned kinds = 0;
+
+	for (uint64_t y = 0; y < gVideo.v_height; y += 16) {
+		const uint32_t *row = (const uint32_t *)(gScanout + y * gVideo.v_rowBytes);
+
+		for (uint64_t x = 0; x < gVideo.v_width; x += 16) {
+			const uint32_t pixel = row[x] & 0x00ffffff;
+
+			sum += pixel;
+			if (kinds < 64) {
+				bool known = false;
+
+				for (unsigned which = 0; which < kinds; which++) {
+					if (seen[which] == pixel) {
+						known = true;
+						break;
+					}
+				}
+				if (!known) {
+					seen[kinds++] = pixel;
+				}
+			}
+		}
+	}
+
+	char line[220];
+
+	snprintf (line, sizeof (line),
+	          "panel: at %u s the pixels sum to %#llx (%s since the last look) "
+	          "and there are %s%u distinct values",
+	          when * 15, (unsigned long long)sum,
+	          when == 0 ? "first" : (sum == before ? "unchanged" : "CHANGED"),
+	          kinds == 64 ? "at least " : "", kinds);
+	stallion_log_text (line);
+
+	before = sum;
+	when++;
+}
+
 static IOMemoryMap *gScanoutMap;
 static uint8_t *gHalfToByte;
 static uint16_t *gRow;

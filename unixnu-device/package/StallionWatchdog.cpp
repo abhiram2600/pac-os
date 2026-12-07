@@ -30,6 +30,7 @@
 #include <string.h>
 
 extern "C" {
+void stallion_display_sample (void);
 boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len);
 void proc_name (int pid, char *buf, int size);
 void stallion_mobile_display_report (void);
@@ -206,6 +207,13 @@ feeder (void *, wait_result_t)
 
 		*reinterpret_cast<volatile uint32_t *> (gWatchdog + kCountRegister) = kReload;
 		__asm__ volatile ("dsb sy" ::: "memory");
+		/*
+		 * And a look at the panel while we are here. This loop already
+		 * runs every fifteen seconds for the whole boot, which is
+		 * exactly the cadence wanted for watching whether anything
+		 * paints, and it needs no thread of its own.
+		 */
+		stallion_display_sample ();
 		IOSleep (kIntervalMs);
 	}
 	/*
