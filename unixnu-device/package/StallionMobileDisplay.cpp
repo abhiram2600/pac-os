@@ -2878,7 +2878,7 @@ static IOMemoryMap *gLowTopMap;
  * the survey has shown that window to be empty -- the low bank is not this
  * kernel's memory and is not written to on a guess.
  */
-#define kLowTopTable 0ULL
+#define kLowTopTable 0x8C000000ULL
 
 /*
  * The physical address of one page of a pool, asked for rather than computed.
@@ -3070,6 +3070,27 @@ stallion_tables_begin (unsigned pages)
 		}
 		gTopTable = (uint64_t *)gLowTopMap->getVirtualAddress ();
 		top = kLowTopTable;
+
+		/*
+		 * And only if the page is genuinely empty. The survey read six
+		 * words of it and found zeros, which is not the same as the page
+		 * being free -- so check the whole of it and refuse rather than
+		 * scribble on something. The low bank is not this kernel's
+		 * memory.
+		 */
+		for (unsigned word = 0; word < kMaliPageBytes / 4; word++) {
+			if (((const volatile uint32_t *)gTopTable)[word] != 0) {
+				char busy[200];
+
+				snprintf (busy, sizeof (busy),
+				          "gpu: the low bank page at %#llx is in use at word %u "
+				          "(%#x), so it is left alone",
+				          (unsigned long long)kLowTopTable, word,
+				          ((const volatile uint32_t *)gTopTable)[word]);
+				stallion_log_text (busy);
+				return false;
+			}
+		}
 		bzero (gTopTable, kMaliPageBytes);
 	} else {
 		gTopTable = stallion_table_new (&top);
@@ -5161,6 +5182,52 @@ stallion_mali_prepare_address_space (void)
 			}
 			stallion_log_text (banks);
 			OSSafeReleaseNULL (below);
+		}
+
+		/*
+		 * How long the empty run at 0x8c000000 is, in 64 KB steps, so a
+		 * later boot that has to move both pools down has somewhere
+		 * measured to put them rather than a guess. Reads only.
+		 */
+		{
+			unsigned free64k = 0;
+
+			for (unsigned step = 0; step < 64; step++) {
+				const uint64_t at = 0x8C000000ULL + (uint64_t)step * 0x10000ULL;
+				IOMemoryDescriptor *page = IOMemoryDescriptor::withPhysicalAddress (
+					at, kMaliPageBytes, kIODirectionIn);
+				IOMemoryMap *map = nullptr;
+				bool empty = false;
+
+				if (page != nullptr) {
+					map = page->createMappingInTask (kernel_task, 0,
+					                                 kIOMapAnywhere | kIOMapInhibitCache);
+				}
+				if (map != nullptr) {
+					const volatile uint32_t *probe =
+						(const volatile uint32_t *)map->getVirtualAddress ();
+
+					empty = true;
+					for (unsigned word = 0; word < 16; word++) {
+						if (probe[word] != 0) {
+							empty = false;
+							break;
+						}
+					}
+					map->release ();
+				}
+				OSSafeReleaseNULL (page);
+				if (!empty) {
+					break;
+				}
+				free64k++;
+			}
+
+			snprintf (banks, sizeof (banks),
+			          "gpu: the run at 0x8c000000 is empty for %u of 64 blocks "
+			          "of 64 KB, so %u KB",
+			          free64k, free64k * 64);
+			stallion_log_text (banks);
 		}
 
 		static const uint64_t kLowCandidates[] = {

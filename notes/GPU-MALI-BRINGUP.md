@@ -2738,3 +2738,62 @@ AS0's bit in `MMU_IRQ_CLEAR`, issue `AS_COMMAND` `FLUSH_PT`, wait for the
 address space to go idle, and carry on waiting. Done in a loop for the whole
 three seconds, counting and logging each fault, so the log says how many there
 were and whether the firmware got further after each one.
+
+## Servicing the fault worked, and the fault it exposed names the problem
+
+The resume works, and it was being needed constantly:
+
+    gpu: fault 1 at 0 ms: 0x7cd002e4 at 0, cleared and the address space resumed in 10 us
+    gpu: fault 2 at 1 ms: 0x7cd002e4 at 0, ...
+    ...
+    gpu: 3000 faults were serviced while waiting
+
+One fault per millisecond for the whole three seconds, each cleared and the
+address space resumed in 10 microseconds. So the MMU really was blocking, the
+coprocessor really is retrying, and it really was stuck behind a fault nobody
+answered -- that part of the diagnosis holds exactly. It simply faults again
+the moment it is let go.
+
+**And the fault is a different one, and it is deterministic.** Every one of the
+three thousand reads `0x7cd002e4`, where the level wandered between `0xC0` and
+`0xC1` across earlier boots. The low byte `0xE4` is not a translation fault at
+all:
+
+    AS_FAULTSTATUS_EXCEPTION_TYPE_ADDRESS_SIZE_FAULT_OUT0 0xE4
+
+**An address size fault on the output of the level 0 descriptor.** The hardware
+read our top descriptor and is rejecting the address it points to as too large.
+Access type 2, a read, as before.
+
+That is a different accusation from everything before it, and it revives the
+question of which memory bank we are in -- with a mechanism this time. The
+earlier dismissal was on the ground that the protection unit permits every
+gigabyte, so no bank is privileged. True, and irrelevant: this is not a
+permission being refused, nor a silent truncation, but the MMU explicitly
+objecting to the width of an address. And it is consistent with the one number
+in the capture that never matched ours -- the working driver's `TRANSTAB` is
+`0x8e5ce000` on one capture and `0x8d8ea000` on another, a 32-bit address with
+a zero high word every time, while ours is `0x88f396000` at 36 bits.
+
+Against it: `MMU_FEATURES` reads `0x2830`, which is 40 physical bits, and
+`0x88f397000` needs only 36. So either the integration is narrower than the
+GPU reports, or the hardware is not reading the descriptor we wrote and is
+objecting to the width of whatever it did read.
+
+**Those two readings predict different faults, so one boot separates them.**
+Put only the top table in the low bank, leaving every other level and all the
+firmware high:
+
+- if the hardware's output width is the limit, the input address is now fine
+  and the output -- our level 1 table, still at 36 bits -- is not, so the fault
+  stays `ADDRESS_SIZE_FAULT_OUT0`.
+- if instead the hardware was reading garbage from a high address, it now reads
+  our real descriptor and fails one level deeper, on the level 1 table, giving
+  a fault at level 1 or an `ADDRESS_SIZE_FAULT_IN`.
+
+The window is `0x8c000000`, one of only three the survey found reading zero,
+and the code refuses it unless the whole page is still zero when it looks --
+six words read earlier is not the same as a page being free, and the low bank
+is not this kernel's memory. The same boot also measures how far the empty run
+at `0x8c000000` extends, in 64 KB steps, so that if the answer is "move
+everything down" there is a measured place to put it rather than a guess.
