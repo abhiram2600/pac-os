@@ -4729,48 +4729,100 @@ stallion_mali_prepare_address_space (void)
 	 * difference matters enormously and guessing it would be another
 	 * week.
 	 *
-	 * So ask. The framebuffer is a physical address a bus master is
-	 * demonstrably using right now -- the display scans it out every frame
-	 * -- so printing it says which bank masters on this phone work from.
-	 * And a page of the low bank is mapped, written and read back, which
-	 * says whether it is real memory that nothing else is using. Both are
-	 * reads and one harmless write to a page we would otherwise never
-	 * touch.
+	 * The permission reading settled one mechanism and not the other. The
+	 * protection unit permits every gigabyte, so no bank is privileged --
+	 * but the fault the hardware actually raises is a translation fault at
+	 * level 0, which is the walk reading a descriptor and calling it
+	 * invalid, not a denial. An address port that truncated to 32 bits
+	 * would produce exactly that: our table at 0x88f396000 would be read
+	 * at 0x8f396000, which is real low-bank memory holding something else
+	 * entirely, so the descriptor would come back as junk while our own
+	 * software walk of the real table reads perfectly.
+	 *
+	 * So survey the low bank before writing anything to it: ask whether a
+	 * page below 4 GB can be had legitimately, and read what is sitting in
+	 * the windows worth using -- the two the working driver used, the
+	 * truncated aliases of our own pools, and a spread across the bank.
+	 * Reads only. The next boot moves the tables into whichever window
+	 * turns out to be empty.
 	 */
 	{
-		char banks[220];
+		char banks[240];
 
-		snprintf (banks, sizeof (banks),
-		          "gpu: the framebuffer a master is scanning out is at %#llx",
-		          (unsigned long long)(gVideo.v_baseAddr & ~3UL));
-		stallion_log_text (banks);
+		/*
+		 * Two questions, both answered without writing a byte anywhere.
+		 *
+		 * First: can this kernel be given memory below 4 GB legitimately?
+		 * An earlier attempt capped the mask and the allocation failed, but
+		 * that was one page size in one place; ask again for a single page
+		 * and print what comes back, because if the answer is yes then
+		 * nothing has to be stolen.
+		 *
+		 * Second: what is sitting in the low bank? The working driver's
+		 * page tables live there, and the aliases our own high-bank
+		 * addresses would have if the GPU's port truncated them to 32 bits
+		 * are the first windows worth looking at. Reads only -- the point
+		 * is to find a window nothing is using before writing to one.
+		 */
+		{
+			IOBufferMemoryDescriptor *below = IOBufferMemoryDescriptor::inTaskWithPhysicalMask (
+				kernel_task,
+				IOOptionBits (kIOMemoryPhysicallyContiguous) | IOOptionBits (kIODirectionInOut),
+				kMaliPageBytes, 0x00000000fffff000ULL);
 
-		IOMemoryDescriptor *low = IOMemoryDescriptor::withPhysicalAddress (
-			0x90000000ULL, kMaliPageBytes, kIODirectionInOut);
-		IOMemoryMap *lowMap = nullptr;
+			if (below != nullptr && below->prepare () == kIOReturnSuccess) {
+				IOByteCount got = 0;
+				const uint64_t where = below->getPhysicalSegment (0, &got, 0);
 
-		if (low != nullptr) {
-			lowMap = low->createMappingInTask (kernel_task, 0,
-			                                   kIOMapAnywhere | kIOMapInhibitCache);
-		}
-		if (lowMap != nullptr) {
-			volatile uint32_t *probe = (volatile uint32_t *)lowMap->getVirtualAddress ();
-			const uint32_t held = probe[0];
-
-			probe[0] = 0x5aa51234;
-			const uint32_t back = probe[0];
-			probe[0] = held;
-
-			snprintf (banks, sizeof (banks),
-			          "gpu: the low bank at 0x90000000 held %#x, took %#x, %s",
-			          held, back,
-			          back == 0x5aa51234 ? "so it is real memory" : "so it is not usable");
+				snprintf (banks, sizeof (banks),
+				          "gpu: a page below 4 GB was granted at %#llx",
+				          (unsigned long long)where);
+				below->complete ();
+			} else {
+				snprintf (banks, sizeof (banks),
+				          "gpu: this kernel will not grant a page below 4 GB");
+			}
 			stallion_log_text (banks);
-			lowMap->release ();
-		} else {
-			stallion_log_text ("gpu: the low bank could not be mapped");
+			OSSafeReleaseNULL (below);
 		}
-		OSSafeReleaseNULL (low);
+
+		static const uint64_t kLowCandidates[] = {
+			0x8d8ea000ULL,    // where the working driver's own tables sat
+			0x8e5ce000ULL,    // and where they sat on the captured boot
+			0x8f396000ULL,    // our page table pool, truncated to 32 bits
+			0x8f456000ULL,    // our firmware regions, likewise
+			0x8c000000ULL, 0x8d000000ULL, 0x8e000000ULL, 0x8f000000ULL,
+			0x90000000ULL, 0x98000000ULL, 0xa0000000ULL, 0xc0000000ULL,
+			0xe0000000ULL, 0xf0000000ULL, 0xfe000000ULL,
+		};
+
+		for (unsigned which = 0; which < sizeof (kLowCandidates) / sizeof (kLowCandidates[0]); which++) {
+			IOMemoryDescriptor *low = IOMemoryDescriptor::withPhysicalAddress (
+				kLowCandidates[which], kMaliPageBytes, kIODirectionIn);
+			IOMemoryMap *lowMap = nullptr;
+
+			if (low != nullptr) {
+				lowMap = low->createMappingInTask (kernel_task, 0,
+				                                   kIOMapAnywhere | kIOMapInhibitCache);
+			}
+			if (lowMap != nullptr) {
+				const volatile uint32_t *probe =
+					(const volatile uint32_t *)lowMap->getVirtualAddress ();
+
+				snprintf (banks, sizeof (banks),
+				          "gpu: low %#llx holds %08x %08x %08x %08x %08x %08x",
+				          (unsigned long long)kLowCandidates[which],
+				          probe[0], probe[1], probe[2], probe[3], probe[4], probe[5]);
+				stallion_log_text (banks);
+				lowMap->release ();
+			} else {
+				snprintf (banks, sizeof (banks),
+				          "gpu: low %#llx could not be mapped",
+				          (unsigned long long)kLowCandidates[which]);
+				stallion_log_text (banks);
+			}
+			OSSafeReleaseNULL (low);
+		}
 	}
 
 	uint64_t bytes = 0;

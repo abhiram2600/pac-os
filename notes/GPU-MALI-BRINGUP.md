@@ -2146,3 +2146,81 @@ since has been about the wrong thing entirely.
 Forty-seven boots in, that is embarrassing to be asking only now. Verifying
 the data was there was always cheaper than any of the reasoning built on top
 of it.
+
+## The coprocessor does fetch, and it takes a translation fault at level 0
+
+The content check came back and settled its question immediately:
+
+    gpu: the pages for 00000000 hold 02033000 00801fb5 00802079 00802079
+    gpu: the pages for 00800000 hold d00cf8df fbf0f002 47004800 00803909
+
+The firmware bytes are in the mapped pages: the vector table at VA 0 with its
+stack pointer and reset vector, and real Thumb code where the reset vector
+points. So delivery was never the problem, and that line of enquiry is closed.
+
+**And the same boot contains something far more important, which earlier
+passes recorded as "no fault anywhere".** After the coprocessor is released:
+
+    gpu: mcu 0x1 (enabled) gpu irq 0x600 mmu irq 0xff0001 fault 0x7cd002c0 at 0 extra 0
+
+`MMU_IRQ_RAWSTAT` bit 0 is an **AS0 page fault**, and `AS0_FAULTSTATUS` is
+`0x7cd002c0`, where the low byte `0xC0` is
+`AS_FAULTSTATUS_EXCEPTION_TYPE_TRANSLATION_FAULT_0` -- a translation fault at
+**level 0** -- with access type 2 (read) and source `0x7cd0`. Both registers
+were read and cleared to zero earlier in the same boot:
+
+    gpu: after clearing: mmu irq 0 gpu irq 0
+
+so this is not the sticky state that misled an earlier pass. It is new, and it
+arrives when the coprocessor is let go.
+
+That reframes the whole remaining problem. The coprocessor is **not** sitting
+inert: it issues its first fetch, the GPU's MMU tries to translate address 0
+for it, and the walk fails at the very first descriptor. "The MCU never fetches
+an instruction" was the wrong description of the symptom for several days.
+
+## Which revives the bank question on a mechanism that was never tested
+
+The low bank was investigated and dropped, and the reasoning there was sound
+for what it tested: the protection unit permits every gigabyte, both banks read
+the same, so there is **no permission difference** between where Linux
+allocates and where we do.
+
+But a translation fault at level 0 is not a denial. It is the walk reading the
+descriptor at `TRANSTAB` and finding it invalid. Our software walk reads that
+same descriptor as `0x88f397403` -- a valid table entry -- through an uncached
+mapping, so it is genuinely in DRAM and genuinely correct. For both to be true
+the hardware has to be reading *somewhere else*.
+
+**An address port that truncates to 32 bits does that, and nothing about it
+shows up in a permission register.** Our pool is at `0x88f396000`; truncated,
+`0x8f396000` -- which is real memory in the low bank, holding bootloader data,
+so the walk gets junk rather than a bus error. The captured driver's
+`TRANSTAB` is `0x8e5ce000` with a **zero high word**, and in the earlier
+capture `0x8d8ea000`: every address the working driver hands its MMU fits in 32
+bits. That was read as "where Linux happened to allocate" and may instead be a
+requirement.
+
+So this boot surveys before it writes. It asks whether a page below 4 GB can be
+had from this kernel legitimately -- an earlier attempt failed, but that was
+one allocation at one size and worth re-asking, because a yes means nothing has
+to be stolen. And it reads six words from fifteen low-bank windows: the two the
+working driver used, the truncated aliases of our own two pools, and a spread
+across the bank, so the next boot can move the tables into a window that is
+demonstrably empty rather than into a guess. Reads only; the low bank is not
+this kernel's to scribble on.
+
+## Entry type five is unknown to everyone, and is being left alone
+
+The image declares a non-optional entry of type 5 at `0x2d4` that the source
+tree has no case for, which looked like a real gap. Published reverse
+engineering of this firmware format says the same thing from the other side:
+the entry types are interface, tracebuffer, configuration, timeline metadata,
+build info, a "firmware unit-test" entry whose use is unknown, and **"type
+number five" entries, effects unknown** -- documented as unknown by someone who
+went through the format deliberately, not merely absent from our tree.
+
+So nobody knows what it does, no public driver acts on it, and the deployed
+driver boots this image while a kernel built from our tree would reject it only
+because of its own strictness. It is not a lead. Closed, and the translation
+fault above is the live thread.

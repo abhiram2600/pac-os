@@ -2,8 +2,8 @@ BOOTATTEMPT build 05:24:16 Dec  3 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 05:24:16 Dec  3 2026
 sec: vector table installed
-dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
-KERNELLOG: no log at 0x8858B4000, it now holds E00315AA 42008052
+dram: page 0x8F0000000 held 01200839 C2020214 on entry (something else owned it)
+KERNELLOG: no log at 0x8858B4000, it now holds 000C8052 91580094
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -86,10 +86,10 @@ disp: plane writes clean
 disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
-disp: before  frames=3 te=0x027D027D
-disp: dma fetching on 6636 of 20000 samples, enable=0x40000004
-disp: after   frames=34 te=0x029C029C
-disp: VERDICT frames+31 dma_busy=1 int_pend=0x00000000
+disp: before  frames=3 te=0x029A029A
+disp: dma fetching on 6091 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x02B802B8
+disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
 sec: boot mode set
@@ -99,7 +99,7 @@ sec: FV decompressed
 sync F: just before DXE Core
 sync F: clean
 sec: loading DXE Core
-LOADER: read 145702912 bytes of kernel into 0xE94CC018
+LOADER: read 145735680 bytes of kernel into 0xE94C4018
 KERNELLOG: watching 0x8858B4000 for the next boot to read
 KERNELLOG: at the handoff 0x8858B4000 holds 53544C4C4F473031 (the mark is there), spare page holds 50414350
 UFS: version 3.0, 32 command slots, enable 1, device present, list ready yes, commands running
@@ -118,38 +118,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 191898 microsec
-pmap_startup() 992137 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 992137 free pages, 56439 wired pages
+pmap_startup() init/release time: 193582 microsec
+pmap_startup() 992110 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 992110 free pages, 56466 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-compressor              : 0xfffffff1558e0000 - 0xfffffff3959ed000 (9G)
-kmem_data_private_range : 0xfffffff3959ed000 - 0xfffffff4d3151000 (5079M)
-bufferhdr               : 0xfffffff4d3151000 - 0xfffffff4d3909000 (7M)
-ipc_kernel_map          : 0xfffffff4d3909000 - 0xfffffff4d5909000 (32M)
-mb                      : 0xfffffff4d5909000 - 0xfffffff4db909000 (96M)
-ipc_kernel_copy_map     : 0xfffffff4db909000 - 0xfffffff4dc109000 (8M)
-kmem_ptr_range_0        : 0xfffffff4dc109000 - 0xfffffff61986d000 (5079M)
-gIOKitPageableFixed     : 0xfffffff61986d000 - 0xfffffff67986d000 (1536M)
-kmem_io                 : 0xfffffff67986d000 - 0xfffffff6b986d000 (1024M)
-bsd_pageable            : 0xfffffff6b986d000 - 0xfffffff6bd9ef000 (65M)
-zones                   : 0xfffffff6bd9ef000 - 0xfffffffabd9ef000 (16G)
-kmem_data_shared_range  : 0xfffffffabd9ef000 - 0xfffffffbfb153000 (5079M)
-zone_meta               : 0xfffffffbfb153000 - 0xfffffffbffcfc000 (75M)
+bufferhdr               : 0xfffffff13a198000 - 0xfffffff13a950000 (7M)
+zone_meta               : 0xfffffff13a950000 - 0xfffffff13f4f9000 (75M)
+ipc_kernel_map          : 0xfffffff13f4f9000 - 0xfffffff1414f9000 (32M)
+kmem_io                 : 0xfffffff1414f9000 - 0xfffffff1814f9000 (1024M)
+compressor              : 0xfffffff1814f9000 - 0xfffffff3c1606000 (9G)
+mb                      : 0xfffffff3c1606000 - 0xfffffff3c7606000 (96M)
+gIOKitPageableFixed     : 0xfffffff3c7606000 - 0xfffffff427606000 (1536M)
+kmem_data_shared_range  : 0xfffffff427606000 - 0xfffffff56dfd7000 (5G)
+ipc_kernel_copy_map     : 0xfffffff56dfd7000 - 0xfffffff56e7d7000 (8M)
+bsd_pageable            : 0xfffffff56e7d7000 - 0xfffffff572959000 (65M)
+zones                   : 0xfffffff572959000 - 0xfffffff972959000 (16G)
+kmem_ptr_range_0        : 0xfffffff972959000 - 0xfffffffab932b000 (5G)
+kmem_data_private_range : 0xfffffffab932b000 - 0xfffffffbffcfc000 (5G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff6bd9ef000:0xfffffff757387000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff757387000:0xfffffff78a6c4000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff78a6c4000:0xfffffff82405d000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff82405d000:0xfffffff8bd9f6000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff8bd9f6000:0xfffffff95738f000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff95738f000:0xfffffff9f0d28000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff9f0d28000:0xfffffffabd9ef000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffffbfb163000:0xfffffffbff163000 (64M)
-zone_init: metabits  0xfffffffbff163000:0xfffffffbffcec000 (11M)
+zone_init: map VM    0xfffffff572959000:0xfffffff60c2f1000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff60c2f1000:0xfffffff63f62e000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff63f62e000:0xfffffff6d8fc7000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff6d8fc7000:0xfffffff772960000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff772960000:0xfffffff80c2f9000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff80c2f9000:0xfffffff8a5c92000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff8a5c92000:0xfffffff972959000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff13a960000:0xfffffff13e960000 (64M)
+zone_init: metabits  0xfffffff13e960000:0xfffffff13f4e9000 (11M)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -390,11 +390,11 @@ kext: com.apple.iokit.IOAVFamily load answered 0
 kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
 kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x7b077f007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0xf8da247007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0x92a9587007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x30d838f007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x6a8f12f007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xe8df2af007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0xb3de8d7008620cb0, now 0xa7a1f6700861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0x66f5c07008620cb0, now 0x3bc933700861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -403,6 +403,136 @@ mobile display: IOAVVideoTimingElement at 0xfffffff00cc1c3d8: already known
 mobile display: IOMobileFramebufferUserClient at 0xfffffff00cc28880: already known
 mobile display: IOMFBSwapIORequest at 0xfffffff00cc28988: already known
 mobile display: an AppleARMIODevice stands below the platform
+gpu: G3D_STATUS 0x1 EMBEDDED_G3D_STATUS 0x1
+gpu: the monitor answered 0
+gpu: the top power domain is up
+gpu: the cores are up
+gpu: the top multiplexer held 0x2, now 0x1
+gpu: the loops hold 0xa0920303 and 0xa0c40403, stable yes and yes
+gpu: GPU_ID 0xb8a21030 status 0 mcu 0
+gpu: MMU_FEATURES 0x2830: 48 virtual bits, 40 physical, mask 0xfffffff000
+gpu: arch 11.8.10 product 2 version 0x1030
+gpu: before the reset L2_CONFIG 0x140000, slice hash 0 0 0
+gpu: reset, and answering
+gpu: slice hash set: L2_CONFIG 0x1140000, hash 0x36db6d 0x5b6db6 0
+gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
+gpu: coherency features 0x1, enable held 0, now 0x1f
+gpu: 64 pages of page table at 0x88f396000, level 0 at 0x88f396000
+gpu: the framebuffer a master is scanning out is at 0
+gpu: the low bank at 0x90000000 held 0x41524150, took 0x5aa51234, so it is real memory
+disk: the loader carried a 78 KiB addon
+gpu: firmware 0x2080000, 299008 bytes, entries to 0x318
+gpu: 00400000-00410000   16 pages from 0x88f456000, file 0000131c-0000139c, entry 0x400000000004c3
+gpu: 00410000-00420000   16 pages from 0x88f466000, file 000013a0-000028b4, entry 0x400000000004c3
+gpu: 00000000-00010000   16 pages from 0x88f476000, file 0000131c-0000139c, entry 0x400000000004c3
+gpu: 00800000-00820000   32 pages from 0x88f486000, file 000028b4-0001907c, entry 0x4c3
+gpu: 02000000-02040000   64 pages from 0x88f4a6000, file 00019080-00046200, entry 0x40000000000443
+gpu: 01000000-01040000   64 pages from 0x88f4e6000, file 00019080-00046200, entry 0x400000000004c3
+gpu: 04000000-04010000   16 pages from 0x88f526000, file 00047000-00049000, entry 0x40000000000457
+gpu: the pages for 00400000 hold 02033000 00801fb5 00802079 00802079
+gpu: the pages for 00410000 hold 00000000 00000000 00000000 00000000
+gpu: the pages for 00000000 hold 02033000 00801fb5 00802079 00802079
+gpu: the pages for 00800000 hold d00cf8df fbf0f002 47004800 00803909
+gpu: the pages for 02000000 hold 00000000 04003000 04007000 0200000c
+gpu: the pages for 01000000 hold 00000000 04003000 04007000 0200000c
+gpu: the pages for 04000000 hold 00000000 00000000 04002000 04006000
+gpu: the firmware's log is 16384 bytes at 0x5000000, cursors at 0x5100000, 1 enable words
+gpu: 7 regions mapped, 1 declined, 10 tables used of 64
+gpu: the flush answered 0 for the tables and 0 for the firmware
+gpu: AS_PRESENT 0x4100412000000ff, MMU_IRQ_MASK 0
+gpu: address space 0 before: transtab 0 transcfg 0x1 status 0
+gpu: the seven unused address spaces are unmapped, as the driver leaves them
+gpu: the caches are clean and the translations are thrown away
+gpu: address space 0 after: transtab 0x88f396000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+gpu: walking 0, level 0 table at 0x88f396000
+gpu:   level 0 slot   0 of the table at 0x88f396000 holds 0x88f397403
+gpu:   level 1 slot   0 of the table at 0x88f397000 holds 0x88f398403
+gpu:   level 2 slot   0 of the table at 0x88f398000 holds 0x88f39a403
+gpu:   level 3 slot   0 of the table at 0x88f39a000 holds 0x4000088f4764c3
+gpu: walking 0x800000, level 0 table at 0x88f396000
+gpu:   level 0 slot   0 of the table at 0x88f396000 holds 0x88f397403
+gpu:   level 1 slot   0 of the table at 0x88f397000 holds 0x88f398403
+gpu:   level 2 slot   4 of the table at 0x88f398000 holds 0x88f39b403
+gpu:   level 3 slot   0 of the table at 0x88f39b000 holds 0x88f4864c3
+gpu: walking 0x4000000, level 0 table at 0x88f396000
+gpu:   level 0 slot   0 of the table at 0x88f396000 holds 0x88f397403
+gpu:   level 1 slot   0 of the table at 0x88f397000 holds 0x88f398403
+gpu:   level 2 slot  32 of the table at 0x88f398000 holds 0x88f39e403
+gpu:   level 3 slot   0 of the table at 0x88f39e000 holds 0x4000088f526457
+gpu: the shared region holds 00000000 00000000 04002000 04006000
+gpu: status 0 fault 0 at 0 extra 0
+gpu: before anything: mmu irq 0xff0000 gpu irq 0x100 mcu 0
+gpu: after clearing: mmu irq 0 gpu irq 0
+gpu: protection enable 0 / 0, ctrl0 0, status 0
+gpu: stream 0 gigabytes: 2 0, 3 0, 34 0, 35 0
+gpu: the page tables is in gigabyte 34: stream 0 held 0, now 0x6
+gpu: the protection unit invalidated in 10 us, status 0, barrier 0x1
+gpu: the firmware is in gigabyte 34: stream 0 held 0x6, now 0x6
+gpu: the protection unit invalidated in 20 us, status 0, barrier 0x1
+gpu: l2 present 0x1 ready 0, tilers present 0x1
+gpu: the level 2 cache is on after 40 us
+gpu: after powering the cache: transtab 0x88f396000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+gpu: AS_PRESENT 0x4100412000000ff, MMU_IRQ_MASK 0
+gpu: address space 0 before: transtab 0x88f396000 transcfg 0x42000006 status 0
+gpu: the seven unused address spaces are unmapped, as the driver leaves them
+gpu: the caches are clean and the translations are thrown away
+gpu: address space 0 after: transtab 0x88f396000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+gpu: walking 0, level 0 table at 0x88f396000
+gpu:   level 0 slot   0 of the table at 0x88f396000 holds 0x88f397403
+gpu:   level 1 slot   0 of the table at 0x88f397000 holds 0x88f398403
+gpu:   level 2 slot   0 of the table at 0x88f398000 holds 0x88f39a403
+gpu:   level 3 slot   0 of the table at 0x88f39a000 holds 0x4000088f4764c3
+gpu: walking 0x800000, level 0 table at 0x88f396000
+gpu:   level 0 slot   0 of the table at 0x88f396000 holds 0x88f397403
+gpu:   level 1 slot   0 of the table at 0x88f397000 holds 0x88f398403
+gpu:   level 2 slot   4 of the table at 0x88f398000 holds 0x88f39b403
+gpu:   level 3 slot   0 of the table at 0x88f39b000 holds 0x88f4864c3
+gpu: walking 0x4000000, level 0 table at 0x88f396000
+gpu:   level 0 slot   0 of the table at 0x88f396000 holds 0x88f397403
+gpu:   level 1 slot   0 of the table at 0x88f397000 holds 0x88f398403
+gpu:   level 2 slot  32 of the table at 0x88f398000 holds 0x88f39e403
+gpu:   level 3 slot   0 of the table at 0x88f39e000 holds 0x4000088f526457
+gpu: the shared region holds 00000000 00000000 04002000 04006000
+gpu: status 0 fault 0 at 0 extra 0
+gpu: GLB_REQ was 0, now 0 -- the halt bit is clear
+gpu: before: status 0 fault 0 at 0 csf_id 0x4100412 features 0xf mcu_features 0
+gpu: tilers present 0x1 ready 0x1, shaders present 0x1110055 ready 0
+gpu: PLL_G3D con0 0x10 con1 0x38000003, L2 con0 0x10 con1 0x38000003
+gpu: muxes 0 0 0x1, users 0x10 0x10 0x10 0x10
+gpu: dividers 0xb 0 0x2 0 0 0
+com.apple.gpu: the cycle counter went 0x9c111b to 0x9c11a8 in a millisecond, so the GPU is clocked and ticking
+gpu: letting the coprocessor go, with AUTO as the driver does
+gpu: MCU_CONTROL reads back 0x2
+gpu: mcu 0x1 before the doorbell
+AppleFSCompressionTypeDataless kmod start
+com.apple.AppleFSCompressionTypeZlib kmod start
+apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
+ktriage_register_subsystem_strings: set subsystem 7 strings
+com.apple.AppleFSCompressionTypeDataless load succeeded
+com.apple.AppleFSCompressionTypeZlib load succeeded
+Setting up notifier for CoreAnalyticsHub
+calling mpo_policy_init for ASP
+calling mpo_policy_initbsd for ASP
+ASP: NVRAM pointer initialized
+ASP: No recovery key set
+Security policy loaded: Apple System Policy (ASP)
+apfs_sysctl_register:1328: done registering sysctls.
+gpu: the cycle counter is now 0x5e857ab, 88884739 ticks since the release
+gpu: after 3000 ms: mcu 0x1 GLB_VERSION 0 gpu irq 0x600 status 0x11 fault 0 at 0
+gpu: the protection unit's fault status is 0
+gpu: mcu 0x1 (enabled) gpu irq 0x600 mmu irq 0xff0001 fault 0x7cd002c0 at 0 extra 0
+gpu: the GPU's cache is emptied to memory
+gpu: after the flush GLB_VERSION 0, the shared region holds 00000000 00000000 04002000
+gpu: the firmware's log is still empty
+gpu: walking 0, level 0 table at 0x88f396000
+gpu:   level 0 slot   0 of the table at 0x88f396000 holds 0x88f397403
+gpu:   level 1 slot   0 of the table at 0x88f397000 holds 0x88f398403
+gpu:   level 2 slot   0 of the table at 0x88f398000 holds 0x88f39a403
+gpu:   level 3 slot   0 of the table at 0x88f39a000 holds 0x4000088f4764c3
+gpu: mmu irq 0xff0001, AS0 fault 0x7cd002c0 at 0 extra 0, status 0
+gpu: not one word of the shared region changed
+gpu: the writable region is untouched too -- not one instruction was executed
+gpu: GLB_VERSION 0 features 0 input 0x4002000 output 0x4006000 groups 8 stride 0xa0
 renderer: a nub for the GPU stands below the platform
 IOGPU: slot 274 is pure
 IOGPU: slot 278 is pure
@@ -417,19 +547,7 @@ IOGPU: slot 310 is pure
 IOGPU: 10 slots were pure
 pure: slot 299 was asked for
 pure: slot 296 was asked for
-com.apple.AppleFSCompressionTypeDataless kmod start
-com.apple.AppleFSCompressionTypeZlib kmod start
-apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
-ktriage_register_subsystem_strings: set subsystem 7 strings
-com.apple.AppleFSCompressionTypeDataless load succeeded
-com.apple.AppleFSCompressionTypeZlib load succeeded
-Setting up notifier for CoreAnalyticsHub
-calling mpo_policy_init for ASP
-calling mpo_policy_initbsd for ASP
-ASP: NVRAM pointer initialized
-ASP: No recovery key set
-Security policy loaded: Apple System Policy (ASP)
-apfs_sysctl_register:1328: done registering sysctls.pure: slot 278 was asked for
+pure: slot 278 was asked for
 pure: slot 300 was asked for
 renderer: the IOGPU would not start
 renderer: falling back to the stand-in accelerator
@@ -448,17 +566,19 @@ IOMobileFramebufferLegacy: 9 slots were pure
 mobile display: built, the nine and the hardware steps replaced, opens watched
 mobile display: initialised; attaching to the nub
 mobile display: attached; starting
+virtual bool IOMobileFramebufferLegacy::start(IOService *)
+IOMFB: driver commit: 
 mobile display: start_hardware -- the firmware already lit the panel
 mobile display: the timing is 1080x2424 at 60, shape 5
 mobile display: the mode was set
 mobile display: one mode published, and it is the panel's own
-mobile display: scanout 1080x2424 row 4320 depth 32 at 0xfffffffabdc1e000
+mobile display: scanout 1080x2424 row 4320 depth 32 at 0xfffffff427f19000
 mobile display: the frame clock is running
 mobile display: power asked: system 1, windowserver 1
 mobile display: on
 mobile display: registered
 UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x88dca7000
+UFS: request list installed at 0x88f6d6000
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -466,10 +586,7 @@ UFS: entry 17 is "dtbo_a" at sector 204678
 UFS: entry 25 is "vendor_boot_b" at sector 304310
 UFS: entry 33 is "super" at sector 418278
 disk: OS is 13822 MiB at byte 0xdc44fb000, read-only
-renderer: kernel_task read IORematc
-virtual bool IOMobileFramebufferLegacy::start(IOService *)hPersonality
-
-IOMFB: driver commit: 
+renderer: kernel_task read IORematchPersonality
 cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
 swcrypto_threadpool_init:1130: Starting ThreadPool
 swcrypto_threadpool_init:1152: 4 threads would be used for the ThreadPool
@@ -639,16 +756,16 @@ nx_volume_group_update:706: disk5s1 Volume AppCryptex role 0x0 is not a System o
 apfs_log_op_with_proc:3290: disk5s1 mount-complete volume AppCryptex, requested by: init (pid 1); parent: kernel_task (pid 0)
 root: authorised; 3 images, 295 blocks read so far all matched what was signed
 owner Data: App cryptex /dev/disk5s1 stage 5, status 0
-disk: the loader carried a 10 KiB addon
-owner Data: GPU addon 6 files, 6 written, 0 same, 0 failed (0); GPUBundles stage 1, status 2, protected 11 (0)
-disk: the loader carried a 10 KiB addon
+disk: the loader carried a 78 KiB addon
+owner Data: GPU addon 7 files, 7 written, 0 same, 0 failed (0); GPUBundles stage 1, status 2, protected 11 (0)
+disk: the loader carried a 78 KiB addon
 owner Data: apfs_boot_util shim stage 5, status 0
 owner Data: libexec shim stage 5, status 0
 Data mount returned
 load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
 load_init_program: attempting to load /sbin/launchd
-shared_region: 0x4b501095b7446c0d [1(launchd)] check_np(0x16f4248a8) vm_shared_region_start_address() returned 0x1
-shared_region: 0x4b501095b7446c0d [1(launchd)] check_np(0x16f423f08) vm_shared_region_start_address() returned 0x1
+shared_region: 0x4a7e2f4ffc249e91 [1(launchd)] check_np(0x16f09d8a8) vm_shared_region_start_address() returned 0x1
+shared_region: 0x4a7e2f4ffc249e91 [1(launchd)] check_np(0x16f09cf08) vm_shared_region_start_address() returned 0x1
 dyld[1]: result from check_np(): -1, errno 12
 ASP: AMFI pointer initialized
 mobile display: still here, active, retained 4, provider yes
@@ -662,7 +779,7 @@ renderer: /private/var/ngpu/addons/NativeMaliMetal.bundle/Contents/Info.plist ->
 renderer: /private/var/ngpu/libexecshim/watchdogd -> 0
 renderer: /System/Library/Extensions/NativeMaliMetal.bundle/Contents/Info.plist -> 2
 renderer: /System/Library/Extensions/AGXMetalG17X.bundle -> 0
-renderer: addon writer: 6 files, 6 written, 6 unchanged, 0 failed, error 0
+renderer: addon writer: 7 files, 7 written, 7 unchanged, 0 failed, error 0
 renderer: IOGPU chain 0: 0xfffffff00cc21ca0 is IOGPU
 renderer: IOGPU chain 1: 0xfffffff00cc22b38 is IOAccelerator
 renderer: IOGPU chain 2: 0xfffffff00c995f60 is IOService
@@ -689,38 +806,38 @@ display: IOFramebuffer is present
 display: IODisplayConnect is not in the registry
 display: IOSurfaceRoot is present
 shared cache auth: cputype 16777228 subtype 2 (arm64 16777228 arm64e 2) authenticated 6 of 14 slid mappings
-slid mapping: file 0x4000..0x1ef0000 at 0x1e580c000 slide 0x56b0000 authenticated 0
-slid mapping: file 0x1ef0000..0x8f94000 at 0x1e76f8000 slide 0x56b0000 authenticated 1
-slid mapping: file 0x8f94000..0xb4cc000 at 0x1f079c000 slide 0x56b0000 authenticated 0
-slid mapping: file 0xb4cc000..0xb4f0000 at 0x1f2cd4000 slide 0x56b0000 authenticated 0
-slid mapping: file 0xb4f0000..0xd1b8000 at 0x1f2cf8000 slide 0x56b0000 authenticated 1
-slid mapping: file 0x4000..0x1540000 at 0x26d77c000 slide 0x56b0000 authenticated 0
-slid mapping: file 0x1540000..0x6bd8000 at 0x26ecb8000 slide 0x56b0000 authenticated 1
-slid mapping: file 0x6bd8000..0xa4a4000 at 0x276350000 slide 0x56b0000 authenticated 0
-slid mapping: file 0xa4a4000..0xc210000 at 0x279c1c000 slide 0x56b0000 authenticated 1
-slid mapping: file 0x4000..0x299c000 at 0x2dd6fc000 slide 0x56b0000 authenticated 0
-slid mapping: file 0x299c000..0x64fc000 at 0x2e0094000 slide 0x56b0000 authenticated 1
-slid mapping: file 0x64fc000..0x9418000 at 0x2e5bf4000 slide 0x56b0000 authenticated 0
-slid mapping: file 0x9418000..0x941c000 at 0x2e8b10000 slide 0x56b0000 authenticated 0
-slid mapping: file 0x941c000..0xa864000 at 0x2e8b14000 slide 0x56b0000 authenticated 1
+slid mapping: file 0x4000..0x1ef0000 at 0x1f9398000 slide 0x1923c000 authenticated 0
+slid mapping: file 0x1ef0000..0x8f94000 at 0x1fb284000 slide 0x1923c000 authenticated 1
+slid mapping: file 0x8f94000..0xb4cc000 at 0x204328000 slide 0x1923c000 authenticated 0
+slid mapping: file 0xb4cc000..0xb4f0000 at 0x206860000 slide 0x1923c000 authenticated 0
+slid mapping: file 0xb4f0000..0xd1b8000 at 0x206884000 slide 0x1923c000 authenticated 1
+slid mapping: file 0x4000..0x1540000 at 0x281308000 slide 0x1923c000 authenticated 0
+slid mapping: file 0x1540000..0x6bd8000 at 0x282844000 slide 0x1923c000 authenticated 1
+slid mapping: file 0x6bd8000..0xa4a4000 at 0x289edc000 slide 0x1923c000 authenticated 0
+slid mapping: file 0xa4a4000..0xc210000 at 0x28d7a8000 slide 0x1923c000 authenticated 1
+slid mapping: file 0x4000..0x299c000 at 0x2f1288000 slide 0x1923c000 authenticated 0
+slid mapping: file 0x299c000..0x64fc000 at 0x2f3c20000 slide 0x1923c000 authenticated 1
+slid mapping: file 0x64fc000..0x9418000 at 0x2f9780000 slide 0x1923c000 authenticated 0
+slid mapping: file 0x9418000..0x941c000 at 0x2fc69c000 slide 0x1923c000 authenticated 0
+slid mapping: file 0x941c000..0xa864000 at 0x2fc6a0000 slide 0x1923c000 authenticated 1
 shared cache auth remap: 6 sections, returned 0x0
 dyld[1]: dyld cache mapped system-wide: development, auth GOTs: mapped
 dyld[1]: dyld: simulator status (/ rw: false; kernel: false, platform: false; pthread: false
-shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1e76f8000 start 0x1ef0000 end 0x8f94000 slide 0x56b0000 ptrauth 1 key 0x1
+shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1fb284000 start 0x1ef0000 end 0x8f94000 slide 0x1923c000 ptrauth 1 key 0x1
 skip attaching fsw to lo0 using legacy TX model
-com.apple.xpc.launchd|2026-11-24 03:23:48.717943 <Notice>: boot-mode set by sysctl: main
-com.apple.xpc.launchd|2026-11-24 03:23:48.774155 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
-com.apple.xpc.launchd|2026-11-24 03:23:48.774538 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
-com.apple.xpc.launchd|2026-11-24 03:23:48.774705 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 aks=1 watchexit=watchdogd wdfeed=20 iomfb=1 iomfb_panic_on_boot_failure=1 exclaves_relaxed_requirements=0x1fff -disable_ws_acceleration gpu-addon=1
-com.apple.xpc.launchd|2026-11-24 03:23:48.778447 (system) <Notice>: entering ondemand mode
-com.apple.xpc.launchd|2026-11-24 03:23:48.779104 (system) <Notice>: created
-com.apple.xpc.launchd|2026-11-24 03:23:49.051328 (exclaves-boot) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:49.078566 (fsck) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:55.766953 <Notice>: boot-mode set by sysctl: main
+com.apple.xpc.launchd|2026-11-24 03:23:55.825254 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
+com.apple.xpc.launchd|2026-11-24 03:23:55.825628 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
+com.apple.xpc.launchd|2026-11-24 03:23:55.825779 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 aks=1 watchexit=watchdogd wdfeed=20 iomfb=1 iomfb_panic_on_boot_failure=1 exclaves_relaxed_requirements=0x1fff -disable_ws_acceleration gpu-addon=1 gpu-power=1 gpu-mcu=1
+com.apple.xpc.launchd|2026-11-24 03:23:55.829057 (system) <Notice>: entering ondemand mode
+com.apple.xpc.launchd|2026-11-24 03:23:55.829531 (system) <Notice>: created
+com.apple.xpc.launchd|2026-11-24 03:23:56.103118 (exclaves-boot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.130425 (fsck) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
-vnode_create_internal: alias vnode (vid = 272740641) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 272740641), is in state of change (end) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 157309122) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 157309122), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 199981567) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 199981567), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 84558756) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 84558756), is in state of change (end) v_flags = 0x820 v_numoutput = 0
 shared cache auth remap: 6 sections, returned 0x0
 ** Checking the container superblock.
    Checking the checkpoint with transaction ID 23.
@@ -729,110 +846,110 @@ shared cache auth remap: 6 sections, returned 0x0
 ** Checking the APFS volume superblock.
    The volume FizzSeedUpdate26C5035r.arm64eSystemCryptex was formatted by newfs_apfs (2332.120.31.100.1) and last modified by apfs_sealvolume (3288.60.7).
 ** QUICKCHECK ONLY; FILESYSTEM CLEAN
-com.apple.xpc.launchd|2026-11-24 03:23:50.122102 (mount-phase-1) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.218387 (mount-phase-1) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 apfs_boot_util (owner): phase 1: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:23:50.252861 (data-protection) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.348106 (data-protection) <Notice>: Doing boot task
 init_data_protection: No SEP present on this device
-com.apple.xpc.launchd|2026-11-24 03:23:50.344346 (detect-installed-roots) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.344619 <Notice>: No cookie from system volume
-com.apple.xpc.launchd|2026-11-24 03:23:50.345419 <Notice>: No cookie: /System/Volumes/Preboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
-com.apple.xpc.launchd|2026-11-24 03:23:50.345594 <Notice>: No cookie: /System/Volumes/iSCPreboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
-com.apple.xpc.launchd|2026-11-24 03:23:50.345680 (select-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.345717 <Notice>: Boot mode forced.
-com.apple.xpc.launchd|2026-11-24 03:23:50.345751 (commit-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.345786 <Notice>: boot-mode committed: main
-com.apple.xpc.launchd|2026-11-24 03:23:50.345833 (auto-pivot-root) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.345960 (allow-non-platform-code) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.345995 <Notice>: allowing non-platform code now
-com.apple.xpc.launchd|2026-11-24 03:23:50.346074 (restore-datapartition) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.615237 (restore-datapartition) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:23:50.615314 (mount-phase-2) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.439558 (detect-installed-roots) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.439849 <Notice>: No cookie from system volume
+com.apple.xpc.launchd|2026-11-24 03:23:57.440577 <Notice>: No cookie: /System/Volumes/Preboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:23:57.440750 <Notice>: No cookie: /System/Volumes/iSCPreboot/DBF08142D75AD29CFDF68F88E4A22139EA05F89A9F66B00AA7D01D670A4F3E02709D4B16B2DAF64DE7B8DB53019CC442/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:23:57.440812 (select-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.440848 <Notice>: Boot mode forced.
+com.apple.xpc.launchd|2026-11-24 03:23:57.440884 (commit-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.440919 <Notice>: boot-mode committed: main
+com.apple.xpc.launchd|2026-11-24 03:23:57.440969 (auto-pivot-root) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.441053 (allow-non-platform-code) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.441087 <Notice>: allowing non-platform code now
+com.apple.xpc.launchd|2026-11-24 03:23:57.441223 (restore-datapartition) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.469173 (restore-datapartition) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:23:57.469249 (mount-phase-2) <Notice>: Doing boot task
 apfs_boot_util (owner): phase 2: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:23:50.846470 (enable-swap) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.846694 <Notice>: swap enabled
-com.apple.xpc.launchd|2026-11-24 03:23:50.846752 (sandbox-enable-root-translation) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.847533 (init-with-data-volume) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.968405 (deferred_install) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:50.996226 (deferred_install) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:23:50.996298 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:51.030238 (fips) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.941170 (enable-swap) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.941388 <Notice>: swap enabled
+com.apple.xpc.launchd|2026-11-24 03:23:57.941445 (sandbox-enable-root-translation) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.942233 (init-with-data-volume) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:58.037179 (deferred_install) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:58.065306 (deferred_install) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:23:58.065381 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:58.098342 (fips) <Notice>: Doing boot task
 About to call the FIPS_POST function in the corecrypto.dylib
 Tracing: disabled
-FIPSPOST_USER [3169904502] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
-FIPSPOST_USER [3171910062] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_hmac
-FIPSPOST_USER [3173044548] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_integrity
-FIPSPOST_USER [3175181369] fipspost_run_post:107: PASSED: (49 ms) - fipspost_post_indicator
-FIPSPOST_USER [3176215724] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
-03:23:51:226: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
-FIPSPOST_USER [3178580974] fipspost_run_post:107: PASSED: (10 ms) - fipspost_post_aes_cbc
-FIPSPOST_USER [3180068447] fipspost_run_post:107: PASSED: (11 ms) - fipspost_post_rsa_sig
-03:23:51:736: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
-03:23:51:778: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
+FIPSPOST_USER [3355217479] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
+FIPSPOST_USER [3358057934] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_hmac
+FIPSPOST_USER [3358992716] fipspost_run_post:107: PASSED: (8 ms) - fipspost_post_integrity
+FIPSPOST_USER [3360820003] fipspost_run_post:107: PASSED: (40 ms) - fipspost_post_indicator
+FIPSPOST_USER [3362584896] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
+FIPSPOST_USER [3364923891] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_aes_cbc
+03:23:58:324: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
+FIPSPOST_USER [3367090070] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_rsa_sig
+03:23:58:845: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
+03:23:58:921: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
 
-FIPSPOST_USER [3182719806] fipspost_run_post:107: PASSED: (80 ms) - fipspost_post_ecdsa
-FIPSPOST_USER [3184857853] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_ecdh
-FIPSPOST_USER [3185499326] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
-FIPSPOST_USER [3186137934] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
-FIPSPOST_USER [3186774089] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
-FIPSPOST_USER [3187411762] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
-03:23:51:837: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
+FIPSPOST_USER [3369684044] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_ecdsa
+03:23:58:981: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
 
-03:23:52:052: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
-03:23:52:088: [MobileAssetEarlyBootTask]: ============================Run completed============================
-FIPSPOST_USER [3191223069] fipspost_run_post:107: PASSED: (129 ms) - fipspost_post_pbkdf
-FIPSPOST_USER [3191916200] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
-FIPSPOST_USER [3192538647] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
-FIPSPOST_USER [3193155674] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
-FIPSPOST_USER [3193769184] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
-FIPSPOST_USER [3194384117] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
-FIPSPOST_USER [3195901229] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
-FIPSPOST_USER [3197045150] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_rsa_enc_dec
-FIPSPOST_USER [3197650738] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
-FIPSPOST_USER [3198354543] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
-FIPSPOST_USER [3199604272] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
-FIPSPOST_USER [3200195532] fipspost_post:229: all tests PASSED (1232 ms)
+03:23:59:058: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
+03:23:59:086: [MobileAssetEarlyBootTask]: ============================Run completed============================
+FIPSPOST_USER [3372517615] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_ecdh
+FIPSPOST_USER [3375136853] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
+FIPSPOST_USER [3375777378] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
+FIPSPOST_USER [3376412445] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
+FIPSPOST_USER [3377055063] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
+FIPSPOST_USER [3378358697] fipspost_run_post:107: PASSED: (27 ms) - fipspost_post_pbkdf
+FIPSPOST_USER [3378978119] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
+FIPSPOST_USER [3379598872] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
+FIPSPOST_USER [3380210586] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
+FIPSPOST_USER [3380822710] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
+FIPSPOST_USER [3381424061] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
+FIPSPOST_USER [3382938222] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
+FIPSPOST_USER [3384079839] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_rsa_enc_dec
+FIPSPOST_USER [3384681894] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
+FIPSPOST_USER [3385382994] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
+FIPSPOST_USER [3386628846] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
+FIPSPOST_USER [3387219162] fipspost_post:229: all tests PASSED (1302 ms)
 Returned from calling the FIPS_POST function in the corecrypto.dylib: result = true
-com.apple.xpc.launchd|2026-11-24 03:23:52.536967 (keystore-init) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:53.159275 (cache-start) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:53.218209 (usermanagerd) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:59.682349 (keystore-init) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:00.308964 (cache-start) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:00.367565 (usermanagerd) <Notice>: Doing boot task
 ****** IN UMD_INIT ****
 ****** DONE UMD_INIT ****
-com.apple.xpc.launchd|2026-11-24 03:23:53.332374 (dirs_cleaner) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:00.480356 (dirs_cleaner) <Notice>: Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.dirs_cleaner | 65285
-[System Event] [3222651935] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:53.399606 (dirs_cleaner-usr) <Notice>: Skipping boot-task
-[System Event] [3223827420] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
-[System Event] [3224405894] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
-[System Event] [3224990649] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
-[System Event] [3225578337] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
-[System Event] [3226174708] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
-[System Event] [3226762062] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
-[System Event] [3227349928] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
-[System Event] [3227933032] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
-[System Event] [3228524193] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
-[System Event] [3229109856] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
-[System Event] [3229709407] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
-[System Event] [3230289184] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
-[System Event] [3230862187] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
-[System Event] [3231448890] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
-[System Event] [3232023558] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
-[System Event] [3232587896] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
-[System Event] [3233164152] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
-[System Event] [3233738301] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
-[System Event] [3234285002] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
-[System Event] [3234835447] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
-[System Event] [3235382657] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
-[System Event] [3235927560] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
-[System Event] [3236470898] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
-com.apple.xpc.launchd|2026-11-24 03:23:53.400264 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
-[System Event] [3238468183] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
+[System Event] [3409724848] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:00.547257 (dirs_cleaner-usr) <Notice>: Skipping boot-task
+[System Event] [3410898318] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
+[System Event] [3411474583] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
+[System Event] [3412058035] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
+[System Event] [3412642979] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
+[System Event] [3413237193] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
+[System Event] [3413823651] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
+[System Event] [3414408940] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
+[System Event] [3414993039] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
+[System Event] [3415581586] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
+[System Event] [3416165942] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
+[System Event] [3416763501] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
+[System Event] [3417339884] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
+[System Event] [3417911069] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
+[System Event] [3418495475] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
+[System Event] [3419066832] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
+[System Event] [3419628786] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
+[System Event] [3420204666] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
+[System Event] [3420771558] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
+[System Event] [3421315807] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
+[System Event] [3421879342] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
+[System Event] [3422424607] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
+[System Event] [3422968400] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
+[System Event] [3423511089] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
+com.apple.xpc.launchd|2026-11-24 03:24:00.547933 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
+[System Event] [3425485214] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.init_featureflags | 65285
-com.apple.xpc.launchd|2026-11-24 03:23:53.986620 (xpcroleaccountd) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:54.044654 (init_featureflags) <Notice>: D[System Event] [3244643153] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
-oing boot task
-[System Event] [3262785463] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:55.033859 (auearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.132874 (xpcroleaccountd) <Notice>: Doing boot task
+[System Event] [3430775987] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.189999 (init_featureflags) <Notice>: Doing boot task
+[System Event] [3449560297] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:02.169341 (auearlyboot) <Notice>: Doing boot task
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): Starting Early Boot
 auearlyboot: -[AppleFirmwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoot entries (
 )
@@ -840,7 +957,7 @@ auearlyboot: No Early Boot Accessories
 auearlyboot: -[FudEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): End Early Boot
 auearlyboot: Exitng Early Boot
-[System Event] [3279630002] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
+[System Event] [3466749251] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
 aidearlyboot: Starting Accessory Firmware Updater Early Boot
 aidearlyboot: -[AIDEarlyBoot run:](): Starting Early Boot
 aidearlyboot: -[AIDFirmwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoot entries (
@@ -854,7 +971,7 @@ aidearlyboot: Exitng Early Boot
 endpointsecurityd: Starting early boot task
 endpointsecurityd: Loaded 0 early boot clients from .early_boot.plist
 endpointsecurityd: No need to downcall, there are no early boot clients
-com.apple.xpc.launchd|2026-11-24 03:23:55.719270 (aidearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:02.868798 (aidearlyboot) <Notice>: Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.tzinit | 65285
 tzinit: Unable to locate data; resetting to system partition: No such file or directory
 AMFI: [non-fatal] unable to accelerate context: com.apple.rootless-init | 65285
@@ -865,20 +982,25 @@ failed to load virtual random: (-147) (-536870212)
 init_exclavekit (owner): this board has no exclaves; nothing to start
 libBootCache: could not insert prefetch tag: 2 No such file or directory
 AMFI: [non-fatal] unable to accelerate context: com.apple.Installer-Progress | 65285
-[System Event] [3352547048] [INFO] [Subsystem: launchd] [Event: EndpointSecurity] Doing boot task
+[System Event] [3539769196] [INFO] [Subsystem: launchd] [Event: EndpointSecurity] Doing boot task
+[System Event] [3541836966] [INFO] [Subsystem: launchd] [Event: rc.server] Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.KernelEventAgent | 65285
-[System Event] [3356570131] [INFO] [Subsystem: launchd] [Event: rc.server] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:55.763103 (EndpointSecurity) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:55.801953 (rc.server) <Notice>: Doing boot task
-AMFI: [non-fatal] unable to accelerate context: com.apple.dynamic_pager | 65285
-apfs_lowdisk_check_volume:355: disk7s1 sending lowdisk notification: 0x2204 NLV with free: 778504 status: 0x22mobile display: IOMFB_FDR_Loader opens it, type 0
-mobile display: that open answered 0x0
-04 NLV
+com.apple.xpc.launchd|2026-11-24 03:24:02.912771 (EndpointSecurity) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:02.951431 (rc.server) <Notice>: Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.warmd | 65285
-ALUC:init(pid: 110 pidversion: 268), fskitd_entitled 1 fsmodule_entitled 0 support_block_resource 0
-renderer: watchdogd read MetalPluginName
+AMFI: [non-fatal] unable to accelerate context: com.apple.dynamic_pager | 65285
+[System Event] [3558723050] [INFO] [Subsystem: launchd] [Event: rc.server] optional boot task not prcensus at 2 min: launchd centaurid xpcproxy UserEventAgent logd wifiFirmwareLoad fseventsd xpcproxy xpcproxy xpcproxy xpcproxy IOMFB_FDR_Loader xpcproxy xpcproxy configd xpcproxy powerd xpcproxy
+census: UpdateSettingsTo amfid DumpPanic remoted mount_nfs keybagd xpcproxy xpcproxy ifcstart watchdogd ManagedClient warmd mds xpcproxy kernelmanagerd diskarbitrationd Installer Progre pfctl
+census: xpcproxy xpcproxy xpcproxy thermalmonitord xpcproxy xprotectd opendirectoryd xpcproxy apsd xpcproxy xpcproxy xpcproxy securityd xpcproxy xpcproxy CSCSupportd autofsd dasd corerepaird scsid
+census: xpcproxy AppleCredentialM xpcproxy logind xpcproxy KernelEventAgent xpcproxy xpcproxy smb-sync-prefere bluetoothd notifyd sandboxd corebrightnessd xpcproxy xpcproxy tccd
+census: 72 processes
+esentmobile display: IOMFB_FDR_Loader opens it, type 0
+mobile display: that open answered 0x0
+
+com.apple.xpc.launchd|2026-11-24 03:24:02.972749 (rc.server) <Notice>: optional boot task not present
+apfs_lowdisk_check_volume:355: disk7s1 sending lowdisk notification: 0x2204 NLV with free: 778413 status: 0x2204 NLV
+static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArgurenderer: watchdogd read MetalPluginName
 renderer: watchdogd read MetalPluginClassName
-keystore: a client opened it (further opens are not printed)
 renderer: watchdogd read IORegistryEntryAllowableSetProperties
 plugin: bundle loaded
 plugin: IOGPU loaded by hand
@@ -887,210 +1009,198 @@ plugin: principal class registered
 renderer: watchdogd read IOClassNameOverride
 renderer: watchdogd read IOUserServiceProperties
 renderer: watchdogd read IOGeneralInterest
-renderer: watchdogd read SafeEjectRequested
 plugin: initWithAcceleratorPort:options: entered
-census at 2 min: launchd centaurid xpcproxy UserEventAgent logd wifiFirmwareLoad fseventsd xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy configd endpointsecurity powerd xpcproxy
-census: UpdateSettingsTo amfid DumpPanic remoted mount_nfs keybagd xpcproxy xpcproxy ifcstart watchdogd ManagedClient warmd mds xpcproxy kernelmanagerd diskarbitrationd Installer Progre xpcproxy
-census: syslogd xpcproxy thermalmonitord contextstored xprotectd opendirectoryd xpcproxy apsd launchservicesd xpcproxy xpcproxy securityd xpcproxy xpcproxy CSCSupportd autofsd dasd corerepaird
-census: xpcproxy AppleCredentialM xpcproxy logind xpcproxy KernelEventAgent xpcproxy xpcproxy smb-sync-prefere bluetoothd notifyd sandboxd corebrightnessd xpcproxy tccd dirhelper loginwindow
-census: runningboardd powerexperienced logd_helper aslmanager cfprefsd fskitd WindowServer apfs.util apfs.util apfs.util coreservicesd xpcproxy ospredictiond securityd_system PowerUIAgent
-census: digest-service automount airportd
-census: 88 processes
-methodSetClientDomain enteredplugin: principal asked to conform to MTLDeviceSPI
+plugin: principal asked to conform to MTLDeviceSPI
 renderer: a client opens it, type 5
 renderer: the client started
 renderer: method 2, 0 scalars in, 0 bytes in, 0 scalars out
 renderer: the client closed
 plugin: super gave nothing
-
-registerNotificationPort entered
-static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
+keystore: a client opened it (further opens are not printed)
+ments *) UserClient display type is 0 
 AMFI: [non-fatal] unable to accelerate context: com.apple.automount | 65285
 AMFI: [non-fatal] unable to accelerate context: com.apple.digest-service | 65285
-AMFI: [non-fatal] unable to accelerate context: com.apple.systemkeychain | 65285
-AMFI: [non-fatal] unable to accelerate context: com.apple.kextload | 65285
+attrlistbulk_iterator:19736: disk1s1 Spent too much time (18446744073709)s in iterating, stop iterating
 AMFI: [non-fatal] unable to accelerate context: com.apple.usbmuxd | 65285
+ALUC:init(pid: 112 pidversion: 284), fskitd_entitled 1 fsmodule_entitled 0 support_block_resource 0
+methodSetClientDomain entered
+registerNotificationPort entered
+AMFI: [non-fatal] unable to accelerate context: com.apple.kextload | 65285
 process opendirectoryd[73] crossed thread count high watermark (32), EXC_RESOURCE suppressed, internal diagnostics disabled.
+AMFI: [non-fatal] unable to accelerate context: com.apple.systemkeychain | 65285
 KextLog: kernelmanagerd is not active
 KextLog: kernelmanagerd is not active
 KextLog: kernelmanagerd is not active
 KextLog: Loading FileSet KC(s)
 deferred rematching count 0
 Driver com.apple.DriverKit-IOUserDockChannelSerial has crashed 0 time(s)
-DK: IOUserDockChannelSerial-0x1000001eb waiting for server com.apple.IOUserDockChannelSerial-1000001eb
-Failed to handle the new encryption key. Error 0xe00002d8AMFI: [non-fatal] unable to accelerate context: com.apple.DriverKit-IOUserDockChannelSerial | 65285
-shared_region: 0x4b501095b78948fd [161(com.apple.Driver)] check_np(0x16f74b658) vm_shared_region_start_address() returned 0x1
-shared_region: 0x4b501095b78948fd [161(com.apple.Driver)] check_np(0x16f74acb8) vm_shared_region_start_address() returned 0x1
-shared cache auth: cputype 16777228 subtype 2 (arm64 16777228 arm64e 2) authenticated 2 of 5 slid mappings
-slid mapping: file 0x10e0000..0x1104000 at 0x19bc58000 slide 0x1ab78000 authenticated 0
-slid mapping: file 0x1104000..0x11a4000 at 0x19bc7c000 slide 0x1ab78000 authenticated 1
-slid mapping: file 0x11a4000..0x11dc000 at 0x19dd1c000 slide 0x1ab78000 authenticated 0renderer: a client opens it, type 81
+DK: IOUserDockChannelSerial-0x1000001e6 waiting for server com.apple.IOUserDockChannelSerial-1000001e6
+AMFI: [non-fatal] unable to accelerate context: com.apple.DriverKit-IOUserDockChannelSerial | 65285
+shared_region: 0x4a7e2f4ffbfdfe91 [141(com.apple.Driver)] check_np(0x16ef3a658) vm_shared_region_start_address() returned 0x1renderer: a client opens it, type 81
 
-slid mapping: file 0x11dc000..0x11e0000 at 0x19dd54000 slide 0x1ab78000 authenticated 0
-slid mapping: file 0x11e0000..0x11fc000 at 0x19dd58000 slide 0x1ab78000 authenticated 1
-DK: IOUserDockChannelSerial-0x1000001eb server launched, validating
-DK: IOUserDockChannelSerial-0x1000001eb::start(IOUserResources-0x10000011e) ok
-DK: IOUserServer(com.apple.IOUserDockChannelSerial-0x1000001eb)-0x1000001f5::systemPower(0x30) effective 1 current 1
-AMFI: [non-fatal] unable to accelerate context: com.apple.mDNSResponderHelper | 65285
-tx_flush:1344: disk7 xid 30 tx stats: # 20 owait 0 0us finish 20 bar2 20 f 2 enter 1099 fq 25 272 456us close 0us prep 1896us flush 1997us
+shared_region: 0x4a7e2f4ffbfdfe91 [141(com.apple.Driver)] check_np(0x16ef39cb8) vm_shared_region_start_address() returned 0x1
+shared cache auth: cputype 16777228 subtype 2 (arm64 16777228 arm64e 2) authenticated 2 of 5 slid mappings
+slid mapping: file 0x10e0000..0x1104000 at 0x1862a4000 slide 0x51c4000 authenticated 0
+slid mapping: file 0x1104000..0x11a4000 at 0x1862c8000 slide 0x51c4000 authenticated 1
+slid mapping: file 0x11a4000..0x11dc000 at 0x188368000 slide 0x51c4000 authenticated 0
+slid mapping: file 0x11dc000..0x11e0000 at 0x1883a0000 slide 0x51c4000 authenticated 0
+slid mapping: file 0x11e0000..0x11fc000 at 0x1883a4000 slide 0x51c4000 authenticated 1
+DK: IOUserDockChannelSerial-0x1000001e6 server launched, validating
+DK: IOUserDockChannelSerial-0x1000001e6::start(IOUserResources-0x10000011e) ok
+DK: IOUserServer(com.apple.IOUserDockChannelSerial-0x1000001e6)-0x1000001eb::systemPower(0x30) effective 1 current 1
+Failed to handle the new encryption key. Error 0xe00002d8AMFI: [non-fatal] unable to accelerate context: com.apple.mDNSResponderHelper | 65285
+tx_flush:1344: disk7 xid 30 tx stats: # 20 owait 0 0us finish 20 bar2 20 f 2 enter 157 fq 11 139 164us close 0us prep 384us flush 713us
 _process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-tx_flush:1344: disk7 xid 50 tx stats: # 40 owait 0 0us finish 40 bar2 40 f 2 enter 208 fq 6 15 59us close 0us prep 622us flush 968us
-tx_flush:1344: disk7 xid 70 tx stats: # 60 owait 0 0us finish 60 bar2 60 f 2 enter 116 fq 7 16 124us close 0us prep 627us flush 1391us
-[System Event] [5013371359] [INFO] [Subsystem: launchd] [Event: rc.server] optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:23:55.823387 (rc.server) <Notice>: optional boot task not present
-watchdogd[58] exit: code 0x0 pc 0x185c005dc lr 0x185c7e9c4 sp 0x16f82f5b0 fp 0x16f82f5c0
-watchdogd exit regs: x0 0x0 x1 0x1 x2 0x120a8 x3 0x1f2fc02b8 x8 0x0 x16 0x1
-watchdogd exit frames: 0xe64f000185b179ec 0x537000185b69464 0x2237000185b68fc0 0x1e7c800000000000
+tx_flush:1344: disk7 xid 50 tx stats: # 40 owait 0 0us finish 40 bar2 40 f 2 enter 35 fq 7 12 114us close 0us prep 337us flush 624us
+tx_flush:1344: disk7 xid 70 tx stats: # 60 owait 0 0us finish 60 bar2 60 f 2 enter 11 fq 9 17 151us close 0us prep 210us flush 632us
+watchdogd[58] exit: code 0x0 pc 0x19978c5dc lr 0x19980a9c4 sp 0x16eacc5b0 fp 0x16eacc5c0
+watchdogd exit regs: x0 0x0 x1 0x1 x2 0x120a8 x3 0x206b4c2b8 x8 0x0 x16 0x1
+watchdogd exit frames: 0xf50d0001996a39ec 0xb65a8001996f5464 0xd70e8001996f4fc0 0xde49000000000000
 watchdogd images: 48 of 369
-  image 0x1005d0000 /usr/libexec/watchdogd
-  image 0x18a56b000 /System/Library/Frameworks/IOKit.framework/Versions/A/IOKit
-  image 0x1bba29000 /usr/lib/liboah.dylib
-  image 0x1a3cab000 /usr/lib/libDiagnosticMessagesClient.dylib
-  image 0x19463b000 /usr/lib/libenergytrace.dylib
-  image 0x20c2ef000 /usr/lib/libbsm.0.dylib
-  image 0x189dcd000 /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation
-  image 0x2d4fe2000 /usr/lib/libz.1.dylib
-  image 0x2d54d2000 /usr/lib/system/libkxld.dylib
-  image 0x18ac98000 /usr/lib/libc++.1.dylib
-  image 0x2d35ca000 /usr/lib/libSystem.B.dylib
-  image 0x2b4457000 /System/Library/PrivateFrameworks/SoftLinking.framework/Versions/A/SoftLinking
-  image 0x185ab4000 /usr/lib/libobjc.A.dylib
-  image 0x18a39c000 /usr/lib/libc++abi.dylib
-  image 0x2d5352000 /usr/lib/system/libcache.dylib
-  image 0x2d5357000 /usr/lib/system/libcommonCrypto.dylib
-  image 0x2d5364000 /usr/lib/system/libcompiler_rt.dylib
-  image 0x1bd65e000 /usr/lib/system/libcopyfile.dylib
-  image 0x18a2b7000 /usr/lib/system/libcorecrypto.dylib
-  image 0x18ac44000 /usr/lib/system/libdispatch.dylib
-  image 0x185b0f000 /usr/lib/system/libdyld.dylib
-  image 0x2d54d1000 /usr/lib/system/libkeymgr.dylib
-  image 0x2d54ec000 /usr/lib/system/libmacho.dylib
-  image 0x1bd614000 /usr/lib/system/libquarantine.dylib
-  image 0x2d54f0000 /usr/lib/system/libremovefile.dylib
-  image 0x18cdc6000 /usr/lib/system/libsystem_asl.dylib
-  image 0x18ac40000 /usr/lib/system/libsystem_blocks.dylib
-  image 0x185c56000 /usr/lib/system/libsystem_c.dylib
-  image 0x2d54f3000 /usr/lib/system/libsystem_collections.dylib
-  image 0x1a2517000 /usr/lib/system/libsystem_configuration.dylib
-  image 0x18c7e3000 /usr/lib/system/libsystem_containermanager.dylib
-  image 0x18aa66000 /usr/lib/system/libsystem_coreservices.dylib
-  image 0x18759c000 /usr/lib/system/libsystem_darwin.dylib
-  image 0x2d54f9000 /usr/lib/system/libsystem_darwindirectory.dylib
-  image 0x1bcf8a000 /usr/lib/system/libsystem_dnssd.dylib
-  image 0x2d54fd000 /usr/lib/system/libsystem_eligibility.dylib
-  image 0x18ac95000 /usr/lib/system/libsystem_featureflags.dylib
-  image 0x18a36d000 /usr/lib/system/libsystem_info.dylib
-  image 0x2d5509000 /usr/lib/system/libsystem_m.dylib
-  image 0x187546000 /usr/lib/system/libsystem_malloc.dylib
-  image 0x1953e6000 /usr/lib/system/libsystem_networkextension.dylib
-  image 0x185c44000 /usr/lib/system/libsystem_notify.dylib
-  image 0x1979e2000 /usr/lib/system/libsystem_sandbox.dylib
-  image 0x2d5547000 /usr/lib/system/libsystem_sanitizers.dylib
-[System Event] [5734621780] [INFO] [Subsystem: launchd] [Event: tzinit] Doing boot task
-[System Event] [5734624232] [INFO] [Subsystem: launchd] [Event: dirhelper] Doing boot task
-[System Event] [5734625938] [INFO] [Subsystem: launchd] [Event: rootless-init] Doing boot task
-[System Event] [5734627458] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] Doing boot task
-[System Event] [5734628955] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] optional boot task not present
-[System Event] [5734630460] [INFO] [Subsystem: launchd] [Event: systemstats] Doing boot task
-[System Event] [5734631932] [INFO] [Subsystem: launchd] [Event: sysstatuscheck] Doing boot task
-[System Event] [5734633435] [INFO] [Subsystem: launchd] [Event: prng_seedctl] Doing boot task
-[System Event] [5734634915] [INFO] [Subsystem: launchd] [Event: workload-properties-init] Doing boot task
-[System Event] [5734636386] [INFO] [Subsystem: launchd] [Event: init-exclavekit] Doing boot task
-[System Event] [5734644642] [INFO] [Subsystem: launchd] [Event: boot] Early boot complete. Continuing system boot.
-com.apple.xpc.launchd|2026-11-24 03:23:55.823412 (tzinit) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:55.851704 (dirhelper) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:55.930885 (rootless-init) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:55.951543 (finish-demo-restore) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:55.955293 (finish-demo-restore) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:23:55.956023 (systemstats) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.029180 (sysstatuscheck) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.055686 (prng_seedctl) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.083447 (workload-properties-init) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.084309 (init-exclavekit) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.978708 (boot) <Notice>: Early boot complete. Continuing system boot.
-attrlistbulk_iterator:19736: disk1s1 Spent too much time (18446744073709)s in iterating, stop iterating
-com.apple.xpc.launchd|2026-11-24 03:23:57.764050 (cache-tag) <Notice>: Doing boot task
-[System Event] [5789015509] [INFO] [Subsystem: launchd] [Event: cache-tag] Doing boot task
-  image 0x2d5551000 /usr/lib/system/libsystem_secinit.dylib
-  image 0x185bf8000 /usr/lib/system/libsystem_kernel.dylib
-  image 0x18ac8b000 /usr/lib/system/libsystem_platform.dylib
-  image 0x185c37000 /usr/lib/system/libsystem_pthread.dylib
-tx_flush:1344: disk7 xid 90 tx stats: # 80 owait 0 0us finish 80 bar2 80 f 6 enter 550 fq 35 84 348us close 0us prep 822us flush 1639us
-KextLog: kernelmanagerd is active
-apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
-attrlistbulk_iterator:19736: disk1s1 Spent too much time (18446744073709)s in iterating, stop iterating
-keystore: selector 78 answered -536870201
-keystore: selector 78 answered -536870201
+  image 0x101333000 /usr/libexec/watchdogd
+  image 0x19e0f7000 /System/Library/Frameworks/IOKit.framework/Versions/A/IOKit
+  image 0x1cf5b5000 /usr/lib/liboah.dylib
+  image 0x1b7837000 /usr/lib/libDiagnosticMessagesClient.dylib
+  image 0x1a81c7000 /usr/lib/libenergytrace.dylib
+  image 0x21fe7b000 /usr/lib/libbsm.0.dylib
+  image 0x19d959000 /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation
+  image 0x2e8b6e000 /usr/lib/libz.1.dylib
+  image 0x2e905e000 /usr/lib/system/libkxld.dylib
+  image 0x19e824000 /usr/lib/libc++.1.dylib
+  image 0x2e7156000 /usr/lib/libSystem.B.dylib
+  image 0x2c7fe3000 /System/Library/PrivateFrameworks/SoftLinking.framework/Versions/A/SoftLinking
+  image 0x199640000 /usr/lib/libobjc.A.dylib
+  image 0x19df28000 /usr/lib/libc++abi.dylib
+  image 0x2e8ede000 /usr/lib/system/libcache.dylib
+  image 0x2e8ee3000 /usr/lib/system/libcommonCrypto.dylib
+  image 0x2e8ef0000 /usr/lib/system/libcompiler_rt.dylib
+  image 0x1d11ea000 /usr/lib/system/libcopyfile.dylib
+  image 0x19de43000 /usr/lib/system/libcorecrypto.dylib
+  image 0x19e7d0000 /usr/lib/system/libdispatch.dylib
+  image 0x19969b000 /usr/lib/system/libdyld.dylib
+  image 0x2e905d000 /usr/lib/system/libkeymgr.dylib
+  image 0x2e9078000 /usr/lib/system/libmacho.dylib
+  image 0x1d11a0000 /usr/lib/system/libquarantine.dylib
+  image 0x2e907c000 /usr/lib/system/libremovefile.dylib
+  image 0x1a0952000 /usr/lib/system/libsystem_asl.dylib
+  image 0x19e7cc000 /usr/lib/system/libsystem_blocks.dylib
+  image 0x1997e2000 /usr/lib/system/libsystem_c.dylib
+  image 0x2e907f000 /usr/lib/system/libsystem_collections.dylib
+  image 0x1b60a3000 /usr/lib/system/libsystem_configuration.dylib
+  image 0x1a036f000 /usr/lib/system/libsystem_containermanager.dylib
+  image 0x19e5f2000 /usr/lib/system/libsystem_coreservices.dylib
+  image 0x19b128000 /usr/lib/system/libsystem_darwin.dylib
+  image 0x2e9085000 /usr/lib/system/libsystem_darwindirectory.dylib
+  image 0x1d0b16000 /usr/lib/system/libsystem_dnssd.dylib
+  image 0x2e9089000 /usr/lib/system/libsystem_eligibility.dylib
+  image 0x19e821000 /usr/lib/system/libsystem_featureflags.dylib
+  image 0x19def9000 /usr/lib/system/libsystem_info.dylib
+  image 0x2e9095000 /usr/lib/system/libsystem_m.dylib
+tx_flush:1344: disk7 xid 90 tx stats: # 80 owait 0 0us finish 80 bar2 80 f 6 enter 596 fq 31 104 687us close 0us prep 1940us flush 2510us
+[System Event] [6132926955] [INFO] [Subsystem: launchd] [Event: tzinit] Doing boot task
+[System Event] [6132932562] [INFO] [Subsystem: launchd] [Event: dirhelper] Doing boot task
+[System Event] [6132934277] [INFO] [Subsystem: launchd] [Event: rootless-init] Doing boot task
+[System Event] [6132935840] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] Doing boot task
+[System Event] [6132937397] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] optional boot task not present
+[System Event] [6132938886] [INFO] [Subsystem: launchd] [Event: systemstats] Doing boot task
+[System Event] [6132940388] [INFO] [Subsystem: launchd] [Event: sysstatuscheck] Doing boot task
+[System Event] [6132941880] [INFO] [Subsystem: launchd] [Event: prng_seedctl] Doing boot task
+[System Event] [6132943406] [INFO] [Subsystem: launchd] [Event: workload-properties-init] Doing boot task
+[System Event] [6132944953] [INFO] [Subsystem: launchd] [Event: init-exclavekit] Doing boot task
+[System Event] [6132953401] [INFO] [Subsystem: launchd] [Event: boot] Early boot complete. Continuing system boot.
+com.apple.xpc.launchd|2026-11-24 03:24:02.972773 (tzinit) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.008845 (dirhelper) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.088089 (rootless-init) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.108675 (finish-demo-restore) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.112372 (finish-demo-restore) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:24:03.113071 (systemstats) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.186151 (sysstatuscheck) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.212598 (prng_seedctl) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.240494 (workload-properties-init) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.241376 (init-exclavekit) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:04.138631 (boot) <Notice>: Early boot complete. Continuing system boot.
+[System Event] [6202677148] [INFO] [Subsystem: launchd] [Event: cache-tag] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:04.922785 (cache-tag) <Notice>: Doing boot task
+  image 0x19b0d2000 /usr/lib/system/libsystem_malloc.dylib
 AMFI: [non-fatal] unable to accelerate context: com.apple.CodeSigningHelper | 65285
-tx_flush:1344: disk7 xid 110 tx stats: # 100 owait 0 0us finish 100 bar2 100 f 7 enter 6 fq 168 3388 1239us close 0us prep 166us flush 556us
+  image 0x1a8f72000 /usr/lib/system/libsystem_networkextension.dylib
+  image 0x1997d0000 /usr/lib/system/libsystem_notify.dylib
+  image 0x1ab56e000 /usr/lib/system/libsystem_sandbox.dylib
+  image 0x2e90d3000 /usr/lib/system/libsystem_sanitizers.dylib
+  image 0x2e90dd000 /usr/lib/system/libsystem_secinit.dylib
+  image 0x199784000 /usr/lib/system/libsystem_kernel.dylib
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
 apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
 apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
+AMFI: [non-fatal] unable to accelerate context: com.apple.audio.Core-Audio-Driver-Service.helper | 65285
+AMFI: [non-fatal] unable to accelerate context: com.apple.audio.DriverHelper | 65285
 apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
 volume_needs_purgeable_fixup:743: disk7s1 volume Data needs purgeable record fixup.
 setup_purgeable_fixup:10100: disk7s1 searching for purgeable dups/clones/orphans on Data
-finish_purgeable_fixup:10297: disk7s1 found 0 dups/clones and 0 orphans on Data (num & max ids: 5 / 8192)
+finish_purgeable_fixup:10297: disk7s1 found 0 dups/clones and 0 orphans on Data (num & max ids: 0 / 8192)
 apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
-print_unknown_ioctl:14402: disk3s1 unknown ioctl _IOW('X', 2, 48) (0x80305802), pid = 61
-AMFI: [non-fatal] unable to accelerate context: com.apple.Foundation.plutil | 65285
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-print_unknown_ioctl:14402: disk7s1 unknown ioctl _IOW('X', 2, 48) (0x80305802), pid = 61
-com.apple.xpc.launchd|2026-11-24 03:27:00.529583 (system/com.apple.cameracaptured) <Notice>: bootout initiated by: smd[32]
-AMFI: [non-fatal] unable to accelerate context: com.apple.audio.Core-Audio-Driver-Service.helper | 65285
-AMFI: [non-fatal] unable to accelerate context: com.apple.audio.DriverHelper | 65285
+  image 0x19e817000 /usr/lib/system/libsystem_platform.dylib
+  image 0x1997c3000 /usr/lib/system/libsystem_pthread.dylib
+com.apple.xpc.launchd|2026-11-24 03:26:00.471172 (system/com.apple.cameracaptured) <Notice>: bootout initiated by: smd[32]
+KextLog: kernelmanagerd is active
+tx_flush:1344: disk7 xid 110 tx stats: # 100 owait 0 0us finish 100 bar2 100 f 8 enter 354 fq 19 35 1501us close 0us prep 663us flush 1268us
+keystore: selector 78 answered -536870201
+keystore: selector 78 answered -536870201
+apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
 AMFI: [non-fatal] unable to accelerate context: com.apple.audio.SandboxHelper | 65285
-apfs_log_op_with_proc:3290: disk3s1 updating mounted volume FizzSeedUpdate26C5035r.arm64eSystemCryptex, requested by: mount_apfs (pid 361); parent: mount (pid 360)
-apfs_log_op_with_proc:3290: disk7s1 updating mounted volume Data, requested by: mount_apfs (pid 366); parent: mount (pid 363)
-apfs_log_op_with_proc:3290: disk5s1 updating mounted volume AppCryptex, requested by: mount_apfs (pid 368); parent: mount (pid 367)
-tx_flush:1344: disk7 xid 130 tx stats: # 120 owait 0 0us finish 120 bar2 120 f 16 enter 872 fq 44 704 418us close 0us prep 1018us flush 1895us
-renderer: ionodecache read IODeviceMemory
-get_nx:4698: container_load failed with 30
+AMFI: [non-fatal] unable to accelerate context: com.apple.Foundation.plutil | 65285
+print_unknown_ioctl:14402: disk3s1 unknown ioctl _IOW('X', 2, 48) (0x80305802), pid = 61
+print_unknown_ioctl:14402: disk7s1 unknown ioctl _IOW('X', 2, 48) (0x80305802), pid = 61
+apfs_log_op_with_proc:3290: disk3s1 updating mounted volume FizzSeedUpdate26C5035r.arm64eSystemCryptex, requested by: mount_apfs (pid 332); parent: mount (pid 330)
+apfs_log_op_with_proc:3290: disk7s1 updating mounted volume Data, requested by: mount_apfs (pid 336); parent: mount (pid 335)
+apfs_log_op_with_proc:3290: disk5s1 updating mounted volume AppCryptex, requested by: mount_apfs (pid 338); parent: mount (pid 337)
+apfs_log_op_with_proc:3290: disk3s1 updating mounted volume FizzSeedUpdate26C5035r.arm64eSystemCryptex, requested by: mount_apfs (pid 344); parent: mount (pid 342)
+apfs_log_op_with_proc:3290: disk7s1 updating mounted volume Data, requested by: mount_apfs (pid 347); parent: mount (pid 345)
+tx_flush:1344: disk7 xid 130 tx stats: # 120 owait 0 0us finish 120 bar2 120 f 13 enter 403 fq 3 9 117us close 0us prep 904us flush 1586us
+apfs_log_op_with_proc:3290: disk5s1 updating mounted volume AppCryptex, requested by: mount_apfs (pid 349); parent: mount (pid 348)
 apfs_extract_root_hash_arm:13743: could not retrieve system-volume-auth-blob from device tree
-handle_eval_roothash:13430: disk3s1 Failed to get census at 10 min: launchd smd UserEventAgent logd fseventsd mediaremoted uarpd XProtect systemstats accessoryupdater uarpassetmanager configd endpointsecurity powerd IOMFB_bics_daemo amfid remoted
+handle_eval_roothash:13430: disk3s1 Failed to get root hash: No such file or directory (2)
+get_nx:4698: container_load failed with 30
+get_nx:4698: container_load failed with 30
+get_nx:4698: container_load failed with 30
+get_nx:4698: container_load failed with 30
+tx_flush:1344: disk7 xid 150 tx stats: # 140 owait 0 0us finish 140 bar2 140 f 21 enter 414 fq 48 117 553us close 0us prep 820us flush 1956us
+get_nx:4698: container_load failed with 30
+get_nx:4698: container_load failed with 30
+get_nx:4698: container_load failed with 30
+get_nx:4698: container_load failed with 30
+get_nx:4698: container_load failed with 30
+get_nx:4698: container_load failed with 30
+get_nx:4698: container_load failed with 30
+census at 10 min: launchd smd UserEventAgent logd fseventsd mediaremoted uarpd XProtect systemstats accessoryupdater uarpassetmanager configd endpointsecurity powerd IOMFB_bics_daemo amfid remoted
 census: keybagd softwareupdated corespeechd_syst warmd mds iconservicesd kernelmanagerd diskarbitrationd Installer Progre coreduetd syslogd ionodecache thermalmonitord contextstored xprotectd
 census: opendirectoryd appstored apsd launchservicesd timed usbmuxd securityd locationd nesessionmanager autofsd dasd corerepaird distnoted AppleCredentialM PerfPowerService logind revisiond
-census: KernelEventAgent usermanagerd notifyd sandboxd corebrightnessd com.apple.cmio.r tccd dirhelper loginwindow runningboardd powerexperienced logd_helper aslmanager cfprefsd fskitd WindowServer
-census: coreservicesd trustd ospredictiond securityd_system PowerUIAgent airportd containermanager distnoted authd analyticsd triald_system nehelper symptomsd findmydeviced mobileassetd clocksyncd
-census: lsd syspolicyd mDNSResponder biomed com.apple.Driver cloudd mdmclient WirelessRadioMan backupd findmybeaconingd kernelmanager_he backgroundtaskma mDNSResponderHel nsurlsessiond writeconfig
-census: suhelperd tzlinkd systemstatusd com.apple.geod distnoted countryd eligibilityd backupd-helper secinitd modelcatalogd distnoted storagekitd cfprefsd trustd sysextd searchpartyd tailspind
-census: softwareupdated socketfilterfw com.apple.Mobile com.apple.CodeSi distnoted apfsd containermanager appinstalld com.apple.Mobile distnoted com.apple.cmio.v UVCAssistant coreaudiod distnoted
-census: com.apple.audio. AudioComponentRe com.apple.audio. audiomxd AirPlayXPCHelper distnoted AppIntentsLiveEn rpcsvchost mmaintenanced cloudtelemetryd osanalyticshelpe cupsd bluetoothd
-census: 140 processes
-root hash: No such file or directory (2)
-get_nx:4698: container_load failed with 30
-tx_flush:1344: disk7 xid 150 tx stats: # 140 owait 0 0us finish 140 bar2 140 f 23 enter 53 fq 67 109 720us close 0us prep 474us flush 1085us
-get_nx:4698: container_load failed with 30
-get_nx:4698: container_load failed with 30
-get_nx:4698: container_load failed with 30
-get_nx:4698: container_load failed with 30
-get_nx:4698: container_load failed with 30
+census: KernelEventAgent usermanagerd notifyd sandboxd corebrightnessd com.apple.cmio.r dirhelper tccd powerexperienced aslmanager logd_helper cfprefsd loginwindow runningboardd ospredictiond
+census: coreservicesd fskitd securityd_system WindowServer trustd PowerUIAgent airportd containermanager triald_system nehelper distnoted analyticsd authd symptomsd clocksyncd syspolicyd
+census: com.apple.Driver lsd mDNSResponder findmydeviced mobileassetd cloudd mdmclient mDNSResponderHel biomed nsurlsessiond writeconfig backupd kernelmanager_he backupd-helper backgroundtaskma
+census: systemstatusd WirelessRadioMan distnoted sysextd tailspind com.apple.CodeSi findmybeaconingd distnoted com.apple.geod countryd eligibilityd searchpartyd apfsd socketfilterfw modelcatalogd
+census: secinitd cfprefsd trustd containermanager suhelperd com.apple.cmio.v UVCAssistant coreaudiod distnoted com.apple.audio. AudioComponentRe tzlinkd storagekitd diskmanagementst com.apple.audio.
+census: audiomxd softwareupdated AirPlayXPCHelper distnoted distnoted AppIntentsLiveEn rpcsvchost com.apple.Mobile appinstalld com.apple.Mobile distnoted xpcproxy cloudtelemetryd osanalyticshelpe
+census: cupsd com.apple.Mobile bluetoothd
+census: 142 processes
 renderer: storagekitd read BSD Name
-get_nx:4698: container_load failed with 30
-get_nx:4698: container_load failed with 30
-get_nx:4698: container_load failed with 30
-get_nx:4698: container_load failed with 30
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-AMFI: [non-fatal] unable to accelerate context: com.apple.remotemanagement.ManagementTestSubscriber | 65285
-AMFI: [non-fatal] unable to accelerate context: com.apple.AssetCacheManagerService | 65285
+renderer: ionodecache read IODeviceMemory
+tx_flush:1344: disk7 xid 170 tx stats: # 160 owait 0 0us finish 160 bar2 160 f 32 enter 141 fq 71 138 1113us close 0us prep 360us flush 1216us
 mobile display: IOMFB_bics_daemo opens it, type 0
 mobile display: that open answered 0x0
 static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
-tx_flush:1344: disk7 xid 170 tx stats: # 160 owait 0 0us finish 160 bar2 160 f 29 enter 54 fq 21 33 338us close 0us prep 308us flush 1193us
-tx_flush:1185: disk7 tx xid 185 took -21991 us to flush
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -1100,4 +1210,7 @@ UFS: entry 33 is "super" at sector 418278
 UFS: the next boot will stop in fastboot (misc sector 36870)
 watchdog: asked the bootloader to stop in fastboot (EL3 answered 0)
 watchdog: no longer being fed; this phone will reset itself shortly
-tx_flush:1344: disk7 xid 190 tx stats: # 180 owait 0 0us finish 180 bar2 180 f 42 enter 435 fq 73 119 1344us close 0us prep 912us flush 288230376151713834us
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+tx_flush:1344: disk7 xid 190 tx stats: # 180 owait 0 0us finish 180 bar2 180 f 44 enter 560 fq 47 114 823us close 0us prep 938us flush 1784us
