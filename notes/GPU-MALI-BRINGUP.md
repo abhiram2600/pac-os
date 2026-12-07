@@ -2102,3 +2102,47 @@ which is a trap this file has already fallen into once.
 
 Either it stays empty, which is a real negative result, or the firmware tells
 us in its own words what it is waiting for.
+
+
+## The log is empty, and one basic thing was never checked
+
+    gpu: the firmware's log is 16384 bytes at 0x5000000, cursors at 0x5100000, 1 enable words
+    gpu: the firmware's log is still empty
+
+The buffer was set up correctly and stayed empty, so the trace buffers are
+eliminated as well: the firmware cannot log because it never runs. Worth doing
+anyway -- it closed the one gap the register capture structurally could not
+show, and it would have been the best instrument available had anything
+executed.
+
+Two things came out of that round.
+
+**The image declares an entry type this driver ignores.** At 0x2d4 there is a
+**type 5** entry, size 0x14, **not optional**, whose words are `0000034c
+00000028 00000001 00000100` -- a file offset, a length, a count, and something
+else -- pointing at ten small words at file offset 0x34c. My reference tree
+defines types 0, 1, 3, 4, 6, 7, 8 and 9, and **no type 5**, so its
+`load_firmware_entry` would refuse this image outright; the deployed r54p2
+driver evidently knows the type. Recorded rather than acted on, because it is
+unlikely to gate a first instruction fetch, but it is a genuine instance of
+the image asking for something we silently skip.
+
+**And the basic check never performed.** Every boot has verified the
+*mappings* -- descriptors walked in software, physical addresses confirmed,
+attributes decoded, faults absent -- and not one has verified the *contents*.
+
+A correct mapping onto a page that does not hold the firmware looks exactly
+like what we have: no fault, because translation succeeds; no execution,
+because a Cortex-M handed a zero stack pointer and a zero reset vector has
+nowhere to go.
+
+The region at virtual 0 is the vector table and its first two words are known
+from reading the image on the host: stack pointer `0x02033000`, reset vector
+`0x00801fb5`. So each region's first four words are now printed from the host
+side after loading. If they match, the copy is right and this is closed. If
+they are zeroes, the firmware was never loaded and every elaborate theory
+since has been about the wrong thing entirely.
+
+Forty-seven boots in, that is embarrassing to be asking only now. Verifying
+the data was there was always cheaper than any of the reasoning built on top
+of it.

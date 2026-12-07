@@ -3913,6 +3913,35 @@ stallion_firmware_load (const uint8_t *image, uint64_t bytes)
 		at += size;
 	}
 
+	/*
+	 * And the thing never once checked: that the firmware's bytes are
+	 * actually in the pages we mapped.
+	 *
+	 * Every boot has verified the *mappings* -- descriptors walked in
+	 * software, physical addresses confirmed, attributes decoded -- and
+	 * none has verified the *contents*. A correct mapping onto a page that
+	 * does not hold the firmware looks exactly like what we have: no fault,
+	 * because the translation succeeds, and no execution, because a
+	 * Cortex-M handed a zero stack pointer and a zero reset vector has
+	 * nowhere to go.
+	 *
+	 * The region at virtual 0 is the vector table, and its first two words
+	 * are known from reading the image on the host: a stack pointer of
+	 * 0x02033000 and a reset vector of 0x00801fb5. If the pages hold those,
+	 * the copy is right and this is eliminated. If they hold zeroes, the
+	 * firmware was never really loaded and nothing else mattered.
+	 */
+	for (unsigned which = 0; which < gRegionCount; which++) {
+		const uint32_t *first = (const uint32_t *)gRegions10[which].host;
+		char held[200];
+
+		snprintf (held, sizeof (held),
+		          "gpu: the pages for %08llx hold %08x %08x %08x %08x",
+		          (unsigned long long)gRegions10[which].from,
+		          first[0], first[1], first[2], first[3]);
+		stallion_log_text (held);
+	}
+
 	stallion_firmware_trace_buffers (image, end);
 
 	snprintf (line, sizeof (line),
