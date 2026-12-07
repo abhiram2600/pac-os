@@ -2224,3 +2224,68 @@ So nobody knows what it does, no public driver acts on it, and the deployed
 driver boots this image while a kernel built from our tree would reject it only
 because of its own strictness. It is not a lead. Closed, and the translation
 fault above is the live thread.
+
+## The driver side says nothing is truncated, which makes the fault level a probe
+
+Checked before building on the theory, and the reference driver does not
+restrict any of this to 32 bits:
+
+- `kbase_mmu_get_as_setup` masks the table address with `AS_TRANSTAB_BASE_MASK`,
+  which is `0xFFFFFFFFFFFFFFFF`. No truncation.
+- the device's DMA mask is `DMA_BIT_MASK(pa_bits)` -- forty bits, deliberately
+  taken from the hardware's own `MMU_FEATURES`. ARM expects memory above 4 GB
+  to work.
+- `MCU_AS_NR` is 0, so address space 0 really is the coprocessor's, and that is
+  the one we program.
+- `kbase_mmu_hw_configure` writes TRANSCFG, then TRANSTAB, then MEMATTR, then
+  `AS_COMMAND_UPDATE`, then waits -- our order exactly, and the capture's.
+- `entry_set_pte` writes `(phys & GPU_PAGE_MASK) | ENTRY_ACCESS_BIT |
+  ENTRY_IS_PTE`, which is `phys | 0x403`. Our level 0 descriptor reads back
+  `0x88f397403`. Byte for byte what the reference writes.
+
+So the low-bank `TRANSTAB` in the capture is probably just where Linux
+allocated, and the truncation theory loses its best supporting argument. It is
+not dead -- the hardware can be narrower than the driver assumes, and nobody
+has run this SoC's GPU against the high bank -- but it is now a guess rather
+than an inference.
+
+**Which is why the next step is a probe rather than a move.** The page table
+walk is itself a GPU read of our memory, one level at a time, and the fault
+tells us which level failed. So put *only the top-level table* in a low-bank
+window and leave every other level and all the firmware where it is:
+
+- if the fault moves from level 0 to **level 1**, the top descriptor was read
+  successfully from the low bank and then the level 1 table could not be
+  reached high. Reachability is the problem, proven, and the fix is to move
+  everything down.
+- if the fault **stays at level 0**, the hardware read our descriptor from a
+  bank it demonstrably reaches and still called it invalid, so the problem is
+  in the descriptor or the address space configuration, and the bank is
+  innocent for good.
+
+Either answer is worth the boot, which is more than can be said for most of
+the last fortnight. The survey now running picks the window.
+
+## Two things checked off the capture while the survey boots
+
+**`0x304` is `AMBA_ENABLE` on this generation, and `31` is the right value for
+the right reason.** The regmap puts `AMBA_FEATURES` at `0x300` and
+`AMBA_ENABLE` at `0x304`, where the older documentation has
+`COHERENCY_FEATURES` and `COHERENCY_ENABLE` -- the driver's own comment says
+the enums are mapped onto each other. The register's low five bits are a
+coherency protocol whose encodings are `ACE_LITE` 0, `ACE` 1 and
+**`NO_COHERENCY` 0x1F**, with shareable-cache support at bit 5 and an
+invalidate hint at bit 6. So the `0x1f` the capture writes at index 14, and
+that we write, is `NO_COHERENCY` in the protocol field rather than a bitmap of
+five flags. Restoring that write earlier was right, and now it is right for a
+reason rather than by deference to the capture.
+
+That also rules out reading index 94's `0x5` as an `AMBA_ENABLE`: 5 is not a
+protocol encoding. Indices 93/94, 107/109 and the `0x3ae620` remain
+unidentified, and none of them sit on the translation path.
+
+**The declined region is the protected-mode one, and declining it is correct.**
+"7 regions mapped, 1 declined" looked like it might be the whole problem. It is
+the interface entry with the protected flag at bit 5, which the reference
+driver also skips when there is no protected memory allocator, and we skip for
+the same reason. Not a lead.
