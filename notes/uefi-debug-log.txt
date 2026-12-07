@@ -2,7 +2,8 @@ BOOTATTEMPT build 05:24:16 Dec  3 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 05:24:16 Dec  3 2026
 sec: vector table installed
-dram: page 0x8F0000000 held FFFFFFFF DFFEDFFF on entry (something else owned it)
+dram: page 0x8F0000000 held 54000081 1400000A on entry (something else owned it)
+KERNELLOG: no log at 0x8858B4000, it now holds 34010C05 6E10B439
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -85,9 +86,9 @@ disp: plane writes clean
 disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
-disp: before  frames=3 te=0x029B029B
-disp: dma fetching on 1707 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x02B902B9
+disp: before  frames=3 te=0x029A029A
+disp: dma fetching on 3921 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x02B802B8
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
@@ -117,38 +118,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 194939 microsec
-pmap_startup() 992111 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 992111 free pages, 56465 wired pages
+pmap_startup() init/release time: 194893 microsec
+pmap_startup() 992112 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 992112 free pages, 56464 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-zone_meta               : 0xfffffff11893f000 - 0xfffffff11d4e8000 (75M)
-bufferhdr               : 0xfffffff11d4e8000 - 0xfffffff11dca0000 (7M)
-ipc_kernel_map          : 0xfffffff11dca0000 - 0xfffffff11fca0000 (32M)
-kmem_data_private_range : 0xfffffff11fca0000 - 0xfffffff271939000 (5G)
-mb                      : 0xfffffff271939000 - 0xfffffff277939000 (96M)
-ipc_kernel_copy_map     : 0xfffffff277939000 - 0xfffffff278139000 (8M)
-zones                   : 0xfffffff278139000 - 0xfffffff678139000 (16G)
-gIOKitPageableFixed     : 0xfffffff678139000 - 0xfffffff6d8139000 (1536M)
-bsd_pageable            : 0xfffffff6d8139000 - 0xfffffff6dc2bb000 (65M)
-kmem_io                 : 0xfffffff6dc2bb000 - 0xfffffff71c2bb000 (1024M)
-kmem_data_shared_range  : 0xfffffff71c2bb000 - 0xfffffff86df54000 (5G)
-compressor              : 0xfffffff86df54000 - 0xfffffffaae061000 (9G)
-kmem_ptr_range_0        : 0xfffffffaae061000 - 0xfffffffbffcfb000 (5G)
+compressor              : 0xfffffff1561a4000 - 0xfffffff3962b1000 (9G)
+kmem_ptr_range_0        : 0xfffffff3962b1000 - 0xfffffff4d3729000 (5076M)
+zone_meta               : 0xfffffff4d3729000 - 0xfffffff4d82d2000 (75M)
+bufferhdr               : 0xfffffff4d82d2000 - 0xfffffff4d8a8a000 (7M)
+bsd_pageable            : 0xfffffff4d8a8a000 - 0xfffffff4dcc0c000 (65M)
+ipc_kernel_copy_map     : 0xfffffff4dcc0c000 - 0xfffffff4dd40c000 (8M)
+zones                   : 0xfffffff4dd40c000 - 0xfffffff8dd40c000 (16G)
+kmem_io                 : 0xfffffff8dd40c000 - 0xfffffff91d40c000 (1024M)
+gIOKitPageableFixed     : 0xfffffff91d40c000 - 0xfffffff97d40c000 (1536M)
+kmem_data_private_range : 0xfffffff97d40c000 - 0xfffffffaba884000 (5076M)
+ipc_kernel_map          : 0xfffffffaba884000 - 0xfffffffabc884000 (32M)
+kmem_data_shared_range  : 0xfffffffabc884000 - 0xfffffffbf9cfc000 (5076M)
+mb                      : 0xfffffffbf9cfc000 - 0xfffffffbffcfc000 (96M)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff278139000:0xfffffff311ad1000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff311ad1000:0xfffffff344e0e000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff344e0e000:0xfffffff3de7a7000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff3de7a7000:0xfffffff478140000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff478140000:0xfffffff511ad9000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff511ad9000:0xfffffff5ab472000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff5ab472000:0xfffffff678139000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff11894f000:0xfffffff11c94f000 (64M)
-zone_init: metabits  0xfffffff11c94f000:0xfffffff11d4d8000 (11M)
+zone_init: map VM    0xfffffff4dd40c000:0xfffffff576da4000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff576da4000:0xfffffff5aa0e1000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff5aa0e1000:0xfffffff643a7a000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff643a7a000:0xfffffff6dd413000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff6dd413000:0xfffffff776dac000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff776dac000:0xfffffff810745000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff810745000:0xfffffff8dd40c000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff4d3739000:0xfffffff4d7739000 (64M)
+zone_init: metabits  0xfffffff4d7739000:0xfffffff4d82c2000 (11M)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -389,11 +390,11 @@ kext: com.apple.iokit.IOAVFamily load answered 0
 kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
 kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0xd1dbbef007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x8cea437007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xfed0d2f007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0xb9fa9f007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0xe2c5f7f007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xd0c7b17007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0xcf82b97008620cb0, now 0xa6d5e7f00861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0xbcbf7a7008620cb0, now 0x8cdea2700861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -416,32 +417,32 @@ gpu: reset, and answering
 gpu: slice hash set: L2_CONFIG 0x1140000, hash 0x36db6d 0x5b6db6 0
 gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
 gpu: coherency features 0x1, enable held 0, now 0x1f
-gpu: 64 pages of page table at 0x88f395000, level 0 at 0x88f395000
-gpu: a page below 4 GB was granted at 0x88f33d000
+gpu: 64 pages of page table at 0x88f394000, level 0 at 0x88f394000
+gpu: a page below 4 GB was granted at 0x88f338000
 gpu: low 0x8d8ea000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8e5ce000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8f396000 holds 00065801 00000000 00065803 00000000 00065805 00000000
-gpu: low 0x8f456000 holds 000012a1 00010000 bc3c80e4 ffffffda 00000000 00000000
-gpu: low 0x8c000000 holds c55d6b6e 9c73becc ac96ff1a 26a85428 8d6f11a1 15d02474
-gpu: low 0x8d000000 holds 0d001900 ffffbf80 00000000 00002000 0580f080 fffff780
-gpu: low 0x8e000000 holds ffffffff a20101ef 046a4d49 044a061b 08052e00 303b1006
-gpu: low 0x8f000000 holds 72a00083 f81902c0 c0000081 910a0021 810003c4 528000a2
+gpu: low 0x8e5ce000 holds 00073801 00000000 00073803 00000000 00073805 00000000
+gpu: low 0x8f396000 holds 0901b01b 4d03608c 260cff1c ae6cf4ee 1e3ca524 468f3e5a
+gpu: low 0x8f456000 holds 1b89d5c0 ffff7f80 0f456b08 ffffff80 02c81488 fffff780
+gpu: low 0x8c000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
+gpu: low 0x8d000000 holds 04000008 00000000 81bce000 00000000 00000002 00000001
+gpu: low 0x8e000000 holds 0001f30a 00000004 00000000 00000000 00000001 0001cf29
+gpu: low 0x8f000000 holds 2a080120 d61f03c0 c103249f 52845e88 62a62c88 b90012e8
 gpu: low 0x90000000 holds 41524150 30323033 000106b0 00000008 00000003 004c4c50
 gpu: low 0x98000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0xa0000000 holds 30425641 01000000 00000000 00000000 40020000 00000000
-gpu: low 0xc0000000 holds 00003495 06240e20 0000350c 0fe40e20 0000353a 08c40e20
+gpu: low 0xc0000000 holds 00000001 00000000 71189e00 00000000 06ece860 00000011
 gpu: low 0xe0000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0xf0000000 holds 324e5a5f 44534f32 63617465 43646568 69747265 61636966
-gpu: low 0xfe000000 holds 61636564 216a2c72 00000072 00000000 6f642d48 00000000
+gpu: low 0xfe000000 holds 9400026f 17fffde0 2a1f03f4 17ffdfdf 52800028 19067268
 disk: the loader carried a 78 KiB addon
 gpu: firmware 0x2080000, 299008 bytes, entries to 0x318
-gpu: 00400000-00410000   16 pages from 0x88f455000, file 0000131c-0000139c, entry 0x400000000004c3
-gpu: 00410000-00420000   16 pages from 0x88f465000, file 000013a0-000028b4, entry 0x400000000004c3
-gpu: 00000000-00010000   16 pages from 0x88f475000, file 0000131c-0000139c, entry 0x400000000004c3
-gpu: 00800000-00820000   32 pages from 0x88f485000, file 000028b4-0001907c, entry 0x4c3
-gpu: 02000000-02040000   64 pages from 0x88f4a5000, file 00019080-00046200, entry 0x40000000000443
-gpu: 01000000-01040000   64 pages from 0x88f4e5000, file 00019080-00046200, entry 0x400000000004c3
-gpu: 04000000-04010000   16 pages from 0x88f525000, file 00047000-00049000, entry 0x40000000000457
+gpu: 00400000-00410000   16 pages from 0x88f454000, file 0000131c-0000139c, entry 0x400000000004c3
+gpu: 00410000-00420000   16 pages from 0x88f464000, file 000013a0-000028b4, entry 0x400000000004c3
+gpu: 00000000-00010000   16 pages from 0x88f474000, file 0000131c-0000139c, entry 0x400000000004c3
+gpu: 00800000-00820000   32 pages from 0x88f484000, file 000028b4-0001907c, entry 0x4c3
+gpu: 02000000-02040000   64 pages from 0x88f4a4000, file 00019080-00046200, entry 0x40000000000443
+gpu: 01000000-01040000   64 pages from 0x88f4e4000, file 00019080-00046200, entry 0x400000000004c3
+gpu: 04000000-04010000   16 pages from 0x88f524000, file 00047000-00049000, entry 0x40000000000457
 gpu: the pages for 00400000 hold 02033000 00801fb5 00802079 00802079
 gpu: the pages for 00410000 hold 00000000 00000000 00000000 00000000
 gpu: the pages for 00000000 hold 02033000 00801fb5 00802079 00802079
@@ -458,22 +459,22 @@ gpu: AS0 0x2400: 00000000 00000000 00000000 00000000 0000000e 00000000 00000000 
 gpu: AS0 0x2420: 00000000 00000000 00000000 00000000 00000001 00000000 00000000 00000000
 gpu: the seven unused address spaces are unmapped, as the driver leaves them
 gpu: the caches are clean and the translations are thrown away
-gpu: address space 0 after: transtab 0x88f395000 transcfg 0x42000006 memattr 0x84c8d888d8f88
-gpu: walking 0, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot   0 of the table at 0x88f397000 holds 0x88f399403
-gpu:   level 3 slot   0 of the table at 0x88f399000 holds 0x4000088f4754c3
-gpu: walking 0x800000, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot   4 of the table at 0x88f397000 holds 0x88f39a403
-gpu:   level 3 slot   0 of the table at 0x88f39a000 holds 0x88f4854c3
-gpu: walking 0x4000000, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot  32 of the table at 0x88f397000 holds 0x88f39d403
-gpu:   level 3 slot   0 of the table at 0x88f39d000 holds 0x4000088f525457
+gpu: address space 0 after: transtab 0x88f394000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+gpu: walking 0, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot   0 of the table at 0x88f396000 holds 0x88f398403
+gpu:   level 3 slot   0 of the table at 0x88f398000 holds 0x4000088f4744c3
+gpu: walking 0x800000, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot   4 of the table at 0x88f396000 holds 0x88f399403
+gpu:   level 3 slot   0 of the table at 0x88f399000 holds 0x88f4844c3
+gpu: walking 0x4000000, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot  32 of the table at 0x88f396000 holds 0x88f39c403
+gpu:   level 3 slot   0 of the table at 0x88f39c000 holds 0x4000088f524457
 gpu: the shared region holds 00000000 00000000 04002000 04006000
 gpu: status 0 fault 0 at 0 extra 0
 gpu: before anything: mmu irq 0xff0000 gpu irq 0x100 mcu 0
@@ -486,29 +487,29 @@ gpu: the firmware is in gigabyte 34: stream 0 held 0x6, now 0x6
 gpu: the protection unit invalidated in 20 us, status 0, barrier 0x1
 gpu: l2 present 0x1 ready 0, tilers present 0x1
 gpu: the level 2 cache is on after 40 us
-gpu: after powering the cache: transtab 0x88f395000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+gpu: after powering the cache: transtab 0x88f394000 transcfg 0x42000006 memattr 0x84c8d888d8f88
 gpu: AS_PRESENT 0x4100412000000ff, MMU_IRQ_MASK 0
-gpu: address space 0 before: transtab 0x88f395000 transcfg 0x42000006 status 0
-gpu: AS0 0x2400: 8f395000 00000008 888d8f88 00084c8d 0000000e 00000000 00000000 00000000
+gpu: address space 0 before: transtab 0x88f394000 transcfg 0x42000006 status 0
+gpu: AS0 0x2400: 8f394000 00000008 888d8f88 00084c8d 0000000e 00000000 00000000 00000000
 gpu: AS0 0x2420: 00000000 00000000 00000000 00000000 42000006 00000000 00000000 00000000
 gpu: the seven unused address spaces are unmapped, as the driver leaves them
 gpu: the caches are clean and the translations are thrown away
-gpu: address space 0 after: transtab 0x88f395000 transcfg 0x42000006 memattr 0x84c8d888d8f88
-gpu: walking 0, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot   0 of the table at 0x88f397000 holds 0x88f399403
-gpu:   level 3 slot   0 of the table at 0x88f399000 holds 0x4000088f4754c3
-gpu: walking 0x800000, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot   4 of the table at 0x88f397000 holds 0x88f39a403
-gpu:   level 3 slot   0 of the table at 0x88f39a000 holds 0x88f4854c3
-gpu: walking 0x4000000, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot  32 of the table at 0x88f397000 holds 0x88f39d403
-gpu:   level 3 slot   0 of the table at 0x88f39d000 holds 0x4000088f525457
+gpu: address space 0 after: transtab 0x88f394000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+gpu: walking 0, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot   0 of the table at 0x88f396000 holds 0x88f398403
+gpu:   level 3 slot   0 of the table at 0x88f398000 holds 0x4000088f4744c3
+gpu: walking 0x800000, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot   4 of the table at 0x88f396000 holds 0x88f399403
+gpu:   level 3 slot   0 of the table at 0x88f399000 holds 0x88f4844c3
+gpu: walking 0x4000000, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot  32 of the table at 0x88f396000 holds 0x88f39c403
+gpu:   level 3 slot   0 of the table at 0x88f39c000 holds 0x4000088f524457
 gpu: the shared region holds 00000000 00000000 04002000 04006000
 gpu: status 0 fault 0 at 0 extra 0
 gpu: GLB_REQ was 0, now 0 -- the halt bit is clear
@@ -525,9 +526,9 @@ gpu: qch 0x3040: 00000002 00000002 00000002 00000002 00000002 00000002 00000002 
 gpu: qch 0x3060: 00000002 00000002 00000002 00000002 00000002 00000002 00000002 00000002
 gpu: qch 0x3080: 00000002 00000002 00000002 00000002 00000002 00000002 00000002 00000002
 
-stallion: panic: Unhandled implementation specific error: esr 0x96000010 far 0xfffffff71c4f60bc
+stallion: panic: Unhandled implementation specific error: esr 0x96000010 far 0xfffffffabcabf0bc
 
-panic(cpu 0 caller 0xfffffff00bb972b0): Unhandled implementation specific error: esr 0x96000010 far 0xfffffff71c4f60bc
+panic(cpu 0 caller 0xfffffff00bb972b0): Unhandled implementation specific error: esr 0x96000010 far 0xfffffffabcabf0bc
 
 MACH Reboot
 PAC-OS trace: SecEntry reached
@@ -618,7 +619,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x029C029C
-disp: dma fetching on 2650 of 20000 samples, enable=0x40000004
+disp: dma fetching on 647 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x02BA02BA
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -649,38 +650,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 191533 microsec
+pmap_startup() init/release time: 193304 microsec
 pmap_startup() 992111 page entries, 0 of them excluded memory, 1 unused
 vm_page_bootstrap: 992111 free pages, 56465 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-ipc_kernel_map          : 0xfffffff1259da000 - 0xfffffff1279da000 (32M)
-compressor              : 0xfffffff1279da000 - 0xfffffff367ae7000 (9G)
-ipc_kernel_copy_map     : 0xfffffff367ae7000 - 0xfffffff3682e7000 (8M)
-bufferhdr               : 0xfffffff3682e7000 - 0xfffffff368a9f000 (7M)
-kmem_io                 : 0xfffffff368a9f000 - 0xfffffff3a8a9f000 (1024M)
-zone_meta               : 0xfffffff3a8a9f000 - 0xfffffff3ad648000 (75M)
-kmem_ptr_range_0        : 0xfffffff3ad648000 - 0xfffffff4fad59000 (5G)
-mb                      : 0xfffffff4fad59000 - 0xfffffff500d59000 (96M)
-bsd_pageable            : 0xfffffff500d59000 - 0xfffffff504edb000 (65M)
-gIOKitPageableFixed     : 0xfffffff504edb000 - 0xfffffff564edb000 (1536M)
-zones                   : 0xfffffff564edb000 - 0xfffffff964edb000 (16G)
-kmem_data_private_range : 0xfffffff964edb000 - 0xfffffffab25eb000 (5G)
-kmem_data_shared_range  : 0xfffffffab25eb000 - 0xfffffffbffcfb000 (5G)
+ipc_kernel_map          : 0xfffffff13c1b5000 - 0xfffffff13e1b5000 (32M)
+gIOKitPageableFixed     : 0xfffffff13e1b5000 - 0xfffffff19e1b5000 (1536M)
+mb                      : 0xfffffff19e1b5000 - 0xfffffff1a41b5000 (96M)
+zone_meta               : 0xfffffff1a41b5000 - 0xfffffff1a8d5e000 (75M)
+compressor              : 0xfffffff1a8d5e000 - 0xfffffff3e8e6b000 (9G)
+ipc_kernel_copy_map     : 0xfffffff3e8e6b000 - 0xfffffff3e966b000 (8M)
+kmem_io                 : 0xfffffff3e966b000 - 0xfffffff42966b000 (1024M)
+bufferhdr               : 0xfffffff42966b000 - 0xfffffff429e23000 (7M)
+bsd_pageable            : 0xfffffff429e23000 - 0xfffffff42dfa5000 (65M)
+kmem_data_private_range : 0xfffffff42dfa5000 - 0xfffffff573ec2000 (5G)
+zones                   : 0xfffffff573ec2000 - 0xfffffff973ec2000 (16G)
+kmem_data_shared_range  : 0xfffffff973ec2000 - 0xfffffffab9ddf000 (5G)
+kmem_ptr_range_0        : 0xfffffffab9ddf000 - 0xfffffffbffcfc000 (5G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff564edb000:0xfffffff5fe873000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff5fe873000:0xfffffff631bb0000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff631bb0000:0xfffffff6cb549000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff6cb549000:0xfffffff764ee2000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff764ee2000:0xfffffff7fe87b000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff7fe87b000:0xfffffff898214000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff898214000:0xfffffff964edb000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff3a8aaf000:0xfffffff3acaaf000 (64M)
-zone_init: metabits  0xfffffff3acaaf000:0xfffffff3ad638000 (11M)
+zone_init: map VM    0xfffffff573ec2000:0xfffffff60d85a000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff60d85a000:0xfffffff640b97000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff640b97000:0xfffffff6da530000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff6da530000:0xfffffff773ec9000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff773ec9000:0xfffffff80d862000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff80d862000:0xfffffff8a71fb000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff8a71fb000:0xfffffff973ec2000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff1a41c5000:0xfffffff1a81c5000 (64M)
+zone_init: metabits  0xfffffff1a81c5000:0xfffffff1a8d4e000 (11M)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -799,7 +800,11 @@ No POST boot-arg set.
 kernel_do_post - done
 PE_lockdown_iokit
 Couldn't alloc class "NativeUfs"
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
 IOG flags 0x3 (0x51)
+Couldn't alloc class "NativeUfs"
 Couldn't alloc class "NativeUfs"
 bsd_init enter
 Copyright (c) 1982, 1986, 1989, 1991, 1993
@@ -821,47 +826,26 @@ bsd_init: calling bsd_bufferinit
 using 16384 buffer headers and 10240 cluster IO buffer headers
 bsd_init: calling IOKitInitializeTime
 
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-Couldn't alloc class "NativeUfs"
-IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
-IOServicePH::systemPowerChange to 0x30
 AMFI: developer mode is force enabled on this platform
-IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
 IOCPUInterruptController: not registry member at registerService()
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
 AppleARMBootPerf: Error: profile handoff region not found (1)
 AppleARMBootPerf: Error: failed to publish profile data (1)
-AppleARMSFRManifest: Starting
-AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashes
-AppleARMSFRManifest: Error: Failed to find property boot-manifest-hash
-AppleARMSFRManifest: Error: Failed to find manifest hash
-AppleARMSFRManifest: Error: Failed to locate manifest information
-AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
-AppleARMSFRManifest: Error: Failed to publish sfr manifest
-virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
-Registered CoreAnalyticsHub functions with xnu.
-virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
-bsd_init: calling vfsinit
+AppleARMSFRManifest: Startingbsd_init: calling vfsinit
 
-ktriage_register_subsystem_strings: set subsystem 8 strings
 bsd_init: calling proc_uuid_policy_init()
 
 bsd_init: calling mbinit
 
-mbinit: done [96 MB total pool size, (64/32) split]
 bsd_init: calling audit_init
 
 bsd_init: calling knote_init
@@ -870,7 +854,6 @@ bsd_init: calling eventhandler_init
 
 bsd_init: calling aio_init
 
-New aio workqueue implementation selected
 bsd_init: calling pshm_cache_init
 
 bsd_init: calling psem_cache_init
@@ -879,8 +862,6 @@ bsd_init: calling nwk_wq_init
 
 bsd_init: calling dlil_init
 
-dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
-dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
 bsd_init: calling socketinit
 
 bsd_init: calling domaininit
@@ -897,23 +878,21 @@ bsd_init: calling bsd_autoconf
 
 bsd_init: calling loopattach
 
-ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
 bsd_init: calling ether_family_init
 
 bsd_init: calling net_init_run
 
-skip attaching fsw to lo0 using legacy TX model
 bsd_init: calling inittodr
 
 watchdog: fed every 15 seconds for the next 1200, then left to reset this phone
-storage: Apple's storage family is loaded and matching
+
+AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashesstorage: Apple's storage family is loaded and matching
 policy 0: volume 84581E99-85BE-4957-AC53-2947E887B3E4, 3538432 blocks, image 40d8282e...
 policy 1: volume 6678E466-2F88-4C56-9408-DC7361BAA0BA, 712192 blocks, image 14330ed9...
 policy 2: volume F2AEA010-C8EB-4AF8-92A9-4B90781CD668, 13312 blocks, image 797bb1e0...
 policies: 3 of 3 authenticated against the owner key
 storage: the block device classes are registered
 keystore: published
-GTrace synchronization point 0
 display: IOBootFramebuffer started on the firmware's framebuffer
 display: IOMobileFramebufferLegacy would not allocate
 kext: com.apple.iokit.IOSurface load answered 0
@@ -921,11 +900,11 @@ kext: com.apple.iokit.IOAVFamily load answered 0
 kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
 kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x92a944f007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x43c33a7007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xd8a771f007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x34f4cff007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x28d0367007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xa7df71f007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0xf4fbfef008620cb0, now 0x74a4f2700861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0xd2c3b7f008620cb0, now 0xb4dbaff00861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -937,7 +916,8 @@ mobile display: an AppleARMIODevice stands below the platform
 gpu: G3D_STATUS 0x1 EMBEDDED_G3D_STATUS 0x1
 gpu: the monitor answered 0
 gpu: the top power domain is up
-gpu: the cores are up
+
+Apgpu: the cores are up
 gpu: the top multiplexer held 0x2, now 0x1
 gpu: the loops hold 0xa0920303 and 0xa0c40403, stable yes and yes
 gpu: GPU_ID 0xb8a21030 status 0 mcu 0
@@ -948,8 +928,8 @@ gpu: reset, and answering
 gpu: slice hash set: L2_CONFIG 0x1140000, hash 0x36db6d 0x5b6db6 0
 gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
 gpu: coherency features 0x1, enable held 0, now 0x1f
-gpu: 64 pages of page table at 0x88f395000, level 0 at 0x88f395000
-gpu: a page below 4 GB was granted at 0x88f336000
+pleARgpu: 64 pages of page table at 0x88f395000, level 0 at 0x88f395000
+gpu: a page below 4 GB was granted at 0x88f34a000
 gpu: low 0x8d8ea000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0x8e5ce000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0x8f396000 holds 00000000 00000000 00000000 00000000 00000000 00000000
@@ -1015,16 +995,16 @@ gpu: stream 0 gigabytes: 2 0, 3 0, 34 0, 35 0
 gpu: the page tables is in gigabyte 34: stream 0 held 0, now 0x6
 gpu: the protection unit invalidated in 10 us, status 0, barrier 0x1
 gpu: the firmware is in gigabyte 34: stream 0 held 0x6, now 0x6
-gpu: the protection unit invalidated in 20 us, status 0, barrier 0x1
+Mgpu: the protection unit invalidated in 10 us, status 0, barrier 0x1
 gpu: l2 present 0x1 ready 0, tilers present 0x1
-gpu: the level 2 cache is on after 40 us
+SFgpu: the level 2 cache is on after 20 us
 gpu: after powering the cache: transtab 0x88f395000 transcfg 0x42000006 memattr 0x84c8d888d8f88
 gpu: AS_PRESENT 0x4100412000000ff, MMU_IRQ_MASK 0
 gpu: address space 0 before: transtab 0x88f395000 transcfg 0x42000006 status 0
 gpu: AS0 0x2400: 8f395000 00000008 888d8f88 00084c8d 0000000e 00000000 00000000 00000000
 gpu: AS0 0x2420: 00000000 00000000 00000000 00000000 42000006 00000000 00000000 00000000
-gpu: the seven unused address spaces are unmapped, as the driver leaves them
-gpu: the caches are clean and the translations are thrown away
+RManifesgpu: the seven unused address spaces are unmapped, as the driver leaves them
+t:gpu: the caches are clean and the translations are thrown away
 gpu: address space 0 after: transtab 0x88f395000 transcfg 0x42000006 memattr 0x84c8d888d8f88
 gpu: walking 0, level 0 table at 0x88f395000
 gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
@@ -1057,9 +1037,30 @@ gpu: qch 0x3040: 00000002 00000002 00000002 00000002 00000002 00000002 00000002 
 gpu: qch 0x3060: 00000002 00000002 00000002 00000002 00000002 00000002 00000002 00000002
 gpu: qch 0x3080: 00000002 00000002 00000002 00000002 00000002 00000002 00000002 00000002
 
-stallion: panic: Unhandled implementation specific error: esr 0x96000010 far 0xfffffffab28260bc
+stallion: panic: Unhandled implementation specific error: esr 0x96000010 far 0xfffffff9740fd0bc
 
-panic(cpu 0 caller 0xfffffff00bb972b0): Unhandled implementation specific error: esr 0x96000010 far 0xfffffffab28260bc
+led to find property boot-manifest-hash
+AppleARMSFRManifest: Error: Failed to find manifest hash
+AppleARMSFRManifest: Error: Failed to locate manifest information
+AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
+AppleARMSFRManifest: Error: Failed to publish sfr manifest
+virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
+Registered CoreAnalyticsHub functions with xnu.
+virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+Couldn't alloc class "NativeUfs"
+ktriage_register_subsystem_strings: set subsystem 8 strings
+mbinit: done [96 MB total pool size, (64/32) split]
+New aio workqueue implementation selected
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+skip attaching fsw to lo0 using legacy TX model
+GTrace synchronization point 0
+panic(cpu 0 caller 0xfffffff00bb972b0): Unhandled implementation specific error: esr 0x96000010 far 0xfffffff9740fd0bc
 
 MACH Reboot
 PAC-OS trace: SecEntry reached
@@ -1149,10 +1150,10 @@ disp: plane writes clean
 disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
-disp: before  frames=3 te=0x029E029E
-disp: dma fetching on 5116 of 20000 samples, enable=0x40000004
-disp: after   frames=34 te=0x02BD02BD
-disp: VERDICT frames+31 dma_busy=1 int_pend=0x00000000
+disp: before  frames=3 te=0x029C029C
+disp: dma fetching on 8667 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x02BA02BA
+disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
 sec: boot mode set
@@ -1181,38 +1182,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 194982 microsec
-pmap_startup() 992111 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 992111 free pages, 56465 wired pages
+pmap_startup() init/release time: 194868 microsec
+pmap_startup() 992112 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 992112 free pages, 56464 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-zone_meta               : 0xfffffff14f88a000 - 0xfffffff154433000 (75M)
-mb                      : 0xfffffff154433000 - 0xfffffff15a433000 (96M)
-compressor              : 0xfffffff15a433000 - 0xfffffff39a540000 (9G)
-gIOKitPageableFixed     : 0xfffffff39a540000 - 0xfffffff3fa540000 (1536M)
-zones                   : 0xfffffff3fa540000 - 0xfffffff7fa540000 (16G)
-ipc_kernel_map          : 0xfffffff7fa540000 - 0xfffffff7fc540000 (32M)
-kmem_data_shared_range  : 0xfffffff7fc540000 - 0xfffffff93bcc0000 (5111M)
-ipc_kernel_copy_map     : 0xfffffff93bcc0000 - 0xfffffff93c4c0000 (8M)
-kmem_ptr_range_0        : 0xfffffff93c4c0000 - 0xfffffffa7bc41000 (5111M)
-kmem_data_private_range : 0xfffffffa7bc41000 - 0xfffffffbbb3c1000 (5111M)
-kmem_io                 : 0xfffffffbbb3c1000 - 0xfffffffbfb3c1000 (1024M)
-bufferhdr               : 0xfffffffbfb3c1000 - 0xfffffffbfbb79000 (7M)
-bsd_pageable            : 0xfffffffbfbb79000 - 0xfffffffbffcfb000 (65M)
+zone_meta               : 0xfffffff137037000 - 0xfffffff13bbe0000 (75M)
+mb                      : 0xfffffff13bbe0000 - 0xfffffff141be0000 (96M)
+ipc_kernel_copy_map     : 0xfffffff141be0000 - 0xfffffff1423e0000 (8M)
+compressor              : 0xfffffff1423e0000 - 0xfffffff3824ed000 (9G)
+zones                   : 0xfffffff3824ed000 - 0xfffffff7824ed000 (16G)
+ipc_kernel_map          : 0xfffffff7824ed000 - 0xfffffff7844ed000 (32M)
+kmem_ptr_range_0        : 0xfffffff7844ed000 - 0xfffffff8cbf34000 (5G)
+kmem_data_shared_range  : 0xfffffff8cbf34000 - 0xfffffffa1397b000 (5G)
+gIOKitPageableFixed     : 0xfffffffa1397b000 - 0xfffffffa7397b000 (1536M)
+kmem_data_private_range : 0xfffffffa7397b000 - 0xfffffffbbb3c2000 (5G)
+bufferhdr               : 0xfffffffbbb3c2000 - 0xfffffffbbbb7a000 (7M)
+kmem_io                 : 0xfffffffbbbb7a000 - 0xfffffffbfbb7a000 (1024M)
+bsd_pageable            : 0xfffffffbfbb7a000 - 0xfffffffbffcfc000 (65M)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff3fa540000:0xfffffff493ed8000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff493ed8000:0xfffffff4c7215000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff4c7215000:0xfffffff560bae000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff560bae000:0xfffffff5fa547000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff5fa547000:0xfffffff693ee0000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff693ee0000:0xfffffff72d879000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff72d879000:0xfffffff7fa540000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff14f89a000:0xfffffff15389a000 (64M)
-zone_init: metabits  0xfffffff15389a000:0xfffffff154423000 (11M)
+zone_init: map VM    0xfffffff3824ed000:0xfffffff41be85000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff41be85000:0xfffffff44f1c2000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff44f1c2000:0xfffffff4e8b5b000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff4e8b5b000:0xfffffff5824f4000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff5824f4000:0xfffffff61be8d000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff61be8d000:0xfffffff6b5826000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff6b5826000:0xfffffff7824ed000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff137047000:0xfffffff13b047000 (64M)
+zone_init: metabits  0xfffffff13b047000:0xfffffff13bbd0000 (11M)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -1453,11 +1454,11 @@ kext: com.apple.iokit.IOAVFamily load answered 0
 kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
 kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0xd4ceb0f007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0xca81f6f007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xfc9d6bf007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0xbd0817007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0xc8c5307007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0x22d691f007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0xdcdc7ef008620cb0, now 0xad8b59f00861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0x53f4267008620cb0, now 0x18b9ec700861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -1480,8 +1481,8 @@ gpu: reset, and answering
 gpu: slice hash set: L2_CONFIG 0x1140000, hash 0x36db6d 0x5b6db6 0
 gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
 gpu: coherency features 0x1, enable held 0, now 0x1f
-gpu: 64 pages of page table at 0x88f395000, level 0 at 0x88f395000
-gpu: a page below 4 GB was granted at 0x88f33c000
+gpu: 64 pages of page table at 0x88f394000, level 0 at 0x88f394000
+gpu: a page below 4 GB was granted at 0x88f365000
 gpu: low 0x8d8ea000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0x8e5ce000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0x8f396000 holds 00000000 00000000 00000000 00000000 00000000 00000000
@@ -1499,13 +1500,13 @@ gpu: low 0xf0000000 holds 324e5a5f 44534f32 63617465 43646568 69747265 61636966
 gpu: low 0xfe000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 disk: the loader carried a 78 KiB addon
 gpu: firmware 0x2080000, 299008 bytes, entries to 0x318
-gpu: 00400000-00410000   16 pages from 0x88f455000, file 0000131c-0000139c, entry 0x400000000004c3
-gpu: 00410000-00420000   16 pages from 0x88f465000, file 000013a0-000028b4, entry 0x400000000004c3
-gpu: 00000000-00010000   16 pages from 0x88f475000, file 0000131c-0000139c, entry 0x400000000004c3
-gpu: 00800000-00820000   32 pages from 0x88f485000, file 000028b4-0001907c, entry 0x4c3
-gpu: 02000000-02040000   64 pages from 0x88f4a5000, file 00019080-00046200, entry 0x40000000000443
-gpu: 01000000-01040000   64 pages from 0x88f4e5000, file 00019080-00046200, entry 0x400000000004c3
-gpu: 04000000-04010000   16 pages from 0x88f525000, file 00047000-00049000, entry 0x40000000000457
+gpu: 00400000-00410000   16 pages from 0x88f454000, file 0000131c-0000139c, entry 0x400000000004c3
+gpu: 00410000-00420000   16 pages from 0x88f464000, file 000013a0-000028b4, entry 0x400000000004c3
+gpu: 00000000-00010000   16 pages from 0x88f474000, file 0000131c-0000139c, entry 0x400000000004c3
+gpu: 00800000-00820000   32 pages from 0x88f484000, file 000028b4-0001907c, entry 0x4c3
+gpu: 02000000-02040000   64 pages from 0x88f4a4000, file 00019080-00046200, entry 0x40000000000443
+gpu: 01000000-01040000   64 pages from 0x88f4e4000, file 00019080-00046200, entry 0x400000000004c3
+gpu: 04000000-04010000   16 pages from 0x88f524000, file 00047000-00049000, entry 0x40000000000457
 gpu: the pages for 00400000 hold 02033000 00801fb5 00802079 00802079
 gpu: the pages for 00410000 hold 00000000 00000000 00000000 00000000
 gpu: the pages for 00000000 hold 02033000 00801fb5 00802079 00802079
@@ -1522,22 +1523,22 @@ gpu: AS0 0x2400: 00000000 00000000 00000000 00000000 0000000e 00000000 00000000 
 gpu: AS0 0x2420: 00000000 00000000 00000000 00000000 00000001 00000000 00000000 00000000
 gpu: the seven unused address spaces are unmapped, as the driver leaves them
 gpu: the caches are clean and the translations are thrown away
-gpu: address space 0 after: transtab 0x88f395000 transcfg 0x42000006 memattr 0x84c8d888d8f88
-gpu: walking 0, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot   0 of the table at 0x88f397000 holds 0x88f399403
-gpu:   level 3 slot   0 of the table at 0x88f399000 holds 0x4000088f4754c3
-gpu: walking 0x800000, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot   4 of the table at 0x88f397000 holds 0x88f39a403
-gpu:   level 3 slot   0 of the table at 0x88f39a000 holds 0x88f4854c3
-gpu: walking 0x4000000, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot  32 of the table at 0x88f397000 holds 0x88f39d403
-gpu:   level 3 slot   0 of the table at 0x88f39d000 holds 0x4000088f525457
+gpu: address space 0 after: transtab 0x88f394000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+gpu: walking 0, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot   0 of the table at 0x88f396000 holds 0x88f398403
+gpu:   level 3 slot   0 of the table at 0x88f398000 holds 0x4000088f4744c3
+gpu: walking 0x800000, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot   4 of the table at 0x88f396000 holds 0x88f399403
+gpu:   level 3 slot   0 of the table at 0x88f399000 holds 0x88f4844c3
+gpu: walking 0x4000000, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot  32 of the table at 0x88f396000 holds 0x88f39c403
+gpu:   level 3 slot   0 of the table at 0x88f39c000 holds 0x4000088f524457
 gpu: the shared region holds 00000000 00000000 04002000 04006000
 gpu: status 0 fault 0 at 0 extra 0
 gpu: before anything: mmu irq 0xff0000 gpu irq 0x100 mcu 0
@@ -1550,29 +1551,29 @@ gpu: the firmware is in gigabyte 34: stream 0 held 0x6, now 0x6
 gpu: the protection unit invalidated in 20 us, status 0, barrier 0x1
 gpu: l2 present 0x1 ready 0, tilers present 0x1
 gpu: the level 2 cache is on after 40 us
-gpu: after powering the cache: transtab 0x88f395000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+gpu: after powering the cache: transtab 0x88f394000 transcfg 0x42000006 memattr 0x84c8d888d8f88
 gpu: AS_PRESENT 0x4100412000000ff, MMU_IRQ_MASK 0
-gpu: address space 0 before: transtab 0x88f395000 transcfg 0x42000006 status 0
-gpu: AS0 0x2400: 8f395000 00000008 888d8f88 00084c8d 0000000e 00000000 00000000 00000000
+gpu: address space 0 before: transtab 0x88f394000 transcfg 0x42000006 status 0
+gpu: AS0 0x2400: 8f394000 00000008 888d8f88 00084c8d 0000000e 00000000 00000000 00000000
 gpu: AS0 0x2420: 00000000 00000000 00000000 00000000 42000006 00000000 00000000 00000000
 gpu: the seven unused address spaces are unmapped, as the driver leaves them
 gpu: the caches are clean and the translations are thrown away
-gpu: address space 0 after: transtab 0x88f395000 transcfg 0x42000006 memattr 0x84c8d888d8f88
-gpu: walking 0, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot   0 of the table at 0x88f397000 holds 0x88f399403
-gpu:   level 3 slot   0 of the table at 0x88f399000 holds 0x4000088f4754c3
-gpu: walking 0x800000, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot   4 of the table at 0x88f397000 holds 0x88f39a403
-gpu:   level 3 slot   0 of the table at 0x88f39a000 holds 0x88f4854c3
-gpu: walking 0x4000000, level 0 table at 0x88f395000
-gpu:   level 0 slot   0 of the table at 0x88f395000 holds 0x88f396403
-gpu:   level 1 slot   0 of the table at 0x88f396000 holds 0x88f397403
-gpu:   level 2 slot  32 of the table at 0x88f397000 holds 0x88f39d403
-gpu:   level 3 slot   0 of the table at 0x88f39d000 holds 0x4000088f525457
+gpu: address space 0 after: transtab 0x88f394000 transcfg 0x42000006 memattr 0x84c8d888d8f88
+gpu: walking 0, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot   0 of the table at 0x88f396000 holds 0x88f398403
+gpu:   level 3 slot   0 of the table at 0x88f398000 holds 0x4000088f4744c3
+gpu: walking 0x800000, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot   4 of the table at 0x88f396000 holds 0x88f399403
+gpu:   level 3 slot   0 of the table at 0x88f399000 holds 0x88f4844c3
+gpu: walking 0x4000000, level 0 table at 0x88f394000
+gpu:   level 0 slot   0 of the table at 0x88f394000 holds 0x88f395403
+gpu:   level 1 slot   0 of the table at 0x88f395000 holds 0x88f396403
+gpu:   level 2 slot  32 of the table at 0x88f396000 holds 0x88f39c403
+gpu:   level 3 slot   0 of the table at 0x88f39c000 holds 0x4000088f524457
 gpu: the shared region holds 00000000 00000000 04002000 04006000
 gpu: status 0 fault 0 at 0 extra 0
 gpu: GLB_REQ was 0, now 0 -- the halt bit is clear
@@ -1589,8 +1590,8 @@ gpu: qch 0x3040: 00000002 00000002 00000002 00000002 00000002 00000002 00000002 
 gpu: qch 0x3060: 00000002 00000002 00000002 00000002 00000002 00000002 00000002 00000002
 gpu: qch 0x3080: 00000002 00000002 00000002 00000002 00000002 00000002 00000002 00000002
 
-stallion: panic: Unhandled implementation specific error: esr 0x96000010 far 0xfffffff7fc77b0bc
+stallion: panic: Unhandled implementation specific error: esr 0x96000010 far 0xfffffff8cc16f0bc
 
-panic(cpu 0 caller 0xfffffff00bb972b0): Unhandled implementation specific error: esr 0x96000010 far 0xfffffff7fc77b0bc
+panic(cpu 0 caller 0xfffffff00bb972b0): Unhandled implementation specific error: esr 0x96000010 far 0xfffffff8cc16f0bc
 
 MACH Reboot

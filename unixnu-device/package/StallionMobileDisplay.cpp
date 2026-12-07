@@ -4452,11 +4452,33 @@ stallion_mali_try_mcu (void)
 		 * registers on its APB port and fails every access it makes
 		 * toward memory, which is what this GPU does.
 		 */
-		for (unsigned at = 0x3000; at < 0x30b0; at += 32) {
+		/*
+		 * Stopping at the last Q-channel the power domain's table names,
+		 * 0x30a8, and not one word further.
+		 *
+		 * Running to 0x30b0 read 0x30ac through 0x30bc, and 0x30bc is
+		 * past the end of what is implemented. That read took an
+		 * external abort and panicked three boots in a row:
+		 *
+		 *     esr 0x96000010 far 0xfffffffabcabf0bc
+		 *
+		 * The `0bc` in the fault address is the offset, which is what
+		 * named the culprit in the end. And `esr 0x96000010` has WnR
+		 * clear, so it is an abort on a **read** -- which corrects the
+		 * reading of the previous boot, where this was put down to the
+		 * Q-channel range refusing writes. It refuses nothing. The write
+		 * never ran, because the loop that printed the values died
+		 * first, and everything after it never ran either.
+		 *
+		 * An unimplemented register in this block aborts rather than
+		 * reading zero, so a dump here has to know where the registers
+		 * end.
+		 */
+		for (unsigned at = 0x3000; at <= 0x30a8; at += 32) {
 			char qch[220];
 			int wrote = snprintf (qch, sizeof (qch), "gpu: qch %#x:", at);
 
-			for (unsigned word = 0; word < 8; word++) {
+			for (unsigned word = 0; word < 8 && at + word * 4 <= 0x30a8; word++) {
 				wrote += snprintf (qch + wrote, sizeof (qch) - (size_t)wrote,
 				                   " %08x", *(gCmu + at / 4 + word));
 			}

@@ -2534,16 +2534,29 @@ request bit is set, so every port's clock is being asked for and delivered.
 `ENABLE` would merely skip the handshake. Reading them zero would have meant no
 clock; none of them read zero. Lead closed.
 
-The write also panicked the boot:
+The boot also panicked, and the reason recorded here first was wrong:
 
     stallion: panic: Unhandled implementation specific error:
               esr 0x96000010 far 0xfffffff71c4f60bc
 
-`esr 0x96000010` is a data abort with an external abort on a write. So the
-`0x3000` Q-channel range refuses ordinary stores, the same way `PMU_ALIVE` does
--- those need the secure monitor. The loops at `0x10c`/`0x18c` and the
-multiplexer at `0x1008` take plain stores and always have, so this is specific
-to that range. It cost a boot and bought the rule.
+This was put down to the Q-channel range refusing ordinary stores, the way
+`PMU_ALIVE` does. It refuses nothing. **The abort is on a read, and the read is
+past the end of the registers.** Two things say so:
+
+- `esr 0x96000010` has `WnR` clear. It is a data abort with an external abort
+  on a **read**, not a write.
+- the fault address ends in `0bc` in all three passes, across two separate
+  boots with different kernel slides. That is the offset: `0x30bc`. The dump
+  loop ran `at < 0x30b0` and so read `0x30ac` through `0x30bc`, and the last
+  Q-channel the power domain's table names is **`0x30a8`**.
+
+An unimplemented register in this block aborts rather than reading zero. So the
+dump walked off the end of the implemented range and killed the boot there --
+which also means the Q-channel write never ran at all, and neither did anything
+after it. Three boots were spent on a dump overrunning by five words.
+
+The lesson is narrow and worth having: in this block, know where the registers
+end, and read `WnR` before deciding whether an abort was a read or a write.
 
 **And one line above the Q-channels is the asymmetry that has been the problem
 all along:**
@@ -2577,3 +2590,16 @@ makes toward DRAM bus-errors on all eight address spaces at once.
 
 The fix is one bit in each of three registers, with `BUSY` at bit 16 waited on
 rather than assumed. Next boot.
+
+
+## And the mux fix has not been tested yet
+
+Worth being plain about, because the previous entry reads as though it had
+been: the three `MUX_SEL` writes were in the flashed boot, placed after the
+Q-channel dump, and the dump aborted before reaching them. So nothing about
+the clock-from-the-top theory has been tested on hardware yet. The evidence for
+it is still only the asymmetry in the readings -- which is strong, and
+unchanged -- but it is evidence, not a result.
+
+The dump is now clamped to `0x30a8`. The next boot is the first one that
+actually reaches the writes.
