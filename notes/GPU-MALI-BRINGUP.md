@@ -2797,3 +2797,23 @@ six words read earlier is not the same as a page being free, and the low bank
 is not this kernel's memory. The same boot also measures how far the empty run
 at `0x8c000000` extends, in 64 KB steps, so that if the answer is "move
 everything down" there is a measured place to put it rather than a guess.
+
+## The guard earned its keep, and a page is now found rather than chosen
+
+    gpu: the low bank page at 0x8c000000 is in use at word 512 (0x9d40201b),
+         so it is left alone
+
+The whole-page check refused the window and stopped the bring-up rather than
+write to it, which is exactly what it was for. **Six words of zero says nothing
+about a page**, and the survey had read six. Picking an address out of that was
+the mistake; the guard caught it before it cost anything worse than a boot.
+
+So the page is no longer chosen by hand. The boot walks the low bank in 64 KB
+steps from `0x8c000000`, reads **every** word of each candidate, and takes the
+first page that is zero all the way through. A page entirely of zeros is still
+only evidence and not proof -- nothing on this side can know what the
+bootloader means to come back to -- but it is the best evidence available, and
+the alternative is not running the experiment.
+
+If no page in the bank is empty, it says so and leaves the tables where they
+are rather than forcing it.

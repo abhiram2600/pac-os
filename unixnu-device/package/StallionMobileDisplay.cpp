@@ -2878,7 +2878,55 @@ static IOMemoryMap *gLowTopMap;
  * the survey has shown that window to be empty -- the low bank is not this
  * kernel's memory and is not written to on a guess.
  */
-#define kLowTopTable 0x8C000000ULL
+#define kLowTopTable 1ULL   /* 1 means "go and find one"; 0 uses the pool */
+
+/*
+ * A page of the low bank that is genuinely free, found rather than chosen.
+ *
+ * Picking 0x8c000000 from the survey's six words was not good enough: the
+ * guard read the whole page and found it in use at word 512, so the boot
+ * stopped rather than scribble on it. Six words of zero says nothing about a
+ * page. So walk the bank in 64 KB steps, read every word of each candidate,
+ * and take the first page that is zero all the way through.
+ *
+ * Still only a guess about ownership -- nothing here can know what the
+ * bootloader means to come back to -- but a page that is entirely zero is the
+ * best evidence available from this side, and the alternative is not running
+ * the experiment at all.
+ */
+static uint64_t
+stallion_low_bank_page (void)
+{
+	for (uint64_t at = 0x8C000000ULL; at < 0x90000000ULL; at += 0x10000ULL) {
+		IOMemoryDescriptor *page = IOMemoryDescriptor::withPhysicalAddress (
+			at, kMaliPageBytes, kIODirectionIn);
+		IOMemoryMap *map = nullptr;
+		bool empty = false;
+
+		if (page != nullptr) {
+			map = page->createMappingInTask (kernel_task, 0,
+			                                 kIOMapAnywhere | kIOMapInhibitCache);
+		}
+		if (map != nullptr) {
+			const volatile uint32_t *probe =
+				(const volatile uint32_t *)map->getVirtualAddress ();
+
+			empty = true;
+			for (unsigned word = 0; word < kMaliPageBytes / 4; word++) {
+				if (probe[word] != 0) {
+					empty = false;
+					break;
+				}
+			}
+			map->release ();
+		}
+		OSSafeReleaseNULL (page);
+		if (empty) {
+			return at;
+		}
+	}
+	return 0;
+}
 
 /*
  * The physical address of one page of a pool, asked for rather than computed.
@@ -3055,9 +3103,14 @@ stallion_tables_begin (unsigned pages)
 
 	uint64_t top = 0;
 
-	if (kLowTopTable != 0ULL) {
+	const uint64_t lowTop = kLowTopTable == 1ULL ? stallion_low_bank_page () : kLowTopTable;
+
+	if (kLowTopTable != 0ULL && lowTop == 0ULL) {
+		stallion_log_text ("gpu: no page of the low bank is empty, so the tables stay high");
+	}
+	if (lowTop != 0ULL) {
 		IOMemoryDescriptor *page = IOMemoryDescriptor::withPhysicalAddress (
-			kLowTopTable, kMaliPageBytes, kIODirectionInOut);
+			lowTop, kMaliPageBytes, kIODirectionInOut);
 
 		if (page != nullptr) {
 			gLowTopMap = page->createMappingInTask (kernel_task, 0,
@@ -3069,7 +3122,7 @@ stallion_tables_begin (unsigned pages)
 			return false;
 		}
 		gTopTable = (uint64_t *)gLowTopMap->getVirtualAddress ();
-		top = kLowTopTable;
+		top = lowTop;
 
 		/*
 		 * And only if the page is genuinely empty. The survey read six
@@ -3085,7 +3138,7 @@ stallion_tables_begin (unsigned pages)
 				snprintf (busy, sizeof (busy),
 				          "gpu: the low bank page at %#llx is in use at word %u "
 				          "(%#x), so it is left alone",
-				          (unsigned long long)kLowTopTable, word,
+				          (unsigned long long)lowTop, word,
 				          ((const volatile uint32_t *)gTopTable)[word]);
 				stallion_log_text (busy);
 				return false;
@@ -3138,7 +3191,7 @@ stallion_tables_begin (unsigned pages)
 	snprintf (line, sizeof (line),
 	          "gpu: %u pages of page table at %#llx, level 0 at %#llx%s",
 	          pages, (unsigned long long)gTablesPhysical, (unsigned long long)top,
-	          kLowTopTable != 0ULL ? " in the low bank" : "");
+	          lowTop != 0ULL ? " in the low bank" : "");
 	stallion_log_text (line);
 	return true;
 }
