@@ -2620,6 +2620,60 @@ stallion_mali_reset (void)
 	*(gMali + 0x304 / 4) = 31;                             // COHERENCY_NONE
 	*(gMali + 0x28 / 4) = 0x00080503;                      // GPU_IRQ_MASK, as the driver sets it
 
+	/*
+	 * The configuration registers the captured sequence writes and this
+	 * driver never has.
+	 *
+	 * Decoding the 585 accesses by hand gave three groups that line up with
+	 * consecutive register blocks, which is how they were identified rather
+	 * than guessed:
+	 *
+	 * Indices 10 to 13 write zero to four registers in a row, and
+	 * CSF_CONFIG, SHADER_CONFIG, TILER_CONFIG and L2_MMU_CONFIG sit
+	 * consecutively at 0xf00 to 0xf0c. Zero is right for all four, because
+	 * the phone's own quirks_gpu, quirks_sc, quirks_tiler and quirks_mmu
+	 * all read 0 in debugfs.
+	 *
+	 * Indices 96 to 103 write eight registers in a row, the first
+	 * **0x506** and the rest zero, and SYSC_ALLOC0 to SYSC_ALLOC7 sit
+	 * consecutively at 0x340 to 0x35c.
+	 *
+	 * That last group is the interesting one. SYSC_ALLOC is the system
+	 * cache allocation policy: it tells the GPU how to tag each kind of
+	 * request for the system level cache, and the driver's own identifiers
+	 * for those kinds include `SYSC_ALLOC_ID_R_CSF` and
+	 * `SYSC_ALLOC_ID_R_MMU` -- the coprocessor's own fetches, and the page
+	 * table walks. A request tagged for a policy this integration does not
+	 * implement could be dropped rather than faulted, which is exactly the
+	 * shape of what we have: a GPU that is clocked, ticking 88 million
+	 * cycles, raising no fault, and fetching nothing.
+	 *
+	 * The four PBHA override registers at 0x320 are written zero too; they
+	 * are among the zeroed registers in the same stretch and zero is their
+	 * documented default.
+	 */
+	*(gMali + 0xf00 / 4) = 0;                              // CSF_CONFIG
+	*(gMali + 0xf04 / 4) = 0;                              // SHADER_CONFIG
+	*(gMali + 0xf08 / 4) = 0;                              // TILER_CONFIG
+	*(gMali + 0xf0c / 4) = 0;                              // L2_MMU_CONFIG
+
+	*(gMali + 0x340 / 4) = 0x506;                          // SYSC_ALLOC0
+	for (unsigned which = 1; which < 8; which++) {
+		*(gMali + (0x340 + which * 4) / 4) = 0;        // SYSC_ALLOC1..7
+	}
+	for (unsigned which = 0; which < 4; which++) {
+		*(gMali + (0x320 + which * 4) / 4) = 0;        // SYSC_PBHA_OVERRIDE0..3
+	}
+
+	{
+		char cfg[200];
+
+		snprintf (cfg, sizeof (cfg),
+		          "gpu: csf_config %#x, sysc_alloc0 %#x, pbha0 %#x",
+		          *(gMali + 0xf00 / 4), *(gMali + 0x340 / 4), *(gMali + 0x320 / 4));
+		stallion_log_text (cfg);
+	}
+
 	char bus[180];
 	snprintf (bus, sizeof (bus),
 	          "gpu: coherency features %#x, enable held %#x, now %#x",

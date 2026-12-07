@@ -2004,3 +2004,54 @@ running core should consume cycles.
 Two readings, one millisecond apart, and the answer is not open to
 interpretation. That should have been the first measurement rather than the
 fortieth.
+
+
+## The GPU is clocked and ticking: 88 million cycles
+
+    gpu: the cycle counter is now 0x5e8673f, 88864041 ticks since the release
+    gpu: after 3000 ms: mcu 0x1 GLB_VERSION 0 gpu irq 0x600 status 0x11 fault 0 at 0
+    gpu: the writable region is untouched too -- not one instruction was executed
+
+The first direct measurement in this file, and it settles the largest doubt:
+**the GPU runs.** 88.8 million cycles after the release. Every power and clock
+conclusion here is real, not an artefact of status bits that merely claim
+their state. The loops, the multiplexer, the domains, the cache, the cores --
+all genuinely working.
+
+So the problem is specifically that the coprocessor does not fetch, on a GPU
+that is otherwise alive.
+
+## The register diff, done properly
+
+Decoding all 585 captured accesses by hand -- anchoring on values that can
+only be one register, then using the fact that **consecutive blocks appear as
+consecutive accesses** -- identifies three groups this driver has never
+written:
+
+| captured | registers | values |
+|----------|-----------|--------|
+| indices 10-13 | `CSF_CONFIG`, `SHADER_CONFIG`, `TILER_CONFIG`, `L2_MMU_CONFIG` at 0xf00-0xf0c | all zero |
+| indices 96-103 | `SYSC_ALLOC0` to `SYSC_ALLOC7` at 0x340-0x35c | **0x506**, then zero |
+| same stretch | `SYSC_PBHA_OVERRIDE0` to `3` at 0x320-0x32c | zero |
+
+The four config registers being consecutive, written zero, in that order, with
+the phone's own `quirks_gpu`, `quirks_sc`, `quirks_tiler` and `quirks_mmu` all
+reading 0 in debugfs, is about as firm as an identification gets without real
+offsets.
+
+**`SYSC_ALLOC` is the lead.** It is the system cache allocation policy -- how
+the GPU tags each kind of memory request for the system level cache -- and the
+driver's own identifiers for those kinds include **`SYSC_ALLOC_ID_R_CSF`** and
+**`SYSC_ALLOC_ID_R_MMU`**: the coprocessor's instruction fetches, and the page
+table walks. Both of the things that are failing.
+
+A request tagged for a policy this integration does not implement can be
+dropped rather than faulted. That is precisely the shape of everything
+observed: a GPU clocked and ticking 88 million cycles, raising no fault
+anywhere, and fetching nothing. Nothing else eliminated so far explains the
+absence of *both* execution and errors.
+
+It may still be wrong. But it is the first candidate in a long while that
+accounts for the whole symptom rather than part of it, and it came from the
+capture rather than from reasoning -- which is the only method here with a
+record of being right.
