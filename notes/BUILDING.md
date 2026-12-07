@@ -178,3 +178,24 @@ payload that wrote short is a boot that fails for no visible reason:
 `notes/capture.sh` flashes only the boot image. It does not touch the payload,
 so the payload has to be written first, by hand, every time the kernel
 changes.
+
+## Booting without holding a process for half an hour
+
+`capture.sh` flashes, waits for the phone, restores stock and reads the logs in
+one run, which means a live process for 20 to 35 minutes. On a machine short of
+memory that is the first thing reaped, and it has been killed twice mid-wait.
+Nothing about the waiting needs a process: the phone falls into fastboot by
+itself, and the log survives in pstore across the reboot. So the work splits:
+
+    notes/flashboot.sh    gets to fastboot, flashes, reboots, exits -- about a minute
+    notes/waitlog.sh      waits however long it takes, restores stock when it
+                          finds fastboot, and reads pstore when Android is up
+
+Run the second in a harness background task, never with `nohup` or `setsid`:
+both die silently here, `setsid` because macOS does not have it. And check
+whether a boot is running with `ps ax | grep -c "[c]apture.sh"`, not
+`pgrep -f capture.sh`, which matches the checking command itself and cheerfully
+reports a finished script as running.
+
+Either script leaves the phone recoverable. `capture.sh` still works and is
+still the simpler thing when memory is plentiful.
