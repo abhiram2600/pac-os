@@ -2857,6 +2857,7 @@ static uint8_t  *gTables;
 static uint64_t  gTablesPhysical;
 static unsigned  gTablesUsed;
 static unsigned  gTablesCount;
+static uint64_t  gTablePhysicals[256];
 static uint64_t  gTopTablePhysical;
 static uint64_t *gTopTable;
 static IOMemoryMap *gLowTopMap;
@@ -2880,10 +2881,38 @@ static IOMemoryMap *gLowTopMap;
 #define kLowTopTable 0ULL
 
 /*
- * One page of table, zeroed, with its physical address. The whole pool is
- * allocated physically contiguous so that a page's physical address is the
- * pool's plus an offset, rather than a separate lookup per page: the GPU
- * walks these by physical address and never sees our virtual ones.
+ * The physical address of one page of a pool, asked for rather than computed.
+ *
+ * Both pools are allocated with kIOMemoryPhysicallyContiguous, and every page
+ * of every table and every firmware region has had its address worked out as
+ * the pool's base plus an offset on that basis. **That assumption is no longer
+ * safe.** The survey proved this kernel silently ignores the physical mask
+ * passed to inTaskWithPhysicalMask -- asked for a page below 4 GB it returned
+ * one at 36.7 GB rather than failing -- and an allocator that ignores one
+ * request of that call may well ignore the other.
+ *
+ * If the pool is not contiguous, the arithmetic is wrong for every page but
+ * the first, and the symptom is exactly what the hardware now reports: the top
+ * table is found, because its address came from the allocator itself, and the
+ * walk then follows our descriptor to an address where our next table is not,
+ * and faults at level 1. Our own software walk cannot see it, because it
+ * resolves pages by the same arithmetic and so reads the right page no matter
+ * what the descriptor says.
+ */
+static uint64_t
+stallion_page_physical (IOBufferMemoryDescriptor *pool, uint64_t at)
+{
+	IOByteCount length = 0;
+	const uint64_t where = pool->getPhysicalSegment ((IOByteCount)at, &length, 0);
+
+	if (where == 0 || length < kMaliPageBytes) {
+		return 0;
+	}
+	return where;
+}
+
+/*
+ * One page of table, zeroed, with its physical address.
  */
 /*
  * Pages for the firmware itself, from a second contiguous pool. Kept apart
@@ -2945,7 +2974,13 @@ stallion_table_new (uint64_t *physical)
 
 	uint64_t *table = (uint64_t *)(gTables + gTablesUsed * kMaliPageBytes);
 
-	*physical = gTablesPhysical + gTablesUsed * kMaliPageBytes;
+	*physical = stallion_page_physical (gTableMemory,
+	                                    (uint64_t)gTablesUsed * kMaliPageBytes);
+	if (*physical == 0) {
+		stallion_log_text ("gpu: a table page has no physical address");
+		return nullptr;
+	}
+	gTablePhysicals[gTablesUsed] = *physical;
 	gTablesUsed++;
 	bzero (table, kMaliPageBytes);
 	return table;
@@ -3044,6 +3079,40 @@ stallion_tables_begin (unsigned pages)
 	}
 	gTopTablePhysical = top;
 
+	{
+		unsigned broken = 0;
+		uint64_t firstAt = 0, firstWas = 0, firstIs = 0;
+
+		for (unsigned which = 0; which < pages; which++) {
+			const uint64_t asked = stallion_page_physical (
+				gTableMemory, (uint64_t)which * kMaliPageBytes);
+			const uint64_t guessed = gTablesPhysical + (uint64_t)which * kMaliPageBytes;
+
+			if (asked != guessed) {
+				if (broken == 0) {
+					firstAt = which;
+					firstWas = guessed;
+					firstIs = asked;
+				}
+				broken++;
+			}
+		}
+
+		char held[220];
+		if (broken == 0) {
+			snprintf (held, sizeof (held),
+			          "gpu: the table pool really is contiguous, all %u pages",
+			          pages);
+		} else {
+			snprintf (held, sizeof (held),
+			          "gpu: the table pool is NOT contiguous: %u of %u pages moved, "
+			          "first page %llu wanted %#llx and is at %#llx",
+			          broken, pages, (unsigned long long)firstAt,
+			          (unsigned long long)firstWas, (unsigned long long)firstIs);
+		}
+		stallion_log_text (held);
+	}
+
 	char line[200];
 	snprintf (line, sizeof (line),
 	          "gpu: %u pages of page table at %#llx, level 0 at %#llx%s",
@@ -3060,9 +3129,10 @@ stallion_table_host (uint64_t physical)
 	if (gTopTable != nullptr && physical == gTopTablePhysical) {
 		return gTopTable;
 	}
-	if (physical >= gTablesPhysical &&
-	    physical < gTablesPhysical + (uint64_t)gTablesCount * kMaliPageBytes) {
-		return (uint64_t *)(gTables + (physical - gTablesPhysical));
+	for (unsigned which = 0; which < gTablesUsed; which++) {
+		if (gTablePhysicals[which] == physical) {
+			return (uint64_t *)(gTables + (uint64_t)which * kMaliPageBytes);
+		}
 	}
 	return nullptr;
 }
@@ -3982,8 +4052,42 @@ stallion_firmware_load (const uint8_t *image, uint64_t bytes)
 			entry |= kAttrNonCacheable << 2;
 		}
 
-		if (!stallion_mali_map (from, physical, span, entry & ~(kEntryAccess | kAteBottom))) {
-			return false;
+		/*
+		 * Mapped a page at a time, each with the physical address the
+		 * allocator gives for that page rather than the pool's base
+		 * plus an offset. Same reason as the tables: contiguity was
+		 * asked for and may not have been granted, and a firmware
+		 * region mapped onto the wrong pages looks exactly like a
+		 * region mapped onto the right ones until the coprocessor
+		 * tries to run from it.
+		 */
+		const uint64_t within = (uint64_t)(where - gRegions);
+		unsigned moved = 0;
+
+		for (uint64_t done = 0; done < span; done += kMaliPageBytes) {
+			const uint64_t page = stallion_page_physical (gRegionMemory,
+			                                              within + done);
+
+			if (page == 0) {
+				stallion_log_text ("gpu: a firmware page has no physical address");
+				return false;
+			}
+			if (page != physical + done) {
+				moved++;
+			}
+			if (!stallion_mali_map (from + done, page, kMaliPageBytes,
+			                        entry & ~(kEntryAccess | kAteBottom))) {
+				return false;
+			}
+		}
+		if (moved != 0) {
+			char away[200];
+
+			snprintf (away, sizeof (away),
+			          "gpu: %u of %llu pages of the region at %08x are not where "
+			          "the arithmetic put them",
+			          moved, (unsigned long long)(span / kMaliPageBytes), from);
+			stallion_log_text (away);
 		}
 
 		snprintf (line, sizeof (line),

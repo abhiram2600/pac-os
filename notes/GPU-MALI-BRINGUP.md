@@ -2603,3 +2603,72 @@ unchanged -- but it is evidence, not a result.
 
 The dump is now clamped to `0x30a8`. The next boot is the first one that
 actually reaches the writes.
+
+## The clock from the top was the answer, and the fault moved a level
+
+The three writes landed and the boot survived:
+
+    gpu: the clock from the top at 0x600 held 00000000, now 00000010 after 0 us
+    gpu: the clock from the top at 0x610 held 00000000, now 00000010 after 0 us
+    gpu: the clock from the top at 0x620 held 00000000, now 00000010 after 0 us
+
+`MUX_SEL` set on all three, `BUSY` clear immediately. And three things changed
+at once, none of them subtle:
+
+**The GPU got faster.** The cycle counter read 88,884,739 ticks since release
+for a fortnight of boots. It now reads **481,446,624** -- 5.4 times as many in
+the same wait. Something that was not clocked is now clocked.
+
+**A GPU-level fault appeared for the first time.**
+
+    gpu: after 3000 ms: mcu 0x1 GLB_VERSION 0 gpu irq 0x601 status 0x11
+         fault 0x6e000e80 at 0x30001003f
+
+`GPU_FAULTSTATUS` was `0` and `GPU_FAULTADDRESS` was `0` on every previous
+boot. The low byte `0x80` is `GPU_BUS_FAULT`, and there is an address with it.
+The GPU is now reaching the bus far enough to be told no.
+
+**And the translation fault moved down a level.**
+
+    before:  AS0 fault 0x7cd002c0    0xC0  TRANSLATION_FAULT_0
+    after:   AS0 fault 0x7cd002c1    0xC1  TRANSLATION_FAULT_1
+
+This is precisely the signal set out several sections above as the thing to
+watch for: the top descriptor is now read successfully and the walk proceeds
+one level deeper before failing. The level-0 fault really was the GPU being
+unable to read memory at all, and selecting `NOCD` -- the network-on-chip data
+clock -- fixed it.
+
+## Which points at an assumption in our own code, in its own words
+
+A fault at level 1 and not level 0 is a very specific accusation. The top
+table's physical address comes from `getPhysicalSegment` -- the allocator's own
+answer, so it cannot be wrong. Every page below it has had its address worked
+out as the pool's base plus an offset, on the strength of having asked for
+`kIOMemoryPhysicallyContiguous`. The comment above the allocator said so
+outright:
+
+    the whole pool is allocated physically contiguous so that a page's
+    physical address is the pool's plus an offset, rather than a separate
+    lookup per page
+
+**That assumption is no longer safe, and we have already proved why.** The
+survey showed this kernel silently ignores the physical mask passed to
+`inTaskWithPhysicalMask`: asked for a page below 4 GB it returned one at
+36.7 GB rather than failing. An allocator that ignores one request of that call
+is not owed the benefit of the doubt on the other.
+
+If the pool is not contiguous, the symptom is exactly what the hardware now
+reports. The top table is found. The walk follows our level 0 descriptor to an
+address where our level 1 table is not, reads whatever is there, and faults at
+level 1. And our own software walk cannot possibly see it, because it resolves
+each table page by the same arithmetic -- so it reads the correct page no
+matter what the descriptor says. Every "the tables are verified" line in this
+file has been verifying our intentions rather than the hardware's view.
+
+So: every table page's address now comes from `getPhysicalSegment`, kept in a
+per-page array that the host lookup searches rather than subtracting from a
+base; every firmware region is mapped a page at a time with that page's own
+address; and both pools report whether they turned out contiguous at all. If
+they did, this is eliminated in one boot and costs two log lines. If they did
+not, it is the answer.
