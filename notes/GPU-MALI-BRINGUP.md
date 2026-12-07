@@ -2401,3 +2401,24 @@ guessing: these are plain memory-mapped registers, so with the GPU live under
 Android their values can be read directly and written verbatim. That is the
 next measurement, ahead of the fault-level probe -- if the bus port has no
 clock then the bank question was never the question.
+
+### What the fields mean, so the comparison is mechanical
+
+From the same tables, so no guessing is needed when the values come back:
+
+- the user multiplexers (`PLL_CON0_MUX_CLKCMU_G3D_*_USER` at `0x600`, `0x610`,
+  `0x620` in CMU_G3D) have **`MUX_SEL` at bit 4** and **`BUSY` at bit 16**.
+  `MUX_SEL` 0 selects the oscillator; 1 selects the clock arriving from
+  CMU_TOP. So a zero there does not mean "no clock" -- it means the GPU's
+  network-on-chip data path is running off the 24.576 MHz crystal.
+- the CMU_TOP gates (`0x2094`, `0x2098`, `0x209c`) have **`CG_VAL` at bit 21**,
+  **`MANUAL` at bit 20** and **`ENABLE_AUTOMATIC_CLKGATING` at bit 28**. With
+  the gate shut and `MUX_SEL` set to 1, there is genuinely no clock.
+
+And the division of labour is now clear from the virtual clock lists.
+`cmucal_vclk_vdd_g3d` is `MUX_CLK_G3D_TOP`, `PLL_G3D`, `PLL_G3D_L2` -- the
+three things we already program, which is why the core runs. `cmucal_vclk_blk_g3d`
+is `DIV_CLK_G3D_NOCP_LH`, `DIV_CLK_G3D_NOCP`, `DIV_CLK_G3D_TOP` -- the three
+dividers this driver reads as `0`, `0x2`, `0`. Nothing in either list touches
+CMU_TOP: those gates are enabled by the Linux clock framework when the GPU
+device is powered, which is exactly the free plumbing we do not get.
