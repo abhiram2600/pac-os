@@ -3393,6 +3393,17 @@ stallion_mali_address_space (void)
 	          *(gMali + 0x2428 / 4));
 	stallion_log_text (line);
 
+	for (unsigned half = 0; half < 2; half++) {
+		char block[220];
+		int at = snprintf (block, sizeof (block), "gpu: AS0 %#x:", 0x2400 + half * 32);
+
+		for (unsigned word = 0; word < 8; word++) {
+			at += snprintf (block + at, sizeof (block) - (size_t)at, " %08x",
+			                *(gMali + (0x2400 + half * 32) / 4 + word));
+		}
+		stallion_log_text (block);
+	}
+
 	/*
 	 * TRANSCFG is not just the mode, which is what the first version of
 	 * this wrote and why the walk failed. kbase_mmu_hw_configure in
@@ -4640,12 +4651,22 @@ stallion_mali_try_mcu (void)
 	 * The tables re-walked, now that the coprocessor has had its turn.
 	 *
 	 * The bus fault is gone -- the slice hash was its cause -- and what
-	 * remains is a translation fault at the bottom level on address 0,
-	 * whose descriptors the walk before the release read as valid. Either
-	 * something changed them in between, or the hardware is reading
-	 * something else. Walking them again afterwards tells those apart
-	 * without a theory, and FAULTEXTRA is the last fault register nothing
-	 * here has ever read.
+	 * remains is `0x7cd002c0`: exception type 0xC0, which the register map
+	 * names TRANSLATION_FAULT_0, so **level 0**, with access type 2 (read)
+	 * on address 0. Not the bottom level, as this comment said for several
+	 * boots: the very first descriptor, the one at TRANSTAB, which the walk
+	 * immediately before the release read as a valid table entry. Either
+	 * something changed it in between, or the hardware is reading something
+	 * else.
+	 *
+	 * Walking them again afterwards tells those apart without a theory. And
+	 * the whole address space register block is dumped raw, because every
+	 * number above is read at an offset this driver chose, and a fault
+	 * address of zero is exactly what a wrong offset also looks like. The
+	 * map puts TRANSTAB at 0x2400, MEMATTR 0x2408, LOCKADDR 0x2410, COMMAND
+	 * 0x2418, FAULTSTATUS 0x241c, FAULTADDRESS 0x2420, STATUS 0x2428,
+	 * TRANSCFG 0x2430 and FAULTEXTRA 0x2438 -- sixteen words covers all of
+	 * it, and says besides whether TRANSTAB still holds what we put there.
 	 */
 	stallion_mali_walk (0x00000000ULL);
 
