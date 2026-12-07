@@ -2303,3 +2303,49 @@ It is not. The logged descriptor for the shared region at `0x04000000` is
 `0x40000000000457`, whose bits 4:2 are **5** -- the non-cacheable index --
 while the cached regions carry 0. The substitution is implemented, the shared
 mailbox is the region it applies to, and it applies. No divergence.
+
+## Eight bus errors keep coming back, and that is the bigger symptom
+
+`MMU_IRQ_RAWSTAT` has bits 0-15 as a page fault per address space and bits
+16-31 as a **bus error** per address space -- `MMU_PAGE_FAULT(n)` and
+`MMU_BUS_ERROR(n)` in the register map. So the readings across the boot are:
+
+    gpu: before anything: mmu irq 0xff0000 gpu irq 0x100 mcu 0
+    gpu: after clearing:  mmu irq 0 gpu irq 0
+    ...
+    gpu: mcu 0x1 (enabled) ... mmu irq 0xff0001 fault 0x7cd002c0 at 0
+
+`0xff0000` is a **bus error on all eight address spaces**. It clears when we
+clear it and it comes back. Seven of those address spaces are programmed
+UNMAPPED and nothing ever accesses them, so eight simultaneous bus errors are
+not eight independent events -- they are one global condition reported on every
+address space there is.
+
+That has been treated as sticky residue for days. It is not residue: it
+reappears after being read clear, and it is a better explanation of the
+translation fault than anything else on the list. **If the GPU's reads
+bus-error, the page table walk gets nothing back, and a walk that cannot read
+its first descriptor reports exactly what we see: a translation fault at level
+0 with a fault address of zero.** The descriptor is fine. The read never
+happened.
+
+And there is a candidate cause sitting in the same log, unexamined:
+
+    gpu: muxes 0 0 0x1, users 0x10 0x10 0x10 0x10
+    gpu: dividers 0xb 0 0x2 0 0 0
+
+Two of the three multiplexers and four of the six dividers read zero. The core
+is clocked -- the cycle counter ticks 88 million -- and the register interface
+is clocked, because registers answer. But the core's clock and the register
+interface's clock are not the clock on the GPU's **bus port**, and on an Exynos
+part that is a separate branch of CMU_G3D. A GPU whose AXI port has no clock
+behaves precisely as this one does: it runs, it answers registers, its level 2
+reports ready, and every access it makes toward memory fails.
+
+**The right way to settle it is to read the working system rather than guess**,
+which is the method that produced both of this project's breakthroughs. Android
+exposes every clock's rate and enable count at
+`/sys/kernel/debug/clk/clk_summary`, read-only, with the GPU live. That gives
+the rate and enable state of every G3D branch on a system where the GPU
+demonstrably reaches memory, to compare against what we program. Next step the
+moment the phone is back in Android.
