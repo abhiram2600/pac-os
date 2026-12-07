@@ -278,6 +278,12 @@ static PE_Video gVideo;
 
 static uint8_t *gScanout;
 
+
+static IOMemoryMap *gScanoutMap;
+static uint8_t *gHalfToByte;
+static uint16_t *gRow;
+static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
+
 /*
  * Whether anything is being painted on the panel, asked of the panel.
  *
@@ -291,6 +297,16 @@ static uint8_t *gScanout;
  * a still image and one that moves means something is presenting. And a count
  * of distinct pixel values says what kind of image it is: a text console is
  * two colours and a background, a rendered interface is hundreds.
+ *
+ * The first run of this answered flatly: 239 samples across a full hour, every
+ * one the same sum and the same 22 values. Nothing drew anything for an hour.
+ *
+ * Which narrows it usefully, because this driver's swap_begin_gated copies the
+ * largest surface of each swap into this very framebuffer with the CPU. If
+ * WindowServer were presenting, the sum would move. So either no swap ever
+ * arrives, or it arrives and is dropped -- and the counters already kept for
+ * that say which, so they go in the line rather than being inferred from a sum
+ * that does not change.
  */
 extern "C" void
 stallion_display_sample (void)
@@ -332,21 +348,20 @@ stallion_display_sample (void)
 	char line[220];
 
 	snprintf (line, sizeof (line),
-	          "panel: at %u s the pixels sum to %#llx (%s since the last look) "
-	          "and there are %s%u distinct values",
+	          "panel: at %u s the pixels sum to %#llx (%s) with %s%u distinct "
+	          "values; swaps begun %llu shown %llu dropped %llu stalled %llu done %llu",
 	          when * 15, (unsigned long long)sum,
 	          when == 0 ? "first" : (sum == before ? "unchanged" : "CHANGED"),
-	          kinds == 64 ? "at least " : "", kinds);
+	          kinds == 64 ? "at least " : "", kinds,
+	          (unsigned long long)gSubmitted, (unsigned long long)gShown,
+	          (unsigned long long)gDropped, (unsigned long long)gStalled,
+	          (unsigned long long)gSeenSwapDone);
 	stallion_log_text (line);
 
 	before = sum;
 	when++;
 }
 
-static IOMemoryMap *gScanoutMap;
-static uint8_t *gHalfToByte;
-static uint16_t *gRow;
-static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
 static uint64_t gLastLit, gLayerShape;
 static uint32_t gSurfaceFormat;
 

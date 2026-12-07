@@ -2929,3 +2929,40 @@ needing to be in the room.
 The function also had to be moved after `gScanout`'s declaration, which is the
 fourth time in this project a new function has been inserted above the thing it
 uses. Worth writing down as a habit to break rather than a mistake to repeat.
+
+## The panel is not painted once in an hour
+
+The sampler answered flatly, and it is the first direct measurement of the
+screen this project has ever taken:
+
+    panel: at 0 s    the pixels sum to 0x3a484957c (first) ... 22 distinct values
+    panel: at 15 s   the pixels sum to 0x3a484957c (unchanged) ... 22 distinct values
+    ...
+    panel: at 3570 s the pixels sum to 0x3a484957c (unchanged) ... 22 distinct values
+
+**239 samples across the full hour, every one identical.** Same sum, same 22
+distinct values. Nothing drew anything into that framebuffer for sixty minutes.
+
+Twenty-two values and a still image is a static picture -- whatever the
+bootloader or the boot framebuffer last held. Not a desktop, and not a text
+console being written to either, since this is the boot framebuffer that
+`vc-text=1` draws into and the console is now off.
+
+And this narrows the question sharply rather than just confirming bad news,
+because of what this driver's own swap path does. `stallion_swap_begin_gated`
+takes the swap at the head of the queue, **copies its largest surface into this
+very framebuffer with the CPU**, and reports the swap done -- there is no
+display controller involved. So if `WindowServer` were presenting anything at
+all, this sum would move.
+
+It never moved. So either no swap ever reaches us, or one reaches us and is
+dropped before the copy.
+
+The driver already counts both: `gSubmitted`, `gShown`, `gDropped`, `gStalled`
+and `gSeenSwapDone`. Nothing was reading them out on a schedule. They now go
+into the panel line every fifteen seconds, so the next boot says which of the
+two it is instead of leaving it to be inferred from a number that stays still.
+
+`WindowServer` and `loginwindow` both run -- the earlier census proves that --
+so this is not macOS failing to start. It is macOS running and never handing us
+a frame.

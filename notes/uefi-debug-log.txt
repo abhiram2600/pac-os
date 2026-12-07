@@ -2,8 +2,8 @@ BOOTATTEMPT build 05:24:16 Dec  3 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 05:24:16 Dec  3 2026
 sec: vector table installed
-dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
-KERNELLOG: no log at 0x8858B4000, it now holds EE02FF02 35027503
+dram: page 0x8F0000000 held 0175B360 94000077 on entry (something else owned it)
+KERNELLOG: no log at 0x8858B4000, it now holds 08CF77C7 170AFBA5
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -86,9 +86,9 @@ disp: plane writes clean
 disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
-disp: before  frames=3 te=0x027C027C
-disp: dma fetching on 8667 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x029A029A
+disp: before  frames=3 te=0x029B029B
+disp: dma fetching on 3678 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x02B902B9
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
@@ -244,11 +244,11 @@ kext: com.apple.iokit.IOAVFamily load answered 0
 kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
 kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x90a5867007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x46f35af007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0x19b3077007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x2289e47007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x358b167007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0x4d9587007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0xb6a0787008620cb0, now 0xa5d4e4f00861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0xfbcd1a7008620cb0, now 0x6ade0af00861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -295,13 +295,13 @@ mobile display: start_hardware -- the firmware already lit the panel
 mobile display: the timing is 1080x2424 at 60, shape 5
 mobile display: the mode was set
 mobile display: one mode published, and it is the panel's own
-mobile display: scanout 1080x2424 row 4320 depth 32 at 0xfffffffa137ff000
+mobile display: scanout 1080x2424 row 4320 depth 32 at 0xfffffff9817e7000
 mobile display: the frame clock is running
 mobile display: power asked: system 1, windowserver 1
 mobile display: on
 mobile display: registered
 UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x88dcb4000
+UFS: request list installed at 0x88dcb6000
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -369,6 +369,9 @@ root: authorised; 3 images, 295 blocks read so far all matched what was signed
 disk: the loader carried a 78 KiB addon
 disk: the loader carried a 78 KiB addon
 Data mount returned
+panel: at 0 s the pixels sum to 0x3a484957c (first since the last look) and there are 22 distinct values
+panel: at 15 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 30 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
 mobile display: still here, active, retained 4, provider yes
 mobile display: it calls itself IOMobileFramebufferLegacy
 mobile display: in the service plane: yes; power plane: yes
@@ -406,6 +409,10 @@ display: AppleARMIODevice is present
 display: IOFramebuffer is present
 display: IODisplayConnect is not in the registry
 display: IOSurfaceRoot is present
+panel: at 45 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 60 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 75 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 90 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
 mobile display: IOMFB_FDR_Loader opens it, type 0
 mobile display: that open answered 0x0
 renderer: watchdogd read MetalPluginName
@@ -420,37 +427,270 @@ renderer: watchdogd read IOUserServiceProperties
 renderer: watchdogd read IOGeneralInterest
 renderer: watchdogd read SafeEjectRequested
 plugin: initWithAcceleratorPort:options: entered
+keystore: a client opened it (further opens are not printed)
 plugin: principal asked to conform to MTLDeviceSPI
 renderer: a client opens it, type 5
 renderer: the client started
 renderer: method 2, 0 scalars in, 0 bytes in, 0 scalars out
 renderer: the client closed
 plugin: super gave nothing
-keystore: a client opened it (further opens are not printed)
 census at 2 min: launchd xpcproxy UserEventAgent logd wifiFirmwareLoad fseventsd xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy configd endpointsecurity powerd xpcproxy UpdateSettingsTo amfid
 census: DumpPanic remoted keybagd xpcproxy xpcproxy ifcstart watchdogd ManagedClient warmd mds xpcproxy kernelmanagerd diskarbitrationd Installer Progre xpcproxy syslogd xpcproxy thermalmonitord
 census: contextstored xprotectd opendirectoryd xpcproxy apsd launchservicesd xpcproxy xpcproxy securityd xpcproxy xpcproxy autofsd dasd corerepaird xpcproxy AppleCredentialM xpcproxy logind xpcproxy
-census: KernelEventAgent xpcproxy xpcproxy smb-sync-prefere bluetoothd notifyd sandboxd corebrightnessd xpcproxy tccd dirhelper aslmanager logd_helper cfprefsd loginwindow runningboardd WindowServer
-census: powerexperienced ospredictiond coreservicesd securityd_system xpcproxy fskitd digest-service PowerUIAgent cupsd automount xpcproxy containermanager airportd systemkeychain xpcproxy apfs.util
-census: nehelper authd bash xpcproxy findmydeviced fsck_apfs diskarbitrationd security mobileassetd triald_system
-census: 98 processes
+census: KernelEventAgent xpcproxy xpcproxy smb-sync-prefere bluetoothd notifyd sandboxd corebrightnessd xpcproxy tccd dirhelper cfprefsd aslmanager loginwindow runningboardd powerexperienced
+census: ospredictiond logd_helper securityd_system WindowServer coreservicesd digest-service xpcproxy automount fskitd PowerUIAgent xpcproxy authd cupsd xpcproxy kextload airportd containermanager
+census: systemkeychain nehelper bash triald_system apfs.util apfs.util apfs.util kmutil xpcproxy
+census: 97 processes
+panel: at 105 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 120 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
 renderer: a client opens it, type 81
+panel: at 135 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 150 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 165 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 180 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 195 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 210 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 225 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 240 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
 keystore: selector 78 answered -536870201
 keystore: selector 78 answered -536870201
+panel: at 255 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 270 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 285 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 300 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 315 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 330 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 345 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 360 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 375 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 390 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 405 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 420 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 435 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 450 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 465 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 480 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 495 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 510 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 525 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 540 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
 renderer: ionodecache read IODeviceMemory
+panel: at 555 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 570 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
 census at 10 min: launchd smd UserEventAgent logd fseventsd mediaremoted uarpd XProtect systemstats accessoryupdater uarpassetmanager configd endpointsecurity powerd IOMFB_bics_daemo amfid remoted
-census: keybagd softwareupdated corespeechd_syst warmd mds iconservicesd kernelmanagerd diskarbitrationd Installer Progre coreduetd syslogd thermalmonitord contextstored xprotectd opendirectoryd
-census: appstored apsd launchservicesd timed usbmuxd securityd locationd nesessionmanager autofsd dasd corerepaird distnoted AppleCredentialM PerfPowerService logind revisiond KernelEventAgent
-census: usermanagerd notifyd sandboxd corebrightnessd com.apple.cmio.r tccd dirhelper aslmanager logd_helper cfprefsd loginwindow runningboardd WindowServer powerexperienced ospredictiond
-census: coreservicesd securityd_system trustd fskitd PowerUIAgent analyticsd containermanager airportd distnoted nehelper authd symptomsd findmydeviced mobileassetd triald_system clocksyncd lsd
-census: syspolicyd com.apple.Driver mDNSResponder cloudd mdmclient biomed writeconfig WirelessRadioMan findmybeaconingd backgroundtaskma nsurlsessiond suhelperd mDNSResponderHel backupd
-census: kernelmanager_he tzlinkd systemstatusd backupd-helper distnoted com.apple.geod searchpartyd tailspind secinitd distnoted apfsd sysextd cfprefsd trustd com.apple.CodeSi countryd eligibilityd
-census: com.apple.cmio.v UVCAssistant coreaudiod distnoted com.apple.audio. AudioComponentRe storagekitd modelcatalogd socketfilterfw containermanager com.apple.audio. audiomxd softwareupdated
-census: AirPlayXPCHelper distnoted distnoted AppIntentsLiveEn com.apple.Mobile appinstalld com.apple.Mobile distnoted rpcsvchost cloudtelemetryd osanalyticshelpe xpcproxy bluetoothd xpcproxy
-census: 139 processes
-renderer: storagekitd read BSD Name
+census: keybagd softwareupdated corespeechd_syst warmd mds iconservicesd kernelmanagerd diskarbitrationd Installer Progre coreduetd syslogd ionodecache thermalmonitord contextstored xprotectd
+census: opendirectoryd appstored apsd launchservicesd timed usbmuxd securityd locationd nesessionmanager autofsd dasd corerepaird distnoted AppleCredentialM PerfPowerService logind revisiond
+census: KernelEventAgent usermanagerd notifyd sandboxd corebrightnessd com.apple.cmio.r tccd dirhelper cfprefsd aslmanager loginwindow runningboardd powerexperienced ospredictiond logd_helper
+census: securityd_system WindowServer coreservicesd trustd fskitd PowerUIAgent distnoted authd analyticsd airportd containermanager nehelper triald_system symptomsd clocksyncd lsd mobileassetd
+census: findmydeviced biomed syspolicyd com.apple.Driver cloudd mDNSResponder mdmclient kernelmanager_he WirelessRadioMan writeconfig backupd systemstatusd findmybeaconingd com.apple.geod distnoted
+census: secinitd backgroundtaskma cfprefsd trustd backupd-helper containermanager suhelperd mDNSResponderHel distnoted nsurlsessiond sysextd searchpartyd apfsd countryd eligibilityd modelcatalogd
+census: com.apple.CodeSi tailspind com.apple.cmio.v UVCAssistant coreaudiod distnoted softwareupdated distnoted socketfilterfw com.apple.audio. AudioComponentRe com.apple.audio. com.apple.Mobile
+census: tzlinkd storagekitd diskmanagementst audiomxd AirPlayXPCHelper distnoted AppIntentsLiveEn appinstalld com.apple.Mobile distnoted rpcsvchost cloudtelemetryd xpcproxy osanalyticshelpe
+census: bluetoothd xpcproxy
+census: 141 processes
+panel: at 585 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 600 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 615 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 630 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 645 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 660 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 675 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 690 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 705 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+renderer: appstored read BSD Name
+panel: at 720 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 735 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 750 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 765 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 780 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
 mobile display: IOMFB_bics_daemo opens it, type 0
 mobile display: that open answered 0x0
+panel: at 795 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 810 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 825 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 840 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 855 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 870 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 885 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 900 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 915 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 930 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 945 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 960 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 975 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 990 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1005 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1020 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1035 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1050 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1065 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1080 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1095 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1110 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1125 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1140 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1155 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1170 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1185 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1200 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1215 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1230 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1245 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1260 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1275 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1290 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1305 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1320 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1335 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1350 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1365 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1380 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1395 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1410 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1425 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1440 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1455 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1470 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1485 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1500 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1515 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1530 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1545 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1560 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1575 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1590 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1605 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1620 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1635 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1650 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1665 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1680 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1695 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1710 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1725 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1740 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1755 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1770 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1785 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1800 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1815 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1830 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1845 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1860 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1875 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1890 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1905 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1920 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1935 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1950 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1965 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1980 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 1995 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2010 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2025 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2040 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2055 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2070 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2085 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2100 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2115 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2130 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2145 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2160 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2175 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2190 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2205 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2220 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2235 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2250 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2265 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2280 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2295 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2310 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2325 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2340 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2355 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2370 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2385 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2400 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2415 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2430 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2445 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2460 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2475 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2490 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2505 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2520 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2535 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2550 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2565 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2580 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2595 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2610 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2625 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2640 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2655 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2670 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2685 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2700 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2715 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2730 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2745 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2760 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2775 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2790 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2805 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2820 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2835 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2850 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2865 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2880 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2895 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2910 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2925 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2940 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2955 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2970 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 2985 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3000 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3015 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3030 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3045 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3060 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3075 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3090 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3105 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3120 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3135 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3150 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3165 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3180 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3195 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3210 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3225 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3240 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3255 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3270 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3285 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3300 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3315 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3330 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3345 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3360 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3375 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3390 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3405 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3420 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3435 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3450 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3465 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3480 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3495 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3510 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3525 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3540 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3555 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
+panel: at 3570 s the pixels sum to 0x3a484957c (unchanged since the last look) and there are 22 distinct values
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
