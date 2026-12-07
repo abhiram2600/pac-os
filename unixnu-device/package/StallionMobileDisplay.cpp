@@ -2878,7 +2878,21 @@ static IOMemoryMap *gLowTopMap;
  * the survey has shown that window to be empty -- the low bank is not this
  * kernel's memory and is not written to on a guess.
  */
-#define kLowTopTable 1ULL   /* 1 means "go and find one"; 0 uses the pool */
+#define kLowTopTable 0ULL   /* 1 would search the low bank; 0 uses the pool */
+
+/*
+ * The search is disabled, and the reason is worth keeping.
+ *
+ * Walking the low bank reading every word of every candidate page hung the
+ * boot outright -- the log stops at the allocation and nothing after it ran.
+ * Some of 0x8c000000-0x90000000 is not ordinary memory, and reading it aborts
+ * exactly as reading past the end of the Q-channels did. An exhaustive scan of
+ * a bank this kernel does not own is not a safe way to find a free page.
+ *
+ * So the address-width question needs a different instrument: the bootloader's
+ * own memory map, or a range the device tree marks as reserved and unused,
+ * rather than probing and hoping.
+ */
 
 /*
  * A page of the low bank that is genuinely free, found rather than chosen.

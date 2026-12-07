@@ -2817,3 +2817,55 @@ the alternative is not running the experiment.
 
 If no page in the bank is empty, it says so and leaves the tables where they
 are rather than forcing it.
+
+## The low bank cannot be surveyed by probing it
+
+The search hung the boot. The log stops at the table allocation and nothing
+after it ran: reading every word of every candidate page between `0x8c000000`
+and `0x90000000` reaches memory that is not ordinary memory, and reading it
+aborts, exactly as reading past the end of the Q-channels did.
+
+So an exhaustive probe of a bank this kernel does not own is not a safe
+instrument, and the address-width question needs a different one -- the
+bootloader's own memory map, or a range the device tree marks reserved and
+unused -- rather than probing and hoping. The search is disabled and the reason
+recorded next to it.
+
+Which is the right moment to stop, because something more important has come to
+light about what all of this is for.
+
+## The boot has been killed before macOS could ever draw anything
+
+The user looked at the phone and reported the obvious thing that no amount of
+log reading had established: **the panel shows the boot log, not macOS.** Every
+report in this file saying otherwise was inferred from `WindowServer` and
+`loginwindow` appearing in a process census, which was wrong, and should have
+been checked against the one instrument nobody had consulted -- the screen.
+
+The logs say why, and have all along:
+
+    watchdog: asked the bootloader to stop in fastboot (EL3 answered 0)
+    watchdog: no longer being fed; this phone will reset itself shortly
+
+`wdfeed=20` gives the boot a twenty-minute budget and then the watchdog driver
+deliberately ends it, so the phone returns to fastboot for the next flash.
+That is right for a capture loop and fatal for ever seeing a desktop. The
+watchdog's own source says so plainly:
+
+    They do now -- the last one was still starting daemons at twenty-two
+    minutes, and this is what ended it, not macOS
+
+And `WindowServer` appears in exactly **one of sixteen** census snapshots, the
+last one -- consistent with it having only just started when the budget ran
+out.
+
+So the display may be finished, as recorded, and the system may simply never
+have been given time to reach a login window. That is a cheap thing to find
+out and it is what the whole project is for.
+
+One variable at a time. `vc-text=1` is also what mirrors the console into
+pstore, so removing it would cost the log; it stays. The budget goes to sixty
+minutes, which still self-recovers into fastboot rather than waiting for a
+person. And the GPU experiment is parked for this boot -- `gpu-power` and
+`gpu-mcu` off, the addon left mounted -- so macOS boots as cleanly as it can
+and the display question is asked on its own.
