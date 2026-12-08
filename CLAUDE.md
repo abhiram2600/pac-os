@@ -159,6 +159,17 @@ same way as the existing `disp0,t605x` one. Below the platform deliberately --
 the manager pairs shims with connections machine-wide and is not a child of any
 display.
 
+**That still said `NOT FOUND`, because prelinked is not loaded.** A personality
+is only a candidate once its kext has handed the catalogue its personalities.
+This driver already loads five kexts by hand for that reason (`IOSurface`,
+`IOAVFamily`, `IOMobileGraphicsFamily`, `IOGPUFamily`, `IOGraphicsFamily`, all
+prelinked, all answering zero); `com.apple.driver.AppleDisplayManager` was not
+in the list and now is.
+
+**The general rule, which will recur: an Apple service exists on this board only
+when it is prelinked, loaded, *and* given a provider its personality matches.**
+Checking all three at once is one boot instead of three -- this cost three.
+
 **Those two edits are in UniXNU, not here** --
 `profiles/os/macos-27.3-26C5035r/profile.toml`: the kext added to `roots` after
 `IOMobileGraphicsFamily`, and `"extra_args" = ["--allow-missing"]` added, which
