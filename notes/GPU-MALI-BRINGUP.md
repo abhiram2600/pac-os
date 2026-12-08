@@ -3962,3 +3962,34 @@ stream group, which is the first thing on this GPU that could be handed work.
 If it does not answer, the fields are readable afterwards and the failure is
 diagnosable rather than silent -- which is the whole reason the four reads came
 first.
+
+# A RUNNING COMMAND STREAM GROUP
+
+    gpu: group 0 asked for state 1 with 7 cores, answered 1 after 20 us
+         -- the firmware has a running group
+
+Twenty microseconds. The first write into the command stream interface, and it
+landed correctly -- which it did because every address in it came out of the
+descriptors rather than out of arithmetic. Four reads to build that map, and
+the first write worked.
+
+The cores still read ready 0, and still correctly: a group with no queue has
+nothing to run, so there is nothing to power cores for.
+
+## A queue next, deliberately empty
+
+Stream zero's pages are at `0x04003400` and `0x04007200`. Binding it needs a
+ring buffer, a page the firmware reads the insert offset from, a page it
+writes the extract offset to, and `CS_REQ`'s state set to START.
+
+**With insert left equal to extract**, which is the whole point of doing it
+this way. An empty ring asks the firmware to accept a queue and run nothing,
+which tests the binding by itself rather than also depending on Mali's
+instruction encoding -- a separate thing to be wrong about, and one with no
+reference capture to check against. If the firmware acknowledges a queue it has
+nothing to do with, then the submission path is built and only its contents
+remain.
+
+That ordering is the same discipline that has worked all evening: make one
+thing true at a time, and make the thing you are testing the only thing that
+can fail.

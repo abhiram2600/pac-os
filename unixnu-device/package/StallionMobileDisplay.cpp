@@ -5608,6 +5608,82 @@ stallion_mali_try_mcu (void)
 				          (answers[0] & 0x7u) == state ?
 				          "the firmware has a running group" : "no acknowledge");
 				stallion_log_text (group);
+
+				/*
+				 * And a queue inside it, deliberately empty.
+				 *
+				 * Stream zero's own pages are at 0x04003400 and
+				 * 0x04007200, from the descriptor. Binding it needs a
+				 * ring buffer, a page the hardware reads the insert
+				 * offset from, a page it writes the extract offset to,
+				 * and CS_REQ's state set to START.
+				 *
+				 * **With insert left equal to extract**, which is the
+				 * point. An empty ring asks the firmware to accept a
+				 * queue and run nothing, so this tests the binding on
+				 * its own -- without also depending on getting Mali's
+				 * instruction encoding right, which is a separate thing
+				 * to be wrong about. If the firmware acknowledges a
+				 * queue it has nothing to do with, the submission path
+				 * is built and only the contents remain.
+				 */
+				uint64_t ringPhysical = 0, insertPhysical = 0, extractPhysical = 0;
+				uint8_t *ring = stallion_pages_new (4, &ringPhysical);
+				uint8_t *inserts = stallion_pages_new (1, &insertPhysical);
+				uint8_t *extracts = stallion_pages_new (1, &extractPhysical);
+				const uint64_t ringAt = 0x07000000ULL;
+				const uint64_t insertAt = 0x07100000ULL;
+				const uint64_t extractAt = 0x07200000ULL;
+
+				if (ring == nullptr || inserts == nullptr || extracts == nullptr) {
+					stallion_log_text ("gpu: no memory for the queue");
+				} else if (!stallion_mali_map (ringAt, ringPhysical, 4 * kMaliPageBytes,
+				                               writable) ||
+				           !stallion_mali_map (insertAt, insertPhysical,
+				                               kMaliPageBytes, writable) ||
+				           !stallion_mali_map (extractAt, extractPhysical,
+				                               kMaliPageBytes, writable)) {
+					stallion_log_text ("gpu: the queue's pages would not map");
+				} else {
+					volatile uint32_t *const stream =
+						(volatile uint32_t *)(gShared + 0x3400);
+					const volatile uint32_t *const replied =
+						(const volatile uint32_t *)(gShared + 0x7200);
+
+					stream[0x04 / 4] = 0;                    // CS_CONFIG
+					stream[0x10 / 4] = (uint32_t)ringAt;     // CS_BASE
+					stream[0x14 / 4] = (uint32_t)(ringAt >> 32);
+					stream[0x18 / 4] = 4 * kMaliPageBytes;   // CS_SIZE
+					stream[0x30 / 4] = (uint32_t)insertAt;   // CS_USER_INPUT
+					stream[0x34 / 4] = (uint32_t)(insertAt >> 32);
+					stream[0x38 / 4] = (uint32_t)extractAt;  // CS_USER_OUTPUT
+					stream[0x3c / 4] = (uint32_t)(extractAt >> 32);
+					__asm__ volatile ("dsb sy" ::: "memory");
+
+					const uint32_t wantedState = (replied[0] & 0x7u) == 1u ? 0u : 1u;
+
+					stream[0] = (stream[0] & ~0x7u) | wantedState;
+					__asm__ volatile ("dsb sy" ::: "memory");
+
+					doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+					__asm__ volatile ("dsb sy" ::: "memory");
+					*(gMali + 0x80000 / 4) = 1;
+
+					unsigned queued = 0;
+					while ((replied[0] & 0x7u) != wantedState && queued < 50000) {
+						IODelay (10);
+						queued++;
+					}
+
+					snprintf (group, sizeof (group),
+					          "gpu: the queue asked for state %u, answered %u after "
+					          "%u us, extract %u -- %s",
+					          wantedState, replied[0] & 0x7u, queued * 10,
+					          *(const volatile uint32_t *)extracts,
+					          (replied[0] & 0x7u) == wantedState ?
+					          "the firmware has a queue" : "no acknowledge");
+					stallion_log_text (group);
+				}
 			}
 		}
 
