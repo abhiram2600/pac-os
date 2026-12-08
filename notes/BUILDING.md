@@ -199,3 +199,22 @@ reports a finished script as running.
 
 Either script leaves the phone recoverable. `capture.sh` still works and is
 still the simpler thing when memory is plentiful.
+
+## Compiling the hooks is not building the payload
+
+`scripts/build-stallion-hooks.py` is useful for checking that a change to the
+board package compiles, and it is quick. **It does not put the result in the
+payload.** Only `notes/rebuild.sh` does that, by rebuilding the kernel and then
+the payload around it.
+
+This cost a boot: a change was compiled with the hooks script, committed, and
+then flashed without `rebuild.sh` in between -- and the flash succeeded, wrote
+the payload, verified its digest and booted, all without complaint, because
+everything was consistent. It was simply consistent with the *previous* build.
+
+The only thing that catches it is the digest in `payload.json`, which is
+printed before writing: **if it has not changed since the last flash, the
+change being tested is not in the image.** Worth comparing every time, since
+the failure is otherwise silent and looks exactly like the change having had no
+effect -- which, on a project where most changes have no visible effect, is the
+worst possible disguise.
