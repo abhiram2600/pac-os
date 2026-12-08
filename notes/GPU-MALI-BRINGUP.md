@@ -5868,3 +5868,62 @@ between our own registration and the registry settling, and the fix is to
 register the nub later rather than earlier. If it does not, IOKit is declining
 for a reason that is now narrow enough to name.
 
+
+## IOKit cannot make the class it was asked to make
+
+The second matching pass changed nothing:
+
+    panel: asking for the dispmgr nub to be matched again
+    panel: at  60 s the registry holds 0 matching AppleDisplayManager
+    ...
+    panel: at 300 s the registry holds 0 matching AppleDisplayManager
+
+No `Hello world`, so `probe` still never ran. That disposes of the race theory
+from the previous section -- the nub's single matching pass being spent too
+early was a real observation, but giving it a second pass from a point where
+the personality demonstrably selects it did not produce a probe either. So
+IOKit reaches the candidate and silently declines it.
+
+`probeCandidates` does one thing before probing that can fail silently: it
+takes the personality's `IOClass` and calls `OSMetaClass::allocClassWithName`
+on it. That only works for a name in **libkern's own class dictionary**, and a
+kext prelinked into this kernel and loaded by hand never puts it there -- which
+is the entire reason `enrol()` exists in this driver, and the enrolment list's
+own comment says so in as many words:
+
+    Enrolling a name is what lets IOKit make an instance of that class
+    from a personality.
+
+Seven classes are enrolled for exactly this. `AppleDisplayManager` was not one
+of them, and nothing else in the driver needed it by name, because until patch
+0034 nobody knew WindowServer asked for it.
+
+So it is enrolled now, and its metaclass registered with `prepare`, both before
+the `dispmgr` nub is published so that `allocClassWithName` can answer by the
+time a probe happens. The descriptor was generated with
+`emit-class-addresses.py` -- which now succeeds, having failed before the kext
+was prelinked, since the symbols it needs did not exist -- and **appended** to
+`StallionClasses.h` rather than regenerating it, because regenerating that file
+once destroyed every hand-added constant in it. Ten classes now. The generator
+defaults the bundle string to `AppleARMPlatform`; corrected to
+`com.apple.driver.AppleDisplayManager` on the way in.
+
+This is safe in the way enrolling `IOGPU` was not. That boot died in
+`__cxa_pure_virtual` -- an abstract class asked to allocate itself.
+`AppleDisplayManager` has its own `operator new` and `operator delete`, which
+an abstract class does not get, so it is concrete and can be allocated.
+
+Six boots on this one service, and the sequence is worth keeping as a map,
+because each step was necessary and none was a wrong guess:
+
+1. the kext was not in the kernel -- not in the prelink roots;
+2. the class had no provider -- no `AppleARMIODevice` named `dispmgr`;
+3. the kext was never loaded -- prelinked is not loaded;
+4. (a measurement artefact, withdrawn: the personality "selecting nothing");
+5. matching is not continuous -- the one pass was spent too early;
+6. the class cannot be allocated by name -- not enrolled.
+
+**The general form, which belongs in `CLAUDE.md`: for IOKit to instantiate an
+Apple driver on this board, the kext must be prelinked, loaded, enrolled, and
+given a provider its personality matches.** Four conditions, not three.
+

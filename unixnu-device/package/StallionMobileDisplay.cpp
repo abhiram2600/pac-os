@@ -7226,6 +7226,12 @@ stallion_mobile_display_publish (IOService *platform)
 	prepare (kIOMobileFramebufferLegacy);
 	prepare (kAppleARMIODevice);
 	/*
+	 * And the display manager, which is the one service WindowServer asks
+	 * for by name. Prepared and enrolled rather than built: IOKit makes
+	 * this one itself, from the personality, over the dispmgr nub.
+	 */
+	prepare (kAppleDisplayManager);
+	/*
 	 * And the two element classes the mode is made of. Their kext's static
 	 * initialisers never ran either, so their metaclasses hold nothing, and
 	 * the first boot that published a mode died inside
@@ -7254,6 +7260,31 @@ stallion_mobile_display_publish (IOService *platform)
 		{ kIOAVVideoTimingElement.metaclass + slide, "IOAVVideoTimingElement" },
 		{ kIOMobileFramebufferUserClient.metaclass + slide, "IOMobileFramebufferUserClient" },
 		{ kIOMFBSwapIORequest.metaclass + slide, "IOMFBSwapIORequest" },
+		/*
+		 * And AppleDisplayManager, for the reason this list exists.
+		 *
+		 * Everything else about it is already true and measured: the
+		 * kext is prelinked and answers zero to a hand load, its
+		 * personality is in the catalogue, the `dispmgr` nub below the
+		 * platform is an AppleARMIODevice answering to the name the
+		 * personality asks for, and the personality selects that nub at
+		 * every sample for five minutes. Apple's `probe` -- a
+		 * call-through and a log line -- never runs, and a second
+		 * `registerService` did not change that.
+		 *
+		 * `probeCandidates` reaches a candidate and then asks
+		 * `allocClassWithName` for the IOClass, which only works for a
+		 * name in libkern's own dictionary. A kext prelinked into this
+		 * kernel and loaded by hand never put it there, which is the
+		 * whole reason this list exists -- the comment below says it
+		 * outright: "enrolling a name is what lets IOKit make an
+		 * instance of that class from a personality".
+		 *
+		 * Safe in the way IOGPU was not: `AppleDisplayManager` has its
+		 * own `operator new`, so it is concrete, and asking it to
+		 * allocate itself cannot land in `__cxa_pure_virtual`.
+		 */
+		{ kAppleDisplayManager.metaclass + slide, "AppleDisplayManager" },
 	};
 	/*
 	 * IOGPU is deliberately not among them. Enrolling a name is what lets
