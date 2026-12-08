@@ -112,65 +112,76 @@ request answered in 10-20 us (ping, core allocation, config update, timers);
 a command stream group bound with 7 cores; a queue bound with a ring buffer and
 both cursors; doorbell chain works at every level; no fault anywhere.
 
-**Open: the queue accepts work and never starts it** -- but one cause is found
-and untested as of this writing. `GLB_PWROFF_TIMER` was written as `1u << 31`,
-which the register header shows is a *timeout of zero* with the source set to
-the GPU counter; `SYSTEM_TIMESTAMP` is `0x0`, so the reference's disable value
-is plain zero. And a zero timeout means, in the reference's own comment, that
-the **host** takes over shader-core power management -- which this driver never
-did. That accounts for every symptom at once: `cores ready 0 of 0x1110055`, the
-level 2 cache ready at 40 us and back to zero by the end, group and queue both
-binding, work accepted, doorbells acknowledged, no fault, nothing executing.
-Now written as the reference's own 800 us default (about 20000 ticks of a
-~25 MHz system timestamp, bit 31 clear) plus `GLB_PWROFF_TIMER_CONFIG` at
-`0x88` with `NO_MODIFIER`, which had never been written at all.
+**Open: the queue accepts work and never starts it.** `extract` stays 0,
+program counter 0, nothing faults, `cores ready 0 of 0x1110055`, level 2 cache
+ready at 40 us and 0 by the end.
+
+`GLB_PWROFF_TIMER` *was* being written wrong -- `1u << 31` is a timeout of zero
+with the source set to the GPU counter, where `SYSTEM_TIMESTAMP` is `0x0` and a
+zero timeout means (in the reference's own comment) that the **host** takes over
+shader-core power. It is now the reference's 800 us default with bit 31 clear,
+plus `GLB_PWROFF_TIMER_CONFIG` at `0x88`. **The firmware acknowledged the new
+value and nothing changed** -- cores still 0. So the field was wrong and fixing
+it is not the cause; cores reading 0 may simply be normal until the firmware has
+work it will run. Not evidence either way any more.
 
 `fwlog` is wired correctly now (16 KB at `0x5000000`, cursors at `0x5100000`)
 and has still never produced a byte.
 
-**Display: WindowServer touches neither device. That is the whole problem.**
-Measured by counting property reads per process: 49 from `watchdogd`, 6 from
-`kernel_task`, none from anything else. **`watchdogd` is our own probe** --
-`shims/watchdogd.c` calls `MTLCreateSystemDefaultDevice`, which loads the Metal
-plugin, which opens the accelerator. So every `plugin:` line in every log is
-the probe talking to itself, and "WindowServer fails at Metal" was never true.
+**Display: WindowServer wants `AppleDisplayManager`, and it was not in the
+kernel.** Measured by patch 0034, which logs what each process asks the
+registry for. WindowServer's entire conversation over 330 s is two lines:
 
-WindowServer starts once, keeps one pid, takes no exception in 330 s, and opens
-**neither the framebuffer nor the accelerator**. It is not failing at a device;
-it never asks for one. `-disable_ws_acceleration` is in the boot args twice,
-which is consistent -- it has no reason to open an accelerator at all.
+    match: WindowServer asked for every match for provider IOHIDSystem -- asked
+    match: WindowServer asked for one match for provider AppleDisplayManager -- NOT FOUND
 
-So the framebuffer side is the open question, and ForSheng's
-`NativeLegacyDisplay.cpp` is the best-informed guess about what a compositor
-looks for first: `NativeDisplayEDID`, `IODisplayEDID`, `IOMFBNumLayers`,
-`IOMFBUUID` and an attached display child. Ours publishes `DisplayAttributes`,
-`Transport`, `ColorElements`, `TimingElements` and `IOMFBUUID`, and now an
-EDID, but has no attached `IODisplay`.
+Then nothing. No framebuffer, no accelerator, no exception, one pid. It is the
+mobile display manager that pairs `IOMobileFramebufferShim` with
+`IOAVDisplayConnection` (`match_shims`, `disp_matches_shim`,
+`match_disp_con_mngr`), and it is concrete.
+
+It had **132 symbols in Apple's kernelcache and zero in ours** -- its own kext,
+`com.apple.driver.AppleDisplayManager`, was never in the prelink root list, so
+the service could not exist however this driver was written. It is in now, with
+vtable, metaclass, `start`, and its personality kept.
+
+**Those two edits are in UniXNU, not here** --
+`profiles/os/macos-27.3-26C5035r/profile.toml`: the kext added to `roots` after
+`IOMobileGraphicsFamily`, and `"extra_args" = ["--allow-missing"]` added, which
+stubs one `AppleFirmwareKit` symbol with a panic stub that names its site
+rather than pulling SEP in as a root. **If a clean UniXNU checkout stops
+finding `AppleDisplayManager`, this is why.**
+
+To find a class's owning kext: enumerate every symbol, keep those whose name
+contains the class, and map one value through the fileset entries' segment
+ranges. Searching for mangled strings proves nothing -- a fileset's string
+tables are shared.
 
 **When reading any log here, read the process name on the line.** Three times
-now an instrument has been taken as measuring the compositor when it was
-measuring us; `renderer: <name> read <property>` has carried the name all
-along.
+an instrument was taken as measuring the compositor when it was measuring us;
+`renderer: <name> read <property>` has carried the name all along.
 
-*The accelerator work stands on its own and is not the blocker.* Metal does now
-build a device (selectors 2, 0, 5 answered with zeros instead of refused), and
-it aborts past construction because `s_get_device_info` must return the global
-comm page mapped into the calling task plus the client shared machine's address
--- real shared memory, not zeros. That is Metal-compositing scale work.
+*The accelerator is not the blocker and never was.* Metal does now build a
+device (selectors 2, 0, 5 answered with zeros instead of refused) and aborts
+past construction, because `s_get_device_info` must return the global comm page
+mapped into the calling task plus the client shared machine's address -- real
+shared memory. The probe that finds this runs forked, reporting `0x53`, so it
+cannot panic the boot. `-disable_ws_acceleration` is in the boot args twice.
 
 **Two tools make this tractable; use them before guessing.**
 `scripts/dump-dispatch.py` prints a user client's method table (selector,
-handler, the four enforced argument counts). `scripts/disas.py` disassembles one
-function out of the kernel, so Apple's own handler shows what a structure must
-contain. Both want `kernel/kernel.macho`, not the installer kernelcache, and
-Mach-O symbol names carry a **leading underscore**.
+handler, enforced argument counts). `scripts/disas.py` disassembles one
+function, so Apple's own handler shows what a structure must contain. Both want
+`kernel/kernel.macho`, not the installer kernelcache, and Mach-O symbol names
+carry a **leading underscore**.
 
 Corrections kept so they are not repeated: `no-accel=1` eliminated the
 accelerator's *absence*, not its hollowness. `prepare()` does not make a class
-name allocatable -- `enrol()` does, inserting name and metaclass into libkern's
-`sAllClassesDict`. `build()` does run the real constructor, but stubs
-pure-virtual slots to answer zero, which is why handing an abstract `IODisplay`
-to IOKit aborts inside the kext.
+name allocatable -- `enrol()` does. `build()` runs the real constructor but
+stubs pure-virtual slots to answer zero, which is why an abstract `IODisplay`
+aborted inside the kext; `AppleDisplay` is the concrete one.
+`IODisplayConnect`'s absence was never a symptom -- it is IOGraphics' child of
+an `IOFramebuffer`, and we publish an `IOMobileFramebuffer`.
 
 **Also measured: the panel shows the boot log, not macOS.** Measured, not
 inferred: every framebuffer sample identical, every swap counter zero,
