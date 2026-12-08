@@ -128,101 +128,69 @@ work it will run. Not evidence either way any more.
 `fwlog` is wired correctly now (16 KB at `0x5000000`, cursors at `0x5100000`)
 and has still never produced a byte.
 
-**Display: WindowServer wants `AppleDisplayManager`, and it was not in the
-kernel.** Measured by patch 0034, which logs what each process asks the
-registry for. WindowServer's entire conversation over 330 s is two lines:
+**Display: `AppleDisplayManager` exists and WindowServer finds it.** The one
+service the compositor asks for by name:
 
-    match: WindowServer asked for every match for provider IOHIDSystem -- asked
-    match: WindowServer asked for one match for provider AppleDisplayManager -- NOT FOUND
+    match: WindowServer asked for one match for provider AppleDisplayManager -- found
 
-Then nothing. No framebuffer, no accelerator, no exception, one pid. It is the
-mobile display manager that pairs `IOMobileFramebufferShim` with
-`IOAVDisplayConnection` (`match_shims`, `disp_matches_shim`,
-`match_disp_con_mngr`), and it is concrete.
+Nine boots to get there. The working recipe, after IOKit refused to do it
+despite every condition being true, is to **run `probeCandidates` by hand** --
+and every step succeeded first time:
 
-It had **132 symbols in Apple's kernelcache and zero in ours** -- its own kext,
-`com.apple.driver.AppleDisplayManager`, was never in the prelink root list. It
-is in now, with vtable, metaclass, `start`, and its personality kept.
+    allocClassWithName("AppleDisplayManager")   // needs enrol()
+    init(Apple's personality from gIOCatalogue->findDrivers)
+    attach(the dispmgr nub)
+    probe()   -> an instance, score 0
+    start()   -> true
+    registerService()
 
-**Having the class was not having the service.** The next boot reported the
-identical `NOT FOUND`, and no notification lines at all -- so WindowServer does
-not register and wait, it asks once and stops. The personality needs exactly
-one thing:
+It runs once from the fifteen-second sampler, not inline: `registerService`
+queues matching on a config thread, so anything asked on the next instruction
+is asked before the nub is matchable. **Measure from the sampler, never
+inline.**
 
-    IOClass  AppleDisplayManager   IOProviderClass  AppleARMIODevice
-    IONameMatch  dispmgr
+Supporting pieces, all needed: `com.apple.driver.AppleDisplayManager` added to
+UniXNU's prelink roots with `extra_args = ["--allow-missing"]`; the kext in the
+driver's hand-load list; the class enrolled and prepared; and a `dispmgr`
+`AppleARMIODevice` nub below the platform, which its personality matches
+(`IOProviderClass AppleARMIODevice`, `IONameMatch dispmgr`).
 
-An `AppleARMIODevice` **named `dispmgr`**, which this board never had: on a
-stock phone that node comes from the Apple device tree and we write our own. The
-driver now publishes a second nub called `dispmgr` below the platform, built the
-same way as the existing `disp0,t605x` one. Below the platform deliberately --
-the manager pairs shims with connections machine-wide and is not a child of any
-display.
+**Still no picture, as expected.** The manager pairs `IOMobileFramebufferShim`
+with `IOAVDisplayConnection` and there are no shims. `IOMobileFramebufferShim`
+has **no personality anywhere**, and its owner is
+`com.apple.driver.AppleMobileDispT605X-DCP` -- Apple's display coprocessor
+driver -- so prelinking it would pull in a stack that expects hardware this
+phone lacks. An older driver comment claiming the shim matches `disp0,t605x`
+nubs is **wrong**: that string appears once in the kernel, in our own driver.
 
-**That still said `NOT FOUND`, because prelinked is not loaded.** A personality
-is only a candidate once its kext has handed the catalogue its personalities.
-This driver already loads five kexts by hand for that reason (`IOSurface`,
-`IOAVFamily`, `IOMobileGraphicsFamily`, `IOGPUFamily`, `IOGraphicsFamily`, all
-prelinked, all answering zero); `com.apple.driver.AppleDisplayManager` was not
-in the list and now is.
+*The accelerator is not the blocker.* Metal builds a device (selectors 2, 0, 5
+answered with zeros) and aborts past construction, because `s_get_device_info`
+must return the global comm page mapped into the calling task plus the client
+shared machine's address. The probe runs forked, reporting `0x53`, so it cannot
+panic the boot. `-disable_ws_acceleration` is in the boot args twice.
 
-**The general rule, which will recur: for IOKit to instantiate an Apple driver
-here, its kext must be prelinked, loaded, *enrolled*, and given a provider its
-personality matches.** Four conditions. Check all four at once -- this service
-cost six boots, one per condition plus a measurement artefact.
+**Three tools; use them before guessing.** `scripts/dump-dispatch.py` prints a
+user client's method table. `scripts/disas.py` disassembles one kernel function
+-- it has twice killed a theory for the price of a grep instead of a boot
+(`platformAdjustService` returns 1 on every path; `AppleDisplayManager::probe`
+is a pass-through). Both want `kernel/kernel.macho`, and Mach-O symbol names
+carry a **leading underscore**. To find a class's owning kext, enumerate every
+symbol and map one value through the fileset entries' segment ranges --
+searching for mangled strings proves nothing, the string tables are shared.
 
-Enrolment is the one that is invisible when missing: `probeCandidates` calls
-`allocClassWithName` on the personality's `IOClass`, which needs the name in
-libkern's own dictionary, and a kext prelinked into this kernel and loaded by
-hand never puts it there. It fails silently -- no probe, no log, nothing. That
-is what `enrol()` in the driver is for, and `AppleDisplayManager` is now in that
-list (ten classes). Only enrol **concrete** classes: enrolling abstract `IOGPU`
-killed a boot in `__cxa_pure_virtual`. A class with its own `operator new` is
-concrete.
-
-The measured chain for this service, all confirmed: kext prelinked; `kext: ...
-load answered 0`; `1 named dispmgr` and `3 matching AppleARMIODevice`;
-**Apple's own personality selects the nub at every sample for five minutes**.
-Matching was never the problem. Apple's `probe` -- a call-through plus a log --
-has never run.
-
-**Those two edits are in UniXNU, not here** --
-`profiles/os/macos-27.3-26C5035r/profile.toml`: the kext added to `roots` after
-`IOMobileGraphicsFamily`, and `"extra_args" = ["--allow-missing"]` added, which
-stubs one `AppleFirmwareKit` symbol with a panic stub that names its site
-rather than pulling SEP in as a root. **If a clean UniXNU checkout stops
-finding `AppleDisplayManager`, this is why.**
-
-To find a class's owning kext: enumerate every symbol, keep those whose name
-contains the class, and map one value through the fileset entries' segment
-ranges. Searching for mangled strings proves nothing -- a fileset's string
-tables are shared.
-
-**When reading any log here, read the process name on the line.** Three times
-an instrument was taken as measuring the compositor when it was measuring us;
-`renderer: <name> read <property>` has carried the name all along.
-
-*The accelerator is not the blocker and never was.* Metal does now build a
-device (selectors 2, 0, 5 answered with zeros instead of refused) and aborts
-past construction, because `s_get_device_info` must return the global comm page
-mapped into the calling task plus the client shared machine's address -- real
-shared memory. The probe that finds this runs forked, reporting `0x53`, so it
-cannot panic the boot. `-disable_ws_acceleration` is in the boot args twice.
-
-**Two tools make this tractable; use them before guessing.**
-`scripts/dump-dispatch.py` prints a user client's method table (selector,
-handler, enforced argument counts). `scripts/disas.py` disassembles one
-function, so Apple's own handler shows what a structure must contain. Both want
-`kernel/kernel.macho`, not the installer kernelcache, and Mach-O symbol names
-carry a **leading underscore**.
+`io=0x236` is **not** a usable switch: it reaches the kernel but IOKit's
+matching narration sits behind `IOMATCHDEBUG` and reads the personality's flags,
+so nothing appears. `Couldn't alloc class` *is* unconditional and does appear
+(for `NativeUfs`), so absence of it is meaningful.
 
 Corrections kept so they are not repeated: `no-accel=1` eliminated the
-accelerator's *absence*, not its hollowness. `prepare()` does not make a class
-name allocatable -- `enrol()` does. `build()` runs the real constructor but
-stubs pure-virtual slots to answer zero, which is why an abstract `IODisplay`
-aborted inside the kext; `AppleDisplay` is the concrete one.
-`IODisplayConnect`'s absence was never a symptom -- it is IOGraphics' child of
-an `IOFramebuffer`, and we publish an `IOMobileFramebuffer`.
+accelerator's *absence*, not its hollowness. `prepare()` does not make a name
+allocatable -- `enrol()` does. `build()` runs the real constructor but stubs
+pure virtuals to answer zero, which is why abstract `IODisplay` aborted inside
+the kext; only enrol **concrete** classes (one with its own `operator new`).
+`IODisplayConnect`'s absence was never a symptom. **Read the process name on
+every log line** -- three times an instrument was taken as measuring the
+compositor when it was measuring our own probe.
 
 **Also measured: the panel shows the boot log, not macOS.** Measured, not
 inferred: every framebuffer sample identical, every swap counter zero,
