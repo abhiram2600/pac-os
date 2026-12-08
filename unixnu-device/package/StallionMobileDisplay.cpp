@@ -298,6 +298,35 @@ static uint8_t *gScanout;
 static IOMemoryDescriptor *gLowRegion;
 static IOMemoryMap *gLowMap;
 
+/*
+ * Zeroing a device mapping, a word at a time.
+ *
+ * bzero over this region panicked the boot outright:
+ *
+ *     panic: Unaligned kernel data abort
+ *     x0: 0xfffffffa6f6d8000  x2: 0x00000000000fff80  x9: 0x00000000fb600000
+ *
+ * x0 is the mapping and x2 is what was left of the megabyte, so it got most
+ * of the way and then used an operation this memory will not take. The region
+ * is mapped uncached, which on this architecture is Device memory, and Device
+ * memory permits only aligned accesses of ordinary width -- no wide stores and
+ * no cache-line zeroing, both of which a large bzero will reach for.
+ *
+ * The page-sized bzero elsewhere in this driver has always worked, which is
+ * why this was not foreseen; a megabyte takes a different path through it. So
+ * zero explicitly, in aligned 32-bit stores, and do not hand this mapping to
+ * anything that might optimise.
+ */
+static void
+stallion_zero (void *where, uint64_t bytes)
+{
+	volatile uint32_t *word = (volatile uint32_t *)where;
+
+	for (uint64_t done = 0; done < bytes / 4; done++) {
+		word[done] = 0;
+	}
+}
+
 static bool
 stallion_low_region (void)
 {
@@ -3196,7 +3225,7 @@ stallion_pages_new (uint64_t pages, uint64_t *physical)
 			gRegionsPhysical = kGpuLowBase + kGpuLowTables;
 			gRegionsCount = (unsigned)((kGpuLowBytes - kGpuLowTables) / kMaliPageBytes);
 			gRegionsUsed = 0;
-			bzero (gRegions, kGpuLowBytes - kGpuLowTables);
+			stallion_zero (gRegions, kGpuLowBytes - kGpuLowTables);
 
 			char line[200];
 			snprintf (line, sizeof (line),
@@ -3255,7 +3284,7 @@ stallion_table_new (uint64_t *physical)
 	}
 	gTablePhysicals[gTablesUsed] = *physical;
 	gTablesUsed++;
-	bzero (table, kMaliPageBytes);
+	stallion_zero (table, kMaliPageBytes);
 	return table;
 }
 
@@ -3280,7 +3309,7 @@ stallion_tables_begin (unsigned pages)
 		gTablesPhysical = kGpuLowBase;
 		gTablesCount = (unsigned)(kGpuLowTables / kMaliPageBytes);
 		gTablesUsed = 0;
-		bzero (gTables, kGpuLowTables);
+		stallion_zero (gTables, kGpuLowTables);
 
 		uint64_t top = 0;
 		gTopTable = stallion_table_new (&top);
@@ -3396,7 +3425,7 @@ stallion_tables_begin (unsigned pages)
 				return false;
 			}
 		}
-		bzero (gTopTable, kMaliPageBytes);
+		stallion_zero (gTopTable, kMaliPageBytes);
 	} else {
 		gTopTable = stallion_table_new (&top);
 		if (gTopTable == nullptr) {
@@ -4177,8 +4206,8 @@ stallion_firmware_trace_buffers (const uint8_t *image, uint32_t end)
 			return;
 		}
 		gLogBytes = logSize;
-		bzero (gLogBuffer, logSize);
-		bzero (cursors, kMaliPageBytes);
+		stallion_zero (gLogBuffer, logSize);
+		stallion_zero (cursors, kMaliPageBytes);
 
 		const uint64_t writable = (kAttrCached << 2) | kEntryReadWrite | kEntryNoExecute;
 
@@ -4326,7 +4355,7 @@ stallion_firmware_load (const uint8_t *image, uint64_t bytes)
 		 * means a region never starts out holding whatever was there.
 		 */
 		const uint64_t carried = fileTo - fileFrom;
-		bzero (where, span);
+		stallion_zero (where, span);
 		if (carried != 0) {
 			memcpy (where, image + fileFrom, carried > span ? span : carried);
 		}

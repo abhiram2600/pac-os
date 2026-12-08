@@ -3360,3 +3360,30 @@ worse.
 
 If the fault changes character with the addresses now below 4 GB, the bank was
 the answer all along and the variation above was it telling us so.
+
+## The reserved region is real, and zeroing it panicked the boot
+
+    gpu: the reserved region at 0xfb600000 held 0 and behaves as memory
+
+    panic: Unaligned kernel data abort at pc 0xfffffff00c355c88
+      x0: 0xfffffffa6f6d8000  x2: 0x00000000000fff80  x9: 0x00000000fb600000
+
+Two things in one. **The reservation works**: `gpu@fb600000` is there, it holds
+zero, it takes a word and gives it back, so low memory below 4 GB is now ours
+for the asking and the device tree was the right way to get it.
+
+And then my own code killed the boot. `x0` is the mapping, `x9` is the
+region's physical base, and `x2` is `0xfff80` -- what was left of the megabyte
+when it stopped. That is `bzero` getting almost all the way through and then
+using an operation this memory will not take: the region is mapped uncached,
+which on this architecture is Device memory, and Device memory allows only
+aligned accesses of ordinary width -- no cache-line zeroing, which is exactly
+what a large `bzero` reaches for.
+
+The page-sized `bzero` elsewhere in this driver has worked every boot, which is
+why this was not foreseen; a megabyte takes a different path through the same
+function. So every zeroing that lands on either uncached pool now goes through
+`stallion_zero`, which writes aligned 32-bit words in a loop and hands the
+mapping to nothing that might optimise. `memcpy` into the same pools is left
+alone -- it has always worked, because ordinary loads and stores are permitted
+and it is only the cache maintenance that is not.
