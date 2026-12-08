@@ -1688,6 +1688,50 @@ stallion_begin_scanout (void *self)
 	 */
 	at<uint32_t> (self, kSystemPowerState) = 1;
 	at<uint32_t> (self, kAPIPowerState) = 1;
+
+	/*
+	 * And whether anything can actually find this display.
+	 *
+	 * Everything above reports success -- one mode published, the panel
+	 * announced attached, both power words set, the scanout mapped -- and
+	 * WindowServer never opens it once in an hour. Those two facts can only
+	 * both be true if the service is not matchable under the name the
+	 * compositor looks for.
+	 *
+	 * This driver instantiates IOMobileFramebufferLegacy, and the log also
+	 * carries "IOMobileFramebufferLegacy would not allocate" from earlier in
+	 * the boot. So ask the registry the same question a client would, by
+	 * both names, and say which of them answers. A match that finds nothing
+	 * under IOMobileFramebuffer while the service exists as the legacy class
+	 * is the whole explanation; a match that finds it under both means the
+	 * compositor is stopping for some other reason and this is eliminated.
+	 */
+	{
+		static const char *const kNames[] = {
+			"IOMobileFramebuffer", "IOMobileFramebufferLegacy", "IOFramebuffer",
+		};
+
+		for (unsigned which = 0; which < 3; which++) {
+			OSDictionary *wanted = IOService::serviceMatching (kNames[which]);
+			OSIterator *found = wanted != nullptr ?
+				IOService::getMatchingServices (wanted) : nullptr;
+			unsigned many = 0;
+
+			if (found != nullptr) {
+				while (found->getNextObject () != nullptr) {
+					many++;
+				}
+				found->release ();
+			}
+			OSSafeReleaseNULL (wanted);
+
+			char line[180];
+			snprintf (line, sizeof (line),
+			          "mobile display: the registry holds %u services matching %s",
+			          many, kNames[which]);
+			stallion_log_text (line);
+		}
+	}
 	stallion_power_state_change (self);
 }
 

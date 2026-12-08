@@ -3053,3 +3053,47 @@ startup instead of an hour of nothing.
 
 `no-accel=1` stays, not because it helped but because it keeps the Metal
 attempt out of a log this tight.
+
+## A misreading, and then the question that is left
+
+First the misreading, caught within a minute of making it. This line:
+
+    mobile display: power asked: system 1, windowserver 1
+
+was read as WindowServer reaching the framebuffer and powering it on. It is
+not. It is **this driver's own doing** -- the code a few lines above it sets
+`kSystemPowerState` and `kAPIPowerState` to 1 itself and then logs them,
+because nothing else ever did. There is no evidence in any boot that
+WindowServer has touched the display.
+
+What the shortened boot did establish is that everything on our side reports
+success:
+
+    mobile display: the timing is 1080x2424 at 60, shape 5
+    mobile display: the mode was set
+    mobile display: one mode published, and it is the panel's own
+    mobile display: scanout 1080x2424 row 4320 depth 32 at 0xfffffffaa9553000
+    mobile display: the frame clock is running
+    mobile display: power asked: system 1, windowserver 1
+    mobile display: on
+    mobile display: registered
+
+A mode, the panel's own timing, a mapped scanout, a running frame clock, the
+panel announced attached through `hotPlug_notify`, both power words set, and
+the service registered. And not one open from the compositor in an hour.
+
+**Those two facts can only both be true if the service is not matchable under
+the name the compositor looks for.** This driver instantiates
+`IOMobileFramebufferLegacy`, and the same boot carries, from much earlier:
+
+    display: IOMobileFramebufferLegacy would not allocate
+
+So the next boot asks the registry the question a client would ask, by all
+three names -- `IOMobileFramebuffer`, `IOMobileFramebufferLegacy` and
+`IOFramebuffer` -- and reports how many services each finds. Nothing is
+changed; it is three matching dictionaries and a count.
+
+If `IOMobileFramebuffer` finds nothing while the legacy class is present, that
+is the entire explanation and the fix is to publish under the name that is
+looked for. If all three find it, the compositor is stopping for some other
+reason and this is eliminated for the price of three log lines.
