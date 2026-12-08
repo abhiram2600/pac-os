@@ -3178,3 +3178,33 @@ What stands after the retraction:
 
 The count has been moved to sit immediately after `registerService`, next to
 the cast report, where it can answer.
+
+## The count after registration still reads zero, and that may still be a race
+
+    mobile display: the registry holds 0 services matching IOMobileFramebuffer
+    mobile display: the registry holds 0 services matching IOMobileFramebufferLegacy
+    mobile display: the registry holds 1 services matching IOFramebuffer
+    mobile display: this object calls itself IOMobileFramebufferLegacy and casts:
+                    IOMobileFramebuffer yes, legacy yes, IOFramebuffer no, IOService yes
+
+The count now runs immediately after `registerService`, next to the cast
+report, and it still reads **zero under both names** -- while the object itself
+casts correctly under both. So the retraction was premature in one direction
+and the original finding may stand after all.
+
+**But not yet, because this can still be the same mistake one step along.**
+`registerService` is asynchronous: it queues the matching work rather than
+performing it, so a count on the very next line can be ahead of the event it
+is looking for. Twice today a measurement has been taken before the thing it
+measures could have happened -- the Q-channel dump reading past the end, and
+the registry counted inside `start()` -- and this has exactly that shape.
+
+So stop measuring at a moment. The panel sampler already runs every fifteen
+seconds for the whole boot, long after any registration could have settled, so
+the count goes there and repeats once a minute. Either it becomes non-zero at
+some point, in which case the service does arrive and the compositor's silence
+is a separate question, or it stays at zero across minutes, which is a real
+finding rather than a race.
+
+The budget goes to six minutes so there are several counts after the one-minute
+mark, and the log window still lands on the interesting part of the boot.

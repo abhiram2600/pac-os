@@ -358,6 +358,50 @@ stallion_display_sample (void)
 	          (unsigned long long)gSeenSwapDone);
 	stallion_log_text (line);
 
+	/*
+	 * And once a minute, whether the display is discoverable yet.
+	 *
+	 * Counting the registry straight after registerService still read zero
+	 * under both names, and that is not necessarily an answer either:
+	 * registerService is asynchronous, it queues the matching rather than
+	 * performing it, so a count on the next line can still be ahead of the
+	 * event. Twice now a measurement has been taken before the thing it
+	 * measures could have happened.
+	 *
+	 * So stop measuring at a moment. This loop runs every fifteen seconds
+	 * for the whole boot, long after any registration could have settled,
+	 * and a count here either becomes non-zero at some point -- in which
+	 * case the service does arrive and the compositor's silence is a
+	 * separate question -- or stays at zero for minutes, which is a real
+	 * finding rather than a race.
+	 */
+	if (when % 4 == 0) {
+		static const char *const kNames[] = {
+			"IOMobileFramebuffer", "IOMobileFramebufferLegacy",
+		};
+
+		for (unsigned which = 0; which < 2; which++) {
+			OSDictionary *wanted = IOService::serviceMatching (kNames[which]);
+			OSIterator *found = wanted != nullptr ?
+				IOService::getMatchingServices (wanted) : nullptr;
+			unsigned many = 0;
+
+			if (found != nullptr) {
+				while (found->getNextObject () != nullptr) {
+					many++;
+				}
+				found->release ();
+			}
+			OSSafeReleaseNULL (wanted);
+
+			char held[200];
+			snprintf (held, sizeof (held),
+			          "panel: at %u s the registry holds %u matching %s",
+			          when * 15, many, kNames[which]);
+			stallion_log_text (held);
+		}
+	}
+
 	before = sum;
 	when++;
 }
