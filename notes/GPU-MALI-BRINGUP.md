@@ -4633,3 +4633,39 @@ be bare diffs with no preamble. The first "verification" was also wrong -- a
 `grep ... | head -2 && echo "APPLIED"` prints the success message when grep
 matches nothing, because `head` exits zero. The same class of error as every
 other bad instrument in this file, and now recorded in `CLAUDE.md`.
+
+## The forensics they wrote a patch for, we already had as a boot argument
+
+Reading further into the Snapdragon port turned up the instrument, and then
+turned up that this project already has it.
+
+Their `0061-native-windowserver-exception-stop.patch` hooks the exception path
+in `osfmk/kern/exception.c`, matches the process name, and panics **before
+exception delivery** with the saved user state -- pid, type, code, `pc`, `lr`,
+`sp`, `esr`, `far`. That is how they caught the alignment fault.
+
+**Our patch `0029-say-where-any-named-process-was-when-it-died.patch` does the
+reporting half already**, and more generally: it takes a boot argument,
+`watchexit=<name>`, reports any process whose name matches however it ended,
+up to six times, and prints its saved user registers. It was written to chase
+logd's restart loop and has been pointed at `watchdogd` ever since.
+
+So `watchexit=WindowServer`, which is a one-word change rather than a patch.
+The difference that remains is real and worth keeping in mind: theirs fires on
+the **first exception**, which catches faults that are then handled or
+recovered; ours fires on **exit**. If WindowServer takes an alignment fault and
+survives it, ours will say nothing -- and the census did once show it in one
+snapshot out of five, so a death that is being restarted is plausible.
+
+Their boot-progress diagnostic is also worth copying later: a ten-stage bitmap
+drawn under the log -- `Kernel`, `VM ready`, `IOKit entry`, `Root mounted`,
+`launchd exec`, `Recovery exec`, `WindowServer exec`, `Display on`,
+`First swap`, `First frame` -- plus a service line carrying
+`pid=`, `starts=`, `exits=` and `wait-status=`. Stage 9 is "the driver completes
+the first CPU copy and write barrier", so their framebuffer path copies frames
+on the CPU exactly as this one does. That bitmap is the difference between
+knowing a boot "didn't show a desktop" and knowing which of ten steps it
+reached.
+
+Queued for the next boot, with the write-combine patch: `watchexit=WindowServer`
+and nothing else changed.
