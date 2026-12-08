@@ -4302,6 +4302,41 @@ stallion_firmware_trace_buffers (const uint8_t *image, uint32_t end)
 		volatile uint32_t *dataWord = stallion_firmware_word (field[3]);
 		volatile uint32_t *enableWord = stallion_firmware_word (field[4]);
 
+		/*
+		 * What these actually are, before writing one of them.
+		 *
+		 * The abort moved forward by exactly one instruction when the
+		 * pointers were made volatile, so the fusion was split and the
+		 * very next store faulted the same way. That rules fusion out:
+		 * **these addresses are themselves unaligned.** On the old pool
+		 * that was Normal memory and an unaligned 32-bit store was
+		 * silently permitted, so this has been wrong for as long as the
+		 * trace buffer code has existed and only Device memory made it
+		 * say so.
+		 *
+		 * The five words come from the image as firmware virtual
+		 * addresses. Print them with their alignment, and refuse to
+		 * write any that is not a multiple of four rather than take the
+		 * boot down -- a log that says which field is crooked is worth
+		 * more than another panic at the same instruction.
+		 */
+		{
+			char fields[220];
+
+			snprintf (fields, sizeof (fields),
+			          "gpu: the log's fields are %08x %08x %08x %08x %08x, "
+			          "low bits %u %u %u %u %u",
+			          field[0], field[1], field[2], field[3], field[4],
+			          field[0] & 3, field[1] & 3, field[2] & 3,
+			          field[3] & 3, field[4] & 3);
+			stallion_log_text (fields);
+		}
+		if (((field[0] | field[1] | field[2] | field[3] | field[4]) & 3) != 0) {
+			stallion_log_text ("gpu: one of the log's fields is not aligned, so the "
+			                   "trace buffer is left alone");
+			return;
+		}
+
 		if (sizeWord == nullptr || insertWord == nullptr || extractWord == nullptr ||
 		    dataWord == nullptr || enableWord == nullptr) {
 			snprintf (line, sizeof (line),

@@ -3510,3 +3510,32 @@ principle and costs nothing -- but it was not what was failing.
 Fifth abort in this sequence. The useful habit, arrived at late: the panic's
 own pc says whether the fault is in our code or in a library called from it,
 and that single distinction would have pointed here two boots ago.
+
+## The abort moved one instruction, which rules out fusion entirely
+
+    panic: Unaligned kernel data abort at pc 0xfffffff00c2602fc, lr 0xfffffff00c260100
+
+`0xc2602f8` last boot, `0xc2602fc` this one. **Exactly four bytes further on.**
+So making the pointers volatile did split the fused store -- the code changed
+-- and the very next store faulted in the same way. Fusion was never the
+cause, and the explanation written up two boots ago was wrong in substance as
+well as in aim.
+
+What a single 32-bit store to Device memory can still fault on is alignment,
+and that points at the addresses rather than the code: **the five control words
+are firmware virtual addresses taken straight from the image**, and nothing has
+ever checked that they are multiples of four. On the old allocator pool they
+did not need to be -- that is Normal memory, where an unaligned 32-bit store is
+silently permitted -- so if one of them is crooked, this code has been writing
+to a misaligned address for as long as it has existed, and Device memory is
+simply the first thing to object.
+
+That would also mean the trace buffer has never been configured correctly, and
+the "the firmware's log is still empty" line that has appeared on every boot
+may have been reporting a log that was never wired up rather than a
+coprocessor that never ran.
+
+So this boot prints the five fields with their low two bits and refuses to
+write any that is not aligned, rather than taking the boot down at the same
+instruction a third time. A log naming the crooked field is worth more than
+another panic.

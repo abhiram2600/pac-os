@@ -2,8 +2,8 @@ BOOTATTEMPT build 05:24:16 Dec  3 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 05:24:16 Dec  3 2026
 sec: vector table installed
-dram: page 0x8F0000000 held 000B41F8 0000042A on entry (something else owned it)
-KERNELLOG: no log at 0x8858B4000, it now holds 8085A3F7 19D26B8C
+dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
+KERNELLOG: no log at 0x8858B4000, it now holds 000140F9 5AFEFF17
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -118,38 +118,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 193813 microsec
-pmap_startup() 992111 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 992111 free pages, 56465 wired pages
+pmap_startup() init/release time: 192245 microsec
+pmap_startup() 992112 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 992112 free pages, 56464 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-bufferhdr               : 0xfffffff120005000 - 0xfffffff1207bd000 (7M)
-ipc_kernel_map          : 0xfffffff1207bd000 - 0xfffffff1227bd000 (32M)
-gIOKitPageableFixed     : 0xfffffff1227bd000 - 0xfffffff1827bd000 (1536M)
-mb                      : 0xfffffff1827bd000 - 0xfffffff1887bd000 (96M)
-ipc_kernel_copy_map     : 0xfffffff1887bd000 - 0xfffffff188fbd000 (8M)
-zone_meta               : 0xfffffff188fbd000 - 0xfffffff18db66000 (75M)
-zones                   : 0xfffffff18db66000 - 0xfffffff58db66000 (16G)
-kmem_io                 : 0xfffffff58db66000 - 0xfffffff5cdb66000 (1024M)
-compressor              : 0xfffffff5cdb66000 - 0xfffffff80dc73000 (9G)
-kmem_data_private_range : 0xfffffff80dc73000 - 0xfffffff95d175000 (5G)
-kmem_ptr_range_0        : 0xfffffff95d175000 - 0xfffffffaac678000 (5G)
-kmem_data_shared_range  : 0xfffffffaac678000 - 0xfffffffbfbb7a000 (5G)
-bsd_pageable            : 0xfffffffbfbb7a000 - 0xfffffffbffcfc000 (65M)
+kmem_io                 : 0xfffffff11e105000 - 0xfffffff15e105000 (1024M)
+bufferhdr               : 0xfffffff15e105000 - 0xfffffff15e8bd000 (7M)
+ipc_kernel_map          : 0xfffffff15e8bd000 - 0xfffffff1608bd000 (32M)
+bsd_pageable            : 0xfffffff1608bd000 - 0xfffffff164a3f000 (65M)
+mb                      : 0xfffffff164a3f000 - 0xfffffff16aa3f000 (96M)
+zones                   : 0xfffffff16aa3f000 - 0xfffffff56aa3f000 (16G)
+compressor              : 0xfffffff56aa3f000 - 0xfffffff7aab4c000 (9G)
+gIOKitPageableFixed     : 0xfffffff7aab4c000 - 0xfffffff80ab4c000 (1536M)
+kmem_data_private_range : 0xfffffff80ab4c000 - 0xfffffff95aaa3000 (5G)
+zone_meta               : 0xfffffff95aaa3000 - 0xfffffff95f64c000 (75M)
+kmem_ptr_range_0        : 0xfffffff95f64c000 - 0xfffffffaaf5a4000 (5G)
+ipc_kernel_copy_map     : 0xfffffffaaf5a4000 - 0xfffffffaafda4000 (8M)
+kmem_data_shared_range  : 0xfffffffaafda4000 - 0xfffffffbffcfb000 (5G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff18db66000:0xfffffff2274fe000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff2274fe000:0xfffffff25a83b000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff25a83b000:0xfffffff2f41d4000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff2f41d4000:0xfffffff38db6d000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff38db6d000:0xfffffff427506000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff427506000:0xfffffff4c0e9f000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff4c0e9f000:0xfffffff58db66000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff188fcd000:0xfffffff18cfcd000 (64M)
-zone_init: metabits  0xfffffff18cfcd000:0xfffffff18db56000 (11M)
+zone_init: map VM    0xfffffff16aa3f000:0xfffffff2043d7000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff2043d7000:0xfffffff237714000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff237714000:0xfffffff2d10ad000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff2d10ad000:0xfffffff36aa46000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff36aa46000:0xfffffff4043df000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff4043df000:0xfffffff49dd78000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff49dd78000:0xfffffff56aa3f000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff95aab3000:0xfffffff95eab3000 (64M)
+zone_init: metabits  0xfffffff95eab3000:0xfffffff95f63c000 (11M)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -391,11 +391,11 @@ kext: com.apple.iokit.IOAVFamily load answered 0
 kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
 kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0xcfa3c3f007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0xbfa7407007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xf0c55df007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0xd6d6697007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x5dcdf57007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0x1b94f27007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0x2f8a6e7008620cb0, now 0xe6b184700861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0x13ccd4f008620cb0, now 0x6fa96bf00861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -420,23 +420,23 @@ gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
 gpu: coherency features 0x1, enable held 0, now 0x1f
 gpu: the reserved region at 0xfb600000 held 0 and behaves as memory
 gpu: 256 pages of page table in the reserved low region, level 0 at 0xfb600000
-gpu: a page below 4 GB was granted at 0x88f360000
+gpu: a page below 4 GB was granted at 0x88f33b000
 gpu: the run at 0x8c000000 is empty for 0 of 64 blocks of 64 KB, so 0 KB
-gpu: low 0x8d8ea000 holds 00000000 00000000 00000000 00000000 002ac294 00000060
-gpu: low 0x8e5ce000 holds 7865742e 74662e74 65636172 61727455 6c6f706d 00656e69
-gpu: low 0x8f396000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8f456000 holds 340b0303 0c2f91b3 96dc0890 ebf74bc5 cb68b1dc b6cbad92
-gpu: low 0x8c000000 holds 251bc800 ffffff80 7fffd940 ffffffea 24ba74b8 0000005f
+gpu: low 0x8d8ea000 holds 00000000 00000000 00000000 00000000 00000000 00000000
+gpu: low 0x8e5ce000 holds 0e5ce000 ffffff80 074c5f08 ffffff80 00000000 00000000
+gpu: low 0x8f396000 holds 00065801 00000000 00065803 00000000 00065805 00000000
+gpu: low 0x8f456000 holds 00000b5a 00000000 0001ff39 00000000 000000d1 00000000
+gpu: low 0x8c000000 holds 00000000 04003000 04007000 0200000c 0200000c 02000014
 gpu: low 0x8d000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8e000000 holds 00000001 00000000 00000003 00000000 00000005 00000000
-gpu: low 0x8f000000 holds 80223c6c bfbfffea 7b65de74 ffefffea 7f65dec0 fffffeea
+gpu: low 0x8e000000 holds 00000000 7373622e 00000000 00000000 00000000 00000000
+gpu: low 0x8f000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0x90000000 holds 41524150 30323033 000106b0 00000008 00000003 004c4c50
 gpu: low 0x98000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0xa0000000 holds 30425641 01000000 00000000 00000000 40020000 00000000
-gpu: low 0xc0000000 holds aa1303e0 f9400908 d63f0100 7100101f 54000140 3940a268
+gpu: low 0xc0000000 holds 0a011dac 00000783 118e1dac 00000783 11901dac 00000783
 gpu: low 0xe0000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0xf0000000 holds 324e5a5f 44534f32 63617465 43646568 69747265 61636966
-gpu: low 0xfe000000 holds 00000000 00000002 99d5b800 00000073 00000002 00000000
+gpu: low 0xfe000000 holds d503233f d10743ff a9187bfd f900cbfc a91a5fe8 a91b57e6
 disk: the loader carried a 78 KiB addon
 gpu: firmware 0x2080000, 299008 bytes, entries to 0x318
 gpu: 768 pages for the firmware in the reserved low region at 0xfb700000
@@ -455,21 +455,21 @@ gpu: the pages for 02000000 hold 00000000 04003000 04007000 0200000c
 gpu: the pages for 01000000 hold 00000000 04003000 04007000 0200000c
 gpu: the pages for 04000000 hold 00000000 00000000 04002000 04006000
 
-stallion: panic: Unaligned kernel data abort. at pc 0xfffffff00c2602f8, lr 0xfffffff00c260100 (saved state: 0xfffffff95d1e0300)
+stallion: panic: Unaligned kernel data abort. at pc 0xfffffff00c2602fc, lr 0xfffffff00c260100 (saved state: 0xfffffff95f6b8300)
 	  x0:  0x0000000000000001 x1:  0x00000000fb7e4000  x2:  0x0000000000001000  x3:  0x0040000000000040
-	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff11c000000
-	  x8:  0xfffffffaace58001 x9:  0xfffffffaace48034  x10: 0xfffffffaace48028  x11: 0xfffffffaace4802c
-	  x12: 0xfffffffaace48030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000
-panic(cpu 0 caller 0xfffffff00c2c3e88): Unaligned kernel data abort. at pc 0xfffffff00c2602f8, lr 0xfffffff00c260100 (saved state: 0xfffffff95d1e0300)
+	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff119a00000
+	  x8:  0xfffffffab0584001 x9:  0xfffffffab0574034  x10: 0xfffffffab0574028  x11: 0xfffffffab057402c
+	  x12: 0xfffffffab0574030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000
+panic(cpu 0 caller 0xfffffff00c2c3de4): Unaligned kernel data abort. at pc 0xfffffff00c2602fc, lr 0xfffffff00c260100 (saved state: 0xfffffff95f6b8300)
 	  x0:  0x0000000000000001 x1:  0x00000000fb7e4000  x2:  0x0000000000001000  x3:  0x0040000000000040
-	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff11c000000
-	  x8:  0xfffffffaace58001 x9:  0xfffffffaace48034  x10: 0xfffffffaace48028  x11: 0xfffffffaace4802c
-	  x12: 0xfffffffaace48030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000034
+	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff119a00000
+	  x8:  0xfffffffab0584001 x9:  0xfffffffab0574034  x10: 0xfffffffab0574028  x11: 0xfffffffab057402c
+	  x12: 0xfffffffab0574030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000034
 	  x16: 0x0000000000420000 x17: 0x0000000000000027  x18: 0x0000000000000000  x19: 0x0000000000049000
-	  x20: 0xfffffff80e2e9000 x21: 0xfffffff0072faec2  x22: 0x0000000000410030  x23: 0x00000000000001a4
+	  x20: 0xfffffff80b1c2000 x21: 0xfffffff0072faec2  x22: 0x0000000000410030  x23: 0x00000000000001a4
 	  x24: 0x0000000000000028 x25: 0x0000000000410034  x26: 0x000000000041002c  x27: 0x0000000000000318
-	  x28: 0xfffffff00c9f6000 fp:  0xfffffff95d1e0a10  lr:  0xfffffff00c260100  sp:  0xfffffff95d1e0650
-	  pc:  0xfffffff00c2602f8 cpsr: 0x82400204         esr: 0x0000000096000061  far: 0xfffffffaace58001
+	  x28: 0xfffffff00c9f6000 fp:  0xfffffff95f6b8a10  lr:  0xfffffff00c260100  sp:  0xfffffff95f6b8650
+	  pc:  0xfffffff00c2602fc cpsr: 0x82400204         esr: 0x0000000096000061  far: 0xfffffffab0584001
 
 MACH Reboot
 PAC-OS trace: SecEntry reached
@@ -560,7 +560,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x029C029C
-disp: dma fetching on 4125 of 20000 samples, enable=0x40000004
+disp: dma fetching on 8667 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x02BA02BA
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -591,38 +591,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 192246 microsec
-pmap_startup() 992110 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 992110 free pages, 56466 wired pages
+pmap_startup() init/release time: 193651 microsec
+pmap_startup() 992111 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 992111 free pages, 56465 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-mb                      : 0xfffffff13c021000 - 0xfffffff142021000 (96M)
-zone_meta               : 0xfffffff142021000 - 0xfffffff146bca000 (75M)
-ipc_kernel_copy_map     : 0xfffffff146bca000 - 0xfffffff1473ca000 (8M)
-bsd_pageable            : 0xfffffff1473ca000 - 0xfffffff14b54c000 (65M)
-zones                   : 0xfffffff14b54c000 - 0xfffffff54b54c000 (16G)
-kmem_io                 : 0xfffffff54b54c000 - 0xfffffff58b54c000 (1024M)
-bufferhdr               : 0xfffffff58b54c000 - 0xfffffff58bd04000 (7M)
-kmem_data_private_range : 0xfffffff58bd04000 - 0xfffffff6d1ca7000 (5G)
-ipc_kernel_map          : 0xfffffff6d1ca7000 - 0xfffffff6d3ca7000 (32M)
-compressor              : 0xfffffff6d3ca7000 - 0xfffffff913db4000 (9G)
-kmem_data_shared_range  : 0xfffffff913db4000 - 0xfffffffa59d57000 (5G)
-gIOKitPageableFixed     : 0xfffffffa59d57000 - 0xfffffffab9d57000 (1536M)
-kmem_ptr_range_0        : 0xfffffffab9d57000 - 0xfffffffbffcfb000 (5G)
+zone_meta               : 0xfffffff133845000 - 0xfffffff1383ee000 (75M)
+kmem_data_private_range : 0xfffffff1383ee000 - 0xfffffff2810db000 (5G)
+zones                   : 0xfffffff2810db000 - 0xfffffff6810db000 (16G)
+compressor              : 0xfffffff6810db000 - 0xfffffff8c11e8000 (9G)
+ipc_kernel_map          : 0xfffffff8c11e8000 - 0xfffffff8c31e8000 (32M)
+mb                      : 0xfffffff8c31e8000 - 0xfffffff8c91e8000 (96M)
+bufferhdr               : 0xfffffff8c91e8000 - 0xfffffff8c99a0000 (7M)
+bsd_pageable            : 0xfffffff8c99a0000 - 0xfffffff8cdb22000 (65M)
+ipc_kernel_copy_map     : 0xfffffff8cdb22000 - 0xfffffff8ce322000 (8M)
+kmem_io                 : 0xfffffff8ce322000 - 0xfffffff90e322000 (1024M)
+kmem_data_shared_range  : 0xfffffff90e322000 - 0xfffffffa5700f000 (5G)
+kmem_ptr_range_0        : 0xfffffffa5700f000 - 0xfffffffb9fcfc000 (5G)
+gIOKitPageableFixed     : 0xfffffffb9fcfc000 - 0xfffffffbffcfc000 (1536M)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff14b54c000:0xfffffff1e4ee4000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff1e4ee4000:0xfffffff218221000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff218221000:0xfffffff2b1bba000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff2b1bba000:0xfffffff34b553000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff34b553000:0xfffffff3e4eec000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff3e4eec000:0xfffffff47e885000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff47e885000:0xfffffff54b54c000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff142031000:0xfffffff146031000 (64M)
-zone_init: metabits  0xfffffff146031000:0xfffffff146bba000 (11M)
+zone_init: map VM    0xfffffff2810db000:0xfffffff31aa73000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff31aa73000:0xfffffff34ddb0000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff34ddb0000:0xfffffff3e7749000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff3e7749000:0xfffffff4810e2000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff4810e2000:0xfffffff51aa7b000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff51aa7b000:0xfffffff5b4414000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff5b4414000:0xfffffff6810db000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff133855000:0xfffffff137855000 (64M)
+zone_init: metabits  0xfffffff137855000:0xfffffff1383de000 (11M)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -864,11 +864,11 @@ kext: com.apple.iokit.IOAVFamily load answered 0
 kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
 kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x9dfd787007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0xc2efdb7007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xacc53b7007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x9196497007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x8be35a7007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xd3b46f7007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0x2dd151f008620cb0, now 0xe2a39d700861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0x93a465f008620cb0, now 0x66861cf00861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -893,7 +893,7 @@ gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
 gpu: coherency features 0x1, enable held 0, now 0x1f
 gpu: the reserved region at 0xfb600000 held 0 and behaves as memory
 gpu: 256 pages of page table in the reserved low region, level 0 at 0xfb600000
-gpu: a page below 4 GB was granted at 0x88f339000
+gpu: a page below 4 GB was granted at 0x88f33c000
 gpu: the run at 0x8c000000 is empty for 64 of 64 blocks of 64 KB, so 4096 KB
 gpu: low 0x8d8ea000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0x8e5ce000 holds 00000000 00000000 00000000 00000000 00000000 00000000
@@ -928,21 +928,21 @@ gpu: the pages for 02000000 hold 00000000 04003000 04007000 0200000c
 gpu: the pages for 01000000 hold 00000000 04003000 04007000 0200000c
 gpu: the pages for 04000000 hold 00000000 00000000 04002000 04006000
 
-stallion: panic: Unaligned kernel data abort. at pc 0xfffffff00c2602f8, lr 0xfffffff00c260100 (saved state: 0xfffffffab9dc4300)
+stallion: panic: Unaligned kernel data abort. at pc 0xfffffff00c2602fc, lr 0xfffffff00c260100 (saved state: 0xfffffffa5707c300)
 	  x0:  0x0000000000000001 x1:  0x00000000fb7e4000  x2:  0x0000000000001000  x3:  0x0040000000000040
-	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff137e00000
-	  x8:  0xfffffff914594001 x9:  0xfffffff914584034  x10: 0xfffffff914584028  x11: 0xfffffff91458402c
-	  x12: 0xfffffff914584030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000
-panic(cpu 0 caller 0xfffffff00c2c3e88): Unaligned kernel data abort. at pc 0xfffffff00c2602f8, lr 0xfffffff00c260100 (saved state: 0xfffffffab9dc4300)
+	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff12f800000
+	  x8:  0xfffffff90eb02001 x9:  0xfffffff90eaf2034  x10: 0xfffffff90eaf2028  x11: 0xfffffff90eaf202c
+	  x12: 0xfffffff90eaf2030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000
+panic(cpu 0 caller 0xfffffff00c2c3de4): Unaligned kernel data abort. at pc 0xfffffff00c2602fc, lr 0xfffffff00c260100 (saved state: 0xfffffffa5707c300)
 	  x0:  0x0000000000000001 x1:  0x00000000fb7e4000  x2:  0x0000000000001000  x3:  0x0040000000000040
-	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff137e00000
-	  x8:  0xfffffff914594001 x9:  0xfffffff914584034  x10: 0xfffffff914584028  x11: 0xfffffff91458402c
-	  x12: 0xfffffff914584030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000034
+	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff12f800000
+	  x8:  0xfffffff90eb02001 x9:  0xfffffff90eaf2034  x10: 0xfffffff90eaf2028  x11: 0xfffffff90eaf202c
+	  x12: 0xfffffff90eaf2030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000034
 	  x16: 0x0000000000420000 x17: 0x0000000000000027  x18: 0x0000000000000000  x19: 0x0000000000049000
-	  x20: 0xfffffff58c37a000 x21: 0xfffffff0072faec2  x22: 0x0000000000410030  x23: 0x00000000000001a4
+	  x20: 0xfffffff138a64000 x21: 0xfffffff0072faec2  x22: 0x0000000000410030  x23: 0x00000000000001a4
 	  x24: 0x0000000000000028 x25: 0x0000000000410034  x26: 0x000000000041002c  x27: 0x0000000000000318
-	  x28: 0xfffffff00c9f6000 fp:  0xfffffffab9dc4a10  lr:  0xfffffff00c260100  sp:  0xfffffffab9dc4650
-	  pc:  0xfffffff00c2602f8 cpsr: 0x82400204         esr: 0x0000000096000061  far: 0xfffffff914594001
+	  x28: 0xfffffff00c9f6000 fp:  0xfffffffa5707ca10  lr:  0xfffffff00c260100  sp:  0xfffffffa5707c650
+	  pc:  0xfffffff00c2602fc cpsr: 0x82400204         esr: 0x0000000096000061  far: 0xfffffff90eb02001
 
 MACH Reboot
 PAC-OS trace: SecEntry reached
@@ -1032,9 +1032,9 @@ disp: plane writes clean
 disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
-disp: before  frames=3 te=0x029F029F
-disp: dma fetching on 1721 of 20000 samples, enable=0x40000004
-disp: after   frames=33 te=0x02BD02BD
+disp: before  frames=3 te=0x029D029D
+disp: dma fetching on 1774 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x02BB02BB
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
@@ -1064,38 +1064,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 193864 microsec
-pmap_startup() 992111 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 992111 free pages, 56465 wired pages
+pmap_startup() init/release time: 192137 microsec
+pmap_startup() 992110 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 992110 free pages, 56466 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-gIOKitPageableFixed     : 0xfffffff12f80f000 - 0xfffffff18f80f000 (1536M)
-compressor              : 0xfffffff18f80f000 - 0xfffffff3cf91c000 (9G)
-zone_meta               : 0xfffffff3cf91c000 - 0xfffffff3d44c5000 (75M)
-ipc_kernel_copy_map     : 0xfffffff3d44c5000 - 0xfffffff3d4cc5000 (8M)
-bsd_pageable            : 0xfffffff3d4cc5000 - 0xfffffff3d8e47000 (65M)
-kmem_io                 : 0xfffffff3d8e47000 - 0xfffffff418e47000 (1024M)
-zones                   : 0xfffffff418e47000 - 0xfffffff818e47000 (16G)
-mb                      : 0xfffffff818e47000 - 0xfffffff81ee47000 (96M)
-bufferhdr               : 0xfffffff81ee47000 - 0xfffffff81f5ff000 (7M)
-kmem_ptr_range_0        : 0xfffffff81f5ff000 - 0xfffffff969854000 (5G)
-ipc_kernel_map          : 0xfffffff969854000 - 0xfffffff96b854000 (32M)
-kmem_data_shared_range  : 0xfffffff96b854000 - 0xfffffffab5aa8000 (5G)
-kmem_data_private_range : 0xfffffffab5aa8000 - 0xfffffffbffcfc000 (5G)
+mb                      : 0xfffffff12482b000 - 0xfffffff12a82b000 (96M)
+compressor              : 0xfffffff12a82b000 - 0xfffffff36a938000 (9G)
+zones                   : 0xfffffff36a938000 - 0xfffffff76a938000 (16G)
+kmem_io                 : 0xfffffff76a938000 - 0xfffffff7aa938000 (1024M)
+bufferhdr               : 0xfffffff7aa938000 - 0xfffffff7ab0f0000 (7M)
+ipc_kernel_copy_map     : 0xfffffff7ab0f0000 - 0xfffffff7ab8f0000 (8M)
+zone_meta               : 0xfffffff7ab8f0000 - 0xfffffff7b0499000 (75M)
+gIOKitPageableFixed     : 0xfffffff7b0499000 - 0xfffffff810499000 (1536M)
+bsd_pageable            : 0xfffffff810499000 - 0xfffffff81461b000 (65M)
+ipc_kernel_map          : 0xfffffff81461b000 - 0xfffffff81661b000 (32M)
+kmem_data_private_range : 0xfffffff81661b000 - 0xfffffff964310000 (5G)
+kmem_ptr_range_0        : 0xfffffff964310000 - 0xfffffffab2006000 (5G)
+kmem_data_shared_range  : 0xfffffffab2006000 - 0xfffffffbffcfb000 (5G)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff418e47000:0xfffffff4b27df000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff4b27df000:0xfffffff4e5b1c000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff4e5b1c000:0xfffffff57f4b5000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff57f4b5000:0xfffffff618e4e000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff618e4e000:0xfffffff6b27e7000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff6b27e7000:0xfffffff74c180000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff74c180000:0xfffffff818e47000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff3cf92c000:0xfffffff3d392c000 (64M)
-zone_init: metabits  0xfffffff3d392c000:0xfffffff3d44b5000 (11M)
+zone_init: map VM    0xfffffff36a938000:0xfffffff4042d0000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff4042d0000:0xfffffff43760d000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff43760d000:0xfffffff4d0fa6000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff4d0fa6000:0xfffffff56a93f000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff56a93f000:0xfffffff6042d8000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff6042d8000:0xfffffff69dc71000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff69dc71000:0xfffffff76a938000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff7ab900000:0xfffffff7af900000 (64M)
+zone_init: metabits  0xfffffff7af900000:0xfffffff7b0489000 (11M)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -1337,11 +1337,11 @@ kext: com.apple.iokit.IOAVFamily load answered 0
 kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
 kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x4ff3ae7007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0xb1ebdd7007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xbd98ecf007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x9cf3bb7007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x75a717f007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0x5a96f5f007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0xcb8a5d7008620cb0, now 0x5bfa26700861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0xddcbd7008620cb0, now 0x20c543700861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -1366,7 +1366,7 @@ gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
 gpu: coherency features 0x1, enable held 0, now 0x1f
 gpu: the reserved region at 0xfb600000 held 0 and behaves as memory
 gpu: 256 pages of page table in the reserved low region, level 0 at 0xfb600000
-gpu: a page below 4 GB was granted at 0x88f335000
+gpu: a page below 4 GB was granted at 0x88f355000
 gpu: the run at 0x8c000000 is empty for 64 of 64 blocks of 64 KB, so 4096 KB
 gpu: low 0x8d8ea000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0x8e5ce000 holds 00000000 00000000 00000000 00000000 00000000 00000000
@@ -1401,20 +1401,20 @@ gpu: the pages for 02000000 hold 00000000 04003000 04007000 0200000c
 gpu: the pages for 01000000 hold 00000000 04003000 04007000 0200000c
 gpu: the pages for 04000000 hold 00000000 00000000 04002000 04006000
 
-stallion: panic: Unaligned kernel data abort. at pc 0xfffffff00c2602f8, lr 0xfffffff00c260100 (saved state: 0xfffffff81f66c300)
+stallion: panic: Unaligned kernel data abort. at pc 0xfffffff00c2602fc, lr 0xfffffff00c260100 (saved state: 0xfffffff96437c300)
 	  x0:  0x0000000000000001 x1:  0x00000000fb7e4000  x2:  0x0000000000001000  x3:  0x0040000000000040
-	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff12b800000
-	  x8:  0xfffffff96c034001 x9:  0xfffffff96c024034  x10: 0xfffffff96c024028  x11: 0xfffffff96c02402c
-	  x12: 0xfffffff96c024030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000
-panic(cpu 0 caller 0xfffffff00c2c3e88): Unaligned kernel data abort. at pc 0xfffffff00c2602f8, lr 0xfffffff00c260100 (saved state: 0xfffffff81f66c300)
+	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff120600000
+	  x8:  0xfffffffab27e6001 x9:  0xfffffffab27d6034  x10: 0xfffffffab27d6028  x11: 0xfffffffab27d602c
+	  x12: 0xfffffffab27d6030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000
+panic(cpu 0 caller 0xfffffff00c2c3de4): Unaligned kernel data abort. at pc 0xfffffff00c2602fc, lr 0xfffffff00c260100 (saved state: 0xfffffff96437c300)
 	  x0:  0x0000000000000001 x1:  0x00000000fb7e4000  x2:  0x0000000000001000  x3:  0x0040000000000040
-	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff12b800000
-	  x8:  0xfffffff96c034001 x9:  0xfffffff96c024034  x10: 0xfffffff96c024028  x11: 0xfffffff96c02402c
-	  x12: 0xfffffff96c024030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000034
+	  x4:  0x0000000000000000 x5:  0x0000000000000000  x6:  0x0000000000000044  x7:  0xfffffff120600000
+	  x8:  0xfffffffab27e6001 x9:  0xfffffffab27d6034  x10: 0xfffffffab27d6028  x11: 0xfffffffab27d602c
+	  x12: 0xfffffffab27d6030 x13: 0x0000000000004000  x14: 0x0000000000410038  x15: 0x0000000000000034
 	  x16: 0x0000000000420000 x17: 0x0000000000000027  x18: 0x0000000000000000  x19: 0x0000000000049000
-	  x20: 0xfffffffab611e000 x21: 0xfffffff0072faec2  x22: 0x0000000000410030  x23: 0x00000000000001a4
+	  x20: 0xfffffff816c91000 x21: 0xfffffff0072faec2  x22: 0x0000000000410030  x23: 0x00000000000001a4
 	  x24: 0x0000000000000028 x25: 0x0000000000410034  x26: 0x000000000041002c  x27: 0x0000000000000318
-	  x28: 0xfffffff00c9f6000 fp:  0xfffffff81f66ca10  lr:  0xfffffff00c260100  sp:  0xfffffff81f66c650
-	  pc:  0xfffffff00c2602f8 cpsr: 0x82400204         esr: 0x0000000096000061  far: 0xfffffff96c034001
+	  x28: 0xfffffff00c9f6000 fp:  0xfffffff96437ca10  lr:  0xfffffff00c260100  sp:  0xfffffff96437c650
+	  pc:  0xfffffff00c2602fc cpsr: 0x82400204         esr: 0x0000000096000061  far: 0xfffffffab27e6001
 
 MACH Reboot
