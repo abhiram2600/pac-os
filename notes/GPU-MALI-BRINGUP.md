@@ -4228,3 +4228,36 @@ and a millisecond after, with the insert and extract cursors alongside.
 
 That makes the next log a sequence rather than a snapshot, which is what this
 mechanism needed from the start.
+
+## The trace works, and the last change was a comment pretending to be a fix
+
+    gpu: before the ring -- group req 0x1 ack 0x1, global req 0 ack 0, insert 0x40
+    gpu: after the ring  -- group req 0 ack 0, global req 0x1 ack 0x1, extract 0
+
+Two findings, one of them about me.
+
+**The firmware does process the stream's doorbell.** `req` and `ack` track each
+other in both directions -- 1/1 before, 0/0 after -- so each toggle is seen and
+answered. The doorbell chain is not broken anywhere: global works, group works,
+the hardware doorbell works.
+
+**And the previous change did not do what its commit message said.** It claimed
+"the bind no longer rings the stream's doorbell", and it only rewrote the
+comment above the write; the write stayed. The trace says so in its first line:
+already `1/1` *before* the ring that was supposed to be the first one. So the
+sole toggle occurring after insert was set was the one going back to zero -- and
+while the firmware acknowledges both directions, a doorbell it has already
+answered is not a new request.
+
+That is a worse class of mistake than the offset errors, because the offset
+errors were wrong beliefs about the hardware and this was a wrong belief about
+my own change. The trace caught it in one boot only because it printed the state
+*before* acting as well as after, which is the same habit that caught the
+registry count and the Q-channel overrun.
+
+The ring is now actually gone from the bind -- one `asks[0x08 / 4]` write
+remains in the file, the submission's -- so a single `0` to `1` transition
+happens with `insert` already at `0x40`. If the firmware still does not advance
+`extract`, then the doorbell is fully exonerated and what remains is whether a
+ring of zeros is runnable at all, which is the one thing here with no reference
+to check against.
