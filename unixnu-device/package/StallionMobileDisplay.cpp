@@ -5665,6 +5665,26 @@ stallion_mali_try_mcu (void)
 					stream[0] = (stream[0] & ~0x7u) | wantedState;
 					__asm__ volatile ("dsb sy" ::: "memory");
 
+					/*
+					 * The stream's own doorbell first, which is what
+					 * the previous boot left out.
+					 *
+					 * The group bound and the queue did not -- "asked
+					 * for state 1, answered 0 after 500000 us" -- and
+					 * the reason is that a stream is rung through two
+					 * levels, not one. `kbase_csf_ring_cs_kernel_doorbell`
+					 * reads **CSG_DB_ACK** in the group's output page,
+					 * toggles the stream's bit, writes **CSG_DB_REQ**
+					 * in the group's input page, and only then rings
+					 * the group's doorbell globally.
+					 *
+					 * Half a second of silence was the firmware
+					 * correctly ignoring a request it had never been
+					 * told to look at.
+					 */
+					asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+					__asm__ volatile ("dsb sy" ::: "memory");
+
 					doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
 					__asm__ volatile ("dsb sy" ::: "memory");
 					*(gMali + 0x80000 / 4) = 1;

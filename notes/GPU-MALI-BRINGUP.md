@@ -3993,3 +3993,31 @@ remain.
 That ordering is the same discipline that has worked all evening: make one
 thing true at a time, and make the thing you are testing the only thing that
 can fail.
+
+## The group bound, the queue did not, and the doorbell has two levels
+
+    gpu: group 0 asked for state 1 with 7 cores, answered 1 after 20 us -- the firmware has a running group
+    gpu: the queue asked for state 1, answered 0 after 500000 us, extract 0 -- no acknowledge
+
+Half a second of silence, against twenty microseconds for everything else that
+has been asked of this firmware. A latency that different is not a borderline
+failure -- it is a request nobody was listening for.
+
+And that is exactly what it was. `kbase_csf_ring_cs_kernel_doorbell` rings a
+stream through **two** levels:
+
+1. read `CSG_DB_ACK` in the group's **output** page, toggle the stream's bit,
+   write `CSG_DB_REQ` in the group's **input** page -- both at offset `0x08`
+2. then set the group's bit in `GLB_DB_REQ` and ring the hardware doorbell
+
+Only the second was done. So the global doorbell woke the firmware, the
+firmware looked at the groups it had been told to look at, and stream zero was
+not among them -- `CSG_DB_REQ` still said nothing had changed. The firmware was
+correctly ignoring a request it had never been pointed at.
+
+Worth noting what the failure did **not** turn out to be, because the
+temptation was to start there: not `CS_SIZE`'s encoding, not the ring buffer
+address, not the user input and output pages, not the empty-ring decision. All
+of those were plausible and all would have cost a boot each. The latency said
+"unheard" rather than "rejected", and that pointed at the doorbell before any
+of them.
