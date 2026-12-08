@@ -3251,3 +3251,54 @@ pids, every fifteen seconds for the whole boot.
 If the pids climb, the next thing to find is why it dies -- and macOS will have
 written a report about it, which this driver can read off the volume with
 `vnode_lookup`, which it already uses for the addon bundles.
+
+## The compositor is alive and stable, and never takes the display
+
+    who: at 0-90 s  WindowServer is gone and loginwindow is gone
+    who: at 180 s   WindowServer is up and loginwindow is up
+    who: their pids are 111 and 107        -- unchanged through 285 s
+
+`WindowServer` starts at about 105 seconds and holds **pid 111** for the rest
+of the boot, with `loginwindow` on 107 beside it. Not a crash loop: the "one
+census in five" was simply that it starts after the first census and the
+censuses are sparse. Another inference that would have been wrong without
+measuring it.
+
+So the full picture, every line of it measured rather than argued:
+
+- macOS boots, and `WindowServer` and `loginwindow` come up and stay up
+- our display is registered and discoverable under both names from the first
+  second, with the panel's own 1080x2424 timing, one mode, a mapped scanout,
+  a running frame clock, hotplug announced and both power words set
+- Apple's own `IOMFB_FDR_Loader` and `IOMFB_bics_daemon` **do** open it, so the
+  service works
+- `WindowServer` opens neither our `IOMobileFramebuffer` nor the
+  `IOBootFramebuffer`, submits no swap, and the panel is not painted once in an
+  hour
+
+A stable compositor that opens no display at all is not choosing the wrong one
+or failing on ours -- it is not getting as far as choosing. And there is one
+thing it tried to do and could not, in the one boot where it was visible:
+
+    plugin: initWithAcceleratorPort:options: entered
+    plugin: principal asked to conform to MTLDeviceSPI
+    plugin: super gave nothing
+
+**It could not create a Metal device.** Removing the accelerator entirely
+changed nothing, which was read at the time as exonerating it. It may mean the
+opposite: that `WindowServer` on this macOS needs a working Metal device before
+it will composite at all, and `-disable_ws_acceleration` does not excuse it.
+With a hollow accelerator it fails at `MTLDeviceSPI`; with none, there is
+nothing to fail on and it waits. Both end with no display opened.
+
+If that is right then **the GPU is not an optimisation, it is the prerequisite**
+-- the screen does not light up until Metal works, which is exactly the order
+the project was aiming at anyway, and the display work is further along than
+the panel suggests.
+
+So the display thread stops here, with everything it could eliminate
+eliminated, and the GPU work resumes where it was left: the MCU faults with
+`ADDRESS_SIZE_FAULT_OUT0` on the output of the level 0 descriptor, every fault
+serviced and the address space resumed, with the `NOCD` data clock now
+selected and the cycle counter at 492 million. `gpu-power` and `gpu-mcu` go
+back on.
