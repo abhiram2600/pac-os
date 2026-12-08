@@ -4021,3 +4021,34 @@ address, not the user input and output pages, not the empty-ring decision. All
 of those were plausible and all would have cost a boot each. The latency said
 "unheard" rather than "rejected", and that pointed at the doorbell before any
 of them.
+
+# THE SUBMISSION PATH IS BUILT
+
+    gpu: group 0 asked for state 1 with 7 cores, answered 1 after 20 us -- the firmware has a running group
+    gpu: the queue asked for state 1, answered 1 after 20 us, extract 0 -- the firmware has a queue
+
+Twenty microseconds, the same as every other request this firmware has
+answered. A command stream group is bound with seven cores and two suspend
+buffers; a queue is bound inside it with a ring buffer, an insert page and an
+extract page; and the extract cursor reads back. Nothing is left between this
+GPU and work except the work itself.
+
+## Eight instructions, all of them nothing
+
+The ring came out of the reserved region and was zeroed, and **opcode zero is
+NOP**, so its first sixty-four bytes are already eight no-ops. Advancing the
+insert cursor to `0x40` and ringing both doorbells asks the command stream to
+run them.
+
+**Extract is the answer.** The firmware writes it to say how far through the
+ring it has got, so extract reaching `0x40` means the GPU fetched and retired
+eight instructions -- the first work this GPU has ever done.
+
+Choosing instructions that cannot be wrong is the point. Mali's command stream
+encoding is the one part of this with no reference capture to check against, so
+testing the ring with a real shader would confound two unknowns at once. If
+NOPs fault, the fault is about the ring, the cursors or the doorbell -- not
+about the encoding -- and `CS_FAULT` and `CS_FATAL` in the stream's output page
+say which. `CS_STATUS_CMD_PTR` is read alongside them, because where the
+firmware thinks the program counter is separates "never started" from "started
+and stopped somewhere".

@@ -5703,6 +5703,55 @@ stallion_mali_try_mcu (void)
 					          (replied[0] & 0x7u) == wantedState ?
 					          "the firmware has a queue" : "no acknowledge");
 					stallion_log_text (group);
+
+					/*
+					 * And then eight instructions, which are all zero.
+					 *
+					 * The ring was allocated from the reserved region
+					 * and zeroed, and opcode zero is NOP, so the first
+					 * sixty-four bytes of it are already eight NOPs.
+					 * Advancing the insert cursor to 0x40 asks the
+					 * command stream to run them.
+					 *
+					 * **Extract is the answer.** The firmware writes it
+					 * to say how far through the ring it has got, so
+					 * extract reaching 0x40 means the GPU fetched and
+					 * retired eight instructions -- the first work this
+					 * GPU has ever done. Extract staying at zero means
+					 * it did not, and CS_FAULT and CS_FATAL in the
+					 * stream's output page say why, which is the whole
+					 * reason for choosing instructions that cannot be
+					 * wrong: if NOPs fault, the fault is about the ring
+					 * and not about the encoding.
+					 *
+					 * CS_STATUS_CMD_PTR is read too -- where the
+					 * firmware thinks the program counter is, which
+					 * distinguishes "never started" from "started and
+					 * stopped somewhere".
+					 */
+					*(volatile uint32_t *)inserts = 0x40;
+					__asm__ volatile ("dsb sy" ::: "memory");
+
+					asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+					__asm__ volatile ("dsb sy" ::: "memory");
+					doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+					__asm__ volatile ("dsb sy" ::: "memory");
+					*(gMali + 0x80000 / 4) = 1;
+
+					unsigned ran = 0;
+					while (*(const volatile uint32_t *)extracts != 0x40 && ran < 50000) {
+						IODelay (10);
+						ran++;
+					}
+
+					snprintf (group, sizeof (group),
+					          "gpu: eight nops: insert 0x40, extract %#x after %u us, "
+					          "program counter %#x, fault %#x fatal %#x -- %s",
+					          *(const volatile uint32_t *)extracts, ran * 10,
+					          replied[0x40 / 4], replied[0x80 / 4], replied[0x84 / 4],
+					          *(const volatile uint32_t *)extracts == 0x40 ?
+					          "THE GPU RAN THEM" : "it did not run them");
+					stallion_log_text (group);
 				}
 			}
 		}
