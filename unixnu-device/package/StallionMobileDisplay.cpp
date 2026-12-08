@@ -6052,4 +6052,42 @@ stallion_mobile_display_publish (IOService *platform)
 	gDisplay = service;
 	service->registerService ();
 	stallion_log_text ("mobile display: registered");
+
+	/*
+	 * And what the runtime thinks this object is, which is the question the
+	 * registry count just raised.
+	 *
+	 *     mobile display: the registry holds 0 services matching IOMobileFramebuffer
+	 *     mobile display: the registry holds 0 services matching IOMobileFramebufferLegacy
+	 *     mobile display: the registry holds 1 services matching IOFramebuffer
+	 *
+	 * Zero, under both names, for a service that was attached, started and
+	 * registered a line earlier -- and the one IOFramebuffer is the boot
+	 * framebuffer, not ours. So the compositor cannot find this display, and
+	 * that alone accounts for every open it never made.
+	 *
+	 * Class matching goes through metaCast, which looks the name up in the
+	 * runtime's table of all classes and then compares metaclass pointers up
+	 * the chain. This driver builds the display by patching metaclasses by
+	 * hand, because the real ones came through unresolved -- so the class may
+	 * exist as an address while its *name* was never registered, and a
+	 * metaCast by name fails on an object that genuinely is of that class.
+	 *
+	 * These two lines tell those apart: what the object calls itself, and
+	 * whether it will cast to each name.
+	 */
+	{
+		const OSMetaClass *mine = service->getMetaClass ();
+		char line[220];
+
+		snprintf (line, sizeof (line),
+		          "mobile display: this object calls itself %s and casts: "
+		          "IOMobileFramebuffer %s, legacy %s, IOFramebuffer %s, IOService %s",
+		          mine != nullptr ? mine->getClassName () : "nothing",
+		          service->metaCast ("IOMobileFramebuffer") != nullptr ? "yes" : "no",
+		          service->metaCast ("IOMobileFramebufferLegacy") != nullptr ? "yes" : "no",
+		          service->metaCast ("IOFramebuffer") != nullptr ? "yes" : "no",
+		          service->metaCast ("IOService") != nullptr ? "yes" : "no");
+		stallion_log_text (line);
+	}
 }

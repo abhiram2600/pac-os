@@ -3097,3 +3097,49 @@ If `IOMobileFramebuffer` finds nothing while the legacy class is present, that
 is the entire explanation and the fix is to publish under the name that is
 looked for. If all three find it, the compositor is stopping for some other
 reason and this is eliminated for the price of three log lines.
+
+## The display is not in the registry, under either of its names
+
+    mobile display: the registry holds 0 services matching IOMobileFramebuffer
+    mobile display: the registry holds 0 services matching IOMobileFramebufferLegacy
+    mobile display: the registry holds 1 services matching IOFramebuffer
+
+**Zero. Under both names.** For a service that was attached to its nub,
+started, and `registerService`'d one line earlier, and which reports a mode,
+the panel's own timing, a mapped scanout, a running frame clock and both power
+words set. And the single `IOFramebuffer` is the boot framebuffer -- the one
+`IOBootFramebuffer` took at startup -- not ours.
+
+So the compositor is not refusing to present, and it is not stalling on Metal,
+and it is not dropping swaps. **It cannot find the display.** That single fact
+accounts for every open it never made, every swap counter that stayed at zero,
+and 239 identical framebuffer samples across an hour. Every "the display is
+done and accepted" claim in this file rested on this driver's own success
+messages, and not one of them asked the only question that mattered: whether
+anything else can see it.
+
+Which is worth sitting with, because the pattern is the same one that cost a
+fortnight on the GPU. There, every register read back correctly while nothing
+reached memory. Here, every initialisation step reports success while nothing
+can match the service. In both cases the instrument was measuring our own
+intentions.
+
+Class matching goes through `metaCast`, which looks the class name up in the
+runtime's table of all classes and then compares metaclass pointers up the
+chain. **This driver builds the display by patching metaclasses by hand**,
+because the real ones came through unresolved -- the log says so plainly
+earlier in the same boot:
+
+    mobile display: IOMobileFramebuffer metaclass held 0xb6a0787008620cb0,
+                    now 0xa5d4e4f00861ffa8
+    mobile display: repaired 3 of 219 classes
+
+So the class plausibly exists as an address while its *name* was never
+registered with the runtime, and a `metaCast` by name then fails on an object
+that genuinely is of that class. If so, matching can never succeed no matter
+how correct the driver is, and the fix is registration rather than anything to
+do with displays.
+
+The next boot asks the object directly: what it calls itself, and whether it
+will cast to each of the four names. Two log lines, and they separate "the
+runtime does not know this name" from "this object is not that class".
