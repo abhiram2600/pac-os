@@ -5397,6 +5397,42 @@ stallion_mali_try_mcu (void)
 		 * from here: this driver never writes SHADER_PWRON, exactly as
 		 * the captured driver never does.
 		 */
+		/*
+		 * And a configuration update, which is what makes the firmware
+		 * read its trace buffer settings.
+		 *
+		 * The log has stayed empty through every boot that reached this
+		 * far, and the reason is sequence rather than anything broken:
+		 * the enable words are written into firmware memory before the
+		 * coprocessor starts, and the firmware only picks up its trace
+		 * configuration when asked to. `FIRMWARE_CONFIG_UPDATE` is bit
+		 * 9, and it is the request `kbase_csf_firmware_cfg` uses for
+		 * exactly this.
+		 *
+		 * Worth doing before anything larger, because the firmware's own
+		 * log is the instrument every later step would otherwise be
+		 * working without -- and this project has already spent a
+		 * fortnight reasoning from the outside of a black box.
+		 */
+		const uint32_t configAsked = (acknowledge[0] ^ 0x200u) & 0x200u;
+
+		request[0] = (request[0] & ~0x200u) | configAsked;
+		__asm__ volatile ("dsb sy" ::: "memory");
+		*(gMali + 0x80000 / 4) = 1;
+
+		unsigned settling = 0;
+		while ((acknowledge[0] & 0x200u) != configAsked && settling < 20000) {
+			IODelay (10);
+			settling++;
+		}
+
+		snprintf (ping, sizeof (ping),
+		          "gpu: the configuration update asked %#x and answered %#x after %u us -- %s",
+		          configAsked, acknowledge[0] & 0x200u, settling * 10,
+		          (acknowledge[0] & 0x200u) == configAsked ?
+		          "the firmware reread its settings" : "no acknowledge");
+		stallion_log_text (ping);
+
 		for (unsigned round = 0; round < 10; round++) {
 			const uint64_t ready = stallion_mali_read64 (0x140);
 

@@ -3736,3 +3736,36 @@ milliseconds. That says whether the firmware has actually powered its cores
 up, which is the difference between a firmware that accepted a mask and a GPU
 that is fully awake. The cores are the firmware's to manage from here -- this
 driver never writes `SHADER_PWRON`, exactly as the captured driver never does.
+
+## The cores stay off, and that is the firmware doing its job
+
+    gpu: after 9 ms the cores ready are 0 of 0x1110055, tilers 0x1, level 2 0
+
+Read after the acknowledge this time, so it is a real reading rather than the
+stale one. And it is **not** a failure: under CSF the firmware owns core power
+and brings cores up when there is work for them. With nothing submitted there
+is nothing to power them for, and the level 2 going to zero alongside is the
+same mechanism -- power management is the firmware's from the moment it starts,
+and it is managing.
+
+So the bring-up is finished in the sense that mattered: the GPU is initialised,
+the firmware is running and responsive, it holds its core mask, and it is idle
+because it has been given nothing to do. What comes next is work -- a command
+stream group bound to a queue with a ring buffer -- and that is the road to
+Metal rather than another hunt for a missing register.
+
+## The firmware's log first, because everything after it needs eyes
+
+One small thing before anything larger. The log has been empty on every boot
+that got this far, and the reason is sequence rather than breakage: the enable
+words are written into firmware memory before the coprocessor starts, and the
+firmware only reads its trace configuration when asked. That request is
+`FIRMWARE_CONFIG_UPDATE`, bit 9, which is what `kbase_csf_firmware_cfg` uses
+for exactly this.
+
+It is worth one boot ahead of the bigger work, because the firmware's own log
+is the instrument every later step would otherwise go without -- and this
+project has already spent a fortnight reasoning from the outside of a black
+box, with four separate instruments turning out to be measuring the wrong thing
+or measuring at the wrong moment. A firmware that can be asked what it thinks
+is worth more than another inference.
