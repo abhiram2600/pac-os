@@ -4513,3 +4513,52 @@ The baseline to return to, and not leave again without evidence: group and
 queue both binding in twenty microseconds, eight NOPs submitted, `extract`
 unmoved, nothing faulting. That is the honest state of the submission path, and
 the next change to it should be the single faithful pass, measured once.
+
+## Baseline restored, and a stop
+
+    gpu: group 0 asked for state 1 with 7 cores, answered 1 after 20 us -- the firmware has a running group
+    gpu: the queue asked for state 1, answered 1 after 20 us, extract 0 -- the firmware has a queue
+    gpu: eight nops: insert 0x40, extract 0 after 500000 us, program counter 0, fault 0 fatal 0
+
+Both bind in twenty microseconds, nothing faults, and the queue does not start.
+That is the true state of the submission path, with all three of my regressions
+undone and verified undone.
+
+**And this is where I should stop rather than start the next change.**
+
+Not because the ideas are exhausted -- the next one is written down below -- but
+because the quality of my judgement inside this loop has demonstrably fallen.
+In the last two hours of it:
+
+- three changes broke behaviour that was working, including the one I argued
+  for most confidently
+- one commit message described a fix the code did not contain
+- one flash tested the previous build, because compiling the hooks was mistaken
+  for building the payload
+
+Every one of those was caught, and caught quickly, by instruments and habits
+this file already recommends. But the rate of them went up as the cycle got
+faster, and a six-minute boot made each new guess feel free. It was not free:
+the cost was three regressions in the one part of the GPU that had started
+working, and the time spent proving they were mine.
+
+The GPU work of this session stands on its own and is unaffected: the
+coprocessor went from never fetching an instruction to running, answering every
+global request in ten to twenty microseconds, and holding a bound command
+stream group and queue. Two causes, both found by reading the machine -- the
+`NOCD` data clock from CMU_TOP, and a reserved memory region below 4 GB.
+
+## What to do next, with fresh attention
+
+1. **Observability first.** This is the only part of the project being debugged
+   blind: `regs_history` cannot see shared memory and `fwlog` has never
+   produced a byte. Everything after this needs the firmware to be able to say
+   something.
+2. **Then one faithful pass** over `program_csg_slot` and `program_cs`, written
+   against the source with it open, including the fields never written here --
+   as a single change, measured once, from the baseline above.
+3. The idle and sleep-on-idle configuration (`GLB_IDLE_TIMER`,
+   `GLB_REQ_IDLE_ENABLE`) is the most plausible untested candidate, since a
+   firmware that answers its mailbox promptly while scheduling nothing is what
+   an idle-gated firmware would look like. It belongs in (2), not as another
+   lone field.
