@@ -5383,6 +5383,36 @@ stallion_mali_try_mcu (void)
 		          (acknowledge[0] & 0x4u) == askedFor ?
 		          "the firmware has its cores" : "no acknowledge");
 		stallion_log_text (ping);
+
+		/*
+		 * And what the cores are doing now, which is the one reading
+		 * that says whether the allocation meant anything.
+		 *
+		 * The earlier line -- "shaders present 0x1110055 ready 0" -- is
+		 * printed long before the request, so it has never been evidence
+		 * about it. Read after the acknowledge, SHADER_READY says whether
+		 * the firmware has actually powered its cores up, which is the
+		 * difference between a firmware that accepted a mask and a GPU
+		 * that is fully awake. The cores are the firmware's to manage
+		 * from here: this driver never writes SHADER_PWRON, exactly as
+		 * the captured driver never does.
+		 */
+		for (unsigned round = 0; round < 10; round++) {
+			const uint64_t ready = stallion_mali_read64 (0x140);
+
+			if (ready != 0 || round == 9) {
+				snprintf (ping, sizeof (ping),
+				          "gpu: after %u ms the cores ready are %#llx of %#llx, "
+				          "tilers %#llx, level 2 %#llx",
+				          round, (unsigned long long)ready,
+				          (unsigned long long)cores,
+				          (unsigned long long)stallion_mali_read64 (0x150),
+				          (unsigned long long)stallion_mali_read64 (0x130));
+				stallion_log_text (ping);
+				break;
+			}
+			IODelay (1000);
+		}
 	}
 
 	{

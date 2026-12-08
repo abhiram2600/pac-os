@@ -3696,3 +3696,43 @@ request, one acknowledge, and the cores are available to the firmware.
 
 That is the last thing standing between a running firmware and a firmware that
 can be given work, which is where Metal begins.
+
+# THE FIRMWARE HAS ITS CORES
+
+    gpu: the ping asked for 0x100, the firmware answered 0x100 after 10 us -- it is talking
+    gpu: the cores offered were 0x1110055, allocation asked 0x4 and answered 0x4
+         after 10 us -- the firmware has its cores
+
+Two real global requests, both acknowledged in ten microseconds. The mask is
+the hardware's own `SHADER_PRESENT`, so nothing about it was invented, and the
+firmware took it.
+
+Where this leaves the GPU, every line of it measured on this boot:
+
+| what | state |
+| --- | --- |
+| power domains | both up, through the secure monitor |
+| loops | both locked, 150 MHz |
+| data clock | `NOCD` selected from CMU_TOP -- reads reach memory |
+| firmware | loaded below 4 GB, seven sections mapped, contents verified |
+| coprocessor | running from its own reset vector, pushing its own stack |
+| interface | `GLB_VERSION 0x2080000`, 85 words written by the firmware |
+| faults | none -- no translation, bus, or protection fault anywhere |
+| handshake | ping answered, allocation answered |
+| shader cores | offered `0x1110055` and accepted |
+
+## The one reading that is still stale
+
+    gpu: tilers present 0x1 ready 0x1, shaders present 0x1110055 ready 0
+
+That line is printed long before the allocation request, so it has never been
+evidence about it, and quoting it as "the cores are not ready" would be the
+same mistake as the registry count taken before `registerService` and the
+Q-channel dump read past its end. Three times now, and the shape is always
+identical: a number read at the wrong point in the sequence.
+
+So `SHADER_READY` is read again **after** the acknowledge, polled for ten
+milliseconds. That says whether the firmware has actually powered its cores
+up, which is the difference between a firmware that accepted a mask and a GPU
+that is fully awake. The cores are the firmware's to manage from here -- this
+driver never writes `SHADER_PWRON`, exactly as the captured driver never does.
