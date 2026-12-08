@@ -6889,6 +6889,53 @@ stallion_mali_try_mcu (void)
 						stallion_log_text (lit);
 					}
 
+					/*
+					 * First with nothing in the ring, which separates
+					 * two questions that have been answered together.
+					 *
+					 * `CS_ACTIVE 0` says the firmware never started this
+					 * stream on the hardware. There are two reasons it
+					 * might not, and they need opposite fixes: either
+					 * activation itself is blocked, or activation works
+					 * and the firmware looked at the ring and declined
+					 * what it found.
+					 *
+					 * The ring's contents rest on the one assumption in
+					 * this whole path that came from a third-party note
+					 * rather than from the reference -- that a NOP in
+					 * this instruction set is a 64-bit zero. Rather than
+					 * try to confirm that, ring the doorbell once with
+					 * `insert` still at zero. An empty ring has no
+					 * contents to be wrong about, so if `CS_ACTIVE`
+					 * becomes 1 then activation works and the encoding is
+					 * the problem; if it stays 0, activation is blocked
+					 * and the encoding is irrelevant.
+					 */
+					{
+						volatile uint32_t *const ask = asks;
+
+						ask[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						*(gMali + 0x80000 / 4) = 1;
+
+						unsigned settle = 0;
+						while (*(const volatile uint32_t *)(extracts + 8) == 0 &&
+						       settle < 10000) {
+							IODelay (10);
+							settle++;
+						}
+
+						char empty[200];
+						snprintf (empty, sizeof (empty),
+						          "gpu: with an empty ring, CS_ACTIVE %#x after %u us, "
+						          "endpoints now %#x",
+						          *(const volatile uint32_t *)(extracts + 8),
+						          settle * 10, answers[0x10 / 4]);
+						stallion_log_text (empty);
+					}
+
 					*(volatile uint32_t *)inserts = 0x40;
 					__asm__ volatile ("dsb sy" ::: "memory");
 

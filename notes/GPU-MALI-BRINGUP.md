@@ -6810,3 +6810,42 @@ hardware and the ring or its contents are what is wrong -- which would put the
 NOP encoding, the one assumption in this whole path that came from a third-party
 note rather than from the reference, back in scope.
 
+
+## CS_ACTIVE is zero: the firmware never starts the stream
+
+    gpu: the cursors hold insert 0x40 extract-init 0, extract 0, CS_ACTIVE 0
+
+Three words, and the important one is new. `insert` really is `0x40` as a full
+64-bit value, `extract_init` and `extract` really are zero, so the cursors are
+exactly as the reference initialises them. And **`CS_ACTIVE` is 0** -- the
+firmware's own statement that it has not started this stream on the hardware.
+That is the first direct answer about the firmware's intent rather than another
+inference from `extract` not moving.
+
+`CSG_EP_REQ`'s offsets were checked rather than assumed while looking: `0x0034`
+and `0x0038`, with `CSG_EP_REQ_LO_64B_ALIGNED 0x0038` only for arch 14.8.4 and
+later. This part is 11.8.10, so the pair this driver writes is right.
+
+One thing I will **not** claim: the group output page's
+`CSG_STATUS_EP_CURRENT` (output `0x10`) reads 0 in every dump, and it is
+tempting to call that the smoking gun -- the firmware allocating no endpoints
+to a group we asked for seven. But `EP_CURRENT` is the *current* allocation, and
+a group with nothing executing having none allocated is exactly what a sane
+firmware would report. It is consistent with the symptom, not evidence of its
+cause, and this file has enough entries where that distinction was missed.
+
+So the next boot separates the two reasons activation might not happen, and it
+does so without resolving any encoding question. **The doorbell is rung once
+with `insert` still at zero**, before anything is put in the ring. An empty ring
+has no contents to be wrong about:
+
+- `CS_ACTIVE` becomes 1 -- activation works, the firmware starts an empty
+  stream, and what it declines is the *contents*. That puts the NOP encoding
+  squarely in scope: it is the one assumption in this entire path taken from a
+  third-party note rather than from the reference driver.
+- `CS_ACTIVE` stays 0 -- activation itself is blocked, the ring's contents are
+  irrelevant, and the encoding question can be set aside entirely.
+
+Either way one of the two halves of the problem disappears, which is better
+value than another field comparison now that the field comparison is exhausted.
+
