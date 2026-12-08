@@ -156,13 +156,42 @@ libkern, which is what `allocClassWithName` needs**; and a `dispmgr`
 `AppleARMIODevice` nub below the platform, which its personality matches
 (`IOProviderClass AppleARMIODevice`, `IONameMatch dispmgr`).
 
-**Still no picture, as expected.** The manager pairs `IOMobileFramebufferShim`
-with `IOAVDisplayConnection` and there are no shims. `IOMobileFramebufferShim`
-has **no personality anywhere**, and its owner is
-`com.apple.driver.AppleMobileDispT605X-DCP` -- Apple's display coprocessor
-driver -- so prelinking it would pull in a stack that expects hardware this
-phone lacks. An older driver comment claiming the shim matches `disp0,t605x`
-nubs is **wrong**: that string appears once in the kernel, in our own driver.
+**Still no picture, and the reason is now named.** The manager's `start` is four
+calls long: setup, `match_shims`, `match_disp_con_mngr`, return. Those register
+matching notifications for exactly two class names (spelled out in their own
+error strings) and then it waits:
+
+    IOMobileFramebufferShim        IOAVDisplayConnectionManager
+
+**Both are blocked, and not by anything we can patch.**
+
+- The shim's kext (`AppleMobileDispT605X-DCP`) prelinks and hand-loads fine --
+  one stubbed `AppleFirmwareKit` symbol, harmless, keep it. But **allocating a
+  shim panics**: `UnifiedPipeline2::read_edt_string` via
+  `IOMFB::UPPipeAP_H17GSCD::pipe_is_dispext`, dereferencing a kext global that
+  is `0`. **A loaded kext is not a started one** -- loading registers classes
+  (which is what makes `AppleDisplayManager` work) but its *globals* are only
+  set when the driver actually starts, and nothing here matches it. The shim is
+  a front end on Apple's display pipeline, which assumes its own coprocessor
+  driver is running. `prepare_at` on its metaclass did not help. Gated off
+  behind `fbshim=1`; do not re-enable without a new idea.
+- `IOAVDisplayConnectionManager` enrols and reports `already known`, and
+  `allocClassWithName` still returns null -- its metaclass cannot build an
+  instance, and `prepare` on it changed nothing. (`repaired 3 of 219 classes`
+  is the shape of this.)
+
+This very likely explains ForSheng too: `WindowServer exec` reached, `Display
+on` never, diagnostic text still on screen.
+
+**`NativeLegacyDisplay.cpp` is not the easy fallback it looks like.** Its
+component spec says `os_abi = ["ipados-17.7.11-21H461", "ipados-27.0.1-24A446"]`
+and `verified_devices = ["sheng"]` -- neither is macOS 27.3 or stallion -- it is
+`build_stage = "embedded"` with `build = []` so it needs a
+`[kernel] embedded_components` mapping, and `build-arm-driver.py` passes it
+`-I <out>` for a generated ABI header that must match this kernelcache's
+483-slot `IOMobileFramebufferLegacy` (the checker's reference shape is 358).
+And it subclasses `IOMobileFramebufferLegacy`, which this driver already
+hand-builds and registers -- WindowServer still never opens it.
 
 *The accelerator is not the blocker.* Metal builds a device (selectors 2, 0, 5
 answered with zeros) and aborts past construction, because `s_get_device_info`
