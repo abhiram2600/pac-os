@@ -5844,6 +5844,45 @@ stallion_mali_try_mcu (void)
 					 * the descriptor layout and the stream stride: when
 					 * the next step is a guess, read instead.
 					 */
+					/*
+					 * The doorbell handshake, end to end.
+					 *
+					 * The status pages said the important thing: the
+					 * group acknowledged START and the stream
+					 * acknowledged START, so both state handshakes
+					 * work -- and **CSG_DB_ACK stayed zero** while
+					 * CSG_DB_REQ was toggled to one. The firmware never
+					 * acknowledged the stream's doorbell, which is
+					 * exactly why it never read the insert cursor.
+					 *
+					 * So the break is in the doorbell chain rather than
+					 * in any configuration field, which is where four
+					 * boots of field-fixing were aimed. The chain has
+					 * three links and only the middle one has been
+					 * looked at: the stream's bit in CSG_DB_REQ against
+					 * CSG_DB_ACK, the group's bit in GLB_DB_REQ against
+					 * GLB_DB_ACK, and the hardware doorbell itself.
+					 *
+					 * Printing all three says which link is open. If
+					 * GLB_DB_ACK is also zero then the firmware is not
+					 * seeing the global doorbell at all, which is a far
+					 * simpler problem than anything at group level --
+					 * and would also explain why every *global* request
+					 * has worked, since those are acknowledged through
+					 * GLB_ACK rather than through a doorbell.
+					 */
+					{
+						char links[220];
+
+						snprintf (links, sizeof (links),
+						          "gpu: doorbells -- global req %#x ack %#x, "
+						          "group req %#x ack %#x, insert %#x",
+						          doorbells[0x08 / 4], rung[0x08 / 4],
+						          asks[0x08 / 4], answers[0x08 / 4],
+						          *(const volatile uint32_t *)inserts);
+						stallion_log_text (links);
+					}
+
 					for (unsigned part = 0; part < 0xa0; part += 32) {
 						char row[220];
 						int wrote = snprintf (row, sizeof (row),

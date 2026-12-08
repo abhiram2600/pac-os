@@ -4164,3 +4164,39 @@ The firmware keeps status in the output pages it was handed -- the group's at
 `0x7000`, the stream's at `0x7200` -- and nothing has ever read them. Whatever
 it believes about this group and this queue is written there. This boot prints
 both.
+
+## The status pages name the break, and it is the doorbell
+
+    gpu: group 0 answers 0:  00000001 00000000 00000000 00000001 ...
+    gpu: stream 0 answers 0: 00000001 00000000 00000000 00000000 ...
+    gpu: stream 0 answers 0x40: 00000000 ...   (program counter)
+    gpu: stream 0 answers 0x80: 00000000 ...   (fault, fatal)
+
+Reading them was worth more than the four boots of field-fixing before it:
+
+- `CSG_ACK` is **1**: the group accepted START
+- `CS_ACK` is **1**: the stream accepted START
+- the program counter is zero and both fault words are zero: it never began,
+  and never objected
+- and **`CSG_DB_ACK` at `0x08` is zero**, while `CSG_DB_REQ` was toggled to one
+
+**That is the break.** Both state handshakes work. The firmware never
+acknowledged the stream's doorbell, so it never looked at the insert cursor,
+so there was never anything to run. Four boots were spent adjusting fields
+that were already correct, when the thing that had never been read was
+sitting one word away from the thing that had.
+
+It also explains the shape of every result so far. Every *global* request --
+ping, allocation, configuration update, both timers -- was acknowledged in ten
+microseconds, because those are answered through `GLB_ACK`. Everything routed
+through a **doorbell** has silently done nothing. The two mechanisms were never
+distinguished, and the working half masked the broken one.
+
+So this boot prints the chain end to end: the stream's bit in `CSG_DB_REQ`
+against `CSG_DB_ACK`, the group's bit in `GLB_DB_REQ` against `GLB_DB_ACK`, and
+the insert cursor as the firmware would find it. Three links, one of them
+open, and only the middle one has ever been looked at.
+
+If `GLB_DB_ACK` is zero too, the firmware is not seeing the global doorbell at
+all -- which is a much simpler problem than anything at group level, and one
+the register side can be checked against.
