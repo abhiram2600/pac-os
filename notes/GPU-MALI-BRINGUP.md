@@ -5642,3 +5642,43 @@ unreachable on this board from the start.
 derived from the array, which is why adding three names did not silently do
 nothing.)
 
+
+## The nubs do answer to their names -- retracting the previous section's guess
+
+The previous section proposed that our hand-built nubs might not answer to
+their own names, and said that would explain the missing shim and the missing
+display manager together. **It is wrong.** The counts, steady from 240 s to the
+end of the boot:
+
+    the registry holds 1 matching IOMobileFramebuffer
+    the registry holds 1 matching IOMobileFramebufferLegacy
+    the registry holds 0 matching AppleDisplayManager
+    the registry holds 0 matching IOMobileFramebufferShim
+    the registry holds 3 matching AppleARMIODevice
+    the registry holds 1 named dispmgr
+    the registry holds 1 named disp0,t605x
+
+`nameMatching` finds both nubs. `serviceMatching` finds three
+`AppleARMIODevice`s. So the name match works, the provider class is exactly what
+the personality demands, both are in the registry for minutes -- and neither
+driver is ever instantiated.
+
+That is worth stating as a positive result rather than a failure: **the nubs
+this driver hand-builds are indistinguishable from real ones as far as IOKit's
+matching is concerned.** `build()` produces something that answers property
+queries, reports its class, and satisfies `matchPropertyTable`. Nothing about
+the hand-building is the problem.
+
+Which leaves exactly one place for the personality to be missing from: the
+catalogue. `IOService::doServiceMatch` asks `gIOCatalogue->findDrivers(service,
+&generation)` for the candidate set when a service registers, and this boot
+asks the same question about the `dispmgr` nub directly, right after it
+registers, logging the count and each candidate's `IOClass`.
+
+There is no inference left in it. An empty set means the personality is not in
+the catalogue, and `kext: ... load answered 0` is a load that did not publish
+its personalities -- which would also explain `IOMobileFramebufferShim`, whose
+kext has been loaded that way for weeks. A non-empty set means candidates were
+offered and rejected, and names which, which is a different problem with a
+different fix.
+

@@ -43,6 +43,7 @@
 #include <pexpert/pexpert.h>
 #include <IOKit/IOPlatformExpert.h>
 #include <IOKit/IOUserClient.h>
+#include <IOKit/IOCatalogue.h>
 #include <libkern/c++/OSMetaClass.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
@@ -7265,6 +7266,51 @@ stallion_mobile_display_publish (IOService *platform)
 		} else {
 			manager->registerService ();
 			stallion_log_text ("mobile display: a dispmgr nub stands below the platform");
+
+			/*
+			 * And whether the catalogue has anything to offer it.
+			 *
+			 * Measured, in this order, and all of it true at once:
+			 * the kext answers zero to a hand load, the nub stands
+			 * below the platform, `1 named dispmgr` says the nub
+			 * answers to its own name, `3 matching
+			 * AppleARMIODevice` says it is the class the
+			 * personality demands -- and `0 matching
+			 * AppleDisplayManager` for the whole boot.
+			 *
+			 * So name matching works and the provider class is
+			 * right, which leaves one place for the personality to
+			 * be missing from: the catalogue. `findDrivers` is the
+			 * same call `IOService::doServiceMatch` makes when a
+			 * service registers, so asking it directly about this
+			 * nub answers the question without inference -- an
+			 * empty set means nothing was ever a candidate, and a
+			 * non-empty one names what was tried and failed.
+			 */
+			SInt32 generation = 0;
+			OSOrderedSet *offered = gIOCatalogue != nullptr ?
+				gIOCatalogue->findDrivers (manager, &generation) : nullptr;
+			char line[220];
+
+			snprintf (line, sizeof (line),
+			          "mobile display: the catalogue offers the dispmgr nub %u drivers",
+			          offered != nullptr ? offered->getCount () : 0);
+			stallion_log_text (line);
+
+			if (offered != nullptr) {
+				for (unsigned at = 0; at < offered->getCount () && at < 8; at++) {
+					OSDictionary *one = OSDynamicCast (OSDictionary,
+					                                   offered->getObject (at));
+					OSString *who = one != nullptr ?
+						OSDynamicCast (OSString, one->getObject ("IOClass")) : nullptr;
+
+					snprintf (line, sizeof (line),
+					          "mobile display:   candidate %u is %s", at,
+					          who != nullptr ? who->getCStringNoCopy () : "unnamed");
+					stallion_log_text (line);
+				}
+				offered->release ();
+			}
 		}
 	}
 
