@@ -3387,3 +3387,28 @@ function. So every zeroing that lands on either uncached pool now goes through
 mapping to nothing that might optimise. `memcpy` into the same pools is left
 alone -- it has always worked, because ordinary loads and stores are permitted
 and it is only the cache maintenance that is not.
+
+## And then a null pool, from two of my own changes meeting
+
+    panic: Kernel data abort at pc 0xfffffff00c25d808
+      x0: 0x0000000000000000   x10: 0x00000000fb600000
+
+`x0` is zero and `x10` holds the reserved region's base, so this is our code
+dereferencing nothing. The cause is two earlier changes meeting badly:
+
+- the per-page lookup, added when contiguity was in doubt, asks the
+  **allocator's descriptor** for each page's physical address
+- the reserved low region has no descriptor. It is a fixed physical range
+  mapped by address, so `gTableMemory` and `gRegionMemory` are both null on
+  that path
+
+and `getPhysicalSegment` on a null pool is a write to zero. In the reserved
+region, base plus offset is not a guess but the definition, so the lookup now
+returns exactly that when there is no pool to ask.
+
+Three self-inflicted boots in a row -- the dump past the end of the
+Q-channels, `bzero` on Device memory, and now this. Each one cost six minutes
+rather than an hour, which is the only reason it is tolerable, and each was
+found from the panic's own registers rather than by guessing. But the pattern
+is worth naming: every one came from adding an instrument or a path without
+checking what the *other* paths through the same code now do.

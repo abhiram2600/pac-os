@@ -3189,8 +3189,20 @@ stallion_low_bank_page (void)
  * what the descriptor says.
  */
 static uint64_t
-stallion_page_physical (IOBufferMemoryDescriptor *pool, uint64_t at)
+stallion_page_physical (IOBufferMemoryDescriptor *pool, uint64_t base, uint64_t at)
 {
+	/*
+	 * The reserved low region has no descriptor to ask: it is a fixed
+	 * physical range mapped by address, so base plus offset is not a guess
+	 * there but the definition. Asking anyway is what panicked the boot --
+	 * getPhysicalSegment on a null pool, with x0 zero and our region's base
+	 * sitting in x10. The per-page lookup was added for the allocator's
+	 * pools and this path has none.
+	 */
+	if (pool == nullptr) {
+		return base + at;
+	}
+
 	IOByteCount length = 0;
 	const uint64_t where = pool->getPhysicalSegment ((IOByteCount)at, &length, 0);
 
@@ -3276,7 +3288,7 @@ stallion_table_new (uint64_t *physical)
 
 	uint64_t *table = (uint64_t *)(gTables + gTablesUsed * kMaliPageBytes);
 
-	*physical = stallion_page_physical (gTableMemory,
+	*physical = stallion_page_physical (gTableMemory, gTablesPhysical,
 	                                    (uint64_t)gTablesUsed * kMaliPageBytes);
 	if (*physical == 0) {
 		stallion_log_text ("gpu: a table page has no physical address");
@@ -3440,7 +3452,7 @@ stallion_tables_begin (unsigned pages)
 
 		for (unsigned which = 0; which < pages; which++) {
 			const uint64_t asked = stallion_page_physical (
-				gTableMemory, (uint64_t)which * kMaliPageBytes);
+				gTableMemory, gTablesPhysical, (uint64_t)which * kMaliPageBytes);
 			const uint64_t guessed = gTablesPhysical + (uint64_t)which * kMaliPageBytes;
 
 			if (asked != guessed) {
@@ -4421,6 +4433,7 @@ stallion_firmware_load (const uint8_t *image, uint64_t bytes)
 
 		for (uint64_t done = 0; done < span; done += kMaliPageBytes) {
 			const uint64_t page = stallion_page_physical (gRegionMemory,
+			                                              gRegionsPhysical,
 			                                              within + done);
 
 			if (page == 0) {
