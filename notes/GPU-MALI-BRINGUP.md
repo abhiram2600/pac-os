@@ -4845,3 +4845,50 @@ This project already has the machinery for that kind of generation:
 vtable, metaclass, slot count, pointer-authentication diversity -- for the
 classes `StallionMobileDisplay.cpp` builds by hand. The next step is to read
 what `NativeLegacyDisplay.cpp` needs from the header and emit it the same way.
+
+## Correcting the claim, and then attaching an actual display
+
+First the correction, because the previous section overstated it. **Our display
+does not publish "two properties".** It publishes `DisplayAttributes` with
+chromaticity, a white point, product attributes, continuous-frequency support
+and the native format; `Transport`; `ColorElements`; `TimingElements`; source
+and scaling limits; and `IOMFBUUID`. That is most of the shared driver's set,
+and saying otherwise was careless with the one thing this file is for.
+
+What is actually missing is narrower and sharper:
+
+| property | shared driver | ours |
+| --- | --- | --- |
+| `IOMFBUUID` | yes | **yes** |
+| `DisplayAttributes`, `Transport`, `ColorElements`, `TimingElements` | yes | **yes** |
+| `NativeDisplayEDID` | yes | **no** |
+| an attached `IODisplay` child with `IODisplayEDID` | yes | **no** |
+| `IOMFBNumLayers` | yes | no |
+
+So there is **no EDID anywhere, and no display object** -- which is precisely
+what the first line of every boot has been saying:
+
+    display: IODisplayConnect is not in the registry
+
+A framebuffer with good properties is still not a display. The graphics stack
+wants something it can read an EDID from.
+
+## Ported, not invented
+
+`stallion_display_edid` builds the 256-byte block with the shared driver's own
+layout -- the header, the manufacturer and product words, EDID 1.4, the sRGB
+chromaticity bytes, the reduced-blanking detailed timing derived from the mode,
+the product-name descriptor, the dummy descriptors and both checksums -- with
+this panel's width, height and physical size substituted.
+
+`stallion_display_attach` publishes it as `NativeDisplayEDID` and starts a
+thread that loads `IOGraphicsFamily`, allocates an `IODisplay`, sets
+`IODisplayEDID` with the vendor and product identifiers read back out of the
+EDID bytes, attaches it to the framebuffer and registers it. On its own thread
+for the reason theirs is: loading a kext from a driver's start path can
+deadlock.
+
+Compiles. It also needed moving once -- the panel dimension constants are
+declared at line 1442 and the new code had been placed at 305, which is the
+fifth time in this project that something has been written above the thing it
+uses.

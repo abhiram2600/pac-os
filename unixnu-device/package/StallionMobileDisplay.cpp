@@ -278,6 +278,8 @@ static PE_Video gVideo;
 
 static uint8_t *gScanout;
 
+
+
 /*
  * The reserved region below 4 GB, and the two pools carved out of it.
  *
@@ -1440,6 +1442,138 @@ static constexpr size_t kDisplayWidthField = 0x21b0, kDisplayHeightField = 0x21b
 static constexpr uint32_t kRefreshHz = 60;
 static constexpr uint32_t kColorID = 100, kTimingID = 1000;
 static constexpr uint32_t kPanelWidthMM = 70, kPanelHeightMM = 155;
+
+extern "C" OSReturn OSKextLoadKextWithIdentifier (const char *);
+
+/*
+ * A 256-byte EDID for this panel, ported from the shared display driver.
+ *
+ * Nothing here is invented: the block layout, the sRGB chromaticity bytes, the
+ * reduced-blanking derivation and the two checksums are the shared driver's,
+ * with this board's width, height and physical size substituted. An EDID is
+ * what turns a framebuffer into something the graphics stack will treat as a
+ * display.
+ */
+static void
+stallion_display_edid (uint8_t *edid, uint32_t width, uint32_t height)
+{
+	static const uint8_t header[8] = { 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00 };
+	static const uint8_t srgb[10] = { 0xee, 0x91, 0xa3, 0x54, 0x4c, 0x99, 0x26, 0x0f, 0x50, 0x54 };
+	static const uint8_t name[18] = { 0, 0, 0, 0xfc, 0, 'P', 'A', 'C', '-', 'O', 'S',
+	                                  '\n', ' ', ' ', ' ', ' ', ' ', ' ' };
+
+	memcpy (edid, header, 8);
+	edid[8] = 0x55; edid[9] = 0xd8;              // manufacturer, as the attributes' ManufacturerID
+	edid[10] = 0x01;                             // product 1
+	edid[17] = 2026 - 1990; edid[18] = 1; edid[19] = 4;   // EDID 1.4
+	edid[20] = 0xa0;                             // digital, eight bits per colour
+	edid[21] = (uint8_t)((kPanelWidthMM + 5) / 10);
+	edid[22] = (uint8_t)((kPanelHeightMM + 5) / 10);
+	edid[23] = 120;                              // gamma 2.2
+	edid[24] = 0x02;                             // RGB 4:4:4, preferred timing is the native mode
+	memcpy (edid + 25, srgb, 10);
+	for (unsigned at = 38; at < 54; at++) {
+		edid[at] = 0x01;                     // no standard timings
+	}
+
+	const uint32_t hBlank = 160, vBlank = 23, hFront = 48, hSync = 32, vFront = 3, vSync = 6;
+	uint64_t clock = (uint64_t)(width + hBlank) * (height + vBlank) * 60 / 10000;
+
+	if (clock > 0xffff) {
+		clock = 0xffff;
+	}
+
+	uint8_t *d = edid + 54;
+	d[0] = (uint8_t)clock; d[1] = (uint8_t)(clock >> 8);
+	d[2] = (uint8_t)width; d[3] = (uint8_t)hBlank;
+	d[4] = (uint8_t)(((width >> 8) & 0xf) << 4 | ((hBlank >> 8) & 0xf));
+	d[5] = (uint8_t)height; d[6] = (uint8_t)vBlank;
+	d[7] = (uint8_t)(((height >> 8) & 0xf) << 4 | ((vBlank >> 8) & 0xf));
+	d[8] = (uint8_t)hFront; d[9] = (uint8_t)hSync;
+	d[10] = (uint8_t)((vFront & 0xf) << 4 | (vSync & 0xf));
+	d[12] = (uint8_t)kPanelWidthMM; d[13] = (uint8_t)kPanelHeightMM;
+	d[17] = 0x1a;                                // digital separate sync, reduced blanking
+
+	memcpy (edid + 72, name, 18);
+	for (unsigned at = 90; at < 126; at += 18) {
+		edid[at + 3] = 0x10;                 // dummy descriptors
+	}
+
+	for (unsigned block = 0; block < 2; block++) {
+		unsigned total = 0;
+
+		for (unsigned at = 0; at < 127; at++) {
+			total += edid[block * 128 + at];
+		}
+		edid[block * 128 + 127] = (uint8_t)(0x100 - (total & 0xff));
+	}
+}
+
+static void
+stallion_display_attached (void *context, wait_result_t)
+{
+	IOService *display = (IOService *)context;
+	OSData *edid = display != nullptr ?
+		OSDynamicCast (OSData, display->getProperty ("NativeDisplayEDID")) : nullptr;
+	const OSReturn loaded = OSKextLoadKextWithIdentifier ("com.apple.iokit.IOGraphicsFamily");
+	OSObject *object = OSMetaClass::allocClassWithName ("IODisplay");
+	IOService *child = OSDynamicCast (IOService, object);
+	bool attached = false;
+
+	if (child != nullptr && edid != nullptr && child->init ()) {
+		const uint8_t *bytes = (const uint8_t *)edid->getBytesNoCopy ();
+
+		child->setProperty ("IODisplayEDID", edid);
+		child->setProperty ("DisplayVendorID",
+		                    (unsigned long long)(bytes[8] << 8 | bytes[9]), 32);
+		child->setProperty ("DisplayProductID",
+		                    (unsigned long long)(bytes[10] | bytes[11] << 8), 32);
+		child->setName ("StallionDisplay");
+		attached = child->attach (display);
+		if (attached) {
+			child->registerService ();
+		}
+	}
+
+	char line[200];
+	snprintf (line, sizeof (line),
+	          "mobile display: the display object is %s, IOGraphicsFamily answered %d",
+	          attached ? "attached" : "not attached", (int)loaded);
+	stallion_log_text (line);
+
+	OSSafeReleaseNULL (object);
+	if (display != nullptr) {
+		display->release ();
+	}
+	thread_terminate (current_thread ());
+}
+
+static void
+stallion_display_attach (IOService *display)
+{
+	uint8_t edid[256] = {};
+
+	stallion_display_edid (edid, (uint32_t)gVideo.v_width, (uint32_t)gVideo.v_height);
+
+	OSData *data = OSData::withBytes (edid, sizeof (edid));
+
+	if (data == nullptr) {
+		stallion_log_text ("mobile display: no memory for the display's EDID");
+		return;
+	}
+	display->setProperty ("NativeDisplayEDID", data);
+	data->release ();
+
+	display->retain ();
+
+	thread_t thread = nullptr;
+	if (kernel_thread_start (stallion_display_attached, display, &thread) == KERN_SUCCESS) {
+		thread_deallocate (thread);
+	} else {
+		display->release ();
+		stallion_log_text ("mobile display: the display object's thread would not start");
+	}
+}
 
 static bool
 append_number (OSDictionary *dictionary, const char *key, uint64_t value)
@@ -7193,6 +7327,33 @@ stallion_mobile_display_publish (IOService *platform)
 	gDisplay = service;
 	service->registerService ();
 	stallion_log_text ("mobile display: registered");
+
+	/*
+	 * And a display, which is the thing this driver has never had.
+	 *
+	 * The properties above are extensive -- attributes, transport, colour and
+	 * timing elements, chromaticity, a white point, source limits, a UUID --
+	 * and every boot has still begun with:
+	 *
+	 *     display: IODisplayConnect is not in the registry
+	 *
+	 * because none of that is a display. **WindowServer drives a display, not
+	 * a framebuffer**, and the shared driver this board never compiles
+	 * (`drivers/GopFramebuffer/NativeLegacyDisplay.cpp`, verified on sheng)
+	 * does the one thing missing here: it synthesises an EDID, publishes it,
+	 * then loads IOGraphicsFamily and attaches an `IODisplay` child carrying
+	 * `IODisplayEDID` and the vendor and product identifiers read out of it.
+	 *
+	 * That is ported rather than invented -- the byte layout below is theirs,
+	 * with this panel's own geometry and dot pitch -- and it explains every
+	 * measurement taken here: the service is registered and discoverable,
+	 * Apple's own IOMFB daemons open it, and the compositor, which wants a
+	 * display, ignores it and raises nothing.
+	 *
+	 * The attachment runs on its own thread because loading a kext from a
+	 * driver's start path can deadlock, which is why theirs does the same.
+	 */
+	stallion_display_attach (service);
 
 	/*
 	 * And what the runtime thinks this object is, which is the question the
