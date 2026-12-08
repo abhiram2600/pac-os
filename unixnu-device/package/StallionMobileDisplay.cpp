@@ -5630,7 +5630,56 @@ stallion_mali_try_mcu (void)
 				asks[0x44 / 4] = (uint32_t)(suspendAt >> 32);
 				asks[0x48 / 4] = (uint32_t)guardedAt;      // PROTM_SUSPEND_BUF
 				asks[0x4c / 4] = (uint32_t)(guardedAt >> 32);
-				asks[0x50 / 4] = 0;                        // CONFIG
+				/*
+				 * Address space **one**, not zero.
+				 *
+				 * `CSG_CONFIG` is the group's address space number, and
+				 * this driver wrote zero on the reasoning that AS0 is
+				 * the one it programmed. But zero is `MCU_AS_NR` -- the
+				 * coprocessor's own address space -- and the reference
+				 * driver treats it as reserved throughout, skipping it
+				 * whenever it walks context address spaces:
+				 *
+				 *     if (as == MCU_AS_NR)
+				 *             continue;
+				 *
+				 * and taking a group's number from `kctx->as_nr`, which
+				 * is never the firmware's. So the group was being asked
+				 * to run on the address space the firmware uses for
+				 * itself, which it is entitled to refuse -- silently,
+				 * which is what it did.
+				 *
+				 * AS1 is programmed with the same page tables as AS0, so
+				 * every address the group needs resolves exactly as
+				 * before; only the number the group is told changes.
+				 * The other six stay unmapped, as the capture leaves
+				 * them.
+				 */
+				{
+					const uint32_t at = 0x2400 + 1 * 0x40;
+
+					stallion_mali_write64 (at + 0x30, 0x42000006ULL);   // TRANSCFG
+					stallion_mali_write64 (at + 0x00, gTopTablePhysical);
+					stallion_mali_write64 (at + 0x08, kMaliMemAttr);
+					*(gMali + (at + 0x18) / 4) = 1;                     // UPDATE
+
+					unsigned settled = 0;
+					while ((*(gMali + (at + 0x28) / 4) & 1u) != 0 && settled < 1000) {
+						IODelay (10);
+						settled++;
+					}
+
+					char space[200];
+					snprintf (space, sizeof (space),
+					          "gpu: address space 1 holds transtab %#llx transcfg %#llx, "
+					          "settled in %u us",
+					          (unsigned long long)stallion_mali_read64 (at + 0x00),
+					          (unsigned long long)stallion_mali_read64 (at + 0x30),
+					          settled * 10);
+					stallion_log_text (space);
+				}
+
+				asks[0x50 / 4] = 1;                        // CONFIG: address space 1
 				__asm__ volatile ("dsb sy" ::: "memory");
 
 				const uint32_t state = (answers[0] & 0x7u) == 1u ? 0u : 1u;

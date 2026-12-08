@@ -4295,3 +4295,42 @@ which is the whole of what the status pages have been saying.
 So the ring gets its own attributes without the no-execute bit, and the data
 pages keep theirs. One bit, and the first thing in this project that was wrong
 because a value was reused rather than chosen.
+
+## The executable mapping was not it either, and the group was on the wrong address space
+
+    gpu: after the ring -- group req 0x1 ack 0x1, global req 0x1 ack 0x1, extract 0
+    gpu: eight nops: insert 0x40, extract 0, program counter 0, fault 0 fatal 0
+
+So the no-execute bit was not the cause. That is now the full list of things
+verified correct about this queue:
+
+- the ring's contents -- NOP really is a 64-bit zero
+- the ring's mapping -- now executable, and it changed nothing
+- the cursors -- insert reads `0x40`, the pages are adjacent as required
+- the doorbell -- one clean toggle, acknowledged at group and global level
+- both state handshakes -- `CSG_ACK` and `CS_ACK` each accept START
+- the group's fields -- checked against `program_csg_slot` for this arch
+
+**And one number was wrong for a reason none of that could show.**
+`CSG_CONFIG` is the group's address space number, and this driver wrote zero on
+the reasoning that AS0 is the address space it programmed. Zero is
+`MCU_AS_NR` -- the coprocessor's *own* address space. The reference driver
+treats it as reserved everywhere it walks address spaces:
+
+    if (as == MCU_AS_NR)
+            continue;
+
+and takes a group's number from `kctx->as_nr`, which is a context's and never
+the firmware's. So the group was being asked to run on the address space the
+firmware uses for itself, which it may refuse -- and refusing silently, with no
+fault and no program counter, is exactly the behaviour seen.
+
+This one is a different kind of mistake from the offsets and the reused
+attribute: not a misread of a structure, but a plausible-looking value chosen
+by local reasoning -- "we programmed AS0, so the group should use AS0" --
+without checking what the number means to the other side. The same shape as
+leaving the timers at zero because their values looked arbitrary.
+
+So AS1 is programmed with the same page tables as AS0, so every address the
+group needs resolves exactly as before, and only the number the group is told
+changes. The other six stay unmapped, as the capture leaves them.
