@@ -5444,9 +5444,38 @@ stallion_mali_try_mcu (void)
 		 * look like noise, and that is far better learned from a read
 		 * than from a write that lands somewhere unintended.
 		 */
+		/*
+		 * At 0x1000, which the first attempt got wrong.
+		 *
+		 * The groups were read at 0x40 from the interface base, on the
+		 * strength of STREAM_CONTROL_0 being 0x40 -- but that is the
+		 * offset of a stream inside a group. The groups themselves are
+		 * at **GROUP_CONTROL_0, 0x1000**, and 0x40 landed inside the
+		 * global block, so the eight orderly rows of zeros printed last
+		 * boot were global fields misread as group ones and meant
+		 * nothing at all.
+		 *
+		 * Which is the read-first discipline earning its keep on the
+		 * first try: a wrong base found by printing it, with nothing
+		 * written anywhere unintended. Also read GLB_GROUP_NUM and
+		 * GLB_GROUP_STRIDE straight from the interface rather than
+		 * trusting the earlier line, so the count and stride come from
+		 * the firmware too.
+		 */
+		{
+			const volatile uint32_t *global = (const volatile uint32_t *)(gShared + 0x2000);
+			char about[200];
+
+			snprintf (about, sizeof (about),
+			          "gpu: the interface declares %u groups of stride %#x, "
+			          "the first at 0x1000",
+			          global[0x10 / 4], global[0x14 / 4]);
+			stallion_log_text (about);
+		}
+
 		for (unsigned group = 0; group < 8; group++) {
-			const unsigned at = 0x2000 + 0x40 + group * 0xa0;
-			const unsigned answeredAt = 0x6000 + 0x40 + group * 0xa0;
+			const unsigned at = 0x2000 + 0x1000 + group * 0xa0;
+			const unsigned answeredAt = 0x6000 + 0x1000 + group * 0xa0;
 
 			if (at + 0xa0 > gSharedBytes || answeredAt + 0xa0 > gSharedBytes) {
 				break;

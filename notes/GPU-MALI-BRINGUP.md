@@ -3810,3 +3810,41 @@ read than from a write that lands somewhere unintended.
 Given how many of this project's wrong turns were a measurement taken at the
 wrong offset or the wrong moment, verifying the map before driving on it is the
 cheapest possible insurance.
+
+## The group base was wrong, and reading it first is why that cost nothing
+
+    gpu: group 1 asks 00000000 answers 00000000, compute 0000000000000000 ...
+    gpu: group 7 asks 00000000 answers 00000000, compute 0000000000000000 ...
+
+Eight orderly rows of zeros, which looked like exactly the "quiet and
+well-ordered" answer the read was meant to produce -- and meant nothing. The
+base was wrong:
+
+    #define GROUP_CONTROL_0  0x1000   /* CSG control and capabilities */
+    #define STREAM_CONTROL_0 0x0040   /* CS control and capabilities */
+
+`0x40` is where a **stream** sits inside a group. The **groups** are at
+`0x1000` from the interface base. So the read landed inside the global block,
+printed global fields as group requests and acknowledges, and the tidy zeros
+were the tidiness of the wrong place. Had the next step been a write at that
+offset, it would have gone into the global interface the firmware is actively
+using -- which is the one part of this GPU that is now working.
+
+So the discipline paid on its first use, and for the reason intended rather
+than by luck: a wrong map found by printing it, with nothing written anywhere
+unintended. That is three times now that reading before writing caught
+something -- the `0x8c000000` page that was in use, the Q-channels that were
+already requested, and now this -- against five self-inflicted panics from
+changes made without checking the other paths first.
+
+The corrected layout, from the register map rather than inference:
+
+    global input    gShared + 0x2000
+    global output   gShared + 0x6000
+    group g input   gShared + 0x2000 + 0x1000 + g * stride
+    group g output  gShared + 0x6000 + 0x1000 + g * stride
+    stream s        group + 0x40 + s * stream stride
+
+and this boot also reads `GLB_GROUP_NUM` at `0x10` and `GLB_GROUP_STRIDE` at
+`0x14` directly out of the interface, so the count and stride come from the
+firmware rather than from a line printed earlier and trusted since.
