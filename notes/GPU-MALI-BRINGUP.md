@@ -3919,3 +3919,46 @@ So this boot prints all forty words of group zero's descriptor. Whatever
 describes its streams is in there, and reading it costs nothing. Four reads
 spent on this structure now, and all four have corrected something that would
 otherwise have become a write to the wrong place.
+
+## The map is complete, and the previous section's reasoning was wrong
+
+    gpu: group 0 at 0:    00000000 04003000 04007000 00006700 00006700 00000008 0000000c 00000000
+    gpu: group 0 at 0x40: 0007105f 04003400 04007200 0007105f 04003480 04007300 0007105f 04003500
+    gpu: group 0 at 0x60: 04007400 0007105f 04003580 04007500 0007105f 04003600 04007600 0007105f
+    gpu: group 0 at 0x80: 04003680 04007700 0007105f 04003700 04007800 0007105f 04003780 04007900
+
+Word 6 is the **stream stride, `0x0c`**. The section above called twelve bytes
+"nowhere near enough for a stream that needs its own input and output
+addresses" -- and it is exactly enough, because that is all a stream descriptor
+is: features, an input address, an output address. Eight of them fill `0x60`,
+which is precisely what `0xa0` minus `0x40` leaves. The arithmetic was right
+and the inference drawn from it was wrong, which is a cheaper mistake than the
+three offset errors before it but the same kind.
+
+The full map, every number read from the firmware:
+
+| | |
+| --- | --- |
+| group 0 input / output | `0x04003000` / `0x04007000` |
+| suspend buffers | `0x6700` bytes, and a protected one the same |
+| streams per group | 8, stride `0x0c` |
+| stream 0 features | `0x0007105f` |
+| stream 0 input / output | `0x04003400` / `0x04007200` |
+
+## Binding a group
+
+So this boot writes for the first time, with nothing guessed:
+
+- the endpoint allowances take the core mask the firmware already accepted
+- the endpoint counts take the number of cores set in it, with one tiler
+- two suspend buffers, eight pages each, allocated from the reserved region
+  and mapped at `0x06000000` and `0x06100000` where nothing else is
+- `CSG_REQ`'s state field set to START, toggled against `CSG_ACK` the same way
+  every global request has been
+- group zero's bit set in `GLB_DB_REQ`, and the doorbell rung
+
+`CSG_ACK`'s state answering START means the firmware has a running command
+stream group, which is the first thing on this GPU that could be handed work.
+If it does not answer, the fields are readable afterwards and the failure is
+diagnosable rather than silent -- which is the whole reason the four reads came
+first.

@@ -5508,6 +5508,109 @@ stallion_mali_try_mcu (void)
 		 * So print all forty words of group zero's descriptor. Whatever
 		 * describes its streams is in there, and reading it is free.
 		 */
+		/*
+		 * And now bind group zero, because every address it needs has
+		 * been read rather than computed.
+		 *
+		 * The descriptor dump completed the map, and corrected the
+		 * reasoning in the section above it: word 6 is the **stream
+		 * stride, 0x0c**, and twelve bytes is not "nowhere near enough"
+		 * -- a stream descriptor is features plus two addresses, so
+		 * eight of them fill 0x60 exactly, which is what 0xa0 minus
+		 * 0x40 leaves. The arithmetic was right and the inference about
+		 * it was wrong.
+		 *
+		 *     group 0 at 0:    ... 00006700 00006700 00000008 0000000c
+		 *     group 0 at 0x40: 0007105f 04003400 04007200  0007105f ...
+		 *
+		 * So group zero's input page is at 0x04003000 and its output at
+		 * 0x04007000, it wants a suspend buffer of 0x6700 bytes, and its
+		 * eight streams each have features 0x0007105f with their own
+		 * pages from 0x04003400 and 0x04007200.
+		 *
+		 * Binding it means: the endpoint allowances, which take the core
+		 * mask the firmware already accepted; the endpoint counts, which
+		 * take the number of cores; two suspend buffers, allocated here
+		 * and mapped where nothing else is; and then CSG_REQ's state
+		 * field set to START, the group's bit set in GLB_DB_REQ, and the
+		 * doorbell rung. CSG_ACK's state field answering START means the
+		 * firmware has a running group -- the first thing on this GPU
+		 * that could be given work.
+		 */
+		{
+			uint64_t suspendPhysical = 0, protectedPhysical = 0;
+			uint8_t *suspend = stallion_pages_new (8, &suspendPhysical);
+			uint8_t *guarded = stallion_pages_new (8, &protectedPhysical);
+			const uint64_t suspendAt = 0x06000000ULL;
+			const uint64_t guardedAt = 0x06100000ULL;
+			const uint64_t writable = (kAttrCached << 2) | kEntryReadWrite | kEntryNoExecute;
+
+			if (suspend == nullptr || guarded == nullptr) {
+				stallion_log_text ("gpu: no memory for the group's suspend buffers");
+			} else if (!stallion_mali_map (suspendAt, suspendPhysical, 8 * kMaliPageBytes,
+			                               writable) ||
+			           !stallion_mali_map (guardedAt, protectedPhysical,
+			                               8 * kMaliPageBytes, writable)) {
+				stallion_log_text ("gpu: the group's suspend buffers would not map");
+			} else {
+				volatile uint32_t *const asks =
+					(volatile uint32_t *)(gShared + 0x3000);
+				const volatile uint32_t *const answers =
+					(const volatile uint32_t *)(gShared + 0x7000);
+
+				asks[0x20 / 4] = (uint32_t)cores;          // ALLOW_COMPUTE
+				asks[0x24 / 4] = (uint32_t)(cores >> 32);
+				asks[0x28 / 4] = (uint32_t)cores;          // ALLOW_FRAGMENT
+				asks[0x2c / 4] = (uint32_t)(cores >> 32);
+				asks[0x30 / 4] = 1;                        // ALLOW_OTHER, the tiler
+
+				unsigned many = 0;
+				for (unsigned bit = 0; bit < 64; bit++) {
+					if ((cores >> bit) & 1) {
+						many++;
+					}
+				}
+				asks[0x34 / 4] = (uint32_t)(many | (many << 8) | (1u << 16));
+				asks[0x38 / 4] = 0;                        // EP_REQ high
+
+				asks[0x40 / 4] = (uint32_t)suspendAt;      // SUSPEND_BUF
+				asks[0x44 / 4] = (uint32_t)(suspendAt >> 32);
+				asks[0x48 / 4] = (uint32_t)guardedAt;      // PROTM_SUSPEND_BUF
+				asks[0x4c / 4] = (uint32_t)(guardedAt >> 32);
+				asks[0x50 / 4] = 0;                        // CONFIG
+				__asm__ volatile ("dsb sy" ::: "memory");
+
+				const uint32_t state = (answers[0] & 0x7u) == 1u ? 0u : 1u;
+
+				asks[0] = (asks[0] & ~0x7u) | state;
+				__asm__ volatile ("dsb sy" ::: "memory");
+
+				volatile uint32_t *const doorbells =
+					(volatile uint32_t *)(gShared + 0x2000);
+				const volatile uint32_t *const rung =
+					(const volatile uint32_t *)(gShared + 0x6000);
+
+				doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+				__asm__ volatile ("dsb sy" ::: "memory");
+				*(gMali + 0x80000 / 4) = 1;
+
+				unsigned bound = 0;
+				while ((answers[0] & 0x7u) != state && bound < 50000) {
+					IODelay (10);
+					bound++;
+				}
+
+				char group[220];
+				snprintf (group, sizeof (group),
+				          "gpu: group 0 asked for state %u with %u cores, answered %u "
+				          "after %u us -- %s",
+				          state, many, answers[0] & 0x7u, bound * 10,
+				          (answers[0] & 0x7u) == state ?
+				          "the firmware has a running group" : "no acknowledge");
+				stallion_log_text (group);
+			}
+		}
+
 		for (unsigned part = 0; part < 0xa0; part += 32) {
 			char row[220];
 			int wrote = snprintf (row, sizeof (row), "gpu: group 0 at %#x:", part);
