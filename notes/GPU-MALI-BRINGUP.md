@@ -5148,3 +5148,77 @@ symptom at once rather than one of them.** It is also the fourth thing in this
 file found by reading a register header instead of reasoning about what a field
 probably means.
 
+
+## The accelerator protocol, read out of the dispatch table
+
+The previous section said the sequence of questions Apple's Metal device asks
+is "the specification nobody wrote down for us", and proposed answering
+everything with zeros to watch it unfold. That was unnecessary. The
+specification is written down -- in the kernel, in the table the dispatcher
+itself uses.
+
+`scripts/dump-dispatch.py` reads it. Every entry of an
+`IOExternalMethodDispatch` array is a signed function pointer followed by the
+four counts the dispatcher enforces before the handler is even reached:
+scalars in, bytes in, scalars out, bytes out. The pointers are arm64e signed
+with the target's offset from the image base in the low thirty-two bits, and
+the handler names are in the prelinked kernel's symbol table, so selector
+numbers resolve to names. Two things to know if this stops working: Mach-O
+symbol names carry a **leading underscore** (searching for `_ZN...` instead of
+`__ZN...` finds the string in the file and misses the symbol), and this must be
+run against `kernel/kernel.macho`, which has every kext prelinked.
+
+`IOGPUDeviceUserClient::sDeviceMethods`, first forty selectors:
+
+      0  s_get_config                       out     64 bytes
+      1  s_get_name                         out     64 bytes
+      2  s_get_event_machine                out    536 bytes
+      3  s_get_surface_info                 out     16 bytes
+      4  s_get_current_trace_filter         out      8 bytes
+      5  s_get_device_info                  out     32 bytes
+      6  s_get_next_gid_group               out     16 bytes
+      7  s_new_command_queue    in var bytes, out   16 bytes
+      8  s_delete_command_queue            in 1 scalar
+      9  s_new_resource         in var bytes, out  var bytes
+     10  s_delete_resource                 in 1 scalar
+     11  s_finish_object_event             in 2 scalars
+     12  s_set_resource_purgeable  in 2 scalars, out 1 scalar
+     14  s_create_shmem            in 2 scalars, out   16 bytes
+     15  s_destroy_shmem                   in 1 scalar
+     16  s_create_notificationqueue in 2 scalars, out  16 bytes
+     17  s_destroy_notificationqueue       in 1 scalar
+     18  s_get_shared_info                  out      8 bytes
+     21  s_create_mtlfence                  out      4 bytes
+     23  s_create_mtlevent         in 1 scalar,  out  24 bytes
+     25  s_get_memory_data                  out     48 bytes
+     27  s_get_allocated_size               out    1 scalar
+     28  s_set_notification_queue          in 2 scalars
+     29  s_submit_command_buffers  in 4 scalars + var bytes, out 1 scalar
+     30  s_set_priority_and_background in 1 scalar + 12 bytes, out 1 scalar
+     32  s_create_mtllateevalevent          out    2 scalars
+     36  s_set_display_params_for_gpu      in 2 scalars
+     37  s_set_app_gpu_role                in 2 scalars
+
+(13, 19, 20 and 26 are empty or `s_unsupported`; the rest continue past 39.)
+
+**So the one call that fails is selector 2, `s_get_event_machine`, and it must
+return 536 bytes.** Apple's Metal device, immediately after
+`initWithAcceleratorPort:options:`, asks the accelerator for its event
+machinery -- the shared synchronisation machinery a Metal device is built
+around -- and `externalMethod` returned `kIOReturnUnsupported`. One question,
+refused, and `super` returned nil.
+
+This also says what the old log could never have shown. The line read "0
+scalars out" and stopped there, so the single most important number in the
+exchange -- 536 bytes of structure the caller had already allocated and was
+waiting to have filled -- never appeared. The instrument now prints both
+directions, but the table makes the instrument almost unnecessary: the shape of
+every call is knowable before the boot.
+
+What comes next is bounded rather than exploratory. Zeros for selector 2 may be
+enough to get past it, in which case the caller proceeds to `s_get_config`,
+`s_get_name` and `s_get_device_info`, each of which has a fixed size and an
+obvious meaning. If zeros are not enough it will be because the event machine
+block carries a handle that has to be real, and that is a thing to build, not a
+thing to guess.
+
