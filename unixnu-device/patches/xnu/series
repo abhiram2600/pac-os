@@ -30,3 +30,4 @@ device:patches/xnu/0031-stop-the-unnest-notice-from-eating-the-log.patch
 device:patches/xnu/0032-write-combine-the-high-ram-window.patch
 device:patches/xnu/0033-stop-at-windowservers-first-exception.patch
 device:patches/xnu/0034-say-what-a-process-asks-the-registry-for.patch
+device:patches/xnu/0035-trace-a-named-process-s-system-calls.patch

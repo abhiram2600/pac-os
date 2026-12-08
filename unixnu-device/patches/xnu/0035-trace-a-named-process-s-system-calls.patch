@@ -1,0 +1,66 @@
+Trace a named process's system calls
+
+WindowServer on this board starts once, keeps one pid for the whole boot, never
+exits, takes no exception, logs nothing of its own, makes exactly two IOKit
+lookups in 330 seconds and registers no matching notifications. All of that is
+measured rather than assumed -- the last two by patch 0034, whose strings are
+confirmed present in the built kernel, so their absence from the log is a real
+absence.
+
+A process in that state is not failing, it is waiting, and nothing in the
+kernel so far says what for. Its system calls do. The useful part is the tail:
+the last few before it goes quiet are what it was doing when it stopped, and a
+process blocked in a Mach trap shows as a run of ordinary calls that simply
+ends -- which is itself the answer, since it narrows the wait to Mach IPC.
+
+Gated on `watchsys=<name>` so one process is followed, and capped at four
+hundred lines, because an unbounded trace of a running process would flood the
+log it is read out of. The number is printed rather than a name: the table that
+maps numbers to names is in userspace, and the handful at the tail can be
+looked up by hand.
+
+`char wanted[32]` rather than `MAXCOMLEN + 1`, because `MAXCOMLEN` is not
+declared in this translation unit -- the same correction patch 0033 needed.
+
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -111,7 +111,39 @@
+ 
+ 	syscode = (code < nsysent) ? code : SYS_invalid;
+ 	callp   = &sysent[syscode];
++
++	/*
++	 * What a named process is doing, when it will not say.
++	 *
++	 * WindowServer on this board starts once, keeps one pid, never exits,
++	 * takes no exception, logs nothing, makes exactly two IOKit lookups in
++	 * 330 seconds and registers no matching notifications -- all measured,
++	 * the last two by a patch written for the purpose. A process in that
++	 * state is not failing, it is waiting, and nothing in the kernel so far
++	 * says what for.
++	 *
++	 * Its system calls say. The useful part is the tail: the last few before
++	 * it goes quiet are what it was doing when it stopped, and a process
++	 * blocked in a Mach trap shows as a run of ordinary calls that simply
++	 * ends. Capped, because an unbounded trace of a running process would
++	 * flood the log it is read out of, and `watchsys=<name>` so only the one
++	 * process is followed.
++	 */
++	{
++		static unsigned traced = 0;
+ 
++		if (traced < 400) {
++			char wanted[32] = {};
++
++			if (PE_parse_boot_argn("watchsys", wanted, sizeof(wanted)) &&
++			    proc != PROC_NULL &&
++			    strncmp(wanted, proc->p_comm, sizeof(wanted)) == 0) {
++				traced++;
++				printf("syscall: %s %u\n", proc->p_comm, (unsigned)code);
++			}
++		}
++	}
++
+ 	/*
+ 	 * sy_narg is inaccurate on ARM if a 64 bit parameter is specified. Since user_addr_t
+ 	 * is currently a 32 bit type, this is really a long word count. See rdar://problem/6104668.

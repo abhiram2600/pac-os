@@ -6079,3 +6079,51 @@ because `AppleDisplayManager` has a `newUserClient` and a compositor that wants
 to ask about displays opens one; and `IOAVDisplayConnection`, the other half of
 what the manager pairs, which says whether it has anything to report at all.
 
+
+## The manager exists, the compositor finds it, and does nothing with it
+
+    panel: at 300 s the registry holds 1 matching AppleDisplayManager
+    panel: at 300 s the registry holds 0 matching AppleDisplayManagerUserClient
+    panel: at 300 s the registry holds 0 matching IOAVDisplayConnection
+    panel: at 300 s the registry holds 0 matching IOMobileFramebufferShim
+    match: WindowServer asked for one match for provider AppleDisplayManager -- found
+
+So finding the manager was necessary and is not sufficient. WindowServer looks
+it up, is told it exists, and **never opens a user client on it** -- which is
+how a compositor would ask it about displays. Two lookups in the whole boot,
+and nothing else.
+
+Three things checked before building anything bigger, all cheap, all negative:
+
+- **WindowServer logs nothing.** Grepping the whole boot for its own name,
+  SkyLight, CoreDisplay or CGX finds only our own instruments.
+- **launchd says nothing about it.** No failed job, no missing service, no
+  bootout.
+- **The notification logging really shipped.** `to be told about`,
+  `for every match` and `for one match` are all present in the built kernel, so
+  the absence of notification lines is a real absence, not a patch that did not
+  compile in. **WindowServer registers no matching notifications at all.**
+
+That makes the state precise and unusual: a process that starts once, keeps one
+pid, never exits, never faults, logs nothing, asks IOKit two questions, waits
+for no service, and sits for five minutes. **It is not failing, it is waiting,
+and nothing in the kernel so far says what for.**
+
+Its system calls will. Patch 0035 traces them for a named process
+(`watchsys=WindowServer`), capped at four hundred lines. The useful part is the
+tail -- the last few calls before it goes quiet are what it was doing when it
+stopped. And if the trace runs and then simply ends, that is itself the answer:
+it narrows the wait to a Mach trap, because Mach traps do not come through this
+dispatcher.
+
+`io=0x236` is dropped from the boot arguments at the same time, having been
+shown to produce nothing.
+
+Two notes on the detours, so they are not repeated. Patching the spawn path to
+point a named process's standard error at the console (the shape of patch 0027)
+was considered and dropped: the insertion points in `posix_spawn` are deep and
+the payoff depends on SkyLight printing anything, which it has not. And
+`task_threads` is not reachable from BSD without MIG headers, so walking
+another process's threads from `kern_exit.c` -- the obvious way to ask "where is
+it parked" -- is more surgery than a syscall counter.
+
