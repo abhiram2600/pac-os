@@ -68,6 +68,25 @@ evidence, and every retraction. Append to it; do not rewrite history.
 `build-stallion-hooks.py` only checks that it compiles -- it does **not** build
 the payload.
 
+**And a changed `payload_sha256` does not mean your change is in the payload.**
+Three inputs are prebuilt files that `rebuild.sh` passes straight through and
+never regenerates from source:
+
+- `notes/addon-gpu.bin` -- the `libexecshim/` and `bootshim/` programs
+  (including the binary of `shims/watchdogd.c`) and the Metal bundle. **Nothing
+  in the build compiles `shims/*.c`.** Rebuild with `clang -arch arm64
+  -framework IOKit -framework CoreFoundation`, then `codesign -s - --force`,
+  then `scripts/make-addon.py out.bin --from notes/addon-gpu.bin
+  libexecshim/watchdogd=watchdogd`.
+- `notes/stallion-gpu.trustcache` -- an untrusted binary in the addon does not
+  run, so a replaced one needs its new cdhash appended with
+  `UniXNU/scripts/trust-append-module.py`.
+- `$OUT/data-seed-role.img` -- the Data ramdisk.
+
+Check `gpu_addon_sha256`, `trust_cache_sha256` and `data_ramdisk_sha256` in
+`payload.json`, not only `payload_sha256`. A shim edit cost four boots because
+the payload digest moved for unrelated reasons each time and looked like proof.
+
 **XNU patches** go in `unixnu-device/patches/xnu/` *and* must be added to
 `unixnu-device/patches/xnu/series` (prefix `device:`), or they are silently
 ignored. They must be **bare diffs** starting at `--- a/...`; a prose preamble
