@@ -4375,3 +4375,44 @@ Whether a missing idle notification can stop a stream from starting is not
 obvious in either direction, and that is the point rather than an objection:
 it is what the working driver writes, and the remaining difference between this
 queue and a working one should be nothing rather than something unexamined.
+
+## The full CS_REQ made it worse, so it is reverted
+
+    gpu: the queue asked for state 1, answered 0 after 500000 us -- no acknowledge
+    gpu: stream 0 answers 0: 00000001 ...
+
+Both of those are true at once and the pair is the finding: the bind did **not**
+answer within five hundred milliseconds, and `CS_ACK` reads 1 in the dump taken
+afterwards. So the acknowledgement arrived late, where every previous boot had
+it in twenty microseconds. Setting the idle notification bits makes the
+firmware do something slow.
+
+That is interesting and it is not progress, and carrying an unexplained
+regression while hunting a different fault is how an investigation loses its
+footing. So `CS_REQ` goes back to the state field alone, which acknowledged
+promptly every time. The idle notifications belong in the submission path once
+something runs, not before.
+
+The firmware's log is still empty, so it is not going to narrate this either.
+
+## One honest omission, and then a pause on this approach
+
+The stream's `CS_ACK_IRQ_MASK` was opened several boots ago; **the group's
+equivalent at `0x04` was never set at all.** Not considered and rejected --
+simply not noticed, which makes it the one remaining difference of the kind
+worth a boot rather than a theory. It is now all ones, as the reference opens
+the stream's.
+
+But the honest accounting is this: **seven changes to the submission path, each
+read out of the reference driver, each individually reasonable, and none of
+them has moved `extract` off zero.** One of them made the timing worse. The
+earlier part of this project failed the same way for a fortnight until the
+method changed from sampling hypotheses to reading the machine, and the
+equivalent instrument does not exist here -- `regs_history` cannot see shared
+memory, and the firmware's log has never produced a byte.
+
+So if the next boot does not move it, the thing to do is not an eighth field.
+It is to implement `program_csg_slot` and `program_cs` in full, in one pass,
+against the source rather than from memory of it -- including the fields this
+driver has never written at all -- and to accept that as a single larger change
+rather than a sequence of small ones that each look right in isolation.

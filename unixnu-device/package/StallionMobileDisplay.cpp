@@ -5611,6 +5611,17 @@ stallion_mali_try_mcu (void)
 				const volatile uint32_t *const answers =
 					(const volatile uint32_t *)(gShared + 0x7000);
 
+				/*
+				 * The group's interrupt mask, which was never set.
+				 *
+				 * The stream's `CS_ACK_IRQ_MASK` was opened several
+				 * boots ago and the group's equivalent at `0x04` was
+				 * missed entirely -- not reasoned about and rejected,
+				 * simply not noticed, which is the one honest kind of
+				 * omission left in this sequence. All ones, as the
+				 * reference opens the stream's.
+				 */
+				asks[0x04 / 4] = 0xffffffffu;              // CSG_ACK_IRQ_MASK
 				asks[0x20 / 4] = (uint32_t)cores;          // ALLOW_COMPUTE
 				asks[0x24 / 4] = (uint32_t)(cores >> 32);
 				asks[0x28 / 4] = (uint32_t)cores;          // ALLOW_FRAGMENT
@@ -5833,19 +5844,24 @@ stallion_mali_try_mcu (void)
 					 * and the state. This driver was writing the state
 					 * alone and leaving the rest at zero.
 					 *
-					 * Whether a missing idle notification stops a stream
-					 * from starting is not obvious either way, and that
-					 * is exactly the point: it is what the working
-					 * driver writes, and the remaining difference
-					 * between this queue and a working one should be
-					 * nothing rather than something unexplained.
+					 * **And it made things worse, so it is reverted.**
+					 * The bind had acknowledged in twenty microseconds
+					 * every time; with the idle notifications set it
+					 * did not answer within five hundred milliseconds
+					 * and only acknowledged some time after that --
+					 * CS_ACK read 1 in the dump taken later. So those
+					 * bits make the firmware do something slow, which
+					 * is interesting but not progress, and carrying an
+					 * unexplained regression while hunting a different
+					 * fault is how an investigation loses its footing.
+					 *
+					 * State alone, as before. The idle notifications
+					 * belong in the submission path once something
+					 * runs, not before.
 					 */
 					const uint32_t wantedState = (replied[0] & 0x7u) == 1u ? 0u : 1u;
-					const uint32_t idle = (1u << 8) | (1u << 10) | (1u << 12);
-					const uint32_t pending = replied[0] & (1u << 27);
 
-					stream[0] = (stream[0] & ~(0x7u | idle | (1u << 27))) |
-					            wantedState | idle | pending;
+					stream[0] = (stream[0] & ~0x7u) | wantedState;
 					__asm__ volatile ("dsb sy" ::: "memory");
 
 					/*
