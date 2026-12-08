@@ -6794,6 +6794,62 @@ stallion_mali_try_mcu (void)
 						"gpu: the level 2 cache is on again for the ring" :
 						"gpu: the level 2 cache would not come back on");
 
+					/*
+					 * And the shader cores, powered by the host, which
+					 * is the asymmetry left after everything else
+					 * matched.
+					 *
+					 * The cache being on at submission time did not make
+					 * the queue run -- tested, and the fix kept because
+					 * it is correct in itself -- so the remaining
+					 * difference is `cores ready 0 of 0x1110055` in every
+					 * boot. A command stream is walked by the hardware
+					 * interface blocks inside the core complex, so even a
+					 * ring of eight NOPs needs an endpoint powered, and
+					 * the firmware is not bringing one up.
+					 *
+					 * Who is supposed to is the one thing the reference
+					 * makes conditional: with `GLB_PWROFF_TIMER` at a
+					 * real duration the firmware owns core power, and
+					 * with it at zero the host does. This driver sets a
+					 * real duration, so the firmware should -- and five
+					 * minutes of `cores ready 0` says it does not.
+					 *
+					 * So power them from here and see. `SHADER_PWRON` at
+					 * `0x180` and `TILER_PWRON` at `0x190`, against the
+					 * same `SHADER_PRESENT`/`TILER_PRESENT` masks the
+					 * allow registers already use, then wait for
+					 * `SHADER_READY` at `0x140`. If the queue then runs,
+					 * core power belongs to the host on this part
+					 * whatever the timer says; if the cores come up and
+					 * the queue still does not run, that is one more
+					 * eliminated difference and a cheap one.
+					 */
+					{
+						const uint64_t present = stallion_mali_read64 (0x100);
+						const uint64_t tilers = stallion_mali_read64 (0x110);
+
+						stallion_mali_write64 (0x180, present);   // SHADER_PWRON
+						stallion_mali_write64 (0x190, tilers);    // TILER_PWRON
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						unsigned waited = 0;
+						while (stallion_mali_read64 (0x140) != present && waited < 20000) {
+							IODelay (10);
+							waited++;
+						}
+
+						char lit[220];
+						snprintf (lit, sizeof (lit),
+						          "gpu: shader cores asked %#llx, ready %#llx after %u us, "
+						          "tilers ready %#llx",
+						          (unsigned long long)present,
+						          (unsigned long long)stallion_mali_read64 (0x140),
+						          waited * 10,
+						          (unsigned long long)stallion_mali_read64 (0x150));
+						stallion_log_text (lit);
+					}
+
 					*(volatile uint32_t *)inserts = 0x40;
 					__asm__ volatile ("dsb sy" ::: "memory");
 

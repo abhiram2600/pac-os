@@ -6683,3 +6683,45 @@ So the cache is powered again immediately before the doorbell, and the result is
 logged either way. This is the first change in this thread that is a host
 responsibility rather than a guess at a firmware field.
 
+
+## The cache was on and it still did not run, so power the cores from the host
+
+    gpu: the level 2 cache is on again for the ring
+    gpu: eight nops: insert 0x40, extract 0 after 500000 us, program counter 0,
+         fault 0 fatal 0 -- it did not run them
+    gpu: after 9 ms the cores ready are 0 of 0x1110055, tilers 0x1, level 2 0
+
+So the cache **was** on when the doorbell rang, and the queue still did not run.
+The hypothesis is tested and refuted as *the* cause; the change stays because
+leaving the cache down at submission time was wrong in itself, and because
+`level 2 0` nine milliseconds later shows how quickly the firmware takes it away
+again.
+
+`CS_SIZE` was also checked against the reference rather than assumed, since it
+is the kind of field that could be bytes or a log2: `queue->size = (queue_size
+<< PAGE_SHIFT)` and `CS_SIZE` is written with that, so it is bytes and `0x4000`
+is right.
+
+Which leaves one asymmetry after everything else has matched: **`cores ready 0
+of 0x1110055`, in every boot of this project.** A command stream is walked by
+the hardware interface blocks inside the core complex, so even a ring of eight
+NOPs needs an endpoint powered. The firmware is not bringing one up.
+
+Who should is the one thing the reference makes conditional, and it is the same
+field as before from the other side: with `GLB_PWROFF_TIMER` at a real duration
+the **firmware** owns shader core power, and with it at zero the **host** does
+(`firmware_hctl_core_pwr`). This driver sets a real duration, so the firmware
+should -- and five minutes of `cores ready 0` says it does not.
+
+So this boot powers them from the host and reports it: `SHADER_PWRON` at
+`0x180` and `TILER_PWRON` at `0x190` against the same `SHADER_PRESENT` and
+`TILER_PRESENT` masks the allow registers already use, then waits on
+`SHADER_READY` at `0x140`.
+
+Both outcomes are worth the boot. If the queue runs, core power belongs to the
+host on this part whatever the timer says -- and the honest reading would be
+that the earlier `GLB_PWROFF_TIMER` work had the right field and the wrong
+conclusion. If the cores come up and the queue still does not run, that is one
+more eliminated difference, and the next thing to doubt is whether the group is
+*scheduled* rather than merely bound.
+
