@@ -327,6 +327,39 @@ stallion_zero (void *where, uint64_t bytes)
 	}
 }
 
+/*
+ * And copying into one, for the same reason.
+ *
+ * memcpy into the reserved region panicked the boot at the same kernel string
+ * routine bzero did. The claim in the note above -- that memcpy was safe
+ * because it had always worked -- was wrong, and wrong for an identifiable
+ * reason: the old pool was allocator memory mapped non-cacheable, which is
+ * Normal memory and tolerates wide and unaligned access, while this region is
+ * a fixed physical range mapped by address, which is Device memory and does
+ * not. Two different things were both called "uncached".
+ *
+ * So the copy is explicit too: aligned words while they last, then whatever
+ * bytes remain.
+ */
+static void
+stallion_copy (void *to, const void *from, uint64_t bytes)
+{
+	volatile uint32_t *word = (volatile uint32_t *)to;
+	const uint32_t *source = (const uint32_t *)from;
+	uint64_t done = 0;
+
+	for (; done + 4 <= bytes; done += 4) {
+		word[done / 4] = source[done / 4];
+	}
+
+	volatile uint8_t *byte = (volatile uint8_t *)to;
+	const uint8_t *tail = (const uint8_t *)from;
+
+	for (; done < bytes; done++) {
+		byte[done] = tail[done];
+	}
+}
+
 static bool
 stallion_low_region (void)
 {
@@ -4369,7 +4402,7 @@ stallion_firmware_load (const uint8_t *image, uint64_t bytes)
 		const uint64_t carried = fileTo - fileFrom;
 		stallion_zero (where, span);
 		if (carried != 0) {
-			memcpy (where, image + fileFrom, carried > span ? span : carried);
+			stallion_copy (where, image + fileFrom, carried > span ? span : carried);
 		}
 
 		/* The permissions and cache attribute, as convert_mem_flags has them. */

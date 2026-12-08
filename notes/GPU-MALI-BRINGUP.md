@@ -3412,3 +3412,33 @@ rather than an hour, which is the only reason it is tolerable, and each was
 found from the panic's own registers rather than by guessing. But the pattern
 is worth naming: every one came from adding an instrument or a path without
 checking what the *other* paths through the same code now do.
+
+## Both pools are in low memory now, and memcpy was not safe after all
+
+    gpu: 256 pages of page table in the reserved low region, level 0 at 0xfb600000
+    gpu: 768 pages for the firmware in the reserved low region at 0xfb700000
+
+The tables and the firmware are both below 4 GB, contiguous, at known fixed
+addresses. That part works.
+
+And then the same abort as before, at the same kernel string routine:
+
+    panic: Unaligned kernel data abort at pc 0xfffffff00c355ba4
+
+**The note two sections above was wrong**, and said so confidently: that
+`memcpy` into these pools "has always worked, because ordinary loads and stores
+are permitted and it is only the cache maintenance that is not". It had always
+worked on a *different kind of memory*. The old pool was allocator memory
+mapped non-cacheable -- Normal non-cacheable, which tolerates wide and
+unaligned access. The reserved region is a fixed physical range mapped by
+address, which is Device memory, and does not. Two different things were both
+being called "uncached", and the word hid the distinction.
+
+So the firmware copy is explicit as well now: aligned words while they last and
+then the remaining bytes. Nothing in this driver hands either pool to a routine
+that may widen its accesses.
+
+That is the second time today a prediction about this memory was stated as a
+reason and then falsified by the next boot. The honest version is that the
+attributes of a `withPhysicalAddress` mapping were never checked, only assumed,
+and the assumption was carried into a comment where it looked like knowledge.
