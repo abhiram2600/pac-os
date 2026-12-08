@@ -4892,3 +4892,28 @@ Compiles. It also needed moving once -- the panel dimension constants are
 declared at line 1442 and the new code had been placed at 305, which is the
 fifth time in this project that something has been written above the thing it
 uses.
+
+## The display object did not attach, and the message could not say why
+
+    mobile display: the display object is not attached, IOGraphicsFamily answered 0
+
+`IOGraphicsFamily` loaded -- zero is success -- so the kext is present and
+something after it refused. **And the message cannot say what**, which is the
+same instrument failure this file keeps recording: a single boolean reported
+for a path with three independent ways to fail.
+
+Those three mean completely different repairs:
+
+- `allocClassWithName("IODisplay")` returning nothing would mean the class is
+  not allocatable in this kernelcache -- the same obstacle that made this
+  driver hand-build `IOMobileFramebufferLegacy` in the first place, and it
+  would mean porting the attachment needs the same metaclass repair
+- `init` refusing would mean the object exists but will not come up bare
+- `attach` declining would mean the parent is not acceptable as a provider,
+  which is a registry-shape problem rather than a class problem
+
+So each is now named separately, along with what the EDID property read back
+as. One boot to turn "it failed" into "this failed", which is worth more than
+any guess among the three -- and the guess was tempting, because `IODisplay`
+being abstract in this kernelcache is the most likely of them and would have
+sent the next change straight at the metaclass machinery.

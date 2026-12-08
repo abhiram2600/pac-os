@@ -1520,7 +1520,37 @@ stallion_display_attached (void *context, wait_result_t)
 	IOService *child = OSDynamicCast (IOService, object);
 	bool attached = false;
 
-	if (child != nullptr && edid != nullptr && child->init ()) {
+	/*
+	 * Which step failed, rather than that one did.
+	 *
+	 * The first attempt reported only "not attached, IOGraphicsFamily
+	 * answered 0" -- the kext loaded and something after it did not, and the
+	 * message could not say what. Three things can fail here and they mean
+	 * entirely different repairs: the class not being allocatable at all,
+	 * `init` refusing, or `attach` declining the parent. So each is named.
+	 */
+	const char *refused = nullptr;
+
+	if (object == nullptr) {
+		refused = "IODisplay would not allocate";
+	} else if (child == nullptr) {
+		refused = "IODisplay is not an IOService";
+	} else if (edid == nullptr) {
+		refused = "the EDID property was not there to read";
+	} else if (!child->init ()) {
+		refused = "IODisplay::init refused";
+	}
+
+	if (refused != nullptr) {
+		char why[200];
+
+		snprintf (why, sizeof (why),
+		          "mobile display: no display object -- %s (IOGraphicsFamily answered %d)",
+		          refused, (int)loaded);
+		stallion_log_text (why);
+	}
+
+	if (refused == nullptr) {
 		const uint8_t *bytes = (const uint8_t *)edid->getBytesNoCopy ();
 
 		child->setProperty ("IODisplayEDID", edid);
@@ -1533,13 +1563,14 @@ stallion_display_attached (void *context, wait_result_t)
 		if (attached) {
 			child->registerService ();
 		}
-	}
 
-	char line[200];
-	snprintf (line, sizeof (line),
-	          "mobile display: the display object is %s, IOGraphicsFamily answered %d",
-	          attached ? "attached" : "not attached", (int)loaded);
-	stallion_log_text (line);
+		char line[200];
+		snprintf (line, sizeof (line),
+		          "mobile display: the display object %s to %s",
+		          attached ? "attached" : "would not attach",
+		          display->getName () != nullptr ? display->getName () : "the display");
+		stallion_log_text (line);
+	}
 
 	OSSafeReleaseNULL (object);
 	if (display != nullptr) {
