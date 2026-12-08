@@ -4716,3 +4716,74 @@ Verified in the built kernel rather than assumed: `stallion_first_exception`
 appears twice in `.cache/xnu-work/osfmk/kern/exception.c`, `pmap.c:6151` still
 carries the write-combine fix, and the payload's own arguments list
 `watchexit=WindowServer` and `wsstop=WindowServer`.
+
+# WINDOWSERVER TAKES NO EXCEPTION, AND THERE IS A DISPLAY DRIVER WE ARE NOT BUILDING
+
+Two results, and the second is the important one.
+
+## The alignment theory is dead for this board
+
+The first-exception trap was armed -- `wsstop=WindowServer` appears in the
+kernel's own `boot-args` line -- and **no panic fired** across 330 seconds.
+WindowServer takes no exception at all: not the Snapdragon port's
+`EXC_ARM_DA_ALIGN`, not anything else. The pid tracking agrees: one pid, 110,
+never replaced, `loginwindow` steady at 107. It starts once, runs cleanly, and
+never opens a display.
+
+So the write-combine patch 0032 is not this board's display bug. It stays --
+classifying real memory as Device where Normal was intended is wrong on its own
+terms -- but it is not the cause, and neither is a crash, a restart, or a fault.
+
+## What we are missing is a driver, not a field
+
+`~/Documents/pac/UniXNU/drivers/GopFramebuffer/NativeLegacyDisplay.cpp` is a
+1230-line `IOMobileFramebufferLegacy` subclass, `verified_devices = ["sheng"]`,
+and it publishes what this project's display never has:
+
+    setProperty("IOMFBNumLayers", ...)
+    setProperty("DisplayAttributes"/"Transport"/"ColorElements"/"TimingElements"
+                /"IOMFBMaxSrcPixels"/"IOMFBScalingLimits", ...)
+    setProperty("IOMFBUUID", ...)          // QuartzCore reads this before inventing one
+    setProperty("NativeDisplayEDID", ...)  // a synthesised EDID, checksums and all
+    // then, on its own thread: load IOGraphicsFamily, allocate IODisplay,
+    // set IODisplayEDID / DisplayVendorID / DisplayProductID, attach it
+
+**Ours sets `DisplayWidth` and `DisplayHeight`.** And the very first display
+line of every boot has been saying what that costs:
+
+    display: IODisplayConnect is not in the registry
+
+WindowServer drives a *display*, not a framebuffer. There has never been a
+display object attached to ours, no EDID for anything to read, and no UUID --
+and the upstream driver's comments are explicit that QuartzCore's IOMFB display
+reads `IOMFBUUID` and that WindowServer ties input to a display by it.
+
+That accounts for every measurement taken here far better than any GPU theory:
+the service is registered and discoverable, Apple's own IOMFB daemons open it,
+and the compositor -- which needs a display -- ignores it and raises nothing.
+
+## And the board does not build it
+
+`board.toml` lists `GopFramebuffer` in `include`, but the build compiles
+`ArmCpu`, `ArmDTPlatform`, `AppleKeyStoreState`, `RamBlock`, `ShengUfs`,
+`SoftwareAES` and `VirtioMmioBlock` -- and not that one. No
+`libGopFramebuffer.a` exists anywhere in the tree, `drivers/` is not linked
+into the build tree at all, `nm` finds no `NativeLegacyDisplay` symbol in the
+kernel, and the component is not mentioned once in the build log.
+
+So this project hand-wrote a thinner replacement for a driver it already had.
+`StallionDisplay.cpp` tries `allocClassWithName("IOMobileFramebufferLegacy")`,
+finds the macOS class unallocatable, and falls back to building one by
+metaclass repair -- which is why `StallionMobileDisplay.cpp` exists and why it
+has only ever published two properties.
+
+The component declares `os_abi = ["ipados-17.7.11-21H461",
+"ipados-27.0.1-24A446"]` and nothing for macOS, which looks like the reason --
+but `os_abi` does not appear in the selection code, so that is a guess and is
+recorded as one. The next step is to find what actually selects kernel
+components for a board and get this one built, then let it publish a display
+and see whether the compositor opens it.
+
+**This is what the user meant by reading the Snapdragon port.** Not a register
+value -- an entire working driver, in a shared checkout, that this board was
+not compiling.

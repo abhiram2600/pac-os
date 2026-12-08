@@ -98,13 +98,27 @@ program counter 0, nothing faults. Eight NOPs submitted (NOP really is a 64-bit
 zero). `regs_history` cannot see shared memory and `fwlog` has never produced a
 byte, so this part is blind.
 
-**Display: the panel shows the boot log, not macOS.** Measured, not inferred:
+**Display: we are not building the display driver we have.**
+`~/Documents/pac/UniXNU/drivers/GopFramebuffer/NativeLegacyDisplay.cpp` is a
+full `IOMobileFramebufferLegacy` subclass, verified on `sheng`, that
+synthesises an EDID, sets `IOMFBUUID`, `IOMFBNumLayers`, `DisplayAttributes`,
+`TimingElements` and the rest, and attaches an **`IODisplay` child**. Ours sets
+`DisplayWidth`/`DisplayHeight` only, and every boot logs `IODisplayConnect is
+not in the registry`. WindowServer drives a display, not a framebuffer.
+`board.toml` lists `GopFramebuffer` in `include` but the build never compiles
+it -- no archive, no symbol, not named in the build log, `drivers/` not linked
+into the tree. **Finding what selects kernel components and getting it built is
+the live task.**
+
+**Also measured: the panel shows the boot log, not macOS.** Measured, not inferred:
 239 framebuffer samples across an hour, all identical; every swap counter zero;
 WindowServer alive and stable on pid 111 but opens no display. It fails at
 creating a Metal device (`plugin: super gave nothing`), so the GPU is a
-prerequisite rather than an optimisation. **And ForSheng's `EXC_ARM_DA_ALIGN`
-finding suggests another angle: our scanout is mapped `kIOMapInhibitCache`,
-which is Device memory, and unaligned access to it from EL0 faults.**
+prerequisite rather than an optimisation. ForSheng's `EXC_ARM_DA_ALIGN` is **not** our bug: patch 0033 arms a
+first-exception trap via `wsstop=WindowServer`, and across 330 seconds
+WindowServer took no exception at all. It starts once at one pid and never
+dies. Patch 0032 (write-combine) stays as a correctness fix but changed
+nothing.
 
 ## How this project goes wrong
 
