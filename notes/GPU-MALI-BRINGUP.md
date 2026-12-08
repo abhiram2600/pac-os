@@ -4952,3 +4952,34 @@ recording:
   the real definition is not at file scope the way the declaration assumed. The
   block was moved below `prepare` instead, which is where it should have gone
   the first time.
+
+## Hand-building IODisplay panicked, and prepare() is the right tool
+
+    panic: Kernel data abort at pc 0xfffffff00c0eaf2c, lr 0xfffffff00c0eae98
+
+Three times, immediately after the attach thread starts, and the pc is in the
+**kext** region rather than this driver's. So the object was built and then
+IOKit called into it and fell over.
+
+The reason is a difference between the two classes this file deals with, and it
+is worth stating because it was not obvious:
+
+- `IOMobileFramebufferLegacy` works hand-built because **this driver overrides
+  the slots anything calls into.** Nothing ever reaches the family's own code
+  on an uninitialised instance.
+- an `IODisplay` is handed to **IOKit**, which calls its own virtuals on it --
+  `attach`, `registerService`, matching -- and those expect state a constructor
+  sets. Zeroed bytes with a copied vtable are not an initialised object, and
+  the first method that reads a field it never got finds nothing.
+
+`prepare` is exactly the tool for this and was sitting unused for the case: it
+registers a class's metaclass so the runtime can *name* it, which is precisely
+what `allocClassWithName` needs and what the kext's failure to register left
+undone. This driver already calls it for
+`kIOMobileFramebufferUserClient`.
+
+So the sequence is now `prepare (kIODisplay)` and then the shared driver's own
+code unchanged -- allocate by name, `init`, set `IODisplayEDID` and the vendor
+and product identifiers, attach, register. The descriptor generated for the
+hand-built attempt is what makes `prepare` possible, so that work was not
+wasted; it was aimed one step too far down.

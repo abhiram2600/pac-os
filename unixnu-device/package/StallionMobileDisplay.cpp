@@ -2489,10 +2489,32 @@ stallion_display_attached (void *context, wait_result_t)
 	 * point at, so the pages have to be present even though the class cannot
 	 * be named.
 	 */
+	/*
+	 * Registered, then allocated -- not hand-built.
+	 *
+	 * Building it from its vtable panicked the boot immediately:
+	 *
+	 *     panic: Kernel data abort at pc 0xfffffff00c0eaf2c
+	 *
+	 * which is inside the kext, not this driver. The reason is the difference
+	 * between the two classes this file deals with. The framebuffer works
+	 * hand-built because this driver overrides the slots anything calls into.
+	 * An `IODisplay` is handed to IOKit, which calls its own virtuals on it,
+	 * and those expect state a constructor sets. Zeroed bytes with a copied
+	 * vtable are not an initialised object.
+	 *
+	 * `prepare` exists for exactly this: it registers the class's metaclass
+	 * so the runtime can name it, which is what `allocClassWithName` needs
+	 * and what the kext failing to register left undone. Then the shared
+	 * driver's own sequence works unchanged -- allocate, `init`, set the
+	 * properties, attach.
+	 */
 	const OSReturn loaded = OSKextLoadKextWithIdentifier ("com.apple.iokit.IOGraphicsFamily");
-	uint64_t *table = nullptr;
-	IOService *child = build (kIODisplay, &table);
-	OSObject *object = child;
+
+	prepare (kIODisplay);
+
+	OSObject *object = OSMetaClass::allocClassWithName ("IODisplay");
+	IOService *child = OSDynamicCast (IOService, object);
 	bool attached = false;
 
 	/*
@@ -2506,10 +2528,14 @@ stallion_display_attached (void *context, wait_result_t)
 	 */
 	const char *refused = nullptr;
 
-	if (child == nullptr) {
-		refused = "IODisplay would not build";
+	if (object == nullptr) {
+		refused = "IODisplay would not allocate, even after prepare";
+	} else if (child == nullptr) {
+		refused = "IODisplay is not an IOService";
 	} else if (edid == nullptr) {
 		refused = "the EDID property was not there to read";
+	} else if (!child->init ()) {
+		refused = "IODisplay::init refused";
 	}
 
 	if (refused != nullptr) {
