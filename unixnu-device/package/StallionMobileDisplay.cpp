@@ -7051,6 +7051,38 @@ stallion_mali_try_mcu (void)
 					stallion_mali_walk (insertAt);
 					stallion_mali_walk (extractAt);
 
+					/*
+					 * And three words never read before.
+					 *
+					 * `CS_ACTIVE` is in the **user output page** at
+					 * `0x8`, not in the shared interface, and the
+					 * reference initialises it to zero in
+					 * `init_user_io_pages` alongside the cursors. Its
+					 * `HW_ACTIVE` bit is the firmware's own statement
+					 * about whether it has started this stream on the
+					 * hardware -- which is precisely the question five
+					 * boots have been circling, and it has never been
+					 * looked at.
+					 *
+					 * `CS_EXTRACT_INIT` at `0x8` of the **input** page is
+					 * the other half the reference initialises, and it is
+					 * read back here to confirm it is still zero rather
+					 * than assumed.
+					 *
+					 * And the firmware is pinged afterwards: if it answers,
+					 * it is alive and declining to run the stream, which
+					 * is a different thing from having wedged while
+					 * trying.
+					 */
+					snprintf (seen, sizeof (seen),
+					          "gpu: the cursors hold insert %#llx extract-init %#llx, "
+					          "extract %#llx, CS_ACTIVE %#x",
+					          (unsigned long long)*(const volatile uint64_t *)inserts,
+					          (unsigned long long)*(const volatile uint64_t *)(inserts + 8),
+					          (unsigned long long)*(const volatile uint64_t *)extracts,
+					          *(const volatile uint32_t *)(extracts + 8));
+					stallion_log_text (seen);
+
 					snprintf (group, sizeof (group),
 					          "gpu: eight nops: insert 0x40, extract %#x after %u us, "
 					          "program counter %#x, fault %#x fatal %#x -- %s",

@@ -6763,3 +6763,50 @@ management reaches: level 2 and the top level first, endpoints enabled after.
 That makes it the first boot where every answer the firmware gives is given
 with cores already up.
 
+
+## Cores up before the interface, and the submission path fully verified
+
+    gpu: cores powered at bring-up: asked 0x1110055, ready 0x1110055 after 180 us
+    gpu: the cores offered were 0x1110055, allocation asked 0x4 answered 0x4
+    gpu: group 0 asked for state 1 with 7 cores, answered 1 after 20 us
+    gpu: the queue asked for state 1, answered 1 after 20 us
+    gpu: eight nops: insert 0x40, extract 0 ... program counter 0
+
+So every answer the firmware gave was given with all seven cores ready, and it
+still does not fetch. That eliminates the ordering theory as well.
+
+At this point the submission path has been compared field by field against the
+reference, and **everything matches**:
+
+- `CS_SIZE` is bytes (`queue->size = queue_size << PAGE_SHIFT`), and `0x4000`
+  is right.
+- `CS_INSERT` is a 64-bit **ring offset at offset 0 of the input page**
+  (`CS_INSERT_LO 0x0000`), which is what this driver writes. The reference's
+  comment calling these "64-bit memory addresses" is loose wording; its own
+  initialisation sets them to 0.
+- `CS_EXTRACT_INIT` is at `0x8` of the input page, `CS_EXTRACT` at `0x0` of the
+  output page, and the reference zeroes all three at setup, as the reserved
+  region's zeroing already does here.
+- doorbell 0 is correct for kernel-side submission; the two-level toggle matches.
+- the group's `ALLOW_*`, `EP_REQ`, suspend buffers and `CSG_CONFIG` are complete.
+- the ring, insert and extract pages all resolve to level 3 leaves, with the
+  ring executable (bit 54 clear) and the cursors not.
+- the host's pages are uncached (`kIOMapInhibitCache` on the reserved region),
+  so a host-side stale line cannot hide the insert value.
+
+And the firmware acknowledges every request in ten to twenty microseconds.
+
+So this boot reads three words that have never been read. **`CS_ACTIVE` lives in
+the user output page at `0x8`** -- not in the shared interface -- and its
+`HW_ACTIVE` bit is the firmware's own statement about whether it has started
+this stream on the hardware. That is exactly the question the last five boots
+have circled, and nothing has ever looked at it. Alongside it,
+`CS_EXTRACT_INIT` is read back rather than assumed zero, and the live insert and
+extract are printed as 64-bit values rather than low words.
+
+If `CS_ACTIVE` reads zero the firmware has not started the stream and the
+question becomes why it declines; if it reads one, the stream *is* active on
+hardware and the ring or its contents are what is wrong -- which would put the
+NOP encoding, the one assumption in this whole path that came from a third-party
+note rather than from the reference, back in scope.
+
