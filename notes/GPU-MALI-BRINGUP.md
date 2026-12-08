@@ -4787,3 +4787,61 @@ and see whether the compositor opens it.
 **This is what the user meant by reading the Snapdragon port.** Not a register
 value -- an entire working driver, in a shared checkout, that this board was
 not compiling.
+
+## Why the shared display driver is not built, exactly
+
+Traced rather than guessed, and the answer is a missing generated header.
+
+**It is not `os_abi`.** That field appears in `components.toml` but nowhere in
+the selection code. The real gate is in `scripts/unixnu/kernel.py`:
+
+    required = {name for name, spec in specs.items()
+                if spec.get('build') and spec.get('build_stage', 'kernel') == 'kernel'}
+
+`GopFramebuffer` has `build = []` and `build_stage = "embedded"`, so it is never
+*required*. Embedded components carry no recipe of their own; the comment a few
+lines down says why -- *"the board command owns ABI binding and linking for
+these sources"* -- and a board claims one through
+`kernel.embedded_components`. **Our board declares none**, so nothing compiles
+it. Its sources are nonetheless linked into the tree at
+`drivers/GopFramebuffer/`, which is why they look present and are not built.
+
+The supported builder is `scripts/build-arm-driver.py NativeLegacyDisplay`,
+which already knows the component. Running it fails on:
+
+    NativeLegacyDisplay.cpp:7:10: fatal error: 'OriginalLegacyFramebufferABI.h' file not found
+
+and the reason is that the builder only adds the include path --
+
+    if component in ('NativeLegacyDisplay','NativeHidInput'):
+        command += ['-I', str(out)]
+
+-- it does not create the header. Both checkers expect it in
+`build/native-legacy-display/` under the key **`generated_abi_sha256`**, so it
+is generated, by a step this board does not have. Its sibling
+`OriginalMobileFramebufferABI.h` is checked in; the legacy one is not, because
+it describes a class layout that differs per kernelcache.
+
+`check-native-legacy-display.py` even pins the shape it expects:
+
+    virtual_entries == 358
+    owned_entries == [0, 1, 7, 84, 211, 213, 245, 246, 288, 306, 307, 337, 338, 345]
+
+**358 virtual entries.** This project's own notes record
+`IOMobileFramebufferLegacy` in *this* kernelcache as having **483 virtual
+slots**, nine of them pure. So the header has to be generated against our
+kernelcache, not borrowed -- which is exactly the work
+`StallionMobileDisplay.cpp` has been doing by hand, one slot at a time, for
+weeks, while publishing two properties instead of a display.
+
+So the task is well defined for the first time: **generate
+`OriginalLegacyFramebufferABI.h` for this kernelcache's 483-slot class**, in
+the form `NativeLegacyDisplay.cpp` expects, then let
+`build-arm-driver.py NativeLegacyDisplay` compile the real driver -- the one
+with the EDID, the `IOMFBUUID`, the property set and the `IODisplay` child.
+
+This project already has the machinery for that kind of generation:
+`scripts/emit-class-addresses.py` produces exactly this sort of descriptor --
+vtable, metaclass, slot count, pointer-authentication diversity -- for the
+classes `StallionMobileDisplay.cpp` builds by hand. The next step is to read
+what `NativeLegacyDisplay.cpp` needs from the header and emit it the same way.
