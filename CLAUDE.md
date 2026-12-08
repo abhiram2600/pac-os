@@ -109,41 +109,49 @@ Now written as the reference's own 800 us default (about 20000 ticks of a
 `fwlog` is wired correctly now (16 KB at `0x5000000`, cursors at `0x5100000`)
 and has still never produced a byte.
 
-**Display: Metal now makes a device; the accelerator's protocol is the work.**
-Supersedes everything earlier about `IODisplay` and EDID -- WindowServer never
-opens the framebuffer at all, it fails further back building a Metal device, so
-**do not spend boots on display properties until that device is solid.**
+**Display: WindowServer touches neither device. That is the whole problem.**
+Measured by counting property reads per process: 49 from `watchdogd`, 6 from
+`kernel_task`, none from anything else. **`watchdogd` is our own probe** --
+`shims/watchdogd.c` calls `MTLCreateSystemDefaultDevice`, which loads the Metal
+plugin, which opens the accelerator. So every `plugin:` line in every log is
+the probe talking to itself, and "WindowServer fails at Metal" was never true.
 
-The accelerator's external methods used to all return `kIOReturnUnsupported`.
-They now answer with zeroed scalars and a zeroed structure output, and that was
-enough: Metal asks selector 2, then 0, then 5 and `super gave a device`, which
-answers `MTLDevice` as well as `MTLDeviceSPI`.
+WindowServer starts once, keeps one pid, takes no exception in 330 s, and opens
+**neither the framebuffer nor the accelerator**. It is not failing at a device;
+it never asks for one. `-disable_ws_acceleration` is in the boot args twice,
+which is consistent -- it has no reason to open an accelerator at all.
 
-**`scripts/dump-dispatch.py` is how to work on this.** It prints a user
-client's `IOExternalMethodDispatch` table -- selector, handler name, and the
-four argument counts the dispatcher enforces -- so every call's shape is known
-before a boot. Run it on `kernel/kernel.macho` (not the installer kernelcache),
-and remember Mach-O symbol names carry a **leading underscore**, so
-`__ZN21IOGPUDeviceUserClient14sDeviceMethodsE`. The forty selectors are written
-out in the notes; the ones Metal asks for first are `s_get_event_machine` (536
-bytes out), `s_get_config` (64) and `s_get_device_info` (32).
+So the framebuffer side is the open question, and ForSheng's
+`NativeLegacyDisplay.cpp` is the best-informed guess about what a compositor
+looks for first: `NativeDisplayEDID`, `IODisplayEDID`, `IOMFBNumLayers`,
+`IOMFBUUID` and an attached display child. Ours publishes `DisplayAttributes`,
+`Transport`, `ColorElements`, `TimingElements` and `IOMFBUUID`, and now an
+EDID, but has no attached `IODisplay`.
 
-Past construction the zeros run out and Metal aborts. That used to end the boot
-at two minutes, because the abort happened inside `shims/watchdogd.c` -- which
-probes Metal as a passenger -- and watchdogd dying other than cleanly is a
-kernel panic by Apple's policy. The probe now runs in a forked child and
-reports `0x53` when the child dies on a signal, so the boot survives it.
+**When reading any log here, read the process name on the line.** Three times
+now an instrument has been taken as measuring the compositor when it was
+measuring us; `renderer: <name> read <property>` has carried the name all
+along.
 
-Corrections to older entries, so they are not repeated: `no-accel=1` not
-painting the panel eliminated the accelerator's *absence*, not its hollowness.
-`prepare()` does not make a class name allocatable -- `enrol()` does, by
-inserting name and metaclass into libkern's `sAllClassesDict`. `build()` does
-run the class's real constructor, but stubs pure-virtual slots to answer zero,
-which is why handing an abstract class like `IODisplay` to IOKit aborts inside
-the kext.
+*The accelerator work stands on its own and is not the blocker.* Metal does now
+build a device (selectors 2, 0, 5 answered with zeros instead of refused), and
+it aborts past construction because `s_get_device_info` must return the global
+comm page mapped into the calling task plus the client shared machine's address
+-- real shared memory, not zeros. That is Metal-compositing scale work.
 
-The shared `NativeLegacyDisplay.cpp` is still worth building eventually, but it
-is not on the critical path.
+**Two tools make this tractable; use them before guessing.**
+`scripts/dump-dispatch.py` prints a user client's method table (selector,
+handler, the four enforced argument counts). `scripts/disas.py` disassembles one
+function out of the kernel, so Apple's own handler shows what a structure must
+contain. Both want `kernel/kernel.macho`, not the installer kernelcache, and
+Mach-O symbol names carry a **leading underscore**.
+
+Corrections kept so they are not repeated: `no-accel=1` eliminated the
+accelerator's *absence*, not its hollowness. `prepare()` does not make a class
+name allocatable -- `enrol()` does, inserting name and metaclass into libkern's
+`sAllClassesDict`. `build()` does run the real constructor, but stubs
+pure-virtual slots to answer zero, which is why handing an abstract `IODisplay`
+to IOKit aborts inside the kext.
 
 **Also measured: the panel shows the boot log, not macOS.** Measured, not
 inferred: every framebuffer sample identical, every swap counter zero,
