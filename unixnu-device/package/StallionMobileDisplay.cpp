@@ -6597,9 +6597,55 @@ stallion_mali_try_mcu (void)
 					 * belong in the submission path once something
 					 * runs, not before.
 					 */
-					const uint32_t wantedState = (replied[0] & 0x7u) == 1u ? 0u : 1u;
+					/*
+					 * One faithful pass, and a real bug in the old one.
+					 *
+					 * `CS_REQ`'s state field is **a value, not a
+					 * toggle**: `CS_REQ_STATE_SHIFT 0`,
+					 * `CS_REQ_STATE_MASK 0x7`, `CS_REQ_STATE_START
+					 * 0x1`, and the reference writes
+					 *
+					 *   req_wr |= queue->enabled ? CS_REQ_STATE_START
+					 *                            : CS_REQ_STATE_STOP;
+					 *
+					 * unconditionally. The line below used to be
+					 *
+					 *   wantedState = (replied[0] & 0x7) == 1 ? 0 : 1;
+					 *
+					 * which is the global-request toggle protocol
+					 * applied to a field that is not one -- so a stream
+					 * already reading START was asked to **STOP**. It
+					 * happened not to bite on the boots that got
+					 * measured, because the acknowledge read 0 each
+					 * time, but it is wrong and it is the kind of wrong
+					 * that makes a retry behave differently from a first
+					 * attempt.
+					 *
+					 * The rest is the reference's aggregated write, in
+					 * one go, as `program_cs` does it: fault and fatal
+					 * mirrored from the acknowledge so neither reads as
+					 * newly raised, protected-mode pending mirrored for
+					 * the same reason, the three idle notifications, and
+					 * the state.
+					 *
+					 * The idle bits were tried once before and reverted
+					 * because the bind went from twenty microseconds to
+					 * over five hundred milliseconds, and slower was
+					 * read as worse. That judgement is withdrawn. A ring
+					 * of eight NOPs needs no shader cores -- the command
+					 * stream is walked by the coprocessor, not by the
+					 * shader cores -- so `extract` advancing is the only
+					 * thing that matters here, and it has never advanced
+					 * in either configuration. Bind latency is not the
+					 * measurement; `extract` is.
+					 */
+					const uint32_t kIdleBits = (1u << 8) | (1u << 10) | (1u << 12);
+					const uint32_t kMirrored = (1u << 27) | (1u << 30) | (1u << 31);
+					const uint32_t wantedState = 1u;   // CS_REQ_STATE_START
+					const uint32_t asked =
+						(replied[0] & kMirrored) | kIdleBits | wantedState;
 
-					stream[0] = (stream[0] & ~0x7u) | wantedState;
+					stream[0] = (stream[0] & ~(kMirrored | kIdleBits | 0x7u)) | asked;
 					__asm__ volatile ("dsb sy" ::: "memory");
 
 					/*

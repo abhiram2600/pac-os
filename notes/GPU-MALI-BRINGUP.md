@@ -6550,3 +6550,53 @@ deliberately left alone: the first has a duration this driver would be
 inventing, and the second turns on iterator tracing, which is a diagnostic the
 firmware writes into a buffer we have never successfully read.
 
+
+## The idle timer changes nothing, and CS_REQ's state was being toggled
+
+`the timers asked 0x40a and answered 0x40a after 10 us -- progress, power-off
+and idle are set`, and then `extract 0 after 500000 us, program counter 0`,
+`cores ready are 0 of 0x1110055`. Five of the reference's six configuration
+bits now set, acknowledged, and nothing changed. Recorded as another eliminated
+difference rather than a disappointment.
+
+Two things checked against the reference and found **correct**, which is worth
+writing down so they are not re-examined:
+
+- **Doorbell 0 is right.** `CSF_KERNEL_DOORBELL_NR ((u32)0)`, and
+  `kbase_csf_ring_cs_kernel_doorbell` toggles the stream's bit in `CSG_DB_REQ`
+  against `CSG_DB_ACK`, then rings the group's, then the hardware doorbell --
+  which is exactly this driver's sequence. The suspicion that queues need a
+  per-queue doorbell number applies to *user* submission
+  (`kbase_csf_ring_cs_user_doorbell`), not kernel-side.
+- **The group programming is complete.** `CSG_ALLOW_COMPUTE` low and high,
+  `CSG_ALLOW_FRAGMENT` low and high, `CSG_ALLOW_OTHER` for the tiler,
+  `CSG_EP_REQ` low and high with compute at bits 0-7, fragment at 8-15 and
+  tiler at 16-19 (verified against `CSG_EP_REQ_*_SHIFT`), both suspend buffers,
+  and `CSG_CONFIG`. Nothing missing.
+
+And one real bug. `CS_REQ`'s state field is **a value, not a toggle** --
+`CS_REQ_STATE_SHIFT 0`, `CS_REQ_STATE_MASK 0x7`, `CS_REQ_STATE_START 0x1` -- and
+the reference writes it unconditionally. This driver had:
+
+    wantedState = (replied[0] & 0x7) == 1 ? 0 : 1;
+
+which is the **global-request toggle protocol applied to a field that is not
+one**, so a stream already reading START would be asked to **STOP**. It never
+bit on a measured boot, because the acknowledge read 0 each time, but it is
+wrong and it makes a retry behave differently from a first attempt -- which
+would have quietly poisoned every experiment that ran the bind twice.
+
+So this boot is the faithful single pass the notes have been asking for: the
+reference's aggregated `CS_REQ` written in one go -- fault and fatal mirrored
+from the acknowledge so neither reads as newly raised, protected-mode pending
+mirrored for the same reason, the three idle notifications
+(`IDLE_SYNC_WAIT` bit 8, `IDLE_EMPTY` bit 10, `IDLE_SHARED_SB_DEC` bit 12), and
+the state set to START.
+
+**The earlier revert of the idle bits is withdrawn.** They were removed because
+the bind went from 20 µs to over 500 ms and slower was read as worse. A ring of
+eight NOPs needs no shader cores -- the command stream is walked by the
+coprocessor, not by the shader cores -- so `extract` is the only measurement
+that matters, and it has never advanced under either configuration. Bind
+latency is not the measurement.
+
