@@ -5488,6 +5488,39 @@ stallion_mali_try_mcu (void)
 			stallion_log_text (groups);
 		}
 
+		/*
+		 * And the whole of group zero, because the streams are not where
+		 * the arithmetic allows.
+		 *
+		 * The descriptors read cleanly and consistently: each group
+		 * carries its own input page -- 0x04003000 stepping by 0x80 --
+		 * its own output page -- 0x04007000 stepping by 0x40 -- two
+		 * suspend buffer sizes of 0x6700, and a count of **eight
+		 * streams**.
+		 *
+		 * But a group's stride is 0xa0 and `STREAM_CONTROL_0` is 0x40,
+		 * which leaves 0x60 bytes for eight streams: twelve bytes each,
+		 * nowhere near enough for a stream that needs its own input and
+		 * output addresses. So either the streams are described
+		 * elsewhere, or there is a pointer to them, and guessing which
+		 * is how the last three readings went wrong.
+		 *
+		 * So print all forty words of group zero's descriptor. Whatever
+		 * describes its streams is in there, and reading it is free.
+		 */
+		for (unsigned part = 0; part < 0xa0; part += 32) {
+			char row[220];
+			int wrote = snprintf (row, sizeof (row), "gpu: group 0 at %#x:", part);
+			const volatile uint32_t *word =
+				(const volatile uint32_t *)(gShared + 0x1000 + part);
+
+			for (unsigned which = 0; which < 8 && part + which * 4 < 0xa0; which++) {
+				wrote += snprintf (row + wrote, sizeof (row) - (size_t)wrote,
+				                   " %08x", word[which]);
+			}
+			stallion_log_text (row);
+		}
+
 		snprintf (ping, sizeof (ping),
 		          "gpu: the configuration update asked %#x and answered %#x after %u us -- %s",
 		          configAsked, acknowledge[0] & 0x200u, settling * 10,

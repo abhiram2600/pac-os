@@ -3884,3 +3884,38 @@ Three offset mistakes in three boots, all found by printing rather than by
 crashing, which is the whole argument for reading before writing. The cost has
 been six minutes each; the cost of writing to a guessed offset in the global
 interface would have been the only working part of the GPU.
+
+## The group descriptors are real, and the map is now evidence
+
+    gpu: group 0 describes 00000000 04003000 04007000 00006700 00006700 00000008
+    gpu: group 1 describes 00000000 04003080 04007040 00006700 00006700 00000008
+    ...
+    gpu: group 7 describes 00000000 04003380 040071c0 00006700 00006700 00000008
+
+Eight descriptors, all orderly, all consistent, every address inside the
+sixteen pages of the shared region this driver maps. Each group carries:
+
+| word | meaning |
+| --- | --- |
+| 0 | features, zero here |
+| 1 | **its own input page** -- `0x04003000`, stepping `0x80` per group |
+| 2 | **its own output page** -- `0x04007000`, stepping `0x40` per group |
+| 3, 4 | two suspend buffer sizes, `0x6700` each |
+| 5 | **eight streams** per group |
+
+So the descriptor reading is confirmed, and the submission path's addresses are
+now *read* rather than computed: group zero's input is at `gShared + 0x3000`,
+its output at `gShared + 0x7000`, and it needs a `0x6700`-byte suspend buffer.
+
+## And the streams are not where the arithmetic allows
+
+A group's stride is `0xa0` and `STREAM_CONTROL_0` is `0x40`, leaving `0x60`
+bytes for eight streams -- twelve bytes each, nowhere near enough for a stream
+that needs its own input and output addresses, as the groups do. So either the
+streams are described somewhere else or there is a pointer to them, and
+guessing which is precisely how the last three readings went wrong.
+
+So this boot prints all forty words of group zero's descriptor. Whatever
+describes its streams is in there, and reading it costs nothing. Four reads
+spent on this structure now, and all four have corrected something that would
+otherwise have become a write to the wrong place.
