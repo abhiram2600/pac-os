@@ -3011,3 +3011,45 @@ between this project and a visible desktop was a stub we added ourselves.
 The budget also drops from sixty minutes to eight. The panel data is flat from
 second zero and the opens all happen inside the first three minutes, so the
 hour bought nothing after the single run that established that.
+
+## Removing the accelerator changed nothing, so that was not it
+
+    renderer: no accelerator is published, as asked
+
+and the Metal plugin lines are gone with it -- no
+`initWithAcceleratorPort:options:`, no `MTLDeviceSPI`, no `super gave nothing`
+-- which confirms the accelerator was what provoked them. But:
+
+    panel: at 450 s ... unchanged ... swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+
+and the only open in the whole boot is `IOMFB_FDR_Loader`. **WindowServer still
+never opens the framebuffer and still never presents.** So the stand-in was not
+the obstacle, and the theory that it stranded the compositor is wrong. Worth
+one eight-minute boot to retire rather than carry.
+
+Which means the reason WindowServer will not present is not visible from the
+kernel at all, and the instrument has to change rather than the hypothesis.
+
+## Sizing the log window to the part of the boot that matters
+
+The console carries userspace messages into pstore, and that is where
+WindowServer's own complaints would be. Two sizes constrain it, and neither is
+ours: Android's device tree fixes the ramoops areas at about **33 KB of
+console** and **20 KB of pmsg**, measured on the phone --
+
+    -r--r----- 1 system log 33113 console-ramoops-0
+    -r--r----- 1 system log 20542 pmsg-ramoops-0
+
+-- which is roughly three minutes of log, and the ring keeps the **last** three
+minutes. Every previous attempt to read a long boot therefore captured the
+quiet end of it and threw away the interesting beginning.
+
+But everything that matters happens early. The accelerator opens, the Metal
+attempt, `loginwindow` and `WindowServer` appearing in the census -- all inside
+the first three minutes. So rather than enlarge the window, end the boot while
+the window is still over it: `-v vc-text=1` back on, and `wdfeed=4`, so the
+boot stops at four minutes and the surviving three cover WindowServer's
+startup instead of an hour of nothing.
+
+`no-accel=1` stays, not because it helped but because it keeps the Metal
+attempt out of a log this tight.
