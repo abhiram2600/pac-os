@@ -28,3 +28,4 @@ device:patches/xnu/0029-say-where-any-named-process-was-when-it-died.patch
 device:patches/xnu/0030-give-the-file-system-a-mac-s-worth-of-vnodes.patch
 device:patches/xnu/0031-stop-the-unnest-notice-from-eating-the-log.patch
 device:patches/xnu/0032-write-combine-the-high-ram-window.patch
+device:patches/xnu/0033-stop-at-windowservers-first-exception.patch

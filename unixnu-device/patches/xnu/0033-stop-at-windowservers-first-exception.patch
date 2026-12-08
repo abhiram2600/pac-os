@@ -1,0 +1,69 @@
+--- a/osfmk/kern/exception.c
++++ b/osfmk/kern/exception.c
+@@ -131,6 +131,58 @@
+ #ifdef MACH_BSD
+ extern int      proc_selfpid(void);
+ extern char     *proc_name_address(struct proc *p);
++
++/*
++ * Stop at the first exception a named process takes, before it is delivered.
++ *
++ * The exit report is not enough here. WindowServer on this phone starts once,
++ * keeps its pid and never dies, so nothing firing on exit will ever say what
++ * is wrong with it -- and it never opens the display either, which is what a
++ * process that takes a fault and then handles it looks like from outside.
++ *
++ * The Snapdragon port caught its own display failure in exactly this place: an
++ * EL0 write alignment fault, esr 0x92000061, on a 128-bit store inside
++ * CoreGraphics. That exception was survivable, so only a trap ahead of
++ * delivery could see it.
++ *
++ * Off unless wsstop=<name> names a process. The first match panics with the
++ * saved user state; a panic is the point, since those registers are the whole
++ * answer and the boot has no further use.
++ */
++static void
++stallion_first_exception(unsigned exception, uint64_t code, uint64_t subcode)
++{
++	char wanted[32] = {};
++	void *process = get_bsdtask_info(current_task());
++	extern arm_saved_state_t *find_user_regs(thread_t);
++	arm_saved_state_t *state;
++	static uint32_t stopping;
++
++	if (process == NULL ||
++	    !PE_parse_boot_argn("wsstop", wanted, sizeof(wanted)) || wanted[0] == 0 ||
++	    strncmp(wanted, proc_name_address(process), sizeof(wanted)) != 0) {
++		return;
++	}
++	if (__atomic_exchange_n(&stopping, 1u, __ATOMIC_ACQ_REL)) {
++		return;
++	}
++
++	state = find_user_regs(current_thread());
++	if (state == NULL || !is_saved_state64(state)) {
++		panic("first exception: %s pid %d type %x code %llx sub %llx, no state",
++		    wanted, proc_selfpid(), exception,
++		    (unsigned long long)code, (unsigned long long)subcode);
++	}
++	panic("first exception: %s pid %d type %x code %llx sub %llx "
++	    "pc %llx lr %llx sp %llx esr %llx far %llx",
++	    wanted, proc_selfpid(), exception,
++	    (unsigned long long)code, (unsigned long long)subcode,
++	    (unsigned long long)get_saved_state_pc(state),
++	    (unsigned long long)get_saved_state_lr(state),
++	    (unsigned long long)get_saved_state_sp(state),
++	    (unsigned long long)get_saved_state_esr(state),
++	    (unsigned long long)get_saved_state_far(state));
++}
+ #endif /* MACH_BSD */
+ 
+ #if (DEVELOPMENT || DEBUG)
+@@ -921,6 +973,7 @@
+ 	thread_t thread = current_thread();
+ 	task_t   task   = current_task();
+ 
++	stallion_first_exception((unsigned)exception, code[0], codeCnt > 1 ? code[1] : 0);
+ 	assert(codeCnt > 0);
+ 
+ 	if (VM_MAP_PAGE_SIZE(task->map) < PAGE_SIZE) {

@@ -4669,3 +4669,50 @@ reached.
 
 Queued for the next boot, with the write-combine patch: `watchexit=WindowServer`
 and nothing else changed.
+
+## The write-combine patch alone changed nothing, and WindowServer does not die
+
+The boot carrying patch 0032 ran 330 seconds and the panel never moved:
+
+    panel: at 0 s   ... 3 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+    panel: at 330 s ... (unchanged) ... swaps begun 0 ...
+
+So the memory-type fix on its own does not get a frame out. Worth having
+regardless -- a Device mapping where Normal was intended is wrong whether or
+not it is today's blocker -- but it is not the whole answer.
+
+And the pid tracking rules out the restart theory for this boot. Only two
+states appear across the whole run:
+
+    who: their pids are 0 and 107      (WindowServer absent, loginwindow up)
+    who: their pids are 110 and 107    (WindowServer at 110)
+
+One WindowServer pid, never replaced, loginwindow steady at 107. **It starts
+once and stays.** Which also means `watchexit=WindowServer`, queued an hour
+ago, will never fire: it reports deaths, and nothing dies.
+
+## So the first-exception trap, ported
+
+That is precisely the gap the Snapdragon port's `0061` fills, and the reason
+theirs is a *pre-delivery* trap rather than an exit report: the alignment fault
+they caught was **survivable**. A process that faults, handles it, and carries
+on looks from outside exactly like this one -- alive, stable, and doing nothing
+useful.
+
+`0033-stop-at-windowservers-first-exception.patch` hooks the same place in
+`osfmk/kern/exception.c`, matches a name from `wsstop=<name>`, and panics once
+with the saved user state: pid, exception type, code, subcode, `pc`, `lr`,
+`sp`, `esr` and `far`. Off unless the argument names a process.
+
+Three build failures getting it in, all mine and all instructive:
+
+- hand-written hunk headers were wrong -- "corrupt patch at line 64". The fix
+  is not to count more carefully but to **generate the diff**: copy the
+  pristine file, edit the copy, `diff -u`, then flatten the two header lines.
+- `diff -u` writes timestamps into those headers, which the applier rejects.
+- `MAXCOMLEN` is not visible in `exception.c`; a fixed buffer does the job.
+
+Verified in the built kernel rather than assumed: `stallion_first_exception`
+appears twice in `.cache/xnu-work/osfmk/kern/exception.c`, `pmap.c:6151` still
+carries the write-combine fix, and the payload's own arguments list
+`watchexit=WindowServer` and `wsstop=WindowServer`.
