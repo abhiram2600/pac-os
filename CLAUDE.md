@@ -141,9 +141,23 @@ mobile display manager that pairs `IOMobileFramebufferShim` with
 `match_disp_con_mngr`), and it is concrete.
 
 It had **132 symbols in Apple's kernelcache and zero in ours** -- its own kext,
-`com.apple.driver.AppleDisplayManager`, was never in the prelink root list, so
-the service could not exist however this driver was written. It is in now, with
-vtable, metaclass, `start`, and its personality kept.
+`com.apple.driver.AppleDisplayManager`, was never in the prelink root list. It
+is in now, with vtable, metaclass, `start`, and its personality kept.
+
+**Having the class was not having the service.** The next boot reported the
+identical `NOT FOUND`, and no notification lines at all -- so WindowServer does
+not register and wait, it asks once and stops. The personality needs exactly
+one thing:
+
+    IOClass  AppleDisplayManager   IOProviderClass  AppleARMIODevice
+    IONameMatch  dispmgr
+
+An `AppleARMIODevice` **named `dispmgr`**, which this board never had: on a
+stock phone that node comes from the Apple device tree and we write our own. The
+driver now publishes a second nub called `dispmgr` below the platform, built the
+same way as the existing `disp0,t605x` one. Below the platform deliberately --
+the manager pairs shims with connections machine-wide and is not a child of any
+display.
 
 **Those two edits are in UniXNU, not here** --
 `profiles/os/macos-27.3-26C5035r/profile.toml`: the kext added to `roots` after
