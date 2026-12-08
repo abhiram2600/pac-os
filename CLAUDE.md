@@ -166,9 +166,25 @@ This driver already loads five kexts by hand for that reason (`IOSurface`,
 prelinked, all answering zero); `com.apple.driver.AppleDisplayManager` was not
 in the list and now is.
 
-**The general rule, which will recur: an Apple service exists on this board only
-when it is prelinked, loaded, *and* given a provider its personality matches.**
-Checking all three at once is one boot instead of three -- this cost three.
+**The general rule, which will recur: for IOKit to instantiate an Apple driver
+here, its kext must be prelinked, loaded, *enrolled*, and given a provider its
+personality matches.** Four conditions. Check all four at once -- this service
+cost six boots, one per condition plus a measurement artefact.
+
+Enrolment is the one that is invisible when missing: `probeCandidates` calls
+`allocClassWithName` on the personality's `IOClass`, which needs the name in
+libkern's own dictionary, and a kext prelinked into this kernel and loaded by
+hand never puts it there. It fails silently -- no probe, no log, nothing. That
+is what `enrol()` in the driver is for, and `AppleDisplayManager` is now in that
+list (ten classes). Only enrol **concrete** classes: enrolling abstract `IOGPU`
+killed a boot in `__cxa_pure_virtual`. A class with its own `operator new` is
+concrete.
+
+The measured chain for this service, all confirmed: kext prelinked; `kext: ...
+load answered 0`; `1 named dispmgr` and `3 matching AppleARMIODevice`;
+**Apple's own personality selects the nub at every sample for five minutes**.
+Matching was never the problem. Apple's `probe` -- a call-through plus a log --
+has never run.
 
 **Those two edits are in UniXNU, not here** --
 `profiles/os/macos-27.3-26C5035r/profile.toml`: the kext added to `roots` after
