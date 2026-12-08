@@ -6452,3 +6452,61 @@ wrong token. Counting occurrences in `payload.json` is how that was caught
 before a boot was spent on it -- and it is worth doing for any new argument
 whose name is a substring of an existing one.
 
+
+## Why the shim cannot be hand-built, named exactly
+
+Constructing the metaclass with `prepare_at` did not help: the same panic, the
+same address, three boots.
+
+    panel: AppleDisplayManager started and registered
+    panel: the connection manager would not allocate
+    stallion: panic: Kernel data abort. at pc 0xfffffff00980dc4c,
+              lr 0x...009808a2c, x0 0
+
+Symbolised against the kernel this board builds -- no slide, these are absolute
+-- and restricted to function symbols, which is what made the earlier attempt
+produce nonsense:
+
+    0xfffffff00980dc4c -> UnifiedPipeline2::read_edt_string(char const *, char *, unsigned int *) const + 0x40
+    0xfffffff009808a2c -> IOMFB::UPPipeAP_H17GSCD::pipe_is_dispext() const + 0xd4
+
+**That is the answer.** Allocating an `IOMobileFramebufferShim` runs Apple's
+IOMFB UnifiedPipeline code, which asks whether its pipe is an external display
+by reading Apple's **Embedded Device Tree**. Disassembling `pipe_is_dispext`
+shows what fails: it loads a pointer from a global slot in the kext's own data
+(`ldr x8, [...0x608]; ldr x0, [x8]`) and calls through it, and `x0` is zero.
+
+**A loaded kext is not a started one -- and that cuts both ways.** Loading
+registers the classes, which is what made `AppleDisplayManager` work. But the
+DCP kext's *globals* are only set when the kext actually starts, and nothing on
+this board matches it, so its singletons are null and any of its code that
+touches one faults. The shim is not a standalone object; it is a front end on a
+pipeline that assumes its own driver is running against Apple display hardware.
+
+So this is a wall with a name, not a bug with a fix:
+
+- `AppleDisplayManager` waits for `IOMobileFramebufferShim` or
+  `IOAVDisplayConnectionManager`.
+- The shim requires the DCP stack to have started, which requires Apple's
+  display pipe hardware and the device-tree nodes describing it.
+- The connection manager's metaclass cannot build an instance at all, and
+  `prepare` on it changed nothing.
+
+`fbshim` is off again and the known-good configuration restored. The DCP kext
+stays prelinked and hand-loaded, because that part is harmless and proven and
+its classes being present costs nothing.
+
+**It also explains ForSheng.** That port reaches `WindowServer exec` and never
+`Display on`, with the screen still showing diagnostic text -- the same wall, on
+different hardware, for what is very likely this same reason: the compositor's
+display path on an Apple mobile kernel runs through a coprocessor pipeline that
+is not optional and not portable.
+
+Which means the honest next direction on the display is **not** to keep feeding
+Apple's pipeline. The two candidates worth weighing are satisfying
+`AppleDisplayManager` through the connection-manager branch (its metaclass is
+the obstacle, and `prepare_at` with the right addresses is untried for it,
+since only the descriptor form was used), and the shared
+`NativeLegacyDisplay.cpp` route, which publishes a display without Apple's
+pipeline at all.
+
