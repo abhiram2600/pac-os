@@ -1,0 +1,19 @@
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -6028,7 +6028,15 @@
+ 		pte |= ARM_PTE_NX | ARM_PTE_PNX;
+ 		break;
+ 	case VM_WIMG_WCOMB:
+-		if (is_dram_addr(pa)) {
++		/*
++		 * is_dram_addr() tests the interval the device tree declares, and
++		 * this board's RAM is the high bank at 0x880000000, outside it. So
++		 * every write-combine mapping of real memory was classified Device,
++		 * and Device memory refuses the 128-bit stores CoreGraphics makes --
++		 * which is an alignment fault in WindowServer before it ever draws.
++		 * isphysmem() tests the range the kernel actually manages.
++		 */
++		if (is_dram_addr(pa) || isphysmem(pa)) {
+ 			pte = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_WRITECOMB);
+ 		} else {
+ #if HAS_FEAT_XS

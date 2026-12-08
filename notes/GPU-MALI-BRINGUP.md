@@ -4562,3 +4562,74 @@ stream group and queue. Two causes, both found by reading the machine -- the
    firmware that answers its mailbox promptly while scheduling nothing is what
    an idle-gated firmware would look like. It belongs in (2), not as another
    lone field.
+
+# THE SNAPDRAGON PORT HAD THE DISPLAY ANSWER
+
+The user has asked more than four times for `~/Documents/pac/macOS-ForSheng`
+to be read -- the macOS-on-Snapdragon port this project derives from, checked
+out locally, with our board package symlinked into its tree as `kits/sheng`.
+No session wrote that down, so every session started over. It is now in
+`CLAUDE.md` and in memory.
+
+Reading it took twenty minutes and it has our display symptom exactly, with the
+cause already diagnosed.
+
+## Their symptom is ours
+
+`docs/status.md` tracks stages `WindowServer exec` → `Display on` →
+`First swap` → `First frame`. They reach `WindowServer exec` and no further:
+*"阶段停在 `WindowServer exec`，未达到 `Display on`、`First swap` 或 `First frame`，
+屏幕仍为诊断文字"* -- the screen still shows diagnostic text. That is this
+project's panel, described by someone else months earlier.
+
+They built forensics we do not have: `sheng-windowserver-stop=1` panics at
+WindowServer's first exception, with the state read out via a QR code on the
+panel.
+
+## What it caught
+
+    SHENG WS EXCEPTION: PID 80, type 1, code 0x101
+    PC=0x18c3691b4  LR=0x192ea3e40  ESR=0x92000061  FAR=0x10b6e7108
+
+`0x101` is `EXC_ARM_DA_ALIGN`; that ESR is a write alignment fault from EL0.
+The PC sits in `__platform_memset_pattern4` on the instruction
+**`stp q0, q1, [x0]`** -- a 128-bit paired store -- and the LR is CoreGraphics'
+`_CGBlt_fillBytes`. The faulting address is 8-byte aligned but not 16-byte
+aligned.
+
+## And why
+
+Their device tree declared `dram-base=0x80000000`, `dram-size=0x200000000`,
+which **did not cover the RAM window XNU was actually given** at
+`0x8c1004000`. `wimg_to_pte()` picks the attribute index for `VM_WIMG_WCOMB`
+from `is_dram_addr()` alone, so write-combine mappings of that window came out
+**Device-GRE instead of Normal Non-cacheable** -- and Device memory forbids the
+wide store CoreGraphics makes. Their fix is four lines,
+`0063-native-managed-ram-writecombine.patch`, accepting `isphysmem()` as well.
+
+**This board is in exactly that position.** Our RAM is the high bank at
+`0x880000000`, and our XNU patch series had nothing touching `wimg_to_pte`,
+`is_dram_addr` or `VM_WIMG_WCOMB`. So every write-combine mapping of real
+memory on this phone has been Device all along, and WindowServer has been
+hitting an alignment fault in CoreGraphics before it could present -- which is
+consistent with every measurement taken here: alive, stable, opening no
+display, submitting no swap, raising no fault we could see from the kernel.
+
+It also puts the Metal failure in a different light. `plugin: super gave
+nothing` was read as the compositor needing a GPU. It may simply be the same
+memory-type fault arriving earlier, in whatever the Metal plugin touches first.
+
+## Applied as 0032
+
+`unixnu-device/patches/xnu/0032-write-combine-the-high-ram-window.patch`, with
+its line in `patches/xnu/series`. Verified applied rather than assumed: the
+build prints `== kernel: patch 0032-write-combine-the-high-ram-window.patch`,
+and `.cache/xnu-work/osfmk/arm/pmap/pmap.c:6151` now reads
+`if (is_dram_addr(pa) || isphysmem(pa)) {`.
+
+Three attempts were needed to get it applied, and the first two failed silently:
+patches must live in the device component, must be listed in `series`, and must
+be bare diffs with no preamble. The first "verification" was also wrong -- a
+`grep ... | head -2 && echo "APPLIED"` prints the success message when grep
+matches nothing, because `head` exits zero. The same class of error as every
+other bad instrument in this file, and now recorded in `CLAUDE.md`.

@@ -66,7 +66,14 @@ evidence, and every retraction. Append to it; do not rewrite history.
     bash <scratchpad>/waitlog.sh              # harness background task only
 
 `build-stallion-hooks.py` only checks that it compiles -- it does **not** build
-the payload. `wdfeed=<minutes>` sets the boot's lifetime before the watchdog
+the payload.
+
+**XNU patches** go in `unixnu-device/patches/xnu/` *and* must be added to
+`unixnu-device/patches/xnu/series` (prefix `device:`), or they are silently
+ignored. They must be **bare diffs** starting at `--- a/...`; a prose preamble
+is not recognised. The build prints `== kernel: patch <name>` for each one it
+applies -- grep the build output for the filename to confirm, and check the
+source in `.cache/xnu-work/` rather than trusting a shell `&&`. `wdfeed=<minutes>` sets the boot's lifetime before the watchdog
 returns the phone to fastboot; 6 is plenty. Logs come back in
 `notes/uefi-debug-log.txt` from pstore.
 
