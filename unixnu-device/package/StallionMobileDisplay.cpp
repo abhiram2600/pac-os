@@ -444,6 +444,9 @@ static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitt
 static OSDictionary *gManagerPersonality;
 static IOService *gManagerNub;
 
+/* Our framebuffer, which is what a shim wraps. */
+static IOService *gFramebufferService;
+
 /* The nub's own provider, which is the platform. */
 static IOService *platformFor (IOService *nub)
 {
@@ -820,6 +823,45 @@ stallion_display_sample (void)
 								connections->registerService ();
 								stallion_log_text ("panel: the connection manager started and registered");
 							}
+						}
+
+						/*
+						 * And a framebuffer shim, which is the
+						 * other thing the manager waits for and
+						 * the one that belongs over our display.
+						 *
+						 * Its provider is our own framebuffer:
+						 * a shim wraps an IOMobileFramebuffer,
+						 * and `swapping_client_did_start` and
+						 * `swap_start` take framebuffer user
+						 * clients, so this is the one class in
+						 * the chain whose place is not a guess.
+						 */
+						OSObject *shimRaw =
+							OSMetaClass::allocClassWithName ("IOMobileFramebufferShim");
+						IOService *shim = OSDynamicCast (IOService, shimRaw);
+
+						if (shimRaw == nullptr) {
+							stallion_log_text ("panel: the framebuffer shim would not allocate");
+						} else if (shim == nullptr) {
+							stallion_log_text ("panel: the framebuffer shim is not an IOService");
+							shimRaw->release ();
+						} else if (gFramebufferService == nullptr) {
+							stallion_log_text ("panel: there is no framebuffer for the shim to wrap");
+							shim->release ();
+						} else if (!shim->init ((OSDictionary *)nullptr)) {
+							stallion_log_text ("panel: the framebuffer shim would not initialise");
+							shim->release ();
+						} else if (!shim->attach (gFramebufferService)) {
+							stallion_log_text ("panel: the framebuffer shim would not attach");
+							shim->release ();
+						} else if (!shim->start (gFramebufferService)) {
+							stallion_log_text ("panel: the framebuffer shim would not start");
+							shim->detach (gFramebufferService);
+							shim->release ();
+						} else {
+							shim->registerService ();
+							stallion_log_text ("panel: the framebuffer shim started and registered");
 						}
 					}
 				}
@@ -7334,6 +7376,22 @@ stallion_mobile_display_publish (IOService *platform)
 		 * This was simply missing from the list.
 		 */
 		"com.apple.driver.AppleDisplayManager",
+		/*
+		 * And the display coprocessor kext, for one class.
+		 *
+		 * `AppleDisplayManager::start` waits for `IOMobileFramebufferShim`
+		 * or `IOAVDisplayConnectionManager` and nothing else. The second
+		 * is in IOAVFamily, is enrolled and reports `already known`, and
+		 * still will not allocate -- its metaclass is one of the two
+		 * hundred and sixteen the repair pass leaves blank. The shim
+		 * lives here, and prelinking this kext cost one stubbed
+		 * AppleFirmwareKit symbol and nothing else.
+		 *
+		 * A loaded kext is not a started one: nothing in it matches
+		 * anything on this board, so loading it registers its classes
+		 * and otherwise does nothing.
+		 */
+		"com.apple.driver.AppleMobileDispT605X-DCP",
 	};
 	typedef int (*LoadKext) (const char *, bool, bool, int, int, void *);
 	typedef void *(*LookupKext) (const char *);
@@ -7463,6 +7521,17 @@ stallion_mobile_display_publish (IOService *platform)
 		 * is, in IOAVFamily, which is prelinked and hand-loaded.
 		 */
 		{ kIOAVDisplayConnectionManager.metaclass + slide, "IOAVDisplayConnectionManager" },
+		/*
+		 * And the shim, by address rather than through a descriptor.
+		 *
+		 * `emit-class-addresses.py` refuses this one -- "slot 519 is not
+		 * signed like the others" -- so there is no `StallionClass` for
+		 * it, and `build` cannot be used. Enrolment needs only the
+		 * metaclass, and `allocClassWithName` needs only the enrolment,
+		 * so the address is enough. From the symbol table of the kernel
+		 * this board builds: __ZN23IOMobileFramebufferShim10gMetaClassE.
+		 */
+		{ 0xfffffff00cb5f9b0ULL + slide, "IOMobileFramebufferShim" },
 	};
 	/*
 	 * IOGPU is deliberately not among them. Enrolling a name is what lets
@@ -8025,6 +8094,7 @@ stallion_mobile_display_publish (IOService *platform)
 		return;
 	}
 	gDisplay = service;
+	gFramebufferService = service;
 	service->registerService ();
 	stallion_log_text ("mobile display: registered");
 

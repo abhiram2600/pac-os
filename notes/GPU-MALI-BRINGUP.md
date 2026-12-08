@@ -6318,3 +6318,50 @@ repair pass says `repaired 3 of 219 classes`, so most of these metaclasses are
 blank and only a few get fixed. With the count corrected, enrolment now actually
 runs for this name, which is the next thing to measure rather than assume.
 
+
+## Enrolled is not allocatable, so bring in the kext that owns the shim
+
+With the count taken from the array, both new names enrol:
+
+    mobile display: AppleDisplayManager at 0xfffffff00cb25cf0: already known
+    mobile display: IOAVDisplayConnectionManager at 0xfffffff00cc1c6d0: already known
+
+`already known` means the name is in libkern's dictionary -- and
+`allocClassWithName("IOAVDisplayConnectionManager")` **still returns nothing.**
+So being in the dictionary is not being allocatable: the metaclass it points at
+cannot make an instance, which fits the driver's own `repaired 3 of 219
+classes` -- most of these metaclasses were never constructed, because their
+kext's static initialisers never ran.
+
+Two of my tests for "is this class concrete" have now proved unreliable -- the
+presence of `operator new`, and the presence of a `MetaClass::alloc` symbol
+(absent for `AppleDisplayManager`, which allocates fine). I am not going to
+guess a third time.
+
+So take the other branch. `AppleDisplayManager` waits for the shim *or* the
+connection manager, and the shim's kext can simply be brought in:
+`com.apple.driver.AppleMobileDispT605X-DCP` added to the prelink roots costs
+**one stubbed `AppleFirmwareKit` symbol and nothing else** -- the same single
+stub as before, so it linked cleanly -- and `IOMobileFramebufferShim`'s vtable,
+metaclass and `start` are now in the kernel this board builds.
+
+Three things it needed:
+
+- **Hand-loaded**, since that is what registers a kext's classes. A loaded kext
+  is not a started one: nothing in it matches anything here, so loading it
+  registers classes and otherwise does nothing.
+- **Enrolled by address.** `emit-class-addresses.py` refuses this class --
+  "slot 519 is not signed like the others" -- so there is no `StallionClass`
+  for it and `build` cannot be used. Enrolment needs only the metaclass and
+  `allocClassWithName` needs only the enrolment, so the raw address from the
+  symbol table is enough.
+- **A provider that is not a guess.** A shim wraps an `IOMobileFramebuffer`,
+  and its own methods take framebuffer user clients
+  (`swapping_client_did_start`, `swap_start`), so it goes over our framebuffer
+  service -- captured into a global where the framebuffer is published, since
+  the sampler cannot see `gDisplay`.
+
+If it starts and registers, the manager's `match_shims` notification fires with
+something real to pair, and that is the first time anything on this board has
+had a display to report.
+
