@@ -278,6 +278,75 @@ static PE_Video gVideo;
 
 static uint8_t *gScanout;
 
+/*
+ * The reserved region below 4 GB, and the two pools carved out of it.
+ *
+ * The device tree reserves gpu@fb600000, four megabytes, no-map, in the same
+ * low block our firmware already draws the framebuffer into. Nothing else may
+ * use it, it is contiguous by construction, and -- the whole point -- every
+ * address in it fits in 32 bits, like the working driver's TRANSTAB on every
+ * capture and unlike every address this driver has ever handed the GPU.
+ *
+ * Tables take the first megabyte, firmware regions the remaining three. Both
+ * are mapped once, uncached, and handed out by the existing allocators, which
+ * need nothing more than a base and a physical address.
+ */
+#define kGpuLowBase   0xFB600000ULL
+#define kGpuLowBytes  0x00400000ULL
+#define kGpuLowTables 0x00100000ULL
+
+static IOMemoryDescriptor *gLowRegion;
+static IOMemoryMap *gLowMap;
+
+static bool
+stallion_low_region (void)
+{
+	if (gLowMap != nullptr) {
+		return true;
+	}
+
+	gLowRegion = IOMemoryDescriptor::withPhysicalAddress (kGpuLowBase, kGpuLowBytes,
+	                                                      kIODirectionInOut);
+	if (gLowRegion != nullptr) {
+		gLowMap = gLowRegion->createMappingInTask (kernel_task, 0,
+		                                          kIOMapAnywhere | kIOMapInhibitCache);
+	}
+	if (gLowMap == nullptr) {
+		stallion_log_text ("gpu: the reserved low region could not be mapped");
+		OSSafeReleaseNULL (gLowRegion);
+		return false;
+	}
+
+	/*
+	 * And it has to be real memory. The framebuffer beside it is, so this
+	 * should be, but a reserved-memory node only binds whoever reads this
+	 * device tree -- it cannot stop the bootloader having put something
+	 * there. One word, written and restored, says whether it behaves.
+	 */
+	volatile uint32_t *probe = (volatile uint32_t *)gLowMap->getVirtualAddress ();
+	const uint32_t held = probe[0];
+
+	probe[0] = 0x5aa51234;
+	const bool real = probe[0] == 0x5aa51234;
+
+	probe[0] = held;
+
+	char line[200];
+	snprintf (line, sizeof (line),
+	          "gpu: the reserved region at %#llx held %#x and %s",
+	          (unsigned long long)kGpuLowBase, held,
+	          real ? "behaves as memory" : "does not, so it is left alone");
+	stallion_log_text (line);
+
+	if (!real) {
+		gLowMap->release ();
+		gLowMap = nullptr;
+		OSSafeReleaseNULL (gLowRegion);
+		return false;
+	}
+	return true;
+}
+
 
 static IOMemoryMap *gScanoutMap;
 static uint8_t *gHalfToByte;
@@ -3122,6 +3191,19 @@ static uint8_t *
 stallion_pages_new (uint64_t pages, uint64_t *physical)
 {
 	if (gRegions == nullptr) {
+		if (gLowMap != nullptr) {
+			gRegions = (uint8_t *)gLowMap->getVirtualAddress () + kGpuLowTables;
+			gRegionsPhysical = kGpuLowBase + kGpuLowTables;
+			gRegionsCount = (unsigned)((kGpuLowBytes - kGpuLowTables) / kMaliPageBytes);
+			gRegionsUsed = 0;
+			bzero (gRegions, kGpuLowBytes - kGpuLowTables);
+
+			char line[200];
+			snprintf (line, sizeof (line),
+			          "gpu: %u pages for the firmware in the reserved low region at %#llx",
+			          gRegionsCount, (unsigned long long)gRegionsPhysical);
+			stallion_log_text (line);
+		} else {
 		gRegionsCount = 512;   // 2 MiB; the eight regions want 288 pages
 		gRegionMemory = IOBufferMemoryDescriptor::inTaskWithPhysicalMask (
 			kernel_task,
@@ -3140,8 +3222,8 @@ stallion_pages_new (uint64_t pages, uint64_t *physical)
 		gRegions = (uint8_t *)gRegionMap->getVirtualAddress ();
 		IOByteCount length = 0;
 		gRegionsPhysical = gRegionMemory->getPhysicalSegment (0, &length, 0);
-		if (gRegions == nullptr || gRegionsPhysical == 0 ||
-		    length < (IOByteCount)gRegionsCount * kMaliPageBytes) {
+		}
+		if (gRegions == nullptr || gRegionsPhysical == 0) {
 			return nullptr;
 		}
 	}
@@ -3189,6 +3271,33 @@ stallion_tables_begin (unsigned pages)
 	 * describe. The mask is what inTaskWithPhysicalMask takes: addresses
 	 * are acceptable when they have no bits outside it.
 	 */
+	/*
+	 * From the reserved low region if it is there, because that is the one
+	 * difference between our addresses and the working driver's.
+	 */
+	if (stallion_low_region ()) {
+		gTables = (uint8_t *)gLowMap->getVirtualAddress ();
+		gTablesPhysical = kGpuLowBase;
+		gTablesCount = (unsigned)(kGpuLowTables / kMaliPageBytes);
+		gTablesUsed = 0;
+		bzero (gTables, kGpuLowTables);
+
+		uint64_t top = 0;
+		gTopTable = stallion_table_new (&top);
+		if (gTopTable == nullptr) {
+			return false;
+		}
+		gTopTablePhysical = top;
+
+		char line[200];
+		snprintf (line, sizeof (line),
+		          "gpu: %u pages of page table in the reserved low region, "
+		          "level 0 at %#llx",
+		          gTablesCount, (unsigned long long)top);
+		stallion_log_text (line);
+		return true;
+	}
+
 	gTableMemory = IOBufferMemoryDescriptor::inTaskWithPhysicalMask (
 		kernel_task,
 		IOOptionBits (kIOMemoryPhysicallyContiguous) | IOOptionBits (kIODirectionInOut),

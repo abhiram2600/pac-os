@@ -3302,3 +3302,61 @@ eliminated, and the GPU work resumes where it was left: the MCU faults with
 serviced and the address space resumed, with the `NOCD` data clock now
 selected and the cycle counter at 492 million. `gpu-power` and `gpu-mcu` go
 back on.
+
+## The fault varies between boots, which is itself the evidence
+
+This boot, with everything else unchanged:
+
+    gpu: fault 1 at 0 ms: 0x7cd002c0 at 0, cleared and the address space resumed in 10 us
+
+`0xC0` again -- a translation fault at level 0. So across boots the fault has
+been `0xC0`, then `0xC1`, then `0xE4` (`ADDRESS_SIZE_FAULT_OUT0`), and now
+`0xC0`. **Within** a boot it is identical three thousand times; **between**
+boots it moves. Calling it deterministic was an over-claim from a single run,
+and the same mistake as reading progress into the level changing earlier.
+
+But the variation is not noise, because only one thing differs between these
+boots: **where the allocator happened to put the tables.** Same code, same
+sequence, same registers, different physical addresses, different fault. Every
+one of those addresses is in the high bank above 36 bits, and the working
+Android driver's `TRANSTAB` is a 32-bit address with a zero high word on every
+capture we have.
+
+## Reserving low memory properly, instead of hunting for it
+
+The earlier attempt to get a low-bank page was wrong in method, not in idea:
+reading arbitrary pages of a bank this kernel does not own hung the boot,
+because some of that range is not ordinary memory.
+
+**And the right way was already in our own device tree.** The framebuffer is a
+reserved low region --
+
+    framebuffer@fac00000 {
+        reg = <0x0 0xfac00000 0x0 0x00a00000>;
+        no-map;
+    };
+
+-- our firmware draws into it, the display controller fetches it every frame,
+and it is below the 4 GB mark. That is proof that low memory in this block is
+reachable, usable, and ours to reserve. So reserve another one beside it:
+
+    gpu@fb600000 {
+        reg = <0x0 0xfb600000 0x0 0x00400000>;
+        no-map;
+    };
+
+Four megabytes, immediately after the framebuffer. The driver maps it once,
+uncached, and carves the two pools out of it -- one megabyte of page tables,
+three for the firmware regions. Contiguous by construction, so the per-page
+`getPhysicalSegment` lookups stay correct and cost nothing, and **every address
+in it fits in 32 bits.**
+
+A `reserved-memory` node only binds whoever reads this device tree, so it
+cannot stop the bootloader having left something there. The driver writes one
+word and restores it before using the region, and refuses the whole thing if it
+does not behave as memory -- the same guard that caught `0x8c000000` being in
+use, which is the only reason that attempt cost a boot rather than something
+worse.
+
+If the fault changes character with the addresses now below 4 GB, the bank was
+the answer all along and the variation above was it telling us so.

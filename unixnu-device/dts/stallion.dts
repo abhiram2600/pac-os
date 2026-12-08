@@ -73,5 +73,31 @@
             reg = <0x0 0xfac00000 0x0 0x00a00000>;
             no-map;
         };
+
+        /*
+         * And four megabytes for the GPU's page tables and firmware, below
+         * the 4 GB mark on purpose.
+         *
+         * The coprocessor faults on the output address of our level 0
+         * descriptor, and the fault differs from boot to boot -- a
+         * translation fault at level 0, at level 1, and an
+         * ADDRESS_SIZE_FAULT_OUT0 -- while the only thing that changes
+         * between boots is where the allocator happens to put the tables.
+         * Every one of those addresses is in the high bank, above 36 bits.
+         * The working Android driver's own TRANSTAB is a 32-bit address with
+         * a zero high word on every capture.
+         *
+         * Probing the low bank for a free page was the wrong way to get one:
+         * reading arbitrary pages of a bank this kernel does not own hung the
+         * boot, because some of it is not ordinary memory. This is the right
+         * way, and the framebuffer above is the proof it works -- our
+         * firmware draws there, the display controller fetches it every
+         * frame, and it sits at 0xfac00000. So reserve a region of the same
+         * block the same way, immediately after it.
+         */
+        gpu@fb600000 {
+            reg = <0x0 0xfb600000 0x0 0x00400000>;
+            no-map;
+        };
     };
 };
