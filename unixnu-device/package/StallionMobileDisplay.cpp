@@ -5810,9 +5810,42 @@ stallion_mali_try_mcu (void)
 					stream[0x3c / 4] = (uint32_t)(extractAt >> 32);
 					__asm__ volatile ("dsb sy" ::: "memory");
 
+					/*
+					 * The whole request, not just its state field.
+					 *
+					 * Six single-field changes have now moved nothing,
+					 * which is the sign of guessing rather than
+					 * reading. So this is taken from the reference
+					 * driver's own `CS_REQ` composition rather than
+					 * assembled a bit at a time:
+					 *
+					 *     req_wr |= CS_REQ_IDLE_EMPTY_MASK |
+					 *               CS_REQ_IDLE_SYNC_WAIT_MASK |
+					 *               CS_REQ_IDLE_SHARED_SB_DEC_MASK;
+					 *     req_wr |= cs_ack & CS_REQ_PROTM_PEND_MASK;
+					 *     req_wr |= CS_REQ_STATE_START;
+					 *
+					 * Those are bits 10, 8 and 12 -- the idle
+					 * notifications the firmware uses to report an
+					 * empty ring, a sync wait and a scoreboard
+					 * decrement -- plus the protected-mode pending bit
+					 * copied from the acknowledge so it does not toggle,
+					 * and the state. This driver was writing the state
+					 * alone and leaving the rest at zero.
+					 *
+					 * Whether a missing idle notification stops a stream
+					 * from starting is not obvious either way, and that
+					 * is exactly the point: it is what the working
+					 * driver writes, and the remaining difference
+					 * between this queue and a working one should be
+					 * nothing rather than something unexplained.
+					 */
 					const uint32_t wantedState = (replied[0] & 0x7u) == 1u ? 0u : 1u;
+					const uint32_t idle = (1u << 8) | (1u << 10) | (1u << 12);
+					const uint32_t pending = replied[0] & (1u << 27);
 
-					stream[0] = (stream[0] & ~0x7u) | wantedState;
+					stream[0] = (stream[0] & ~(0x7u | idle | (1u << 27))) |
+					            wantedState | idle | pending;
 					__asm__ volatile ("dsb sy" ::: "memory");
 
 					/*

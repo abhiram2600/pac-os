@@ -4334,3 +4334,44 @@ leaving the timers at zero because their values looked arbitrary.
 So AS1 is programmed with the same page tables as AS0, so every address the
 group needs resolves exactly as before, and only the number the group is told
 changes. The other six stay unmapped, as the capture leaves them.
+
+## Address space one was not it either, and six guesses is enough
+
+    gpu: address space 1 holds transtab 0xfb600000 transcfg 0x42000006, settled in 0 us
+    gpu: group 0 asked for state 1 with 7 cores, answered 1 after 20 us
+    gpu: eight nops: insert 0x40, extract 0, program counter 0, fault 0 fatal 0
+
+AS1 is programmed, the group still starts, and the queue still does not run.
+
+That is **six single-field changes with no movement**: the stream's interrupt
+mask, the user pages' adjacency, the two timers, the single doorbell ring, the
+executable ring, the address space. Each was individually well-motivated, each
+came from reading the reference driver, and none of them was the problem.
+
+Six in a row is not bad luck, it is a method failure. The pattern is the one
+this file has already named twice and then repeated anyway: fixing the thing
+most recently thought of, one boot at a time, instead of making the whole
+difference zero. It also produced the retraction two sections up -- a change
+whose commit message described a fix the code did not contain -- which is what
+happens when the loop is going fast enough that the writing outruns the
+reading.
+
+## So: compose the whole request, not its state field
+
+`CS_REQ` is not a state register with spare bits. The reference driver builds
+it as:
+
+    req_wr |= CS_REQ_IDLE_EMPTY_MASK | CS_REQ_IDLE_SYNC_WAIT_MASK |
+              CS_REQ_IDLE_SHARED_SB_DEC_MASK;
+    req_wr |= cs_ack & CS_REQ_PROTM_PEND_MASK;
+    req_wr |= CS_REQ_STATE_START;
+
+-- bits 10, 8 and 12, the idle notifications by which the firmware reports an
+empty ring, a sync wait and a scoreboard decrement; the protected-mode pending
+bit copied from the acknowledge so that it does not toggle; and then the state.
+**This driver has been writing the state alone and leaving all of it at zero.**
+
+Whether a missing idle notification can stop a stream from starting is not
+obvious in either direction, and that is the point rather than an objection:
+it is what the working driver writes, and the remaining difference between this
+queue and a working one should be nothing rather than something unexamined.
