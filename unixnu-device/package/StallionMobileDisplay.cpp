@@ -5612,16 +5612,26 @@ stallion_mali_try_mcu (void)
 					(const volatile uint32_t *)(gShared + 0x7000);
 
 				/*
-				 * The group's interrupt mask, which was never set.
+				 * The group's interrupt mask is deliberately **not**
+				 * written, having been tried and reverted.
 				 *
-				 * The stream's `CS_ACK_IRQ_MASK` was opened several
-				 * boots ago and the group's equivalent at `0x04` was
-				 * missed entirely -- not reasoned about and rejected,
-				 * simply not noticed, which is the one honest kind of
-				 * omission left in this sequence. All ones, as the
-				 * reference opens the stream's.
+				 * Setting `0x04` to all ones -- by analogy with the
+				 * stream's `CS_ACK_IRQ_MASK`, and because it had simply
+				 * never been noticed -- broke the bind. It had
+				 * acknowledged in twenty microseconds on every boot
+				 * since it first worked; with that write it did not
+				 * answer within five hundred milliseconds. The header's
+				 * own comment on the field reads "Global acknowledge
+				 * interrupt mask", which does not obviously belong to a
+				 * group at all, so the analogy was weaker than it
+				 * looked.
+				 *
+				 * Two consecutive changes made a working thing worse --
+				 * this and the full CS_REQ before it. That is the signal
+				 * to stop changing fields one at a time, and the state
+				 * here is restored to the last one that bound a group
+				 * and a queue in twenty microseconds each.
 				 */
-				asks[0x04 / 4] = 0xffffffffu;              // CSG_ACK_IRQ_MASK
 				asks[0x20 / 4] = (uint32_t)cores;          // ALLOW_COMPUTE
 				asks[0x24 / 4] = (uint32_t)(cores >> 32);
 				asks[0x28 / 4] = (uint32_t)cores;          // ALLOW_FRAGMENT

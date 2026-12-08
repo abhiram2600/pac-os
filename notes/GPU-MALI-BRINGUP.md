@@ -4416,3 +4416,61 @@ It is to implement `program_csg_slot` and `program_cs` in full, in one pass,
 against the source rather than from memory of it -- including the fields this
 driver has never written at all -- and to accept that as a single larger change
 rather than a sequence of small ones that each look right in isolation.
+
+## Two harmful changes in a row, and a stop to this approach
+
+    gpu: the queue asked for state 1, answered 0 after 500000 us -- no acknowledge
+
+The group's interrupt mask broke the bind as well. It had acknowledged in
+twenty microseconds on every boot since it first worked; with `0x04` set to all
+ones it did not answer within five hundred milliseconds. The header's own
+comment on that field is "Global acknowledge interrupt mask", which does not
+obviously belong to a group at all -- so the analogy with the stream's mask was
+weaker than it looked, and the omission was perhaps not an omission.
+
+So **two consecutive changes made a working thing worse**: the full `CS_REQ`,
+and then this. Both are reverted and the state is back to the last one that
+bound a group and a queue in twenty microseconds each.
+
+That is the end of the one-field-per-boot approach, which has now produced:
+
+- seven changes that moved `extract` not at all
+- two that degraded something that worked
+- one commit message describing a fix the code did not contain
+
+Each was read from the reference driver, each was individually defensible, and
+the aggregate is worse than having done nothing after the group bound. The
+failure is not in any single judgement but in the loop: a six-minute boot is
+cheap enough to make guessing feel affordable, and cheap experiments stop being
+cheap when they change the thing under test.
+
+## What the record actually supports
+
+Verified, reproducible, and unaffected by any of the above:
+
+- the firmware runs, with `GLB_VERSION 0x2080000` written by it
+- every global request is answered in ten to twenty microseconds: ping, core
+  allocation, configuration update, both timers
+- a command stream group binds with seven cores and two suspend buffers
+- a queue binds inside it with a ring buffer and both cursors
+- the doorbell chain works at every level, confirmed by tracing both sides of a
+  single toggle
+- no fault of any kind is raised anywhere
+
+Not working: the queue accepts work and never starts it. `extract` stays zero,
+the program counter stays zero, and nothing complains.
+
+## What would actually be next
+
+Not another field. The two things that would change the situation rather than
+sample it:
+
+1. **Observability.** The firmware's log has never produced a byte, and
+   `regs_history` cannot see shared memory, so this is the first part of the
+   project being debugged blind. Getting `fwlog` to produce output is worth
+   more than any number of configuration guesses, because every subsequent step
+   needs it.
+2. **A faithful single-pass implementation** of `program_csg_slot` and
+   `program_cs`, written against the source rather than from memory of it,
+   including the fields never written here at all -- as one change, measured
+   once, instead of a sequence that each look right alone.
