@@ -137,7 +137,7 @@ Nine boots to get there. The working recipe, after IOKit refused to do it
 despite every condition being true, is to **run `probeCandidates` by hand** --
 and every step succeeded first time:
 
-    allocClassWithName("AppleDisplayManager")   // needs enrol()
+    allocClassWithName("AppleDisplayManager")   // the kext load registers it
     init(Apple's personality from gIOCatalogue->findDrivers)
     attach(the dispmgr nub)
     probe()   -> an instance, score 0
@@ -151,7 +151,8 @@ inline.**
 
 Supporting pieces, all needed: `com.apple.driver.AppleDisplayManager` added to
 UniXNU's prelink roots with `extra_args = ["--allow-missing"]`; the kext in the
-driver's hand-load list; the class enrolled and prepared; and a `dispmgr`
+driver's hand-load list -- **the hand load is what registers its classes with
+libkern, which is what `allocClassWithName` needs**; and a `dispmgr`
 `AppleARMIODevice` nub below the platform, which its personality matches
 (`IOProviderClass AppleARMIODevice`, `IONameMatch dispmgr`).
 
@@ -185,7 +186,15 @@ so nothing appears. `Couldn't alloc class` *is* unconditional and does appear
 
 Corrections kept so they are not repeated: `no-accel=1` eliminated the
 accelerator's *absence*, not its hollowness. `prepare()` does not make a name
-allocatable -- `enrol()` does. `build()` runs the real constructor but stubs
+allocatable -- `enrol()` does, **but a kext's hand load registers its own
+classes and is usually enough**. An earlier version of this file called
+`enrol()` a necessary condition for `AppleDisplayManager`; it was not -- the
+entry sat past a hard-coded `enrol (names, 7)` and never ran, and the class was
+allocatable regardless. `enrol()` is the fallback for a class its kext's load
+leaves blank (the repair pass reports `repaired 3 of 219 classes`).
+**A literal count beside an array people append to has cost a boot twice in
+`StallionMobileDisplay.cpp`** -- the enrol call and the sampler's registry loop
+both derive their counts from their arrays now. `build()` runs the real constructor but stubs
 pure virtuals to answer zero, which is why abstract `IODisplay` aborted inside
 the kext; only enrol **concrete** classes (one with its own `operator new`).
 `IODisplayConnect`'s absence was never a symptom. **Read the process name on
