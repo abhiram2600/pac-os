@@ -4296,11 +4296,27 @@ stallion_firmware_trace_buffers (const uint8_t *image, uint32_t end)
 		}
 
 		/* And the control words, in the firmware's own memory. */
-		volatile uint32_t *sizeWord = stallion_firmware_word (field[0]);
-		volatile uint32_t *insertWord = stallion_firmware_word (field[1]);
-		volatile uint32_t *extractWord = stallion_firmware_word (field[2]);
-		volatile uint32_t *dataWord = stallion_firmware_word (field[3]);
-		volatile uint32_t *enableWord = stallion_firmware_word (field[4]);
+		/*
+		 * Shifted by one word, which the alignment guard found:
+		 *
+		 *     the log's fields are 00000001 00410028 0041002c 00410030
+		 *     00410034, low bits 1 0 0 0 0
+		 *
+		 * field[0] is 1 and not an address at all -- it is the enable bit
+		 * count, which this driver had been reading from the end -- and
+		 * the four consecutive addresses begin at field[1]. So size,
+		 * insert, extract and data are field[1] through field[4], and
+		 * trace_enable is field[5].
+		 *
+		 * Which means the log has never been wired up, and every "the
+		 * firmware's log is still empty" line in this file was reporting
+		 * our own misconfiguration.
+		 */
+		volatile uint32_t *sizeWord = stallion_firmware_word (field[1]);
+		volatile uint32_t *insertWord = stallion_firmware_word (field[2]);
+		volatile uint32_t *extractWord = stallion_firmware_word (field[3]);
+		volatile uint32_t *dataWord = stallion_firmware_word (field[4]);
+		volatile uint32_t *enableWord = stallion_firmware_word (field[5]);
 
 		/*
 		 * What these actually are, before writing one of them.
@@ -4331,7 +4347,7 @@ stallion_firmware_trace_buffers (const uint8_t *image, uint32_t end)
 			          field[3] & 3, field[4] & 3);
 			stallion_log_text (fields);
 		}
-		if (((field[0] | field[1] | field[2] | field[3] | field[4]) & 3) != 0) {
+		if (((field[1] | field[2] | field[3] | field[4] | field[5]) & 3) != 0) {
 			stallion_log_text ("gpu: one of the log's fields is not aligned, so the "
 			                   "trace buffer is left alone");
 			return;

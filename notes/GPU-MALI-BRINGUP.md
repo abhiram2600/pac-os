@@ -3539,3 +3539,87 @@ So this boot prints the five fields with their low two bits and refuses to
 write any that is not aligned, rather than taking the boot down at the same
 instruction a third time. A log naming the crooked field is worth more than
 another panic.
+
+# THE COPROCESSOR RUNS
+
+    gpu: letting the coprocessor go, with AUTO as the driver does
+    gpu: MCU_CONTROL reads back 0x2
+    gpu: 0 faults were serviced while waiting
+    gpu: after 1 ms: mcu 0x1 GLB_VERSION 0x2080000 gpu irq 0x600 status 0 fault 0 at 0
+    gpu: 82 words of the shared region changed, first at 0:
+         00000000 became 02080000 -- the coprocessor is alive
+    gpu: 1 words of the writable region changed, first at 0x31ffc -- the core executed
+    gpu: GLB_VERSION 0x2080000 features 0 input 0x4002000 output 0x4006000 groups 8 stride 0xa0
+
+After weeks of `GLB_VERSION 0`, `not one word of the shared region changed` and
+`not one instruction was executed`, every one of those lines has flipped:
+
+- **`GLB_VERSION` reads `0x2080000`** -- the firmware's global interface
+  version, written by the firmware into shared memory, where there was zero on
+  every previous boot
+- **82 words of the shared interface changed**, the firmware filling in its own
+  side of the protocol
+- **a word of the writable region changed at `0x31ffc`** -- the top of the
+  coprocessor's stack, which only its own code touches. The reset vector said
+  the stack pointer was `0x02033000` and the writable region begins at
+  `0x02000000`; `0x31ffc` is a stack push
+- **zero faults in the whole wait**, where the previous boot serviced three
+  thousand, one per millisecond
+- and it did all of it in **one millisecond**, on 22,062 cycles
+
+## What it was
+
+**The memory bank.** Nothing else changed in this boot but where the page
+tables and the firmware live: a reserved region in the device tree at
+`0xfb600000`, below the 4 GB mark, instead of whatever the allocator handed
+out above 36 bits.
+
+    gpu: walking 0, level 0 table at 0xfb600000
+    gpu:   level 0 slot 0 of the table at 0xfb600000 holds 0xfb601403
+    gpu:   level 1 slot 0 of the table at 0xfb601000 holds 0xfb602403
+    gpu:   level 2 slot 0 of the table at 0xfb602000 holds 0xfb604403
+    gpu:   level 3 slot 0 of the table at 0xfb604000 holds 0x400000fb7204c3
+
+Every address in that walk fits in 32 bits, which is what the working Android
+driver's `TRANSTAB` has looked like on every capture we took -- `0x8e5ce000`
+and `0x8d8ea000`, both with a zero high word. That number was noticed early,
+written down as "probably just where Linux happened to allocate", and left
+there for a fortnight.
+
+The evidence that it was more than that was also sitting in plain sight: the
+fault *changed between boots* -- `TRANSLATION_FAULT_0`, then at level 1, then
+`ADDRESS_SIZE_FAULT_OUT0` -- while the code, the registers and the sequence
+were identical. Only the addresses differed. An address-size fault on the
+output of a descriptor is the hardware saying the width is wrong, and it said
+so once; it was recorded, half-believed, and then undermined by the next boot
+reading differently.
+
+Two things had to be right together, which is why it took so long. The clock
+had to be there -- `NOCD`, the network-on-chip data clock, selected from
+CMU_TOP, without which no read reaches memory at all -- **and** the addresses
+had to be reachable. Fixing either alone left the symptom looking unchanged.
+
+## What is left on this thread
+
+`MMU_IRQ_RAWSTAT` still reads `0xff0000`, the eight bus-error bits, with every
+address space's fault register clear. Since the coprocessor now runs, that is
+either harmless residue or something to clean up later, not a blocker.
+
+And the trace buffer's fields are off by one, which this boot also pinned down:
+
+    gpu: the log's fields are 00000001 00410028 0041002c 00410030 00410034,
+         low bits 1 0 0 0 0
+    gpu: one of the log's fields is not aligned, so the trace buffer is left alone
+
+`field[0]` is `1` -- not an address at all, and the guard added this boot
+caught it and declined rather than panicking for a third time at the same
+instruction. The four consecutive addresses are at `field[1]` through
+`field[4]`, so the whole set is shifted by one word: the first word is the
+enable bit count, and `trace_enable` is at `field[5]`.
+
+That means **the firmware's log has never been wired up**, and every
+"the firmware's log is still empty" line -- which appears on this boot too,
+beside a coprocessor that demonstrably ran -- was reporting our own
+misconfiguration rather than anything about the GPU. One of the instruments
+was wrong for the entire investigation, and the only reason it never misled
+the conclusion is that it was never the thing being relied on.
