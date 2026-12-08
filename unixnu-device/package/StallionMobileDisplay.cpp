@@ -837,6 +837,48 @@ stallion_display_sample (void)
 						 * clients, so this is the one class in
 						 * the chain whose place is not a guess.
 						 */
+						/*
+						 * Off unless asked, because it panics.
+						 *
+						 * Three boots died here with a kernel
+						 * data abort at `pc 0xfffffff00980dc4c`,
+						 * `x0 0`, which is inside
+						 * AppleMobileDispT605X-DCP a few
+						 * thousand bytes from
+						 * `IOMobileFramebufferShim::start`, and
+						 * before any of the step lines below
+						 * could print -- so the fault is in
+						 * `allocClassWithName` itself or in the
+						 * class's own constructor, not in
+						 * anything this driver then does with
+						 * the object.
+						 *
+						 * That fits what the connection manager
+						 * already showed: enrolling a name puts
+						 * it in libkern's dictionary without
+						 * making its metaclass able to build an
+						 * instance. The connection manager
+						 * answers null and is harmless; this one
+						 * has enough of a metaclass to be called
+						 * and not enough to survive it.
+						 *
+						 * Kept rather than deleted, behind
+						 * `shim=1`, because the kext is prelinked
+						 * and loaded now and the class is here --
+						 * what is missing is a constructed
+						 * metaclass, which is what `prepare` is
+						 * for, and that is the thing to try next
+						 * rather than this call again.
+						 */
+						uint32_t wantShim = 0;
+
+						const bool askedForShim =
+							PE_parse_boot_argn ("shim", &wantShim, sizeof (wantShim)) &&
+							wantShim != 0;
+
+						if (!askedForShim) {
+							stallion_log_text ("panel: the framebuffer shim is left alone");
+						} else {
 						OSObject *shimRaw =
 							OSMetaClass::allocClassWithName ("IOMobileFramebufferShim");
 						IOService *shim = OSDynamicCast (IOService, shimRaw);
@@ -862,6 +904,7 @@ stallion_display_sample (void)
 						} else {
 							shim->registerService ();
 							stallion_log_text ("panel: the framebuffer shim started and registered");
+						}
 						}
 					}
 				}

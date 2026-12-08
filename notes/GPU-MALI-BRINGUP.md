@@ -6365,3 +6365,54 @@ If it starts and registers, the manager's `match_shims` notification fires with
 something real to pair, and that is the first time anything on this board has
 had a display to report.
 
+
+## The DCP kext loads cleanly; building the shim from it panics
+
+Good news first, and it is real: prelinking and hand-loading
+`com.apple.driver.AppleMobileDispT605X-DCP` is harmless.
+
+    kext: com.apple.driver.AppleMobileDispT605X-DCP load answered 0
+    AppleDisplayManager Probing
+    panel: AppleDisplayManager probe answered an instance, score 0
+    AppleDisplayManager Starting
+    panel: AppleDisplayManager started and registered
+
+Apple's display coprocessor kext is in the kernel, loaded, and nothing in it
+matches anything on this board, so it registers its classes and does nothing
+else -- and the display manager still probes and starts normally afterwards.
+(It also prints `Probing` and `Starting` now, which are its own messages and a
+better confirmation than the `Hello world` string.)
+
+Then:
+
+    panel: the connection manager would not allocate
+    stallion: panic: Kernel data abort. at pc 0xfffffff00980dc4c, x0 0
+
+Three boots, the same place. That pc is inside the DCP kext, a few thousand
+bytes from `IOMobileFramebufferShim::start` at `0xfffffff0098142e4`, and **none
+of the shim's step lines printed** -- not "would not allocate", not "would not
+initialise", nothing. So the fault is inside `allocClassWithName` itself or the
+class's own constructor, before this driver does anything with the object.
+
+Which is the same finding as the connection manager, one step further along.
+Enrolling a name puts it in libkern's dictionary without making its metaclass
+able to build an instance. The connection manager's metaclass answers null and
+is harmless; the shim's has enough of itself to be called and not enough to
+survive the call. `repaired 3 of 219 classes` is the shape of the whole
+problem: these metaclasses were never constructed, because their kexts' static
+initialisers never ran.
+
+So the shim build is **gated behind `shim=1` and off**, kept rather than
+deleted. The kext stays prelinked and hand-loaded, because that part works and
+the class is now present; what is missing is a constructed metaclass, and
+`prepare()` is the function in this driver that constructs one -- it is what
+turned `IOMobileFramebuffer`'s blank metaclass into a usable one
+(`metaclass held 0x14eda0f008620cb0, now 0x88b390f00861ffa8`). Trying
+`prepare` on the shim is the next move, not calling `allocClassWithName` again.
+
+`emit-class-addresses.py` refusing this class -- "slot 519 is not signed like
+the others" -- is now a blocker rather than an inconvenience, because `prepare`
+takes a `StallionClass` and there is none for the shim. Making the generator
+handle that slot, or filling the descriptor by hand from the symbol table, is
+the work that unblocks it.
+
