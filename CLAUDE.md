@@ -93,47 +93,57 @@ request answered in 10-20 us (ping, core allocation, config update, timers);
 a command stream group bound with 7 cores; a queue bound with a ring buffer and
 both cursors; doorbell chain works at every level; no fault anywhere.
 
-**Open: the queue accepts work and never starts it.** `extract` stays 0,
-program counter 0, nothing faults. Eight NOPs submitted (NOP really is a 64-bit
-zero). `regs_history` cannot see shared memory and `fwlog` has never produced a
-byte, so this part is blind.
+**Open: the queue accepts work and never starts it** -- but one cause is found
+and untested as of this writing. `GLB_PWROFF_TIMER` was written as `1u << 31`,
+which the register header shows is a *timeout of zero* with the source set to
+the GPU counter; `SYSTEM_TIMESTAMP` is `0x0`, so the reference's disable value
+is plain zero. And a zero timeout means, in the reference's own comment, that
+the **host** takes over shader-core power management -- which this driver never
+did. That accounts for every symptom at once: `cores ready 0 of 0x1110055`, the
+level 2 cache ready at 40 us and back to zero by the end, group and queue both
+binding, work accepted, doorbells acknowledged, no fault, nothing executing.
+Now written as the reference's own 800 us default (about 20000 ticks of a
+~25 MHz system timestamp, bit 31 clear) plus `GLB_PWROFF_TIMER_CONFIG` at
+`0x88` with `NO_MODIFIER`, which had never been written at all.
 
-**Display: the blocker is the accelerator, not the framebuffer.** Measured in
-one six-minute boot, and it supersedes everything written here before about
-`IODisplay` and EDID. WindowServer **never opens the framebuffer** -- one open
-in the whole boot, by the diagnostics loader. It fails earlier:
+`fwlog` is wired correctly now (16 KB at `0x5000000`, cursors at `0x5100000`)
+and has still never produced a byte.
 
-    plugin: initWithAcceleratorPort:options: entered
-    plugin: principal asked to conform to MTLDeviceSPI
-    renderer: a client opens it, type 5
-    renderer: method 2, 0 scalars in, 0 bytes in, 0 scalars out
-    renderer: the client closed
-    plugin: super gave nothing
+**Display: Metal now makes a device; the accelerator's protocol is the work.**
+Supersedes everything earlier about `IODisplay` and EDID -- WindowServer never
+opens the framebuffer at all, it fails further back building a Metal device, so
+**do not spend boots on display properties until that device is solid.**
 
-Apple's Metal device construction asks our accelerator one question, closes the
-connection and returns nil. No device means it never looks for a display, so no
-framebuffer property can matter yet. **Do not spend boots on display
-properties until `super` returns a device.**
+The accelerator's external methods used to all return `kIOReturnUnsupported`.
+They now answer with zeroed scalars and a zeroed structure output, and that was
+enough: Metal asks selector 2, then 0, then 5 and `super gave a device`, which
+answers `MTLDevice` as well as `MTLDeviceSPI`.
 
-Why it gave up was ours: `externalMethod` returned `kIOReturnUnsupported` for
-every selector. It now succeeds with zeroed scalars and a zeroed structure
-output, and logs the full argument shape both directions, so the *sequence* of
-questions becomes visible. That sequence is the specification nobody wrote down
-for us; follow it selector by selector.
+**`scripts/dump-dispatch.py` is how to work on this.** It prints a user
+client's `IOExternalMethodDispatch` table -- selector, handler name, and the
+four argument counts the dispatcher enforces -- so every call's shape is known
+before a boot. Run it on `kernel/kernel.macho` (not the installer kernelcache),
+and remember Mach-O symbol names carry a **leading underscore**, so
+`__ZN21IOGPUDeviceUserClient14sDeviceMethodsE`. The forty selectors are written
+out in the notes; the ones Metal asks for first are `s_get_event_machine` (536
+bytes out), `s_get_config` (64) and `s_get_device_info` (32).
 
-Two corrections to older entries here. `no-accel=1` not painting the panel
-eliminated the accelerator's *absence*, not its hollowness -- with no
-accelerator there is no device either. And `prepare()` is not what makes a name
-allocatable; `enrol()` is, which inserts name and metaclass into libkern's
-`sAllClassesDict`. `build()` does run the class's real constructor, but it
-stubs pure-virtual slots to answer zero, so handing an abstract class like
-`IODisplay` to IOKit aborts inside the kext when it dereferences one of those
-zeros.
+Past construction the zeros run out and Metal aborts. That used to end the boot
+at two minutes, because the abort happened inside `shims/watchdogd.c` -- which
+probes Metal as a passenger -- and watchdogd dying other than cleanly is a
+kernel panic by Apple's policy. The probe now runs in a forked child and
+reports `0x53` when the child dies on a signal, so the boot survives it.
 
-The shared `NativeLegacyDisplay.cpp` is still worth building eventually (it is
-a verified `IOMobileFramebufferLegacy` subclass with EDID, `IOMFBUUID`,
-`IOMFBNumLayers` and the full property set), but it is not on the critical path
-now.
+Corrections to older entries, so they are not repeated: `no-accel=1` not
+painting the panel eliminated the accelerator's *absence*, not its hollowness.
+`prepare()` does not make a class name allocatable -- `enrol()` does, by
+inserting name and metaclass into libkern's `sAllClassesDict`. `build()` does
+run the class's real constructor, but stubs pure-virtual slots to answer zero,
+which is why handing an abstract class like `IODisplay` to IOKit aborts inside
+the kext.
+
+The shared `NativeLegacyDisplay.cpp` is still worth building eventually, but it
+is not on the critical path.
 
 **Also measured: the panel shows the boot log, not macOS.** Measured, not
 inferred: every framebuffer sample identical, every swap counter zero,
