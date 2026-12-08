@@ -4261,3 +4261,37 @@ happens with `insert` already at `0x40`. If the firmware still does not advance
 `extract`, then the doorbell is fully exonerated and what remains is whether a
 ring of zeros is runnable at all, which is the one thing here with no reference
 to check against.
+
+## The doorbell is exonerated, and the ring was mapped no-execute
+
+    gpu: before the ring -- group req 0 ack 0, global req 0 ack 0, insert 0x40
+    gpu: after the ring  -- group req 0x1 ack 0x1, global req 0x1 ack 0x1, extract 0
+
+A single clean toggle at both levels, both acknowledged, with `insert` already
+at `0x40`. **The doorbell chain is finished and correct** -- global, group and
+hardware -- and the firmware received a fresh request, looked, and declined to
+start: extract unmoved, program counter zero, no fault, no wait, no blocked
+reason.
+
+The contents were checked rather than assumed, and they are fine. Published
+documentation of the instruction set is explicit that **NOP is a 64-bit zero**,
+so the zeroed ring really does hold eight valid instructions.
+
+**Which leaves a line written without thinking about it.** Every page in the
+queue was mapped with the same `writable` attributes -- read-write and
+*no-execute*:
+
+    const uint64_t writable = (kAttrCached << 2) | kEntryReadWrite | kEntryNoExecute;
+
+The suspend buffers and the two cursor pages are data and want exactly that.
+**The ring is not data.** It holds the command stream, which the hardware
+*fetches*, and refusing a fetch is precisely what a no-execute mapping is for.
+
+It also fits the symptom better than anything else remaining: a fetcher pointed
+at a non-executable address does not fault the stream, does not wait on a
+condition and does not advance a program counter -- it simply never begins,
+which is the whole of what the status pages have been saying.
+
+So the ring gets its own attributes without the no-execute bit, and the data
+pages keep theirs. One bit, and the first thing in this project that was wrong
+because a value was reused rather than chosen.

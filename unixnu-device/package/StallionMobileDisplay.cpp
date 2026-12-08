@@ -5701,10 +5701,36 @@ stallion_mali_try_mcu (void)
 				const uint64_t insertAt = 0x07100000ULL;
 				const uint64_t extractAt = insertAt + kMaliPageBytes;
 
+				/*
+				 * The ring buffer is mapped **executable**, which it was
+				 * not.
+				 *
+				 * Everything here was mapped with the same `writable`
+				 * attributes -- read-write and no-execute -- without
+				 * thinking about what each page is for. The suspend
+				 * buffers and the cursor pages are data and want exactly
+				 * that. **The ring is not data.** It holds the command
+				 * stream, which the hardware *fetches*, and fetching
+				 * from a no-execute page is the one thing an address
+				 * marked no-execute is meant to prevent.
+				 *
+				 * This also fits the symptom better than anything else
+				 * left. The firmware acknowledges the doorbell, reads
+				 * insert at 0x40, and then declines without faulting,
+				 * without waiting and without moving the program
+				 * counter -- which is what a fetcher does when the
+				 * address it is pointed at is not executable.
+				 *
+				 * And the contents were never the problem: NOP in this
+				 * instruction set really is a 64-bit zero, so the ring
+				 * does hold eight valid instructions.
+				 */
+				const uint64_t fetchable = (kAttrCached << 2) | kEntryReadWrite;
+
 				if (ring == nullptr || inserts == nullptr || extracts == nullptr) {
 					stallion_log_text ("gpu: no memory for the queue");
 				} else if (!stallion_mali_map (ringAt, ringPhysical, 4 * kMaliPageBytes,
-				                               writable) ||
+				                               fetchable) ||
 				           !stallion_mali_map (insertAt, insertPhysical,
 				                               kMaliPageBytes, writable) ||
 				           !stallion_mali_map (extractAt, extractPhysical,
