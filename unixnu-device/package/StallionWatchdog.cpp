@@ -157,6 +157,53 @@ feeder (void *, wait_result_t)
 		 * jobs, so whether they are there says whether anything has asked
 		 * for a screen yet.
 		 */
+		/*
+		 * And whether the compositor is staying alive, every fifteen
+		 * seconds.
+		 *
+		 * WindowServer appears in one census out of five, which is not
+		 * the shape of a process that is running and idle -- it is the
+		 * shape of one that keeps being restarted. The registry question
+		 * is now settled (the display is discoverable under both names
+		 * from the first second), the swap path is not implicated, and
+		 * the accelerator is not either, so a compositor that cannot
+		 * stay up is the remaining explanation for a panel that is never
+		 * painted.
+		 *
+		 * A name says whether it is there; the **pid** says whether it is
+		 * the same one. A pid that climbs is a crash loop, and that is a
+		 * different problem from a compositor that is merely waiting.
+		 */
+		{
+			int wsPid = 0, lwPid = 0;
+
+			for (int pid = 1; pid < 900; pid++) {
+				char name[32] = {};
+
+				proc_name (pid, name, sizeof (name));
+				if (name[0] == 0) {
+					continue;
+				}
+				if (strcmp (name, "WindowServer") == 0) {
+					wsPid = pid;
+				} else if (strcmp (name, "loginwindow") == 0) {
+					lwPid = pid;
+				}
+			}
+
+			char line[160];
+			snprintf (line, sizeof (line),
+			          "who: at %u s WindowServer is %s and loginwindow is %s",
+			          (fed * kIntervalMs) / 1000,
+			          wsPid != 0 ? "up" : "gone", lwPid != 0 ? "up" : "gone");
+			stallion_log_text (line);
+			if (wsPid != 0 || lwPid != 0) {
+				snprintf (line, sizeof (line),
+				          "who: their pids are %d and %d", wsPid, lwPid);
+				stallion_log_text (line);
+			}
+		}
+
 		if (fed == 8 || fed == 40) {
 			char line[200];
 			size_t used = 0;

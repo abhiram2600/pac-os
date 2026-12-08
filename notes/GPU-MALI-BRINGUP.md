@@ -3208,3 +3208,46 @@ finding rather than a race.
 
 The budget goes to six minutes so there are several counts after the one-minute
 mark, and the log window still lands on the interesting part of the boot.
+
+## Settled: the display is discoverable, and the earlier zeros were a race
+
+    panel: at 0 s   the registry holds 1 matching IOMobileFramebuffer
+    panel: at 0 s   the registry holds 1 matching IOMobileFramebufferLegacy
+    panel: at 60 s  the registry holds 1 matching IOMobileFramebuffer
+    ... and at 120, 180, 240 and 300 seconds, one under each name
+
+**One match under both names, from the very first sample onwards.** So the
+display is registered, discoverable, powered, with the panel's own mode
+published and a mapped scanout -- and the "not in the registry" finding is
+fully retracted. `registerService` is asynchronous and both earlier counts,
+including the one placed immediately after it, were simply ahead of it.
+
+Two instruments wrong in two consecutive boots, both the same way: a
+measurement taken before the thing it measures could have happened. Repeating
+a cheap measurement on a timer, rather than taking it once at the moment that
+seems right, has now caught both.
+
+So what is eliminated, all by direct measurement rather than argument:
+
+- the swap path -- every counter zero, nothing ever submitted
+- the stand-in accelerator -- removed entirely, nothing changed
+- discoverability -- one match under both names for the whole boot
+- the display's own configuration -- mode, timing, scanout, frame clock,
+  hotplug, power, all reported and consistent
+
+## Which leaves a compositor that will not stay up
+
+**`WindowServer` appears in one census out of five.** That is not the shape of
+a process running and idle; it is the shape of one being restarted. And a
+compositor that cannot stay alive explains a panel that is never painted
+without needing anything else to be wrong.
+
+A name in a census says whether it is there. The **pid** says whether it is the
+same one, and that distinction is the whole question: a pid that climbs is a
+crash loop, a pid that holds is a process that is merely waiting. So the
+watchdog loop now reports both `WindowServer` and `loginwindow`, with their
+pids, every fifteen seconds for the whole boot.
+
+If the pids climb, the next thing to find is why it dies -- and macOS will have
+written a report about it, which this driver can read off the volume with
+`vnode_lookup`, which it already uses for the addon bundles.
