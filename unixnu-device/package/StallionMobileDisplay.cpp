@@ -5291,6 +5291,55 @@ stallion_mali_try_mcu (void)
 		stallion_log_text (many);
 	}
 
+	/*
+	 * And a ping, which is the first thing worth asking a firmware that
+	 * runs.
+	 *
+	 * The coprocessor is alive -- GLB_VERSION is filled in, 82 words of the
+	 * shared interface changed, its stack has been pushed to. But alive is
+	 * not the same as responsive, and everything beyond this point depends
+	 * on the request and acknowledge handshake working, so the cheapest
+	 * possible use of it comes first.
+	 *
+	 * The protocol is a toggle, from `set_global_request`: read GLB_ACK,
+	 * exclusive-or the bit wanted, write that into GLB_REQ, ring the
+	 * kernel's doorbell, and wait for the acknowledge to carry the same
+	 * value as the request. GLB_REQ is at the start of the interface's
+	 * input page and GLB_ACK at the start of its output page, which this
+	 * boot reported as 0x4002000 and 0x4006000 -- offsets 0x2000 and 0x6000
+	 * into the shared region. PING is bit 8.
+	 *
+	 * If the acknowledge comes back, the firmware is not merely running but
+	 * talking, and the global initialisation it gates is the next step. If
+	 * it does not, the firmware is executing without reading its mailbox,
+	 * which is a different and much narrower problem than any of the last
+	 * fortnight's.
+	 */
+	if (gShared != nullptr && gSharedBytes >= 0x7000) {
+		volatile uint32_t *const request = (volatile uint32_t *)(gShared + 0x2000);
+		volatile uint32_t *const acknowledge = (volatile uint32_t *)(gShared + 0x6000);
+		const uint32_t before = acknowledge[0];
+		const uint32_t wanted = (before ^ 0x100u) & 0x100u;
+
+		request[0] = (request[0] & ~0x100u) | wanted;
+		__asm__ volatile ("dsb sy" ::: "memory");
+		*(gMali + 0x80000 / 4) = 1;                // DOORBELL_BLOCK_0
+
+		unsigned waited = 0;
+		while ((acknowledge[0] & 0x100u) != wanted && waited < 20000) {
+			IODelay (10);
+			waited++;
+		}
+
+		char ping[220];
+		snprintf (ping, sizeof (ping),
+		          "gpu: the ping asked for %#x, the firmware answered %#x after %u us -- %s",
+		          wanted, acknowledge[0] & 0x100u, waited * 10,
+		          (acknowledge[0] & 0x100u) == wanted ?
+		          "it is talking" : "no answer, so it runs without reading its mailbox");
+		stallion_log_text (ping);
+	}
+
 	{
 		const uint64_t ticksNow = stallion_mali_read64 (0x90);
 		char ticks[200];

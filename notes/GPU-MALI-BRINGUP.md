@@ -3623,3 +3623,39 @@ beside a coprocessor that demonstrably ran -- was reporting our own
 misconfiguration rather than anything about the GPU. One of the instruments
 was wrong for the entire investigation, and the only reason it never misled
 the conclusion is that it was never the thing being relied on.
+
+## The field fix took, and the next question is whether it answers
+
+    gpu: the log's fields are 00000001 00410028 0041002c 00410030 00410034, low bits 1 0 0 0 0
+    gpu: the firmware's log is 16384 bytes at 0x5000000, cursors at 0x5100000, 1 enable words
+
+The trace buffer configures without panicking now, from `field[1]` onwards, and
+the coprocessor is alive on this boot exactly as on the last one -- the same
+`GLB_VERSION 0x2080000`, the same 82 words of shared interface, the same stack
+push at `0x31ffc`. So it is reproducible, which matters more than the first
+sighting.
+
+The log is still empty, and that is expected rather than disappointing: the
+firmware only begins writing its trace buffers once the global initialisation
+handshake has told it to, and we have never performed one. Every boot so far
+has only *read* `GLB_REQ` -- "the halt bit is clear" -- and never written it.
+
+## A ping first
+
+Alive is not the same as responsive, and everything beyond this point runs
+through the request-and-acknowledge handshake, so the cheapest possible use of
+it comes first.
+
+The protocol is a toggle, from `set_global_request`: read `GLB_ACK`,
+exclusive-or the bit wanted, write that into `GLB_REQ`, ring the kernel's
+doorbell, wait for the acknowledge to carry the same value. `GLB_REQ` is at the
+start of the interface's input page and `GLB_ACK` at the start of its output
+page -- `0x4002000` and `0x4006000`, which are offsets `0x2000` and `0x6000`
+into the shared region this driver already maps. `PING` is bit 8.
+
+An answer means the firmware is not merely running but talking, and the global
+initialisation it gates -- endpoints, timers, allocation enable, trace enable
+-- is the next step, with the firmware's own log arriving as a side effect. No
+answer means it executes without reading its mailbox, which is a far narrower
+problem than anything from the last fortnight and would point at the interface
+addresses rather than the GPU.
