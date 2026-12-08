@@ -5338,6 +5338,51 @@ stallion_mali_try_mcu (void)
 		          (acknowledge[0] & 0x100u) == wanted ?
 		          "it is talking" : "no answer, so it runs without reading its mailbox");
 		stallion_log_text (ping);
+
+		/*
+		 * And then the smallest piece of global initialisation that
+		 * matters: telling the firmware which shader cores it may use.
+		 *
+		 * The ping proved the handshake, so the next request can be a
+		 * real one. `enable_endpoints_global` writes the core mask into
+		 * GLB_ALLOC_EN -- low word at 0x18, high at 0x1c -- and asks for
+		 * CFG_ALLOC_EN, which is bit 2. The mask is the hardware's own
+		 * SHADER_PRESENT, 0x1110055 on this part, read rather than
+		 * assumed.
+		 *
+		 * Deliberately only this one. The full global init also sets a
+		 * progress timeout and a core power-off timer, and both take
+		 * values this driver would be inventing; allocation enable takes
+		 * a number the hardware itself supplies. One request, one
+		 * acknowledge, and the shader cores become available to the
+		 * firmware -- which is what everything above a bare interface
+		 * needs.
+		 */
+		const uint64_t cores = stallion_mali_read64 (0x100);   // SHADER_PRESENT
+
+		((volatile uint32_t *)(gShared + 0x2000))[0x18 / 4] = (uint32_t)cores;
+		((volatile uint32_t *)(gShared + 0x2000))[0x1c / 4] = (uint32_t)(cores >> 32);
+		__asm__ volatile ("dsb sy" ::: "memory");
+
+		const uint32_t askedFor = (acknowledge[0] ^ 0x4u) & 0x4u;
+
+		request[0] = (request[0] & ~0x4u) | askedFor;
+		__asm__ volatile ("dsb sy" ::: "memory");
+		*(gMali + 0x80000 / 4) = 1;
+
+		unsigned held = 0;
+		while ((acknowledge[0] & 0x4u) != askedFor && held < 20000) {
+			IODelay (10);
+			held++;
+		}
+
+		snprintf (ping, sizeof (ping),
+		          "gpu: the cores offered were %#llx, allocation asked %#x and "
+		          "answered %#x after %u us -- %s",
+		          (unsigned long long)cores, askedFor, acknowledge[0] & 0x4u, held * 10,
+		          (acknowledge[0] & 0x4u) == askedFor ?
+		          "the firmware has its cores" : "no acknowledge");
+		stallion_log_text (ping);
 	}
 
 	{

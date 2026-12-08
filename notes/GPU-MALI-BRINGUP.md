@@ -3659,3 +3659,40 @@ initialisation it gates -- endpoints, timers, allocation enable, trace enable
 answer means it executes without reading its mailbox, which is a far narrower
 problem than anything from the last fortnight and would point at the interface
 addresses rather than the GPU.
+
+# THE FIRMWARE ANSWERS
+
+    gpu: the ping asked for 0x100, the firmware answered 0x100 after 10 us -- it is talking
+
+**Ten microseconds.** The request-and-acknowledge handshake works: the firmware
+is not merely executing, it is reading its mailbox, acting on what it finds
+there and replying. 84 words of the shared interface have changed now rather
+than 82, and the two extra are this exchange.
+
+So the state of the GPU, as of this boot, measured rather than inferred:
+
+- both power domains up, both loops locked, the data clock from CMU_TOP
+  selected so reads reach memory
+- the firmware loaded into a reserved region below 4 GB, its seven sections
+  mapped, its contents verified word for word
+- the coprocessor running from its own reset vector, pushing its own stack
+- `GLB_VERSION 0x2080000` written by the firmware into the shared interface
+- zero faults anywhere -- no translation faults, no bus faults, no protection
+  faults
+- **and a global request answered in ten microseconds**
+
+## Shader cores next, and only that
+
+With the handshake proved, the next request can be a real one, and the
+smallest that matters is `CFG_ALLOC_EN` -- which shader cores the firmware may
+use. `enable_endpoints_global` writes the mask into `GLB_ALLOC_EN`, low word at
+`0x18` and high at `0x1c`, and asks for bit 2.
+
+Deliberately only that one. The full global init also programs a progress
+timeout and a core power-off timer, and both take values this driver would be
+inventing out of nothing; the allocation mask takes a number the hardware
+itself supplies, `SHADER_PRESENT`, which reads `0x1110055` on this part. One
+request, one acknowledge, and the cores are available to the firmware.
+
+That is the last thing standing between a running firmware and a firmware that
+can be given work, which is where Metal begins.
