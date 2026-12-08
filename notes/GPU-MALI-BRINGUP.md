@@ -6216,3 +6216,55 @@ board panics it**, before the first process, in a way whose faulting address is
 in a static function megabytes from the patch. If that instrument is wanted
 again, the place to add it is not the syscall dispatcher.
 
+
+## Known-good restored, and Apple's code names what the manager waits for
+
+Disabling patch 0035 recovered the boot exactly: **zero** `PAC failure` lines,
+the full 330 seconds, `1 matching AppleDisplayManager` to the end, WindowServer
+up. Nothing of the win was lost.
+
+And the next step did not need a guess, because `AppleDisplayManager::start` is
+four calls long. Disassembled, it does its own setup, then:
+
+    bl  __ZN19AppleDisplayManager11match_shimsEv
+    bl  __ZN19AppleDisplayManager19match_disp_con_mngrEv
+    retab
+
+Both of those build a service-matching dictionary and call
+`addMatchingNotification`, and both name the class they wait for in their own
+error strings:
+
+    IOMobileFramebufferShim
+    AppleDisplayManager: failed to create matching service dictionary: IOMobileFramebufferShim
+    AppleDisplayManager: call to addMatchingNotification failed
+    IOAVDisplayConnectionManager
+    AppleDisplayManager: failed to create matching service dictionary: IOAVDisplayConnectionManager
+
+**So the manager waits for exactly two services, by class name, and then
+returns.** Until one appears it has nothing to pair and nothing to report,
+which is precisely what the last boot measured: the manager found by
+WindowServer, no user client opened on it, no connections, no shims. Nothing
+was stuck -- it was idle, correctly, waiting for hardware that is not there.
+
+Of the two:
+
+- **`IOMobileFramebufferShim`** is not in this kernel at all. Its owner is
+  `com.apple.driver.AppleMobileDispT605X-DCP`, and prelinking that pulls in the
+  display coprocessor stack.
+- **`IOAVDisplayConnectionManager`** *is* here -- `IOAVFamily` is already
+  prelinked and hand-loaded, and the class has a vtable and its own
+  `operator new`, so it is concrete.
+
+So this boot builds the one that is reachable, by the recipe that worked:
+enrolled, prepared, `allocClassWithName`, `init`, `attach`, `probe`, `start`,
+`registerService`, with a line per step. It is built immediately after the
+display manager registers, so the manager's notification is already armed --
+registering the connection manager should be the thing that fires it.
+
+Two details worth keeping. It is allocated by name rather than with `build`,
+because `build` is defined further down the file than the sampler and a
+forward declaration there has already been a mistake in this project once; and
+it is attached to the `dispmgr` nub's own provider -- the platform -- because
+nothing read so far says it wants a particular one, and `start` will say if it
+does.
+

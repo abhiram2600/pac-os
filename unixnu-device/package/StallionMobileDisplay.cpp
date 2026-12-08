@@ -444,6 +444,12 @@ static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitt
 static OSDictionary *gManagerPersonality;
 static IOService *gManagerNub;
 
+/* The nub's own provider, which is the platform. */
+static IOService *platformFor (IOService *nub)
+{
+	return nub != nullptr ? nub->getProvider () : nullptr;
+}
+
 /*
  * Whether anything is being painted on the panel, asked of the panel.
  *
@@ -746,6 +752,75 @@ stallion_display_sample (void)
 					} else {
 						made->registerService ();
 						stallion_log_text ("panel: AppleDisplayManager started and registered");
+
+						/*
+						 * And the service it is now waiting
+						 * for, while we are here.
+						 *
+						 * The manager's `start` registers
+						 * matching notifications for
+						 * `IOMobileFramebufferShim` and
+						 * `IOAVDisplayConnectionManager` and
+						 * then returns, so until one of those
+						 * appears it has nothing to report and
+						 * the compositor gets no displays --
+						 * which is exactly what the last boot
+						 * measured: the manager found, no user
+						 * client opened on it, no connections,
+						 * no shims.
+						 *
+						 * The shim is in a kext this kernel
+						 * does not carry. The connection
+						 * manager is here, so it is built the
+						 * same way, and because the manager's
+						 * notification is already armed by the
+						 * time this runs, registering it should
+						 * be what fires it.
+						 *
+						 * Its provider is the platform: nothing
+						 * read so far says it wants a
+						 * particular one, and `start` will say
+						 * if it does.
+						 */
+						/*
+						 * Allocated by name, not with `build`:
+						 * `build` is defined further down this
+						 * file than the sampler, and the class is
+						 * enrolled, which is what makes
+						 * `allocClassWithName` work -- the same
+						 * route the display manager above takes.
+						 */
+						OSObject *avRaw =
+							OSMetaClass::allocClassWithName ("IOAVDisplayConnectionManager");
+						IOService *connections = OSDynamicCast (IOService, avRaw);
+						char line2[200];
+
+						if (avRaw == nullptr) {
+							stallion_log_text ("panel: the connection manager would not allocate");
+						} else if (connections == nullptr) {
+							stallion_log_text ("panel: the connection manager is not an IOService");
+							avRaw->release ();
+						} else if (!connections->init ((OSDictionary *)nullptr)) {
+							stallion_log_text ("panel: the connection manager would not initialise");
+						} else if (!connections->attach (platformFor (gManagerNub))) {
+							stallion_log_text ("panel: the connection manager would not attach");
+						} else {
+							SInt32 avScore = 0;
+							IOService *avProbed =
+								connections->probe (platformFor (gManagerNub), &avScore);
+
+							snprintf (line2, sizeof (line2),
+							          "panel: the connection manager probe answered %s",
+							          avProbed != nullptr ? "an instance" : "nothing");
+							stallion_log_text (line2);
+
+							if (!connections->start (platformFor (gManagerNub))) {
+								stallion_log_text ("panel: the connection manager would not start");
+							} else {
+								connections->registerService ();
+								stallion_log_text ("panel: the connection manager started and registered");
+							}
+						}
 					}
 				}
 			}
@@ -7318,6 +7393,11 @@ stallion_mobile_display_publish (IOService *platform)
 	 */
 	prepare (kAppleDisplayManager);
 	/*
+	 * And the display connection manager, the other service
+	 * AppleDisplayManager waits for by name.
+	 */
+	prepare (kIOAVDisplayConnectionManager);
+	/*
 	 * And the two element classes the mode is made of. Their kext's static
 	 * initialisers never ran either, so their metaclasses hold nothing, and
 	 * the first boot that published a mode died inside
@@ -7371,6 +7451,18 @@ stallion_mobile_display_publish (IOService *platform)
 		 * allocate itself cannot land in `__cxa_pure_virtual`.
 		 */
 		{ kAppleDisplayManager.metaclass + slide, "AppleDisplayManager" },
+		/*
+		 * And IOAVDisplayConnectionManager, for the same reason.
+		 *
+		 * `AppleDisplayManager::start` calls `match_shims` and
+		 * `match_disp_con_mngr` and returns, and those register
+		 * matching notifications for two class names that are spelled
+		 * out in their own error strings: `IOMobileFramebufferShim`
+		 * and `IOAVDisplayConnectionManager`. The shim belongs to
+		 * AppleMobileDispT605X-DCP and is not in this kernel; this one
+		 * is, in IOAVFamily, which is prelinked and hand-loaded.
+		 */
+		{ kIOAVDisplayConnectionManager.metaclass + slide, "IOAVDisplayConnectionManager" },
 	};
 	/*
 	 * IOGPU is deliberately not among them. Enrolling a name is what lets
