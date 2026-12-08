@@ -5819,6 +5819,62 @@ stallion_mali_try_mcu (void)
 						ran++;
 					}
 
+					/*
+					 * And what the firmware thinks, which is the thing
+					 * not yet asked.
+					 *
+					 * Four configuration fixes have now changed nothing
+					 * -- the stream's interrupt mask, the adjacency of
+					 * its two user pages, the progress timer and the
+					 * power-off timer -- and each cost a boot. The
+					 * group programming has since been checked field by
+					 * field against `program_csg_slot` and matches
+					 * everything that exists for arch 11.8.10, including
+					 * the EP_REQ offset, where the 64-bit-aligned
+					 * variant turns out to apply only from arch 14.8.4.
+					 *
+					 * So guessing is finished. The firmware maintains
+					 * status in the output pages it was given -- the
+					 * group's at 0x7000 and the stream's at 0x7200 --
+					 * and nothing has ever read them. Whatever it
+					 * believes about this group and this queue is
+					 * written there, and reading it is free.
+					 *
+					 * This is the same move that found the group base,
+					 * the descriptor layout and the stream stride: when
+					 * the next step is a guess, read instead.
+					 */
+					for (unsigned part = 0; part < 0xa0; part += 32) {
+						char row[220];
+						int wrote = snprintf (row, sizeof (row),
+						                      "gpu: group 0 answers %#x:", part);
+						const volatile uint32_t *word =
+							(const volatile uint32_t *)(gShared + 0x7000 + part);
+
+						for (unsigned which = 0;
+						     which < 8 && part + which * 4 < 0xa0; which++) {
+							wrote += snprintf (row + wrote,
+							                   sizeof (row) - (size_t)wrote,
+							                   " %08x", word[which]);
+						}
+						stallion_log_text (row);
+					}
+
+					for (unsigned part = 0; part < 0x100; part += 32) {
+						char row[220];
+						int wrote = snprintf (row, sizeof (row),
+						                      "gpu: stream 0 answers %#x:", part);
+						const volatile uint32_t *word =
+							(const volatile uint32_t *)(gShared + 0x7200 + part);
+
+						for (unsigned which = 0; which < 8; which++) {
+							wrote += snprintf (row + wrote,
+							                   sizeof (row) - (size_t)wrote,
+							                   " %08x", word[which]);
+						}
+						stallion_log_text (row);
+					}
+
 					snprintf (group, sizeof (group),
 					          "gpu: eight nops: insert 0x40, extract %#x after %u us, "
 					          "program counter %#x, fault %#x fatal %#x -- %s",

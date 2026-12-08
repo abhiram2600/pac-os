@@ -4120,3 +4120,47 @@ failure than guessing would have been.
 
 So both are set now, with their `GLB_REQ` bits -- progress timer bit 1,
 power-off timer bit 3 -- asked together and acknowledged together.
+
+## Four fixes, no change, and the group programming is not the problem
+
+    gpu: the timers asked 0xa and answered 0xa after 10 us -- progress and power-off are set
+    gpu: eight nops: insert 0x40, extract 0 after 500000 us, program counter 0, fault 0 fatal 0
+
+The timers were accepted and nothing else changed. That is four configuration
+fixes now -- the stream's interrupt mask, the adjacency of its user pages, the
+progress timer, the power-off timer -- each costing a boot and none moving the
+result by a single bit.
+
+So the group programming was checked properly, field by field, against
+`program_csg_slot` rather than cherry-picked from it. It matches on everything
+that exists for this arch:
+
+- the allow masks for compute, fragment and other
+- `CSG_CONFIG`, which is the address space number: zero, and we use AS0
+- the suspend buffers, both of them
+- **`CSG_EP_REQ` at `0x34`/`0x38`**, which was the best remaining suspect,
+  because the header also defines a `_64B_ALIGNED` pair at `0x38`/`0x3c`. If
+  this part used those, our endpoint request would have gone to the wrong
+  offset and the real one would read zero -- no endpoints, which would explain
+  everything. It does not: that variant is gated on
+  `arch_id >= GPU_ID_ARCH_MAKE(14, 8, 4)` and ours is **11.8.10**. Checked
+  instead of assumed, and it was not it.
+
+## And a note on method, because the capture cannot help here
+
+Every real finding in the bring-up came from diffing against
+`notes/mali-register-history.txt`. **That instrument does not reach this
+problem.** `regs_history` records *register* accesses, and the entire command
+stream interface -- groups, streams, cursors, requests, acknowledges -- lives
+in shared memory. There is no capture of it and no prospect of one.
+
+So the authoritative source here is the reference driver's code, which is
+exactly what produced "every long detour" earlier in this project. The
+discipline that has to replace it is the one that found the group base, the
+descriptor layout and the stream stride: **when the next step would be a
+guess, read instead.**
+
+The firmware keeps status in the output pages it was handed -- the group's at
+`0x7000`, the stream's at `0x7200` -- and nothing has ever read them. Whatever
+it believes about this group and this queue is written there. This boot prints
+both.
