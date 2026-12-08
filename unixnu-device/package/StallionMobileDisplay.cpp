@@ -6089,16 +6089,45 @@ stallion_mali_try_mcu (void)
 			global[0x10 / 4] = 0x08000000u;    // GLB_PROGRESS_TIMER, generous
 			global[0x14 / 4] = 20000u;         // GLB_PWROFF_TIMER, 800 us, system timestamp
 			global[0x88 / 4] = 1u;             // GLB_PWROFF_TIMER_CONFIG, NO_MODIFIER
+			/*
+			 * And the idle timer, which was never written at all.
+			 *
+			 * The reference's own configuration mask for the one
+			 * global request it makes at init is
+			 *
+			 *   CSF_GLB_REQ_CFG_MASK = CFG_ALLOC_EN | CFG_PROGRESS_TIMER
+			 *                        | CFG_PWROFF_TIMER | IDLE_ENABLE
+			 *                        | CFG_EVICTION_TIMER | ITER_TRACE_ENABLE
+			 *
+			 * and this driver has been setting three of those six.
+			 * `GLB_REQ_IDLE_ENABLE` is bit 10, and the timer it
+			 * governs is `GLB_IDLE_TIMER` at `0x80` with its
+			 * configuration word at `0x84` -- neither of which this
+			 * driver has ever touched, so the firmware has had an
+			 * idle hysteresis of zero with reporting disabled.
+			 *
+			 * Whether that is why the queue never starts is not
+			 * claimed: the power-off timer was also plainly wrong,
+			 * was corrected, was acknowledged, and changed nothing.
+			 * This is written because the reference writes it and
+			 * because an unwritten register is not a measurement.
+			 * The duration is the same conversion as the power-off
+			 * timer, which is the only one the reference documents a
+			 * default for.
+			 */
+			global[0x80 / 4] = 20000u;         // GLB_IDLE_TIMER
+			global[0x84 / 4] = 1u;             // GLB_IDLE_TIMER_CONFIG, NO_MODIFIER
 			__asm__ volatile ("dsb sy" ::: "memory");
 
-			const uint32_t timers = (acknowledge[0] ^ 0xau) & 0xau;
+			const uint32_t kConfigBits = 0xau | (1u << 10);
+			const uint32_t timers = (acknowledge[0] ^ kConfigBits) & kConfigBits;
 
-			request[0] = (request[0] & ~0xau) | timers;
+			request[0] = (request[0] & ~kConfigBits) | timers;
 			__asm__ volatile ("dsb sy" ::: "memory");
 			*(gMali + 0x80000 / 4) = 1;
 
 			unsigned ticked = 0;
-			while ((acknowledge[0] & 0xau) != timers && ticked < 20000) {
+			while ((acknowledge[0] & kConfigBits) != timers && ticked < 20000) {
 				IODelay (10);
 				ticked++;
 			}
@@ -6106,9 +6135,9 @@ stallion_mali_try_mcu (void)
 			char set[220];
 			snprintf (set, sizeof (set),
 			          "gpu: the timers asked %#x and answered %#x after %u us -- %s",
-			          timers, acknowledge[0] & 0xau, ticked * 10,
-			          (acknowledge[0] & 0xau) == timers ?
-			          "progress and power-off are set" : "no acknowledge");
+			          timers, acknowledge[0] & kConfigBits, ticked * 10,
+			          (acknowledge[0] & kConfigBits) == timers ?
+			          "progress, power-off and idle are set" : "no acknowledge");
 			stallion_log_text (set);
 		}
 

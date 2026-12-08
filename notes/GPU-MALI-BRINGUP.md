@@ -6510,3 +6510,43 @@ since only the descriptor form was used), and the shared
 `NativeLegacyDisplay.cpp` route, which publishes a display without Apple's
 pipeline at all.
 
+
+## Back to the queue, with the half of global init that was never written
+
+The display thread has a named wall, so the queue is where effort goes: full
+visibility, a reference driver to read, and a concrete symptom (`extract` stays
+0, program counter 0, no fault, cores never ready).
+
+Reading the reference's own configuration mask for the single global request it
+makes at init:
+
+    CSF_GLB_REQ_CFG_MASK = GLB_REQ_CFG_ALLOC_EN_MASK
+                         | GLB_REQ_CFG_PROGRESS_TIMER_MASK
+                         | GLB_REQ_CFG_PWROFF_TIMER_MASK
+                         | GLB_REQ_IDLE_ENABLE_MASK
+                         | GLB_REQ_CFG_EVICTION_TIMER_MASK
+                         | GLB_REQ_ITER_TRACE_ENABLE_MASK
+
+**This driver has been setting three of those six.** `GLB_REQ_IDLE_ENABLE` is
+bit 10 (`GLB_REQ_IDLE_ENABLE_SHIFT (10)`), and the timer it governs is
+`GLB_IDLE_TIMER` at `0x80` with its configuration word at `0x84` -- neither of
+which has ever been written here, so the firmware has run with an idle
+hysteresis of zero and idle reporting disabled for the whole project.
+
+Both are written now, with the same conversion as the power-off timer, and bit
+10 is included in the request toggle, so the acknowledge line changes from
+`0xa` to `0x40a`.
+
+**No claim that this is the cause.** The power-off timer was also plainly
+wrong, was corrected against the register header, was acknowledged by the
+firmware, and changed nothing measurable -- cores still read 0 of 0x1110055.
+This is written because the reference writes it, and because an unwritten
+register is not a measurement: every boot so far has been comparing our
+behaviour against a firmware configured differently from the only configuration
+anyone has ever tested.
+
+The two remaining bits, `CFG_EVICTION_TIMER` and `ITER_TRACE_ENABLE`, are
+deliberately left alone: the first has a duration this driver would be
+inventing, and the second turns on iterator tracing, which is a diagnostic the
+firmware writes into a buffer we have never successfully read.
+
