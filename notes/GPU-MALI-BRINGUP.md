@@ -5682,3 +5682,56 @@ kext has been loaded that way for weeks. A non-empty set means candidates were
 offered and rejected, and names which, which is a different problem with a
 different fix.
 
+
+## The catalogue does have the personality, and that proves less than it looks
+
+    mobile display: the catalogue offers the dispmgr nub 11 drivers
+    mobile display:   candidate 0 is AppleARMSoftIICController
+    mobile display:   candidate 1 is AppleARMCFIFlashController
+    mobile display:   candidate 2 is AppleARMNMI
+    mobile display:   candidate 3 is AppleARMWatchdogTimer
+    mobile display:   candidate 4 is AppleDisplayManager
+    mobile display:   candidate 5 is AppleM2ScalerCSCDriver
+    mobile display:   candidate 6 is AppleBringUpPMGR
+    mobile display:   candidate 7 is ApplePMGRv2
+
+So `kext: ... load answered 0` did publish its personalities: **the display
+manager is in the catalogue and is offered for this nub.** That disposes of the
+previous section's "an empty set means the personalities were never
+registered".
+
+It does *not* mean the match succeeded, and the candidate list says so itself.
+A watchdog timer, a CFI flash controller and an NMI handler are not drivers for
+a display manager node; they are there because `IOCatalogue::findDrivers`
+indexes personalities by the provider's class and its superclasses and applies
+**no name filter at all** --
+
+    meta = service->getMetaClass();
+    while (meta) {
+        array = (OSArray *) personalities->getObject(meta->getClassNameSymbol());
+        if (array)
+            for (idx = 0; (nextTable = array->getObject(idx)); idx++)
+                set->setObject(nextTable);
+
+-- every `AppleARMIODevice` driver in the collection, unfiltered. `candidate 4`
+therefore proves only that `AppleDisplayManager`'s `IOProviderClass` is
+`AppleARMIODevice`, which its plist already said. **I was one step from
+reporting this as "IOKit matched it and the driver refused", which the evidence
+does not support.**
+
+The predicate that decides is `IOService::passiveMatch`, applied to each
+candidate by `doServiceMatch` afterwards, and it is private. But
+`getMatchingServices` reaches the same predicate through public API, so this
+boot hands it **Apple's own personality dictionary**, taken from the candidate
+set, and asks the exact question: does this personality select this nub? It
+also reports whether the nub ended up carrying `IONameMatched`, which
+`passiveMatch` sets when a name match succeeds.
+
+Non-zero means the match is fine and `probe` or `start` is refusing -- and
+`probe` is already read: it calls straight through to its superclass and logs a
+string, so it does not refuse, which would put it in `start`. Zero means the
+personality does not select this nub despite `nameMatching("dispmgr")` finding
+it, and the difference between those two dictionaries is then the whole
+problem: the personality carries `IONameMatch` as an **array** of one string,
+where `IOService::nameMatching` builds it as a single string.
+

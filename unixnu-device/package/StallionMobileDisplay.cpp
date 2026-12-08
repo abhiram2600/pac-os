@@ -7308,6 +7308,57 @@ stallion_mobile_display_publish (IOService *platform)
 					          "mobile display:   candidate %u is %s", at,
 					          who != nullptr ? who->getCStringNoCopy () : "unnamed");
 					stallion_log_text (line);
+
+					/*
+					 * And whether that candidate's own
+					 * personality actually selects this nub.
+					 *
+					 * Being in this set proves less than it
+					 * looks: `findDrivers` indexes
+					 * personalities by the provider class and
+					 * applies **no name filter at all**, so
+					 * every `AppleARMIODevice` driver in the
+					 * collection appears here -- a watchdog
+					 * timer, a flash controller, a scaler. The
+					 * real predicate is `passiveMatch`, which
+					 * `doServiceMatch` applies to each
+					 * candidate afterwards, and which is
+					 * private.
+					 *
+					 * `getMatchingServices` reaches the same
+					 * predicate through public API, so handing
+					 * it Apple's own personality dictionary
+					 * asks exactly the right question: does
+					 * this personality select this nub? If it
+					 * does, the match is not the problem and
+					 * `probe` or `start` is refusing. The
+					 * dictionary belongs to the catalogue, so
+					 * it is not released here.
+					 */
+					if (who != nullptr && one != nullptr &&
+					    strcmp (who->getCStringNoCopy (), "AppleDisplayManager") == 0) {
+						OSIterator *selects = IOService::getMatchingServices (one);
+						unsigned many = 0;
+
+						if (selects != nullptr) {
+							while (selects->getNextObject () != nullptr) {
+								many++;
+							}
+							selects->release ();
+						}
+						snprintf (line, sizeof (line),
+						          "mobile display:   its personality selects %u services",
+						          many);
+						stallion_log_text (line);
+
+						OSObject *marked = manager->copyProperty ("IONameMatched");
+
+						snprintf (line, sizeof (line),
+						          "mobile display:   the nub%s carry IONameMatched",
+						          marked != nullptr ? " does" : " does not");
+						stallion_log_text (line);
+						OSSafeReleaseNULL (marked);
+					}
 				}
 				offered->release ();
 			}
