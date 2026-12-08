@@ -6638,3 +6638,48 @@ nothing faults because nothing is fetched. If every walk resolves and every
 field reads back correctly, then the firmware is being handed a correct queue
 and declining to run it, which is a different and much narrower problem.
 
+
+## The queue is correct, and the level 2 cache is off when it is submitted
+
+The readback and the walks came back clean, which rules out a whole class at
+once:
+
+    gpu: the stream holds base 0000000007000000 size 0x4000
+         input 0000000007100000 output 0000000007101000 config 0 req 0x1501
+    gpu: walking 0x7000000  ... level 3 slot   0 holds 0xfb7f5443
+    gpu: walking 0x7100000  ... level 3 slot 256 holds 0x400000fb7f9443
+    gpu: walking 0x7101000  ... level 3 slot 257 holds 0x400000fb7fa443
+
+Every field reads back as written. `req 0x1501` is exactly the faithful value --
+state 1, `IDLE_SYNC_WAIT` bit 8, `IDLE_EMPTY` bit 10, `IDLE_SHARED_SB_DEC` bit
+12. All three addresses resolve to level 3 leaves. The access bits decode
+correctly against `kbase`'s own `ENTRY_NX_BIT (1ULL << 54)`: the ring's leaf has
+bit 54 **clear**, so it is executable, and both cursor pages have it set, so
+they are not -- which is what was intended and had never been verified.
+
+**So the firmware is handed a correct, mapped, executable queue and declines to
+run it.** That is the narrow problem the previous section hoped for.
+
+And there is exactly one thing left on the host's side of the split, visible in
+every boot and never acted on: **`level 2 0`**.
+
+`stallion_mali_power_l2` runs once during bring-up and the cache comes ready in
+forty microseconds. Then the firmware's own power-off timer -- eight hundred
+microseconds of idleness, the value this driver now sets deliberately -- turns
+it off again, and **nothing ever turns it back on**. By the time anything is
+submitted the GPU has no path to memory. In the reference the host holds a
+power reference for as long as there is work: shader cores are the firmware's
+business, but the level 2 cache and the top level are the host's. This driver
+has been keeping its half of that bargain for forty microseconds out of a
+five-minute boot.
+
+That also explains the shape of every symptom at once, which the power-off
+timer fix only looked like it would: `extract` never moving, the program counter
+staying zero, **no fault being raised** (nothing is fetched, so nothing can
+fault), and `cores ready 0` (the firmware will not bring cores up to feed a
+cache that is down).
+
+So the cache is powered again immediately before the doorbell, and the result is
+logged either way. This is the first change in this thread that is a host
+responsibility rather than a guess at a firmware field.
+

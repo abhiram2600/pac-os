@@ -6758,6 +6758,42 @@ stallion_mali_try_mcu (void)
 					 * the only ring that matters, is traced on both
 					 * sides immediately before and after.
 					 */
+					/*
+					 * The level 2 cache, powered again, which is the
+					 * host's job and has been done exactly once.
+					 *
+					 * Everything the firmware is handed now checks out:
+					 * the stream reads back base 0x07000000, size
+					 * 0x4000, input and output pages, `CS_REQ 0x1501`,
+					 * and all three addresses resolve to leaves in the
+					 * page tables with the ring executable and the
+					 * cursors not. So the queue is correct and the
+					 * firmware declines it.
+					 *
+					 * What is not correct is the one thing on the host
+					 * side of the split: **`level 2 0`** at the end of
+					 * every boot. `stallion_mali_power_l2` runs once
+					 * during bring-up and the cache comes ready in forty
+					 * microseconds -- and then the firmware's own
+					 * power-off timer, eight hundred microseconds of
+					 * idleness later, turns it back off, and nothing
+					 * ever turns it on again. By the time anything is
+					 * submitted the GPU has no path to memory.
+					 *
+					 * In the reference the host holds a power reference
+					 * for as long as there is work; shader cores are the
+					 * firmware's business but the level 2 cache and the
+					 * top level are the host's. This driver has been
+					 * keeping its half of that bargain for forty
+					 * microseconds.
+					 *
+					 * So power it again here, immediately before the
+					 * doorbell, and say whether it came back.
+					 */
+					stallion_log_text (stallion_mali_power_l2 () ?
+						"gpu: the level 2 cache is on again for the ring" :
+						"gpu: the level 2 cache would not come back on");
+
 					*(volatile uint32_t *)inserts = 0x40;
 					__asm__ volatile ("dsb sy" ::: "memory");
 
