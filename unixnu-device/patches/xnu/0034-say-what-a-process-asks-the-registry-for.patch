@@ -12,6 +12,11 @@ in IOUserClient.cpp, so the report goes in both: the provider class and name
 being asked for, the process asking, and -- for the singular form, which is the
 one that can fail -- whether anything was found.
 
+It reports matching notifications too, which is the half a compositor actually
+uses: one boot showed WindowServer make exactly two lookups in 330 seconds, so
+a process that is waiting rather than searching registers a notification and
+then sits. The notification type is named alongside the provider.
+
 Gated on `watchmatch=<name>`, with `all` following every process, and capped at
 four hundred lines so that following a busy process cannot flood the log it is
 being read out of.
@@ -96,3 +101,24 @@ being read out of.
  		kr = *service ? kIOReturnSuccess : kIOReturnNotFound;
  	} else {
  		kr = kIOReturnBadArgument;
+@@ -2937,6 +2987,20 @@
+ 		}
+ 		IOTaskRegistryCompatibilityMatching(current_task(), dict);
+ 
++		/*
++		 * And what it wants to be *told* about, which is the other half
++		 * of the question and the half a compositor actually uses. One
++		 * boot showed WindowServer make exactly two lookups in 330
++		 * seconds; a process that is waiting rather than searching
++		 * registers here instead, and then sits.
++		 */
++		{
++			char line[64];
++
++			snprintf(line, sizeof(line), "to be told about (%s)", notification_type);
++			stallion_say_match(dict, line, -1);
++		}
++
+ 		if ((sym == gIOPublishNotification)
+ 		    || (sym == gIOFirstPublishNotification)) {
+ 			userMsgType = kIOServicePublishNotificationType;

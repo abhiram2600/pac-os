@@ -5467,3 +5467,67 @@ So the boot now in flight is the first that actually carries: the accelerator
 answering its external methods, the shader-core power fix, the probe in a
 forked child, and patch 0034's registry reporting.
 
+
+## WindowServer wants AppleDisplayManager, and it was not in the kernel at all
+
+Patch 0034 answered the question in its first boot, in two lines:
+
+    match: WindowServer asked for every match for provider IOHIDSystem name - -- asked
+    match: WindowServer asked for one match for provider AppleDisplayManager name - -- NOT FOUND
+
+**Two lookups in 330 seconds.** That is the whole of WindowServer's
+conversation with the registry: it enumerates `IOHIDSystem`, asks for one
+`AppleDisplayManager`, is told there is none, and does nothing further for five
+and a half minutes. No framebuffer, no accelerator, no exception, one pid.
+
+`AppleDisplayManager` is a real class, and the right one. Its methods name
+exactly this stack:
+
+    match_shims()
+    disp_matches_shim(const IOAVDisplayConnection *, IOMobileFramebufferShim *)
+    shim_service_match(void *, IOService *)
+    match_disp_con_mngr()
+    connection_service_match(void *, IOService *)
+
+-- it is the mobile display manager that pairs framebuffer shims with AV
+display connections, with `init(OSDictionary *)`, `probe`, `start` and
+`newUserClient`, and its own `operator new`, so it is concrete.
+
+**And it was not in our kernel.** 132 symbols in Apple's installer
+kernelcache; zero in the kernel we build. It is its own kext,
+`com.apple.driver.AppleDisplayManager`, and the prelink root list in
+`UniXNU/profiles/os/macos-27.3-26C5035r/profile.toml` has
+`com.apple.iokit.IOMobileGraphicsFamily` but never had this one. So the service
+could not exist, no matter what this driver published.
+
+Two notes on finding it, because the first three attempts went wrong. Searching
+the built kernel for the mangled strings finds 65 of them and proves nothing --
+the fileset's string tables are shared, so a name being present says nothing
+about which kext owns it or whether a *symbol* resolves it. The test that works
+is to enumerate every symbol, keep the ones whose name contains the class, and
+map one value through the fileset entries' segment ranges to get the owner.
+
+Adding the root failed at first with `Incomplete pairing: 2 unresolved
+references` -- one symbol each from `AppleFirmwareKit` and `AppleSEPManager`,
+whose personalities this board drops. Pulling those in as roots would cascade
+into SEP code this phone cannot run, so `--allow-missing` stubs them instead,
+with a panic stub that names its own site if it is ever reached. In the end only
+one needed stubbing. The class is now present with its vtable, metaclass and
+`start`, and **its personality was not dropped**, so IOKit can match it.
+
+### This change is in UniXNU, not in this repository
+
+`profiles/os/macos-27.3-26C5035r/profile.toml`, two edits:
+
+- `com.apple.driver.AppleDisplayManager` added to `roots`, after
+  `com.apple.iokit.IOMobileGraphicsFamily`.
+- `"extra_args" = ["--allow-missing"]` added below `early_security_init`.
+
+Neither appears in this repository's history, so **if a clean UniXNU checkout
+ever stops finding `AppleDisplayManager`, this is why.** The original is backed
+up as `profile.toml.bak` in the session scratchpad.
+
+Patch 0034 also now reports matching *notifications*, not just lookups, since
+two lookups in 330 seconds is the signature of a process that registers for
+something and waits rather than one that searches.
+
