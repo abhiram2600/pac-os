@@ -5439,6 +5439,45 @@ stallion_mali_try_mcu (void)
 	stallion_mali_power_l2 ();
 
 	/*
+	 * And the shader cores, here, before the firmware is told anything.
+	 *
+	 * The host can power them -- `asked 0x1110055, ready 0x1110055 after
+	 * 80 us`, the first time this project has seen a core come up -- and
+	 * the firmware never does, whatever `GLB_PWROFF_TIMER` says about whose
+	 * job it is. But powering them just before the doorbell was too late to
+	 * help: by then the firmware had already answered `CFG_ALLOC_EN` and
+	 * bound a group, and every one of those answers was formed while
+	 * `SHADER_READY` read zero. A coprocessor that has been told it has no
+	 * endpoints has no reason to fetch a command stream, and re-reading the
+	 * mask is not something it does unasked.
+	 *
+	 * So the cores come up here, with the cache, before the interface is
+	 * touched -- which is also the order the reference's power management
+	 * reaches: level 2 and the top level first, endpoints enabled after.
+	 */
+	{
+		const uint64_t present = stallion_mali_read64 (0x100);   // SHADER_PRESENT
+		const uint64_t tilers  = stallion_mali_read64 (0x110);   // TILER_PRESENT
+
+		stallion_mali_write64 (0x180, present);                  // SHADER_PWRON
+		stallion_mali_write64 (0x190, tilers);                   // TILER_PWRON
+		__asm__ volatile ("dsb sy" ::: "memory");
+
+		unsigned waited = 0;
+		while (stallion_mali_read64 (0x140) != present && waited < 20000) {
+			IODelay (10);
+			waited++;
+		}
+
+		char lit[220];
+		snprintf (lit, sizeof (lit),
+		          "gpu: cores powered at bring-up: asked %#llx, ready %#llx after %u us",
+		          (unsigned long long)present,
+		          (unsigned long long)stallion_mali_read64 (0x140), waited * 10);
+		stallion_log_text (lit);
+	}
+
+	/*
 	 * And the address space programmed again, now that the cache is on.
 	 *
 	 * The order was wrong, and the driver says so plainly:

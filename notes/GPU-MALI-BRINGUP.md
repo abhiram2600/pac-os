@@ -6725,3 +6725,41 @@ conclusion. If the cores come up and the queue still does not run, that is one
 more eliminated difference, and the next thing to doubt is whether the group is
 *scheduled* rather than merely bound.
 
+
+## The host can power the shader cores, and the firmware never does
+
+First core this project has ever brought up:
+
+    gpu: shader cores asked 0x1110055, ready 0x1110055 after 80 us, tilers ready 0x1
+    gpu: after 0 ms the cores ready are 0x1110055 of 0x1110055, tilers 0x1, level 2 0
+
+**All seven cores ready in eighty microseconds**, and still ready nine
+milliseconds later, where every previous boot read `0 of 0x1110055` for five
+minutes. So `SHADER_PWRON` at `0x180` works, the host can do it, and **the
+firmware was never going to** -- whatever `GLB_PWROFF_TIMER` says about whose
+job it is.
+
+That is worth stating against the earlier entry: the power-off timer work had
+the right register and the wrong conclusion. Writing a real duration is correct
+and tells the firmware it owns core power; the firmware then simply does not
+exercise it on this part, and nothing in the log said so because nothing was
+asking the cores to come up.
+
+And the queue still did not run -- `extract 0`, `program counter 0`. The program
+counter matters here: `CS_STATUS_CMD_PTR` lives in the shared interface, which
+is Device memory this driver reads directly, not in a cached user page, so a
+stale view cannot explain it. **The firmware genuinely has not fetched.**
+
+But the cores came up *after* the interface had already been told everything.
+By the time `SHADER_PWRON` was written the firmware had answered
+`CFG_ALLOC_EN`, bound a group with seven endpoints, and bound a queue -- and
+every one of those answers was formed while `SHADER_READY` read zero. A
+coprocessor told it has no endpoints has no reason to fetch a command stream,
+and re-reading the mask unasked is not something it does.
+
+So this boot powers the cores at bring-up, next to the cache, before the
+interface is touched at all -- which is also the order the reference's power
+management reaches: level 2 and the top level first, endpoints enabled after.
+That makes it the first boot where every answer the firmware gives is given
+with cores already up.
+
