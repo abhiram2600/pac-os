@@ -5531,3 +5531,43 @@ Patch 0034 also now reports matching *notifications*, not just lookups, since
 two lookups in 330 seconds is the signature of a process that registers for
 something and waits rather than one that searches.
 
+
+## The class was there and the node was not
+
+Prelinking `com.apple.driver.AppleDisplayManager` put 131 symbols, a vtable, a
+metaclass and `start` into the kernel, and its personality survived. The next
+boot said exactly the same thing as the one before it:
+
+    match: WindowServer asked for one match for provider AppleDisplayManager name - -- NOT FOUND
+
+and no notification lines at all, which settles the other half: WindowServer
+does not register for anything and wait. It asks once, is told no, and stops.
+
+Having the class is not having the service. Its only personality says what it
+needs, in three lines:
+
+    IOClass          AppleDisplayManager
+    IOProviderClass  AppleARMIODevice
+    IONameMatch      dispmgr
+
+It matches an `AppleARMIODevice` **named `dispmgr`**, and there has never been
+one. On a stock phone that node comes out of the Apple device tree; this board
+writes its own tree, and nothing in it is called `dispmgr`.
+
+Everything needed to make one was already in this driver, twenty lines above
+the place it now goes: `AppleARMIODevice` is enrolled, `build` constructs it,
+and the existing `disp0,t605x` nub is the same object with a different name. So
+there is now a second nub -- `init(nullptr)`, `setName("dispmgr")`, the `name`,
+`compatible` and `device_type` properties, attached below the **platform** and
+registered.
+
+Below the platform rather than below the accelerator on purpose: the display
+manager pairs framebuffer shims with display connections across the whole
+machine (`match_shims`, `match_disp_con_mngr`), so it is not a child of any one
+display, and its personality does not ask it to be.
+
+Each step logs separately -- could not build, would not initialise, would not
+attach, or `a dispmgr nub stands below the platform` -- because this is the
+first time anything on this board has offered the compositor the one service it
+asks for, and which step fails matters more than that one did.
+

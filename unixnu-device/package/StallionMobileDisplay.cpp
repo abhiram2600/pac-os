@@ -7145,6 +7145,61 @@ stallion_mobile_display_publish (IOService *platform)
 	stallion_log_text ("mobile display: an AppleARMIODevice stands below the platform");
 
 	/*
+	 * And a second nub, called dispmgr, which is the one WindowServer is
+	 * actually waiting for.
+	 *
+	 * Patch 0034 reports what each process asks the registry for. The
+	 * compositor's entire conversation with it, over 330 seconds, is two
+	 * lines:
+	 *
+	 *   match: WindowServer asked for every match for provider IOHIDSystem -- asked
+	 *   match: WindowServer asked for one match for provider AppleDisplayManager -- NOT FOUND
+	 *
+	 * and then nothing at all -- no framebuffer, no accelerator, no
+	 * exception, one pid for the rest of the boot. It asks for one service,
+	 * is told there is none, and stops.
+	 *
+	 * `AppleDisplayManager`'s only personality says exactly what it wants:
+	 *
+	 *   IOClass          AppleDisplayManager
+	 *   IOProviderClass  AppleARMIODevice
+	 *   IONameMatch      dispmgr
+	 *
+	 * So it needs an AppleARMIODevice called `dispmgr` to sit above, and
+	 * there has never been one -- on a stock phone the node comes from the
+	 * Apple device tree, which this board writes itself. Everything needed
+	 * to make one is directly above: the class is enrolled, `build` can
+	 * construct it, and the `disp0,t605x` nub is the same thing with a
+	 * different name.
+	 *
+	 * It hangs below the platform rather than below the accelerator. The
+	 * display manager pairs framebuffer shims with display connections
+	 * across the whole machine (`match_shims`, `match_disp_con_mngr`), so it
+	 * is not a child of any one display, and nothing in its personality asks
+	 * it to be.
+	 */
+	uint64_t *managerTable = nullptr;
+	IOService *manager = build (kAppleARMIODevice, &managerTable);
+
+	if (manager == nullptr) {
+		stallion_log_text ("mobile display: could not build the dispmgr nub");
+	} else if (!manager->init ((OSDictionary *)nullptr)) {
+		stallion_log_text ("mobile display: the dispmgr nub would not initialise");
+	} else {
+		manager->setName ("dispmgr");
+		manager->setProperty ("name", "dispmgr");
+		manager->setProperty ("compatible", "dispmgr");
+		manager->setProperty ("device_type", "display-manager");
+
+		if (!manager->attach (platform)) {
+			stallion_log_text ("mobile display: the dispmgr nub would not attach");
+		} else {
+			manager->registerService ();
+			stallion_log_text ("mobile display: a dispmgr nub stands below the platform");
+		}
+	}
+
+	/*
 	 * And an accelerator, which is a much smaller thing than it sounds.
 	 *
 	 * WindowServer will not take a display without one, and the reference
