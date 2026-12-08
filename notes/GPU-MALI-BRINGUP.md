@@ -5827,3 +5827,44 @@ nothing while `named dispmgr` selects one, the dictionary really is the
 difference and the per-key sweep -- which also runs there now -- will name the
 key.
 
+
+## Apple's personality does select the nub, and the one matching pass was spent too early
+
+Asked from the sampler instead of inline, the answer reverses:
+
+    panel: at   0 s the registry holds 1 named dispmgr
+    panel: at   0 s the display manager's personality selects 1
+    panel: at  60 s the display manager's personality selects 1
+    ...
+    panel: at 300 s the display manager's personality selects 1
+
+**Apple's own `AppleDisplayManager` personality selects our `dispmgr` nub, from
+the first sample to the last.** Matching is not the problem and never was; the
+previous boot's "selects 0" was entirely the clock. That also confirms the
+whole chain is right: the kext is prelinked, loaded, its personality is in the
+catalogue, the nub is an `AppleARMIODevice`, and it answers to the name the
+personality asks for.
+
+And still `0 matching AppleDisplayManager` at every sample, with
+`NOT FOUND` for WindowServer. The deciding detail is a string that never
+appears: `AppleDisplayManager::probe` logs one -- it is four instructions of
+call-through plus a log -- and nothing in 300 seconds logs it. **Apple's driver
+was never even probed.**
+
+Which is a different kind of problem from everything above. Matching is not
+continuous: `registerService` starts one pass, and IOKit does not start another
+unless something changes. The one pass this nub got ran on the instruction
+after it was attached -- the same instant at which an unconstrained dictionary
+also selected nothing. So the nub's single chance at being matched was spent
+before it could be matched, and nothing has asked since. The personality
+selecting it at 0 s is a statement about what *would* happen if anyone asked.
+
+So the sampler asks, once: when the personality selects the nub and no
+`AppleDisplayManager` exists, call `registerService()` on the nub again and say
+so. One extra pass, from a point where the match is known to succeed.
+
+If `Hello world` then appears, the whole display-manager question was a race
+between our own registration and the registry settling, and the fix is to
+register the nub later rather than earlier. If it does not, IOKit is declining
+for a reason that is now narrow enough to name.
+

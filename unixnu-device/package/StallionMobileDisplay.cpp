@@ -439,8 +439,10 @@ static IOMemoryMap *gScanoutMap;
 static uint8_t *gHalfToByte;
 static uint16_t *gRow;
 static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
-// Apple's own AppleDisplayManager personality, kept for the sampler to test.
+// Apple's own AppleDisplayManager personality, kept for the sampler to test,
+// and the dispmgr nub it selects, kept so matching can be asked for again.
 static OSDictionary *gManagerPersonality;
+static IOService *gManagerNub;
 
 /*
  * Whether anything is being painted on the panel, asked of the panel.
@@ -637,6 +639,50 @@ stallion_display_sample (void)
 			          "panel: at %u s the display manager's personality selects %u",
 			          when * 15, many);
 			stallion_log_text (held);
+
+			/*
+			 * And if it selects the nub but no service exists, ask
+			 * for matching again.
+			 *
+			 * This is the state the last boot measured: the
+			 * personality selects one service from 0 s to the end,
+			 * `1 named dispmgr` all the way through -- and
+			 * `0 matching AppleDisplayManager`, with Apple's
+			 * `probe` never running (it logs a string, and the
+			 * string never appears).
+			 *
+			 * Matching is not continuous. `registerService` starts
+			 * one pass and IOKit does not try again unless
+			 * something changes, and the pass this nub got ran on
+			 * the instruction after it was attached -- the same
+			 * instant at which an unconstrained dictionary
+			 * selected nothing either. So the one chance this nub
+			 * had was taken before it could be matched, and
+			 * nothing has asked since.
+			 *
+			 * `registerService` may be called again, and here it is
+			 * worth exactly one more pass, from a point where the
+			 * match is known to succeed.
+			 */
+			static bool askedAgain = false;
+
+			if (many != 0 && !askedAgain && gManagerNub != nullptr) {
+				OSDictionary *wanted =
+					IOService::serviceMatching ("AppleDisplayManager");
+				OSIterator *existing = wanted != nullptr ?
+					IOService::getMatchingServices (wanted) : nullptr;
+				const bool already = existing != nullptr &&
+					existing->getNextObject () != nullptr;
+
+				OSSafeReleaseNULL (existing);
+				OSSafeReleaseNULL (wanted);
+
+				if (!already) {
+					askedAgain = true;
+					stallion_log_text ("panel: asking for the dispmgr nub to be matched again");
+					gManagerNub->registerService ();
+				}
+			}
 
 			if (many == 0) {
 				OSCollectionIterator *keys =
@@ -7411,6 +7457,7 @@ stallion_mobile_display_publish (IOService *platform)
 					    gManagerPersonality == nullptr &&
 					    strcmp (who->getCStringNoCopy (), "AppleDisplayManager") == 0) {
 						gManagerPersonality = OSDictionary::withDictionary (one, 0);
+						gManagerNub = manager;
 						stallion_log_text (gManagerPersonality != nullptr ?
 							"mobile display:   its personality is kept for the sampler" :
 							"mobile display:   its personality could not be copied");
