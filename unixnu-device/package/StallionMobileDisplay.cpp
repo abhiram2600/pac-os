@@ -7358,6 +7358,62 @@ stallion_mobile_display_publish (IOService *platform)
 						          marked != nullptr ? " does" : " does not");
 						stallion_log_text (line);
 						OSSafeReleaseNULL (marked);
+
+						/*
+						 * Which key rejects it, found in one
+						 * boot instead of one key per boot.
+						 *
+						 * The personality selects nothing while
+						 * `nameMatching("dispmgr")` selects this
+						 * same nub, so the two dictionaries
+						 * differ in something that matters and
+						 * guessing which costs a boot each. The
+						 * match runs `matchInternal` over the
+						 * standard keys and then the family's own
+						 * `matchPropertyTable`, and either can
+						 * refuse.
+						 *
+						 * So: copy the personality, drop one key,
+						 * and ask again. A copy that suddenly
+						 * selects this nub names the key that was
+						 * refusing it. A copy is cheap and there
+						 * are five or six keys, so the whole
+						 * question resolves in one pass.
+						 */
+						OSCollectionIterator *keys =
+							OSCollectionIterator::withCollection (one);
+
+						if (keys != nullptr) {
+							OSSymbol *key = nullptr;
+
+							while ((key = OSDynamicCast (OSSymbol,
+							                             keys->getNextObject ())) != nullptr) {
+								OSDictionary *without =
+									OSDictionary::withDictionary (one, 0);
+
+								if (without == nullptr) {
+									continue;
+								}
+								without->removeObject (key);
+
+								OSIterator *picked =
+									IOService::getMatchingServices (without);
+								unsigned many = 0;
+
+								if (picked != nullptr) {
+									while (picked->getNextObject () != nullptr) {
+										many++;
+									}
+									picked->release ();
+								}
+								snprintf (line, sizeof (line),
+								          "mobile display:   without %s it selects %u",
+								          key->getCStringNoCopy (), many);
+								stallion_log_text (line);
+								without->release ();
+							}
+							keys->release ();
+						}
 					}
 				}
 				offered->release ();

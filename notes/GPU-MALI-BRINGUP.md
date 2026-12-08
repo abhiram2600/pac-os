@@ -5735,3 +5735,40 @@ it, and the difference between those two dictionaries is then the whole
 problem: the personality carries `IONameMatch` as an **array** of one string,
 where `IOService::nameMatching` builds it as a single string.
 
+
+## Apple's personality rejects the nub, and the next boot names the key
+
+The precise question got a precise answer:
+
+    mobile display:   its personality selects 0 services
+    mobile display:   the nub does not carry IONameMatched
+
+So the catalogue holds the personality, offers it for this nub, and the
+personality **does not select the nub**. `IONameMatched` is absent, which
+`matchInternal` sets when a name match succeeds, so the match fails rather than
+the driver refusing. That also rules out `start`, and `probe` was already read
+-- it calls through to its superclass and logs a string.
+
+Meanwhile `IOService::nameMatching("dispmgr")` selects this same nub, every
+fifteen seconds, for the whole boot. Two dictionaries, one nub, opposite
+answers. The difference between them is the entire remaining problem.
+
+`matchPassive` runs `matchInternal` over the standard keys and then the
+family's own `matchPropertyTable`, and either can refuse. Guessing which key
+costs a boot per guess, and there are several plausible ones -- the personality
+carries `IOProviderClass`, `IOClass`, `IONameMatch` (as an **array** of one
+string, where `nameMatching` builds a single string), `CFBundleIdentifier`,
+`IOPersonalityPublisher`, and whatever `OSKext::uniquePersonalityProperties`
+normalised in.
+
+So the next boot does not guess. It copies the personality, removes one key,
+asks again, and prints the answer per key:
+
+    mobile display:   without <key> it selects <n>
+
+A copy that suddenly selects the nub names the key that was refusing it. Six
+keys, one boot, one line each -- instead of six boots. This is the same lesson
+as the "prelinked, loaded, and given a provider" rule two sections up: when
+there are several candidate causes and each test is a twenty-minute boot, test
+all of them at once.
+
