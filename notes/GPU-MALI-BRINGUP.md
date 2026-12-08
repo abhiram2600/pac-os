@@ -3848,3 +3848,39 @@ The corrected layout, from the register map rather than inference:
 and this boot also reads `GLB_GROUP_NUM` at `0x10` and `GLB_GROUP_STRIDE` at
 `0x14` directly out of the interface, so the count and stride come from the
 firmware rather than from a line printed earlier and trusted since.
+
+## Two wrong readings, and then the shape of the thing
+
+    gpu: the interface declares 0 groups of stride 0, the first at 0x1000
+
+Zero and zero, because `GLB_GROUP_NUM` and `GLB_GROUP_STRIDE` were read out of
+the **input** page. Those are fields the firmware writes, so they live on its
+side, not ours. That is the second wrong reading of the same structure in two
+boots -- `0x40` instead of `0x1000`, and now the input page instead of the
+output.
+
+And the answer was already in a line this driver has printed every boot since
+the firmware came up, whose pointer is `gShared` itself:
+
+    GLB_VERSION 0x2080000 features 0 input 0x4002000 output 0x4006000
+    groups 8 stride 0xa0
+
+**The start of the shared region is a descriptor**: version, features, the
+address of the global input page, the address of the global output page, the
+group count and the group stride. The pages at `0x4002000` and `0x4006000` are
+not the interface -- they are what the descriptor *points at*. And
+`GROUP_CONTROL_0` at `0x1000` is an offset into that same descriptor space, so
+each group's own `0xa0` bytes there carry its features and the addresses of
+**its** input and output pages. Those are the numbers needed to bind a group,
+and nothing has read them yet.
+
+Which is a useful correction beyond this one read: every group and stream
+offset for the submission path comes out of these descriptors rather than
+being computed from a base, so there is nothing further to guess. This boot
+prints six words of each group's descriptor -- enough to see whether they hold
+addresses in the firmware's own range and are therefore real.
+
+Three offset mistakes in three boots, all found by printing rather than by
+crashing, which is the whole argument for reading before writing. The cost has
+been six minutes each; the cost of writing to a guessed offset in the global
+interface would have been the only working part of the GPU.

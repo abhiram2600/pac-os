@@ -5445,54 +5445,46 @@ stallion_mali_try_mcu (void)
 		 * than from a write that lands somewhere unintended.
 		 */
 		/*
-		 * At 0x1000, which the first attempt got wrong.
+		 * The group descriptors, which is what 0x1000 actually indexes.
 		 *
-		 * The groups were read at 0x40 from the interface base, on the
-		 * strength of STREAM_CONTROL_0 being 0x40 -- but that is the
-		 * offset of a stream inside a group. The groups themselves are
-		 * at **GROUP_CONTROL_0, 0x1000**, and 0x40 landed inside the
-		 * global block, so the eight orderly rows of zeros printed last
-		 * boot were global fields misread as group ones and meant
-		 * nothing at all.
+		 * Two wrong readings got here. The first used 0x40, which is
+		 * STREAM_CONTROL_0 -- where a stream sits inside a group -- and
+		 * landed in the global block. The second read GLB_GROUP_NUM and
+		 * GLB_GROUP_STRIDE out of the *input* page and got zeros,
+		 * because those are fields the firmware writes and so belong to
+		 * its own side.
 		 *
-		 * Which is the read-first discipline earning its keep on the
-		 * first try: a wrong base found by printing it, with nothing
-		 * written anywhere unintended. Also read GLB_GROUP_NUM and
-		 * GLB_GROUP_STRIDE straight from the interface rather than
-		 * trusting the earlier line, so the count and stride come from
-		 * the firmware too.
+		 * The shape is clear from the line this driver has printed all
+		 * along, whose pointer is `gShared` itself:
+		 *
+		 *     GLB_VERSION 0x2080000 features 0 input 0x4002000
+		 *     output 0x4006000 groups 8 stride 0xa0
+		 *
+		 * So the start of the shared region is a **descriptor**: version,
+		 * features, the address of the global input page, the address of
+		 * the global output page, the number of groups and their stride.
+		 * `GROUP_CONTROL_0` at 0x1000 is an offset into that same
+		 * descriptor space, and each group's own 0xa0 bytes there carry
+		 * its features and the addresses of *its* input and output
+		 * pages -- which are the numbers needed to bind one, and which
+		 * nothing has read yet.
+		 *
+		 * Printing six words of each is enough to see whether they are
+		 * addresses in the firmware's own range and therefore real.
 		 */
-		{
-			const volatile uint32_t *global = (const volatile uint32_t *)(gShared + 0x2000);
-			char about[200];
-
-			snprintf (about, sizeof (about),
-			          "gpu: the interface declares %u groups of stride %#x, "
-			          "the first at 0x1000",
-			          global[0x10 / 4], global[0x14 / 4]);
-			stallion_log_text (about);
-		}
-
 		for (unsigned group = 0; group < 8; group++) {
-			const unsigned at = 0x2000 + 0x1000 + group * 0xa0;
-			const unsigned answeredAt = 0x6000 + 0x1000 + group * 0xa0;
+			const unsigned at = 0x1000 + group * 0xa0;
 
-			if (at + 0xa0 > gSharedBytes || answeredAt + 0xa0 > gSharedBytes) {
+			if (at + 0xa0 > gSharedBytes) {
 				break;
 			}
 
+			const volatile uint32_t *about = (const volatile uint32_t *)(gShared + at);
 			char groups[220];
+
 			snprintf (groups, sizeof (groups),
-			          "gpu: group %u asks %08x answers %08x, compute %08x%08x "
-			          "fragment %08x%08x other %08x",
-			          group,
-			          ((volatile uint32_t *)(gShared + at))[0],
-			          ((volatile uint32_t *)(gShared + answeredAt))[0],
-			          ((volatile uint32_t *)(gShared + at))[0x24 / 4],
-			          ((volatile uint32_t *)(gShared + at))[0x20 / 4],
-			          ((volatile uint32_t *)(gShared + at))[0x2c / 4],
-			          ((volatile uint32_t *)(gShared + at))[0x28 / 4],
-			          ((volatile uint32_t *)(gShared + at))[0x30 / 4]);
+			          "gpu: group %u describes %08x %08x %08x %08x %08x %08x",
+			          group, about[0], about[1], about[2], about[3], about[4], about[5]);
 			stallion_log_text (groups);
 		}
 
