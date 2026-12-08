@@ -5606,3 +5606,39 @@ the pattern will recur -- **to make an Apple service exist on this board, all
 three have to be true: prelinked, loaded, and given a provider its personality
 matches.** Checking all three at once is one boot instead of three.
 
+
+## All three conditions true, still NOT FOUND
+
+    kext: com.apple.driver.AppleDisplayManager load answered 0
+    mobile display: a dispmgr nub stands below the platform
+    match: WindowServer asked for one match for provider AppleDisplayManager -- NOT FOUND
+
+Prelinked, loaded, and given a provider named exactly what its personality asks
+for -- in that order, the kext at line 395 and the nub at line 409, so the
+catalogue had the personality before the nub registered and triggered matching.
+And no service.
+
+Two causes remain and they need different fixes:
+
+1. IOKit never matched the personality against the nub.
+2. It matched, and `probe` or `start` refused, so nothing registered.
+
+Nothing in the log distinguishes them, so this boot adds the instrument that
+does. The fifteen-second sampler now counts `AppleDisplayManager`,
+`IOMobileFramebufferShim` and `AppleARMIODevice` alongside the framebuffers, and
+separately asks IOKit the question the way IOKit asks it -- `nameMatching` for
+`dispmgr` and for `disp0,t605x`, which builds the same dictionary a personality
+with `IONameMatch` would.
+
+`disp0,t605x` is in there deliberately. This driver has published a nub with
+that name for weeks, `IOMobileFramebufferShim`'s own personality matches those
+names, and no shim has ever appeared. **If both name counts come back zero
+while `AppleARMIODevice` counts two, then our hand-built nubs do not answer to
+their own names** -- and that single fact would explain the shim and the display
+manager together, and would mean every personality keyed on a name has been
+unreachable on this board from the start.
+
+(The loop bound was hard-coded at 2 while the array had two entries; it is now
+derived from the array, which is why adding three names did not silently do
+nothing.)
+

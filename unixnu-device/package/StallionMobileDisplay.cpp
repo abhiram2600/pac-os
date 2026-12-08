@@ -531,11 +531,31 @@ stallion_display_sample (void)
 	 * finding rather than a race.
 	 */
 	if (when % 4 == 0) {
+		/*
+		 * The last three are the display-manager question.
+		 *
+		 * `AppleDisplayManager` is prelinked, its kext answers zero to
+		 * a hand load, and a `dispmgr` AppleARMIODevice stands below
+		 * the platform -- and WindowServer is still told `NOT FOUND`.
+		 * Two things can produce that and they need different fixes:
+		 * either IOKit never matched the personality against the nub,
+		 * or it did and `probe`/`start` refused so the service never
+		 * registered.
+		 *
+		 * Counting `AppleDisplayManager` separates them. Zero means it
+		 * was never instantiated, so the matching is the problem; a
+		 * count that never appears despite a nub means the name match
+		 * fails, which is also what `IOMobileFramebufferShim` says --
+		 * its personality matches `disp0,t605x` nubs and this driver
+		 * has published one of those for weeks.
+		 */
 		static const char *const kNames[] = {
 			"IOMobileFramebuffer", "IOMobileFramebufferLegacy",
+			"AppleDisplayManager", "IOMobileFramebufferShim",
+			"AppleARMIODevice",
 		};
 
-		for (unsigned which = 0; which < 2; which++) {
+		for (unsigned which = 0; which < sizeof (kNames) / sizeof (kNames[0]); which++) {
 			OSDictionary *wanted = IOService::serviceMatching (kNames[which]);
 			OSIterator *found = wanted != nullptr ?
 				IOService::getMatchingServices (wanted) : nullptr;
@@ -553,6 +573,37 @@ stallion_display_sample (void)
 			snprintf (held, sizeof (held),
 			          "panel: at %u s the registry holds %u matching %s",
 			          when * 15, many, kNames[which]);
+			stallion_log_text (held);
+		}
+
+		/*
+		 * And whether a name match finds the nub at all, which is the
+		 * other half of the same question asked the way IOKit asks it.
+		 * `IOService::nameMatching` builds the dictionary a personality
+		 * with `IONameMatch` would, so a zero here means our
+		 * hand-built nub does not answer to its own name and no
+		 * personality keyed on that name can ever reach it.
+		 */
+		static const char *const kByName[] = { "dispmgr", "disp0,t605x" };
+
+		for (unsigned which = 0; which < 2; which++) {
+			OSDictionary *wanted = IOService::nameMatching (kByName[which]);
+			OSIterator *found = wanted != nullptr ?
+				IOService::getMatchingServices (wanted) : nullptr;
+			unsigned many = 0;
+
+			if (found != nullptr) {
+				while (found->getNextObject () != nullptr) {
+					many++;
+				}
+				found->release ();
+			}
+			OSSafeReleaseNULL (wanted);
+
+			char held[200];
+			snprintf (held, sizeof (held),
+			          "panel: at %u s the registry holds %u named %s",
+			          when * 15, many, kByName[which]);
 			stallion_log_text (held);
 		}
 	}
