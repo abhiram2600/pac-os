@@ -4474,3 +4474,42 @@ sample it:
    `program_cs`, written against the source rather than from memory of it,
    including the fields never written here at all -- as one change, measured
    once, instead of a sequence that each look right alone.
+
+## The regression check found a third one, and it was the change I was surest of
+
+    gpu: group 0 asked for state 1 with 7 cores, answered 1 after 20 us -- the firmware has a running group
+    gpu: the queue asked for state 1, answered 0 after 500000 us -- no acknowledge
+
+The group is back to twenty microseconds, so the two reverts did their job. The
+**queue** is still not acknowledging -- and tracing when that started shows it
+was not either of them.
+
+The queue acknowledged in twenty microseconds from the boot the stream's
+doorbell was first added, through every boot after it, and stopped the boot the
+ring was removed from the bind. **That change broke it**, and it is the one
+this file described most confidently:
+
+> There is nothing in the ring to run at bind time anyway, so the ring was
+> pointless as well as harmful.
+
+That confuses what a doorbell is for. It does not tell the firmware to look at
+the *ring* -- it tells the firmware to look at `CS_REQ` at all. Taking it out
+of the bind left the state change sitting unread, which is precisely what five
+hundred milliseconds of silence then meant. Both rings are back.
+
+And the double toggle they cause, which that change existed to fix, was never
+the bug it was taken for: the firmware acknowledged **each** ring, and the
+second one carried `insert` at `0x40`. The trace showed that plainly two
+sections ago and it was read as a problem rather than as a fact.
+
+**So three of my changes have broken working behaviour**, and the one I was
+surest of was among them. The common thread is not carelessness about the
+hardware -- each was read out of the reference driver -- but confidence in a
+local chain of reasoning about *purpose*: what a field is for, what a doorbell
+means, what a value implies. The hardware has been consistently more
+trustworthy than my explanations of it.
+
+The baseline to return to, and not leave again without evidence: group and
+queue both binding in twenty microseconds, eight NOPs submitted, `extract`
+unmoved, nothing faulting. That is the honest state of the submission path, and
+the next change to it should be the single faithful pass, measured once.

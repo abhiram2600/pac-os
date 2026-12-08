@@ -5893,10 +5893,30 @@ stallion_mali_try_mcu (void)
 					 * doorbell it has already answered is not a new
 					 * request.
 					 *
-					 * There is nothing in the ring to run at bind time
-					 * anyway, so the group's doorbell alone is rung here
-					 * and the stream's is left for the submission.
+					 * **And removing it was wrong, so it is back.**
+					 * The queue acknowledged in twenty microseconds from
+					 * the boot the stream's doorbell was added, and
+					 * stopped acknowledging the boot it was taken out of
+					 * the bind -- which is a third change of mine that
+					 * broke something working, and the one I was most
+					 * confident about.
+					 *
+					 * The reasoning was that nothing is in the ring at
+					 * bind time, so ringing was pointless. That
+					 * confuses what the doorbell is for: it does not
+					 * tell the firmware to look at the *ring*, it tells
+					 * the firmware to look at `CS_REQ` at all. Without
+					 * it the state change sits unread, which is exactly
+					 * what five hundred milliseconds of silence then
+					 * said.
+					 *
+					 * So both rings stay. The double toggle they cause
+					 * is real but it is not the bug it was taken for:
+					 * the firmware acknowledged each one, and the second
+					 * carried insert at 0x40.
 					 */
+					asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+					__asm__ volatile ("dsb sy" ::: "memory");
 					doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
 					__asm__ volatile ("dsb sy" ::: "memory");
 					*(gMali + 0x80000 / 4) = 1;
