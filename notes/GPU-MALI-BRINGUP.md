@@ -2966,3 +2966,48 @@ two it is instead of leaving it to be inferred from a number that stays still.
 `WindowServer` and `loginwindow` both run -- the earlier census proves that --
 so this is not macOS failing to start. It is macOS running and never handing us
 a frame.
+
+## WindowServer never opens the display, because it stalls on Metal first
+
+The swap counters settled it in one line, repeated 239 times:
+
+    panel: at 3570 s ... swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+
+**Zero.** Not dropped, not stalled -- never submitted. So this driver's swap
+path, the surface copy, the notifications, the queue arithmetic, none of it is
+implicated. Nothing ever asked it to present anything.
+
+And the opens say the same from the other side. **Four opens in a whole hour,
+and none of them WindowServer's**: `IOMFB_FDR_Loader` and `IOMFB_bics_daemo`
+open the framebuffer, and two opens land on the accelerator. The compositor
+never opens the display at all.
+
+What it does instead is in the log, in sequence:
+
+    plugin: initWithAcceleratorPort:options: entered
+    plugin: principal asked to conform to MTLDeviceSPI
+    renderer: a client opens it, type 5
+    renderer: the client started
+    renderer: method 2, 0 scalars in, 0 bytes in, 0 scalars out
+    renderer: the client closed
+    plugin: super gave nothing
+
+**It tries to build a Metal device over our accelerator, gets nothing, and
+stops.** A second open of type 81 arrives at 135 seconds and does nothing
+either. Then silence for fifty-eight minutes.
+
+So the stand-in accelerator may be worse than having none. It is complete
+enough to be matched and taken seriously, and not complete enough to serve a
+Metal device -- which is exactly the combination that strands a compositor.
+`-disable_ws_acceleration` asks for software rendering, but something has to be
+there to render onto, and WindowServer appears to commit to the accelerator it
+found before discovering it is hollow.
+
+`no-accel=1` leaves it unpublished. With no accelerator to find, the only path
+left is the framebuffer this driver already copies swaps into -- and if the
+panel paints, the stand-in was the obstacle all along, and the thing standing
+between this project and a visible desktop was a stub we added ourselves.
+
+The budget also drops from sixty minutes to eight. The panel data is flat from
+second zero and the opens all happen inside the first three minutes, so the
+hour bought nothing after the single run that established that.

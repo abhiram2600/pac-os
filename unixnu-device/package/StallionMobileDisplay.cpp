@@ -5845,8 +5845,45 @@ stallion_mobile_display_publish (IOService *platform)
 		}
 	}
 	if (!published) {
-		stallion_log_text ("renderer: falling back to the stand-in accelerator");
-		stallion_accelerator_publish (platform);
+		/*
+		 * Or not at all, if asked.
+		 *
+		 * The panel is never painted, and the log says why rather
+		 * than hinting at it. WindowServer tries to build a Metal
+		 * device over this accelerator and gets nowhere:
+		 *
+		 *     plugin: initWithAcceleratorPort:options: entered
+		 *     plugin: principal asked to conform to MTLDeviceSPI
+		 *     renderer: a client opens it, type 5
+		 *     renderer: method 2, 0 scalars in, 0 bytes in, 0 scalars out
+		 *     renderer: the client closed
+		 *     plugin: super gave nothing
+		 *
+		 * and then never opens the framebuffer at all -- four opens in
+		 * an hour, none of them WindowServer's, and every swap counter
+		 * at zero for the whole of it.
+		 *
+		 * So the stand-in may be worse than nothing. It is complete
+		 * enough to be matched and taken seriously, and not complete
+		 * enough to serve a Metal device, which is the one combination
+		 * that strands a compositor: `-disable_ws_acceleration` asks
+		 * for software rendering, but something has to be there to
+		 * render onto, and WindowServer appears to commit to the
+		 * accelerator it found before discovering it is hollow.
+		 *
+		 * `no-accel=1` leaves it unpublished, so there is no
+		 * accelerator to find and the only path left is the
+		 * framebuffer this driver already copies swaps into. If the
+		 * panel paints, the stand-in was the obstacle.
+		 */
+		unsigned without = 0;
+
+		if (PE_parse_boot_argn ("no-accel", &without, sizeof (without)) && without != 0) {
+			stallion_log_text ("renderer: no accelerator is published, as asked");
+		} else {
+			stallion_log_text ("renderer: falling back to the stand-in accelerator");
+			stallion_accelerator_publish (platform);
+		}
 	}
 
 	uint64_t *ours = nullptr;

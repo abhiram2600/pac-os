@@ -178,7 +178,7 @@ kernel_args = ["use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0",
 # being asked now are answered in the first sixty seconds, and every one of
 # them cost thirty-seven minutes of waiting to collect. Ten is enough for
 # anything the registry probe asks, and three times as many answers in a day.
-                "wdfeed=60",
+                "wdfeed=8",
 #
 # The experiment that is expected to panic: build the display class
 # WindowServer wants, which this board cannot yet supply nine of the methods
@@ -229,7 +229,7 @@ kernel_args = ["use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0",
 # bundle an accelerator names in MetalPluginName -- and
 # /private/var/ngpu/daemons over /System/Library/LaunchDaemons. Only with
 # this argument, and it records a status rather than panicking.
-                "gpu-addon=1"]
+                "gpu-addon=1", "no-accel=1"]
 
 # The signed root policy headers the payload carries to the kernel.
 #
