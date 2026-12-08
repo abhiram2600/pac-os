@@ -4200,3 +4200,31 @@ open, and only the middle one has ever been looked at.
 If `GLB_DB_ACK` is zero too, the firmware is not seeing the global doorbell at
 all -- which is a much simpler problem than anything at group level, and one
 the register side can be checked against.
+
+## The global doorbell works, and two rings cancelled each other
+
+    gpu: doorbells -- global req 0x1 ack 0x1, group req 0 ack 0, insert 0x40
+
+Two things at once, and the first is good news: **`GLB_DB_REQ` is 1 and
+`GLB_DB_ACK` is 1.** The global doorbell handshake works -- the firmware sees
+the hardware doorbell, reads the global request, and answers. So the doorbell
+mechanism is not broken, which removes the worst of the possibilities.
+
+The group's request and acknowledge are both **zero**, and that is a toggle
+having been toggled twice. The bind rings the stream's doorbell once -- `0` to
+`1`, acknowledged -- and the submission rings it again, recomputing `ack ^ 1`
+as `1 ^ 1` and so writing `0`. Two toggles return to where they started, and a
+single reading taken at the end cannot tell that from never having rung.
+
+Which was avoidable, and the lesson is specific: **a toggle protocol has to be
+read immediately after each toggle, not once at the end.** Every other handshake
+in this driver gets read right after it is written, because each one waits for
+its own acknowledgement; the doorbell was the one that fired and moved on.
+
+So the bind no longer rings the stream's doorbell at all -- there is nothing in
+the ring to run at that point, so the ring was pointless as well as harmful --
+and the one ring that matters is now traced on both sides, immediately before
+and a millisecond after, with the insert and extract cursors alongside.
+
+That makes the next log a sequence rather than a snapshot, which is what this
+mechanism needed from the start.

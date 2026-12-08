@@ -5742,7 +5742,7 @@ stallion_mali_try_mcu (void)
 
 					/*
 					 * The stream's own doorbell first, which is what
-					 * the previous boot left out.
+					 * one boot left out and the next one rang twice.
 					 *
 					 * The group bound and the queue did not -- "asked
 					 * for state 1, answered 0 after 500000 us" -- and
@@ -5804,14 +5804,55 @@ stallion_mali_try_mcu (void)
 					 * distinguishes "never started" from "started and
 					 * stopped somewhere".
 					 */
+					/*
+					 * One ring, traced, because two cancelled each other.
+					 *
+					 *     doorbells -- global req 0x1 ack 0x1,
+					 *                  group req 0 ack 0, insert 0x40
+					 *
+					 * The global handshake works: the firmware
+					 * acknowledged it. But the group's request and
+					 * acknowledge are both back at **zero** after two
+					 * rings -- the bind rang it once, toggling 0 to 1
+					 * and getting an acknowledgement, and the submission
+					 * rang it again, recomputing `ack ^ 1` as `1 ^ 1`
+					 * and toggling it back to 0. Two toggles return to
+					 * where they started, and a snapshot afterwards
+					 * cannot tell that from never having rung at all.
+					 *
+					 * Which was avoidable: a toggle protocol has to be
+					 * read right after each toggle, not once at the end.
+					 * So the bind no longer rings -- there is nothing in
+					 * the ring to run at that point anyway -- and this,
+					 * the only ring that matters, is traced on both
+					 * sides immediately before and after.
+					 */
 					*(volatile uint32_t *)inserts = 0x40;
 					__asm__ volatile ("dsb sy" ::: "memory");
+
+					char before[220];
+					snprintf (before, sizeof (before),
+					          "gpu: before the ring -- group req %#x ack %#x, "
+					          "global req %#x ack %#x, insert %#x",
+					          asks[0x08 / 4], answers[0x08 / 4],
+					          doorbells[0x08 / 4], rung[0x08 / 4],
+					          *(const volatile uint32_t *)inserts);
+					stallion_log_text (before);
 
 					asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
 					__asm__ volatile ("dsb sy" ::: "memory");
 					doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
 					__asm__ volatile ("dsb sy" ::: "memory");
 					*(gMali + 0x80000 / 4) = 1;
+					IODelay (1000);
+
+					snprintf (before, sizeof (before),
+					          "gpu: after the ring -- group req %#x ack %#x, "
+					          "global req %#x ack %#x, extract %#x",
+					          asks[0x08 / 4], answers[0x08 / 4],
+					          doorbells[0x08 / 4], rung[0x08 / 4],
+					          *(const volatile uint32_t *)extracts);
+					stallion_log_text (before);
 
 					unsigned ran = 0;
 					while (*(const volatile uint32_t *)extracts != 0x40 && ran < 50000) {
