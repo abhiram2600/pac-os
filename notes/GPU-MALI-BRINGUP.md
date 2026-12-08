@@ -5927,3 +5927,57 @@ because each step was necessary and none was a wrong guess:
 Apple driver on this board, the kext must be prelinked, loaded, enrolled, and
 given a provider its personality matches.** Four conditions, not three.
 
+
+## Enrolment was necessary and not sufficient, and two more guesses die cheaply
+
+Enrolled, prepared, and still:
+
+    panel: at   0 s the registry holds 0 matching AppleDisplayManager
+    panel: at 300 s the registry holds 0 matching AppleDisplayManager
+    match: WindowServer asked for one match for provider AppleDisplayManager -- NOT FOUND
+
+No `Hello world`, and no panic either, so the enrolment itself is harmless.
+
+Worth stepping back at this point, because there is a pattern older than this
+service: **three hand-built nubs over several weeks, and no Apple driver has
+ever attached to any of them.** The `disp0,t605x` nub was published specifically
+to see whether `IOMobileFramebufferShim` would take it, and the shim count has
+been zero every time it has been measured. Whatever is wrong is probably common
+to our nubs rather than specific to `AppleDisplayManager`.
+
+**A promising cause, refuted without a boot.** `IOService::registerService` has
+an early return that starts no matching at all:
+
+    if (gIOPlatform && (!gIOPlatform->platformAdjustService(this))) {
+        return;
+    }
+
+A platform expert that declined our nubs would explain all three of them, every
+Apple driver, and the complete absence of any log line. `AppleARMPE` does
+override `platformAdjustService`, so this looked right. It is not:
+disassembling it shows it tests for an `interrupt-controller` property, does
+some `InterruptControllerName` work if present, otherwise checks one more
+property, and **every path ends `mov w0, #1; retab`**. It cannot decline
+anything. (Cost: two greps and a disassembly, instead of a boot. This is what
+`scripts/disas.py` is for.)
+
+**A second guess also dies on reading.** `probeCandidates` allocates each
+candidate with `allocClassWithName`, and on failure it does not fail silently --
+it logs `Couldn't alloc class "%s"`. That string never appears either, so
+either the allocation succeeds or `probeCandidates` is never reached with this
+candidate.
+
+So stop inferring. IOKit has a matching trace built for exactly this question
+and it has never been switched on here. `io=0x236` sets `gIOKitDebug` to
+`kIOLogAttach | kIOLogProbe | kIOLogStart | kIOLogConfig | kIOLogCatalogue`,
+which makes IOKit itself narrate attach, probe, start, the config threads and
+the catalogue -- including `matchPassive`'s own "family specific matching
+fails" line and the probe scores. A boot argument, no code.
+
+It will be loud, and the log buffer may not hold all of it, but it answers the
+question directly rather than by elimination: either IOKit narrates probing
+`AppleDisplayManager` over the `dispmgr` nub and says what happened, or it
+never mentions the nub at all -- and that absence is itself the finding, because
+it would mean `doServiceMatch` never ran on it despite two `registerService`
+calls.
+
