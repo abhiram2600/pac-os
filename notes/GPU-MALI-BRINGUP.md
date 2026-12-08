@@ -4983,3 +4983,55 @@ code unchanged -- allocate by name, `init`, set `IODisplayEDID` and the vendor
 and product identifiers, attach, register. The descriptor generated for the
 hand-built attempt is what makes `prepare` possible, so that work was not
 wasted; it was aimed one step too far down.
+
+## prepare() is not enrolment, build() does construct, and the theory is unproven
+
+Three corrections, the last of which matters most.
+
+**`prepare` was the wrong tool.** It registers a metaclass's own bookkeeping;
+what makes `allocClassWithName` find a name is `enrol`, which inserts the
+name and metaclass straight into libkern's `sAllClassesDict`. The boot said so
+plainly:
+
+    no display object -- IODisplay would not allocate, even after prepare
+
+**`build` already runs the real constructor.** Its own comment says "let the
+class's own constructor run on it", with the constructor taken from the
+generated descriptor. So the hand-built `IODisplay` *was* constructed, and the
+previous section's explanation -- "zeroed bytes with a copied vtable are not an
+initialised object" -- was wrong about the mechanism.
+
+What actually happened is in the same function: `build` replaces pure-virtual
+slots with stubs, and "leaves each answering zero, which for a method that
+returns a status is success and for one that returns a pointer is nothing."
+**`IODisplay` is abstract.** IOKit called one of those slots during attach, got
+zero where it expected a pointer, and took a data abort inside the kext --
+which is exactly where the pc was. The file already carries the same warning
+about `IOGPU`: enrolling it killed a boot in `__cxa_pure_virtual`, "an abstract
+class asked to allocate itself".
+
+So enrolling `IODisplay` carries that known risk, and hand-building it cannot
+work while IOKit calls methods only a concrete subclass implements.
+
+## And the theory itself is not evidence
+
+Worth saying before spending another hour on it. The chain of reasoning was:
+the log says `IODisplayConnect is not in the registry`, the shared driver
+attaches an `IODisplay`, therefore WindowServer needs one.
+
+**None of that is measured.** `IODisplayConnect` is an IOGraphics concept, and
+on Apple's own embedded platforms `IOMobileFramebuffer` does not have an
+`IODisplay` child at all -- the display's properties come from the framebuffer.
+The shared driver attaching one proves it is possible on `sheng`, not that it
+is required here, and its own log line about it is informational.
+
+So this is a plausible path that has now cost four boots, one panic and three
+wrong explanations, with nothing yet showing that the compositor wants a
+display object. The EDID stays -- it is additive, harmless and certainly
+needed eventually -- and the attachment stays in its current shape, which fails
+cleanly without panicking.
+
+What would actually settle it is knowing what WindowServer does instead of
+opening the framebuffer, and this project still has no userspace visibility.
+That is the gap to close next, rather than another guess at a property it might
+want.
