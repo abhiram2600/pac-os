@@ -5358,7 +5358,60 @@ stallion_mali_try_mcu (void)
 		 * firmware -- which is what everything above a bare interface
 		 * needs.
 		 */
+		/*
+		 * The two timers, which were deliberately skipped and should not
+		 * have been.
+		 *
+		 * The note above said a progress timeout and a power-off timer
+		 * "take values this driver would be inventing out of nothing",
+		 * so only the allocation mask was programmed. Both were left at
+		 * zero, and zero is not neutral in either field:
+		 *
+		 * - `GLB_PROGRESS_TIMER` is a timeout in units of 1024 cycles,
+		 *   from `GLB_PROGRESS_TIMER_TIMEOUT_SCALE`. Zero is a timeout
+		 *   of nothing, which a firmware is entitled to read as "every
+		 *   command stream has already overrun".
+		 * - `GLB_PWROFF_TIMER` is a delay before shader cores are
+		 *   powered down, with its source in bit 31. Zero with source
+		 *   zero is "power off immediately".
+		 *
+		 * Which together are a complete explanation for a queue that is
+		 * accepted, raises no fault, and never runs with its cores never
+		 * ready. The values are not invention either: the scale is
+		 * documented in the driver, and `DISABLE_GLB_PWROFF_TIMER` is
+		 * literally zero *with the system timestamp source selected*,
+		 * which is how the reference disables the countdown rather than
+		 * asking for an instant one.
+		 */
 		const uint64_t cores = stallion_mali_read64 (0x100);   // SHADER_PRESENT
+
+		{
+			volatile uint32_t *const global = (volatile uint32_t *)(gShared + 0x2000);
+
+			global[0x10 / 4] = 0x08000000u;    // GLB_PROGRESS_TIMER, generous
+			global[0x14 / 4] = 1u << 31;       // GLB_PWROFF_TIMER, countdown off
+			__asm__ volatile ("dsb sy" ::: "memory");
+
+			const uint32_t timers = (acknowledge[0] ^ 0xau) & 0xau;
+
+			request[0] = (request[0] & ~0xau) | timers;
+			__asm__ volatile ("dsb sy" ::: "memory");
+			*(gMali + 0x80000 / 4) = 1;
+
+			unsigned ticked = 0;
+			while ((acknowledge[0] & 0xau) != timers && ticked < 20000) {
+				IODelay (10);
+				ticked++;
+			}
+
+			char set[220];
+			snprintf (set, sizeof (set),
+			          "gpu: the timers asked %#x and answered %#x after %u us -- %s",
+			          timers, acknowledge[0] & 0xau, ticked * 10,
+			          (acknowledge[0] & 0xau) == timers ?
+			          "progress and power-off are set" : "no acknowledge");
+			stallion_log_text (set);
+		}
 
 		((volatile uint32_t *)(gShared + 0x2000))[0x18 / 4] = (uint32_t)cores;
 		((volatile uint32_t *)(gShared + 0x2000))[0x1c / 4] = (uint32_t)(cores >> 32);

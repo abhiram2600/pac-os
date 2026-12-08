@@ -4085,3 +4085,38 @@ hurry, and this is the field that says which completions it may raise.
 Neither is a guess: both come from the sequence the working driver runs, read
 rather than inferred. `CS_CONFIG` stays zero, which is doorbell zero and
 priority zero -- the kernel's own doorbell, which is the one being rung.
+
+## The timers were not optional, and skipping them was my mistake
+
+Same result again: extract 0, program counter 0, both faults clean. So neither
+the page adjacency nor the interrupt mask was it, and the cores and level 2
+still read ready 0 throughout -- which is the thread that matters, because the
+firmware powers cores when it has work and it is not doing so.
+
+And the cause is a decision recorded several sections above as a virtue:
+
+> Deliberately only that one. The full global init also programs a progress
+> timeout and a core power-off timer, and both take values this driver would be
+> inventing out of nothing
+
+That was wrong twice over. **Zero is not neutral in either field:**
+
+- `GLB_PROGRESS_TIMER` is a timeout in units of 1024 cycles
+  (`GLB_PROGRESS_TIMER_TIMEOUT_SCALE`). Zero is a timeout of nothing, which a
+  firmware may reasonably read as "every command stream has already overrun".
+- `GLB_PWROFF_TIMER` is the delay before shader cores power down, with its
+  source in bit 31. Zero with source zero is **power off immediately**.
+
+Together those are a complete explanation for a queue that is accepted, raises
+no fault, and never runs while its cores are never ready.
+
+**And the values were never invention.** The scale is documented in the
+driver's own header, and `DISABLE_GLB_PWROFF_TIMER` is zero *with the system
+timestamp source selected* -- which is how the reference turns the countdown
+off rather than asking for an instant one. Reading two more lines would have
+shown that at the time. Declining to program a field because its value seemed
+arbitrary left it at the one value that is actively harmful, which is a worse
+failure than guessing would have been.
+
+So both are set now, with their `GLB_REQ` bits -- progress timer bit 1,
+power-off timer bit 3 -- asked together and acknowledged together.
