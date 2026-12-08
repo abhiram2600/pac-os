@@ -5035,3 +5035,57 @@ What would actually settle it is knowing what WindowServer does instead of
 opening the framebuffer, and this project still has no userspace visibility.
 That is the gap to close next, rather than another guess at a property it might
 want.
+
+## WindowServer never opens the framebuffer, and we told it not to
+
+The userspace visibility gap the last section asked for was already closed, in
+a log nobody had read closely enough. Every framebuffer open in a six-minute
+boot:
+
+    mobile display: IOMFB_FDR_Loader opens it, type 0
+    mobile display: that open answered 0x0
+
+One open, by the diagnostics loader. **WindowServer never opens the display at
+all.** What it does instead is right above it:
+
+    plugin: initWithAcceleratorPort:options: entered
+    plugin: principal asked to conform to MTLDeviceSPI
+    renderer: a client opens it, type 5
+    renderer: method 2, 0 scalars in, 0 bytes in, 0 scalars out
+    renderer: the client closed
+    plugin: super gave nothing
+
+Apple's own Metal device construction opens our accelerator, asks it one
+question, closes the connection, and returns nil. The compositor never gets a
+device, so it never looks for a display, so no property we add to the
+framebuffer -- EDID, `IODisplay`, anything -- can matter yet. **That settles
+the previous section's open question: the display object is not the blocker,
+and the four boots spent on it were spent in the wrong place.**
+
+And the reason it gets nowhere is ours. `StallionAcceleratorClient::externalMethod`
+logged the selector and returned `kIOReturnUnsupported` for every one of them.
+The caller asked once, was told the device does not answer questions, and gave
+up. There was never a second question to see.
+
+Two things were wrong with the instrument as well as the answer. It counted
+scalars in and bytes in and scalars *out*, and said nothing about
+`structureOutputSize` -- which is how an IOGPU information call actually
+returns anything. A method answered with no structure written looked identical
+in that log to a method that wanted nothing back, and that is exactly the
+distinction this turns on.
+
+So now: the log names the full shape (scalars and bytes both directions,
+whether the output is a mapped descriptor, whether the call is async), and the
+method succeeds with zeros instead of refusing. Zeros are not a working GPU,
+but they are a defensible answer to most questions a device gets asked -- a
+count of nothing, a capability absent, a handle of none -- and the point is to
+see the *sequence* of questions, which is the specification nobody wrote down
+for us. Where zero is the wrong answer, the caller should fail in a way that
+names the field.
+
+This also re-reads an older result. Removing the stand-in accelerator
+(`no-accel=1`) did not paint the panel, and that was recorded as eliminating
+the stand-in. It eliminated the wrong thing: with no accelerator there is no
+device either, so both states produce a compositor without one. The stand-in
+being *hollow* was never tested, only its being *absent*.
+

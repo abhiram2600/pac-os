@@ -814,19 +814,66 @@ public:
 	                IOExternalMethodDispatch *dispatch, OSObject *target,
 	                void *reference) APPLE_KEXT_OVERRIDE
 	{
-		char line[160];
+		char line[240];
 
-		snprintf (line, sizeof (line),
-		          "renderer: method %u, %u scalars in, %u bytes in, %u scalars out",
-		          selector,
-		          arguments != nullptr ? arguments->scalarInputCount : 0,
-		          arguments != nullptr ? (unsigned)arguments->structureInputSize : 0,
-		          arguments != nullptr ? arguments->scalarOutputCount : 0);
-		stallion_log_text (line);
 		(void)dispatch;
 		(void)target;
 		(void)reference;
-		return kIOReturnUnsupported;
+
+		if (arguments == nullptr) {
+			stallion_log_text ("renderer: a method arrived with no arguments");
+			return kIOReturnBadArgument;
+		}
+
+		/*
+		 * Everything about the shape, because the shape is the question.
+		 *
+		 * Apple's Metal device opens this client, calls one method, and
+		 * returns nil. Until now the log counted scalars and the bytes
+		 * coming in, and said nothing about what the caller wanted
+		 * back -- which for an IOGPU information call is a structure,
+		 * not a scalar. A method answered with no structure written is
+		 * indistinguishable in that log from a method that wanted
+		 * nothing, and that is the difference the whole display turns
+		 * on.
+		 *
+		 * A descriptor instead of a pointer means the output is large
+		 * enough that the caller mapped it, and we cannot fill it with
+		 * a plain store; the log says which it is.
+		 */
+		snprintf (line, sizeof (line),
+		          "renderer: method %u, in %u scalars %u bytes, out %u scalars %u bytes%s%s",
+		          selector,
+		          arguments->scalarInputCount,
+		          (unsigned)arguments->structureInputSize,
+		          arguments->scalarOutputCount,
+		          (unsigned)arguments->structureOutputSize,
+		          arguments->structureOutputDescriptor != nullptr ? ", mapped out" : "",
+		          arguments->asyncWakePort != MACH_PORT_NULL ? ", async" : "");
+		stallion_log_text (line);
+
+		/*
+		 * And an answer rather than a refusal.
+		 *
+		 * `kIOReturnUnsupported` is why the caller gave up after one
+		 * call: it asked one question, got told the device does not
+		 * answer questions, and stopped. Succeeding with zeros is not
+		 * a working GPU, but it is the only way to see the second
+		 * question, and the sequence of questions is the specification
+		 * nobody wrote down for us.
+		 *
+		 * Zeros are a defensible answer to most of them -- a count of
+		 * nothing, a capability absent, a handle of none -- and where
+		 * they are not, the caller will say so in a way that names the
+		 * field.
+		 */
+		for (uint32_t which = 0; which < arguments->scalarOutputCount; which++) {
+			arguments->scalarOutput[which] = 0;
+		}
+		if (arguments->structureOutput != nullptr && arguments->structureOutputSize != 0) {
+			bzero (arguments->structureOutput, arguments->structureOutputSize);
+		}
+		return kIOReturnSuccess;
 	}
 };
 
