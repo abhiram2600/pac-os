@@ -6170,3 +6170,49 @@ call.** The existing instruments that do it per call are in cold paths --
 `IOUserClient.cpp` on a registry lookup -- which is why none of them has shown
 this. `unix_syscall` is not a cold path.
 
+
+## Patch 0035 is disabled, and two wrong explanations die first
+
+Reading the argument once did not help: the same panic, six times, and still no
+`syscall:` line. So the fix addressed a real mistake that was not the cause.
+
+**Two explanations ruled out before touching anything.**
+
+The line immediately before the panic looked like the answer:
+
+    display: IOBootFramebuffer started on the firmware's framebuffer
+    display: IOMobileFramebufferLegacy would not allocate
+    stallion: panic: PAC failure from kernel with IB key while returning
+
+It is not. That is `stallion_mobile_framebuffer_try` in `StallionDisplay.cpp`,
+a deliberate experiment gated on `iomfb=1` whose own comment says it "is
+expected to panic" -- and in this branch it logs and returns without panicking.
+Pre-existing, benign, and present on every boot that has ever carried
+`iomfb=1`, including the ones that ran 330 seconds.
+
+The better hypothesis was that **every XNU patch invalidates
+`StallionClasses.h`**: the file is full of absolute addresses, the generator's
+own docstring says to run it against `kernel/kernel.macho` rather than the
+installer kernelcache "whose addresses are rebased on the way in", and a patch
+that changes the kernel's size would shift them all. That would have explained
+the allocation failure and a PAC failure from a stale vtable exactly. **It is
+also wrong:** regenerating against the current kernel gives
+`IOMobileFramebufferLegacy vtable 0xfffffff0086232b8`, which is byte for byte
+what the header already says, as do `AppleARMIODevice` and
+`AppleDisplayManager`. The Apple kexts land at the same addresses because the
+prelinker places them from the installer kernelcache, not after our own code.
+(Worth having checked rather than acted on -- it would have meant regenerating
+a file that regenerating once destroyed.)
+
+So the cause is not identified, and the correct move is not another guess.
+`AppleDisplayManager` works now and that is worth protecting, so patch 0035 is
+**removed from the series** and `watchsys` from the boot arguments. The patch
+file stays in the tree, disabled, with its own account of the per-call
+boot-argument bug, because the question it was built to answer -- what
+WindowServer waits for -- is still the live one.
+
+What is established, and cost two boots: **touching `unix_syscall` on this
+board panics it**, before the first process, in a way whose faulting address is
+in a static function megabytes from the patch. If that instrument is wanted
+again, the place to add it is not the syscall dispatcher.
+
