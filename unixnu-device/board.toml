@@ -169,7 +169,7 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # panic, because its launchd job asks for a panic when it crashes twice. It is
 # replaced below, and this names it to the report in kern_exit so that a boot
 # which still loses it says where.
-                "watchexit=WindowServer", "wsstop=WindowServer",
+                "watchexit=WindowServer", "wsstop=WindowServer", "watchmatch=WindowServer",
 #
 # How long the kernel keeps feeding the firmware's watchdog.
 #

@@ -1,0 +1,98 @@
+Say what a process asks the registry for, and whether it is there
+
+WindowServer on this board opens neither the framebuffer nor the accelerator,
+takes no exception in 330 seconds, keeps one pid, and paints nothing. Every
+instrument so far has watched the services it would use once it had found
+them, which is the wrong end: a lookup that matches nothing never reaches a
+driver, so no driver can report it. The only place the question is visible is
+where the matching dictionary arrives from userspace.
+
+Both the plural and the singular lookup funnel through two internal functions
+in IOUserClient.cpp, so the report goes in both: the provider class and name
+being asked for, the process asking, and -- for the singular form, which is the
+one that can fail -- whether anything was found.
+
+Gated on `watchmatch=<name>`, with `all` following every process, and capped at
+four hundred lines so that following a busy process cannot flood the log it is
+being read out of.
+
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -46,6 +46,7 @@
+ #include <libkern/OSDebug.h>
+ #include <DriverKit/OSAction.h>
+ #include <sys/proc.h>
++#include <pexpert/pexpert.h>
+ #include <sys/kauth.h>
+ #include <sys/codesign.h>
+ #include <sys/code_signing.h>
+@@ -2726,6 +2727,53 @@
+ 	boolean_t *matches)
+ {
+ 	return internal_io_service_match_property_table(service, matching, matchingCnt, matches);
++}
++
++
++/*
++ * What a process asks the registry for, and whether it is there.
++ *
++ * A lookup that matches nothing never reaches a driver, so a driver cannot
++ * report it; the only place the question is visible is here, where the
++ * matching dictionary arrives from userspace. WindowServer on this board opens
++ * neither the framebuffer nor the accelerator and takes no exception, so the
++ * thing worth knowing is what it looked for and did not find.
++ *
++ * Gated on `watchmatch=<name>` so one process can be followed, with a cap, so
++ * that following it cannot flood the log it is being read out of. `all` as the
++ * name follows everything.
++ */
++static void
++stallion_say_match(OSDictionary *dict, const char *what, int found)
++{
++	static unsigned said = 0;
++	char wanted[MAXCOMLEN + 1] = {};
++	char who[MAXCOMLEN + 1] = {};
++
++	if (said >= 400 || dict == NULL ||
++	    !PE_parse_boot_argn("watchmatch", wanted, sizeof(wanted))) {
++		return;
++	}
++	proc_selfname(who, sizeof(who));
++	if (strncmp(wanted, "all", sizeof(wanted)) != 0 &&
++	    strncmp(wanted, who, sizeof(wanted)) != 0) {
++		return;
++	}
++	said++;
++
++	const char *provider = "-";
++	const char *name = "-";
++	OSString *as = OSDynamicCast(OSString, dict->getObject(gIOProviderClassKey));
++
++	if (as != NULL) {
++		provider = as->getCStringNoCopy();
++	}
++	if ((as = OSDynamicCast(OSString, dict->getObject(gIONameMatchKey))) != NULL) {
++		name = as->getCStringNoCopy();
++	}
++	printf("match: %s asked %s for provider %s name %s -- %s\n",
++	    who, what, provider, name,
++	    found < 0 ? "asked" : (found ? "found" : "NOT FOUND"));
+ }
+ 
+ static kern_return_t
+@@ -2748,6 +2796,7 @@
+ 
+ 	if ((dict = OSDynamicCast( OSDictionary, obj))) {
+ 		IOTaskRegistryCompatibilityMatching(current_task(), dict);
++		stallion_say_match(dict, "for every match", -1);
+ 		*existing = IOUserIterator::withIterator(IOService::getMatchingServices( dict ));
+ 		kr = kIOReturnSuccess;
+ 	} else {
+@@ -2832,6 +2881,7 @@
+ 	if ((dict = OSDynamicCast( OSDictionary, obj))) {
+ 		IOTaskRegistryCompatibilityMatching(current_task(), dict);
+ 		*service = IOService::copyMatchingService( dict );
++		stallion_say_match(dict, "for one match", *service != NULL);
+ 		kr = *service ? kIOReturnSuccess : kIOReturnNotFound;
+ 	} else {
+ 		kr = kIOReturnBadArgument;

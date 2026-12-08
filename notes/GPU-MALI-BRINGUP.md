@@ -5361,3 +5361,32 @@ construction is very likely the first dereference of one. Filling them honestly
 means implementing IOGPU's shared-memory contract, which is the scale of work
 the plan files under Metal compositing rather than something to bolt on.
 
+
+## Asking the right end of the question
+
+The retraction above leaves a precise gap. WindowServer opens neither device,
+takes no exception, keeps one pid, and paints nothing -- so every instrument
+this project has built is watching the wrong end. All of them watch the
+services the compositor would use *once it had found them*: opens, external
+methods, swap counters, registry match counts. **A lookup that matches nothing
+never reaches a driver, so no driver can report it.** If WindowServer is asking
+for something that is not there, nothing in this driver can see the question.
+
+The one place it is visible is where the matching dictionary arrives from
+userspace, in `IOUserClient.cpp`. Both forms of the lookup funnel through two
+internal functions -- `internal_io_service_get_matching_services` for the
+plural and `internal_io_service_get_matching_service` for the singular -- and
+the singular one is the one that can fail, returning `kIOReturnNotFound`.
+
+Patch 0034 reports, at both: the process asking, the `IOProviderClass` and
+`IONameMatch` being asked for, and for the singular form whether anything came
+back. Gated on `watchmatch=<name>` (with `all` for everything) and capped at
+four hundred lines, so following a busy process cannot flood the log it is read
+out of. `board.toml` now carries `watchmatch=WindowServer`.
+
+This should answer, in one boot and for the first time, the question the whole
+display effort has been guessing at: **what does WindowServer look for, and
+what is not there?** Whatever comes back names a service, which names either a
+class to publish or a property to set, instead of another plausible-sounding
+candidate from a port of a different phone.
+
