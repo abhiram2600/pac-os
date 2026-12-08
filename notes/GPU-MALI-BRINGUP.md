@@ -3479,3 +3479,34 @@ optimiser invents. Every access to these two pools now goes through a routine
 that writes a fixed, aligned width -- `stallion_zero`, `stallion_copy`,
 `stallion_put_entry`, and the existing 32-bit halves for registers -- and
 nothing in the driver hands either pool to code that may choose its own.
+
+## Same instruction again, and the volatile descriptor was the wrong guess
+
+    panic: Unaligned kernel data abort at pc 0xfffffff00c2602f8, lr 0xfffffff00c260100
+
+Byte for byte the same pc and lr as the boot before. So writing descriptors
+through a volatile pointer changed nothing, and the `STP` theory was aimed at
+the wrong code. Stated as a cause in the last commit message, and wrong.
+
+What found it was reading the address rather than guessing again. The earlier
+aborts sat at `0xc355ba4` and `0xc355c88` -- the kernel's own string routines,
+which is what `bzero` and `memcpy` compile to. **This one is at `0xc2602f8`
+with `lr 0xc260100`, both inside this driver's own text**, so it is our code
+faulting directly rather than a library doing it on our behalf. And it lands
+immediately after the region dump, which puts it in the trace buffer setup.
+
+There, `stallion_firmware_word` hands back a plain `uint32_t *` for each of a
+trace buffer's control words -- size, insert, extract, data -- and **those
+words are consecutive in firmware memory**. A plain pointer lets the compiler
+fuse adjacent stores into one wide access, which is exactly the four addresses
+four bytes apart that the registers showed, and exactly what Device memory
+refuses.
+
+So the helper returns `volatile uint32_t *` now, and every holder of it is
+declared the same way, which forbids the fusion at the only place it could
+happen. The descriptor change from the previous boot stays -- it is correct in
+principle and costs nothing -- but it was not what was failing.
+
+Fifth abort in this sequence. The useful habit, arrived at late: the panic's
+own pc says whether the fault is in our code or in a library called from it,
+and that single distinction would have pointed here two boots ago.

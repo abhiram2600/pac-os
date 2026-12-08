@@ -2475,13 +2475,23 @@ static uint64_t gWritableBytes;
 static struct { uint64_t from; uint64_t to; uint8_t *host; } gRegions10[kMaxRegions];
 static unsigned gRegionCount;
 
-static uint32_t *
+/*
+ * A word of firmware memory, as a volatile pointer.
+ *
+ * The words this hands back are consecutive -- a trace buffer's size, insert,
+ * extract and data addresses sit side by side -- and a plain `uint32_t *` lets
+ * the compiler fuse adjacent stores into one wide access. That is what the
+ * abort's registers showed: x9 through x12 holding four addresses four bytes
+ * apart. These pages are Device memory and take only their own width, so the
+ * pointer has to forbid the fusion rather than hope for it.
+ */
+static volatile uint32_t *
 stallion_firmware_word (uint64_t where)
 {
 	for (unsigned which = 0; which < gRegionCount; which++) {
 		if (where >= gRegions10[which].from && where + 4 <= gRegions10[which].to) {
-			return (uint32_t *)(gRegions10[which].host +
-			                    (where - gRegions10[which].from));
+			return (volatile uint32_t *)(gRegions10[which].host +
+			                             (where - gRegions10[which].from));
 		}
 	}
 	return nullptr;
@@ -4286,11 +4296,11 @@ stallion_firmware_trace_buffers (const uint8_t *image, uint32_t end)
 		}
 
 		/* And the control words, in the firmware's own memory. */
-		uint32_t *sizeWord = stallion_firmware_word (field[0]);
-		uint32_t *insertWord = stallion_firmware_word (field[1]);
-		uint32_t *extractWord = stallion_firmware_word (field[2]);
-		uint32_t *dataWord = stallion_firmware_word (field[3]);
-		uint32_t *enableWord = stallion_firmware_word (field[4]);
+		volatile uint32_t *sizeWord = stallion_firmware_word (field[0]);
+		volatile uint32_t *insertWord = stallion_firmware_word (field[1]);
+		volatile uint32_t *extractWord = stallion_firmware_word (field[2]);
+		volatile uint32_t *dataWord = stallion_firmware_word (field[3]);
+		volatile uint32_t *enableWord = stallion_firmware_word (field[4]);
 
 		if (sizeWord == nullptr || insertWord == nullptr || extractWord == nullptr ||
 		    dataWord == nullptr || enableWord == nullptr) {
