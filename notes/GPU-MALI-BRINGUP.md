@@ -4917,3 +4917,38 @@ as. One boot to turn "it failed" into "this failed", which is worth more than
 any guess among the three -- and the guess was tempting, because `IODisplay`
 being abstract in this kernelcache is the most likely of them and would have
 sent the next change straight at the metaclass machinery.
+
+## IODisplay would not allocate either, so it is built like the rest
+
+    mobile display: no display object -- IODisplay would not allocate
+                    (IOGraphicsFamily answered 0)
+
+Named in one boot, and the answer is the one that was most likely and would
+have been the most expensive to guess wrong: **the kext loads and the class is
+still not allocatable by name.** Exactly the obstacle that made this driver
+build `IOMobileFramebufferLegacy` from its vtable in the first place.
+
+So `IODisplay` is built the same way, from a descriptor
+`emit-class-addresses.py` produced against this kernel:
+
+    IODisplay   vtable 0xfffffff0085c0ea0   432 bytes   304 slots   blend 0xcda1
+
+The kext is still loaded first -- its code is what those vtable entries point
+at, so the pages must be present even though the class cannot be named -- and
+then `build (kIODisplay, &table)` replaces `allocClassWithName`.
+
+Three mistakes on the way in, each caught by the compiler and each worth
+recording:
+
+- **Regenerating `StallionClasses.h` wholesale destroyed it.** That file is
+  generated *and then hand-augmented*: `kLookupKextWithIdentifier`,
+  `kLoadKextWithIdentifier` and `kIOMFBLegacyPure` live below the generated
+  block and are not emitted by the script. Rewriting the file silently dropped
+  them. It was restored from a copy taken beforehand and the new class appended
+  instead, with a note in the file saying why appending is the rule.
+- The new code was placed above `build`, which is the **sixth** time in this
+  file that something has been written above what it uses.
+- A forward declaration to paper over that made the call *ambiguous*, because
+  the real definition is not at file scope the way the declaration assumed. The
+  block was moved below `prepare` instead, which is where it should have gone
+  the first time.
