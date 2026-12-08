@@ -5416,3 +5416,54 @@ Which is the same mistake as the `plugin:` lines, in a different place: an
 instrument whose output was always going to look like failure, read as though
 it had discovered one.
 
+
+## The shim fix was never in the image, and nothing in the build would have put it there
+
+The forked-probe boot came back with the identical failure:
+
+    stallion: panic:  watchdogd[146] exited -- exit reason namespace 2 subcode 0x6
+
+and the giveaway was in the open types. Counted across the whole boot:
+
+    9  a client opens it, type 5
+
+Type 5 is the Metal plugin's own open. **None of the probe's report types
+appear at all** -- not `0x50`, not `0x51`, not the new `0x53` -- although an
+earlier boot clearly logged `type 81`. A probe that reports nothing is not a
+probe that failed; it is a probe that is not there.
+
+`shims/watchdogd.c` is referenced by nothing in the build. Not `rebuild.sh`,
+not `make-addon.py`, not `board.toml` -- grepping the whole tree for `shims/`
+finds one hit, in `CLAUDE.md`. The shim that actually runs on the phone lives
+inside **`notes/addon-gpu.bin`**, a prebuilt blob that `rebuild.sh` passes
+through `--gpu-addon` untouched. Editing the source and rebuilding produced a
+new payload digest every time -- from the other changes -- so the usual check
+passed while the edit went nowhere.
+
+This is the same class of mistake as the "compiling the hooks is not building
+the payload" entry in `notes/BUILDING.md`, one level further out: **a changed
+payload digest proves something changed, not that your change is in it.**
+
+Rebuilding it properly takes four steps, none of them obvious from the build:
+
+1. `clang -arch arm64 -O2 -framework IOKit -framework CoreFoundation` and then
+   `codesign -s - --force`, because the addon's copy is signed and 52 KB of a
+   34 KB binary is signature.
+2. `scripts/make-addon.py out.bin --from notes/addon-gpu.bin
+   libexecshim/watchdogd=watchdogd`, which carries the other six entries over
+   byte for byte and replaces the one.
+3. **The trust cache has to be updated too.** The old binary's cdhash,
+   `c23e0f59...`, is in `notes/stallion-gpu.trustcache`; the new one's is
+   `9ccbd9bf...`, and a shim the kernel does not trust is a shim that does not
+   run. `UniXNU/scripts/trust-append-module.py` appends an engineering module
+   with the new hash and leaves the five IPSW modules untouched.
+4. Rebuild, and check `gpu_addon_sha256` and `trust_cache_sha256` in
+   `payload.json` -- not just `payload_sha256`. All three moved this time:
+   addon `1fe87c7a` -> `9aca94b0`, trust cache `6ed715c6` -> `c36688cf`.
+
+Both originals are backed up in the scratchpad before being overwritten.
+
+So the boot now in flight is the first that actually carries: the accelerator
+answering its external methods, the shader-core power fix, the probe in a
+forked child, and patch 0034's registry reporting.
+

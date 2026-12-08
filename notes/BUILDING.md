@@ -218,3 +218,23 @@ change being tested is not in the image.** Worth comparing every time, since
 the failure is otherwise silent and looks exactly like the change having had no
 effect -- which, on a project where most changes have no visible effect, is the
 worst possible disguise.
+
+## A changed payload digest does not mean your change is in the payload
+
+`payload_sha256` moving proves something changed, not that the thing you edited
+did. Three sources are passed into the payload as prebuilt files and are never
+rebuilt from their sources by `rebuild.sh`:
+
+- `notes/addon-gpu.bin` -- holds the `libexecshim/` and `bootshim/` programs
+  (including `shims/watchdogd.c`'s binary) and the Metal bundle, and is passed
+  through `--gpu-addon`. Nothing in the build compiles `shims/*.c`.
+- `notes/stallion-gpu.trustcache` -- and an unsigned or unlisted binary in the
+  addon will not run, so changing one means appending its new cdhash with
+  `UniXNU/scripts/trust-append-module.py`.
+- `$OUT/data-seed-role.img` -- the Data ramdisk.
+
+When changing any of them, check `gpu_addon_sha256`, `trust_cache_sha256` and
+`data_ramdisk_sha256` in `payload.json`, not only `payload_sha256`. An edit to
+a shim cost four boots because the payload digest moved for unrelated reasons
+each time and looked like proof.
+
