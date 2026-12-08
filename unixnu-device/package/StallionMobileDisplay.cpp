@@ -439,6 +439,8 @@ static IOMemoryMap *gScanoutMap;
 static uint8_t *gHalfToByte;
 static uint16_t *gRow;
 static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
+// Apple's own AppleDisplayManager personality, kept for the sampler to test.
+static OSDictionary *gManagerPersonality;
 
 /*
  * Whether anything is being painted on the panel, asked of the panel.
@@ -606,6 +608,68 @@ stallion_display_sample (void)
 			          "panel: at %u s the registry holds %u named %s",
 			          when * 15, many, kByName[which]);
 			stallion_log_text (held);
+		}
+
+		/*
+		 * And Apple's own personality, asked here rather than inline.
+		 *
+		 * The name lookups just above are known to find the dispmgr nub
+		 * from this place in the boot, so asking the personality the
+		 * same question from the same place removes the timing
+		 * difference that made the previous answer meaningless. If it
+		 * still selects nothing while `named dispmgr` selects one, the
+		 * dictionary really is the difference, and dropping one key at
+		 * a time then names which.
+		 */
+		if (gManagerPersonality != nullptr) {
+			OSIterator *picked = IOService::getMatchingServices (gManagerPersonality);
+			unsigned many = 0;
+
+			if (picked != nullptr) {
+				while (picked->getNextObject () != nullptr) {
+					many++;
+				}
+				picked->release ();
+			}
+
+			char held[200];
+			snprintf (held, sizeof (held),
+			          "panel: at %u s the display manager's personality selects %u",
+			          when * 15, many);
+			stallion_log_text (held);
+
+			if (many == 0) {
+				OSCollectionIterator *keys =
+					OSCollectionIterator::withCollection (gManagerPersonality);
+				OSSymbol *key = nullptr;
+
+				while (keys != nullptr &&
+				       (key = OSDynamicCast (OSSymbol, keys->getNextObject ())) != nullptr) {
+					OSDictionary *without =
+						OSDictionary::withDictionary (gManagerPersonality, 0);
+
+					if (without == nullptr) {
+						continue;
+					}
+					without->removeObject (key);
+
+					OSIterator *some = IOService::getMatchingServices (without);
+					unsigned counted = 0;
+
+					if (some != nullptr) {
+						while (some->getNextObject () != nullptr) {
+							counted++;
+						}
+						some->release ();
+					}
+					snprintf (held, sizeof (held),
+					          "panel: at %u s without %s it selects %u",
+					          when * 15, key->getCStringNoCopy (), counted);
+					stallion_log_text (held);
+					without->release ();
+				}
+				OSSafeReleaseNULL (keys);
+			}
 		}
 	}
 
@@ -7310,110 +7374,46 @@ stallion_mobile_display_publish (IOService *platform)
 					stallion_log_text (line);
 
 					/*
-					 * And whether that candidate's own
-					 * personality actually selects this nub.
+					 * Keep Apple's own personality for the
+					 * sampler to test later, rather than
+					 * testing it here.
 					 *
-					 * Being in this set proves less than it
-					 * looks: `findDrivers` indexes
-					 * personalities by the provider class and
-					 * applies **no name filter at all**, so
-					 * every `AppleARMIODevice` driver in the
-					 * collection appears here -- a watchdog
-					 * timer, a flash controller, a scaler. The
-					 * real predicate is `passiveMatch`, which
-					 * `doServiceMatch` applies to each
-					 * candidate afterwards, and which is
-					 * private.
+					 * Testing it here is what the previous
+					 * boot did, and the answer was an
+					 * artefact. `registerService` queues the
+					 * matching onto a configuration thread
+					 * and returns; a lookup made on the next
+					 * instruction is made before this nub is
+					 * matchable at all. That boot reported
+									 * the personality selecting nothing, and
+					 * every one-key-removed variant selecting
+					 * nothing too -- including the variant
+					 * with no `IOProviderClass` left, which
+					 * should have selected every service in
+					 * the registry. A test that cannot
+					 * succeed even when it should is not
+					 * measuring what it claims to.
 					 *
-					 * `getMatchingServices` reaches the same
-					 * predicate through public API, so handing
-					 * it Apple's own personality dictionary
-					 * asks exactly the right question: does
-					 * this personality select this nub? If it
-					 * does, the match is not the problem and
-					 * `probe` or `start` is refusing. The
-					 * dictionary belongs to the catalogue, so
-					 * it is not released here.
+					 * Meanwhile `nameMatching("dispmgr")`
+					 * does select this nub -- from the
+					 * fifteen-second sampler, long after
+					 * registration settles. The two results
+					 * differ in *when* they were taken, not
+					 * in the dictionary, so the comparison
+					 * that mattered was never made.
+					 *
+					 * So the dictionary is copied and kept,
+					 * and the sampler asks the question
+					 * beside the name lookups that are known
+					 * to work there.
 					 */
 					if (who != nullptr && one != nullptr &&
+					    gManagerPersonality == nullptr &&
 					    strcmp (who->getCStringNoCopy (), "AppleDisplayManager") == 0) {
-						OSIterator *selects = IOService::getMatchingServices (one);
-						unsigned many = 0;
-
-						if (selects != nullptr) {
-							while (selects->getNextObject () != nullptr) {
-								many++;
-							}
-							selects->release ();
-						}
-						snprintf (line, sizeof (line),
-						          "mobile display:   its personality selects %u services",
-						          many);
-						stallion_log_text (line);
-
-						OSObject *marked = manager->copyProperty ("IONameMatched");
-
-						snprintf (line, sizeof (line),
-						          "mobile display:   the nub%s carry IONameMatched",
-						          marked != nullptr ? " does" : " does not");
-						stallion_log_text (line);
-						OSSafeReleaseNULL (marked);
-
-						/*
-						 * Which key rejects it, found in one
-						 * boot instead of one key per boot.
-						 *
-						 * The personality selects nothing while
-						 * `nameMatching("dispmgr")` selects this
-						 * same nub, so the two dictionaries
-						 * differ in something that matters and
-						 * guessing which costs a boot each. The
-						 * match runs `matchInternal` over the
-						 * standard keys and then the family's own
-						 * `matchPropertyTable`, and either can
-						 * refuse.
-						 *
-						 * So: copy the personality, drop one key,
-						 * and ask again. A copy that suddenly
-						 * selects this nub names the key that was
-						 * refusing it. A copy is cheap and there
-						 * are five or six keys, so the whole
-						 * question resolves in one pass.
-						 */
-						OSCollectionIterator *keys =
-							OSCollectionIterator::withCollection (one);
-
-						if (keys != nullptr) {
-							OSSymbol *key = nullptr;
-
-							while ((key = OSDynamicCast (OSSymbol,
-							                             keys->getNextObject ())) != nullptr) {
-								OSDictionary *without =
-									OSDictionary::withDictionary (one, 0);
-
-								if (without == nullptr) {
-									continue;
-								}
-								without->removeObject (key);
-
-								OSIterator *picked =
-									IOService::getMatchingServices (without);
-								unsigned many = 0;
-
-								if (picked != nullptr) {
-									while (picked->getNextObject () != nullptr) {
-										many++;
-									}
-									picked->release ();
-								}
-								snprintf (line, sizeof (line),
-								          "mobile display:   without %s it selects %u",
-								          key->getCStringNoCopy (), many);
-								stallion_log_text (line);
-								without->release ();
-							}
-							keys->release ();
-						}
+						gManagerPersonality = OSDictionary::withDictionary (one, 0);
+						stallion_log_text (gManagerPersonality != nullptr ?
+							"mobile display:   its personality is kept for the sampler" :
+							"mobile display:   its personality could not be copied");
 					}
 				}
 				offered->release ();

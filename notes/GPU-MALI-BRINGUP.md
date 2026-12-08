@@ -5772,3 +5772,58 @@ as the "prelinked, loaded, and given a provider" rule two sections up: when
 there are several candidate causes and each test is a twenty-minute boot, test
 all of them at once.
 
+
+## The per-key answer was an artefact of when it was asked
+
+Every variant came back zero:
+
+    mobile display:   its personality selects 0 services
+    mobile display:   without CFBundleIdentifier it selects 0
+    mobile display:   without IOClass it selects 0
+    mobile display:   without IONameMatch it selects 0
+    mobile display:   without IOPersonalityPublisher it selects 0
+    mobile display:   without IOProviderClass it selects 0
+    mobile display:   without CFBundleIdentifierKernel it selects 0
+
+**That result refutes itself.** A dictionary with `IOProviderClass` removed has
+no class constraint left, so it should select a great many services, not none.
+A test that returns zero even where zero is impossible is not measuring what it
+claims to.
+
+What it was measuring is *when*. The test ran inline, on the instruction after
+`registerService()`, at log line 410 -- and `registerService` queues the
+matching onto a configuration thread and returns immediately. Nothing was
+matchable yet, including the nub itself. The successful lookups --
+`1 named dispmgr`, `3 matching AppleARMIODevice` -- all came from the
+fifteen-second sampler, minutes later. **Two queries, one nub, opposite answers,
+and the difference was the clock, not the dictionary.**
+
+This is the first failure mode listed in `CLAUDE.md`'s "how this project goes
+wrong": instruments measuring the wrong thing or at the wrong moment. The
+sampler exists precisely because of it, and carries a comment saying so --
+"stop measuring at a moment" -- and the new test was written outside it anyway.
+
+Two inferences drawn from that boot are therefore withdrawn:
+
+- "the personality does not select the nub" -- unmeasured.
+- "the nub does not carry `IONameMatched`, so the match fails rather than the
+  driver refusing" -- wrong twice over. `matchInternal` sets `IONameMatched` on
+  the **matching dictionary**, not on the service, and only when `changesOK` is
+  set, which `getMatchingServices` does not set. Its absence on the nub was
+  never evidence of anything.
+
+Also withdrawn, before it misleads: a `done == count` theory, that Apple's
+six-key personality forces a call to the family's `matchPropertyTable` while a
+one-key `nameMatching` dictionary short-circuits before it. The arithmetic is
+real but the conclusion is not -- **`AppleARMIODevice` does not override
+`matchPropertyTable`**, and the inherited `IOService` implementation returns
+true, so that path cannot refuse anything. (Checked by listing every
+`matchPropertyTable` override in the kernel: fifty-odd classes, none of them
+this one.)
+
+So the personality is copied and kept now, and the sampler asks the question
+beside the name lookups that are known to work from there. If it still selects
+nothing while `named dispmgr` selects one, the dictionary really is the
+difference and the per-key sweep -- which also runs there now -- will name the
+key.
+
