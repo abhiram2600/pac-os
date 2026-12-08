@@ -6268,3 +6268,53 @@ it is attached to the `dispmgr` nub's own provider -- the platform -- because
 nothing read so far says it wants a particular one, and `start` will say if it
 does.
 
+
+## A hard-coded array count, and a retraction about enrolment
+
+    panel: the connection manager would not allocate
+
+`allocClassWithName("IOAVDisplayConnectionManager")` returned nothing, despite
+the class being enrolled and prepared two hundred lines earlier. The enrolment
+log says why, by omission -- it printed exactly seven lines:
+
+    IOMobileFramebufferLegacy, IOMobileFramebuffer, AppleARMIODevice,
+    IOAVVideoColorElement, IOAVVideoTimingElement,
+    IOMobileFramebufferUserClient, IOMFBSwapIORequest
+
+and neither of the two names added to that array since. The call site:
+
+    enrol (names, 7);
+
+**A literal count beside an array that people append to.** Both additions were
+silently dropped. This is the second time in this one file: the sampler's
+registry loop was `which < 2` with a two-entry array, and adding three names to
+it would have done nothing. Both now derive the count from the array.
+
+### Retraction: enrolment was not what made AppleDisplayManager work
+
+`CLAUDE.md` says the four conditions are prelinked, loaded, **enrolled**, and
+given a matching provider, and that enrolment is "the one that is invisible when
+missing". That was inferred from the boot where enrolment was added and the
+class became allocatable in the next boot but one.
+
+The enrolment never ran. The entry was past the literal 7, so
+`AppleDisplayManager` was never in that list at run time, and
+`allocClassWithName` found it anyway. What registered it is one line earlier in
+the same log:
+
+    kext: com.apple.driver.AppleDisplayManager load answered 0
+
+**Hand-loading the kext is what puts its classes in libkern's dictionary.** The
+third condition is real and the fourth was a coincidence of ordering. The honest
+list is three: prelinked, loaded, and given a provider its personality matches
+-- with the hand-build of `probeCandidates` on top, because IOKit still will not
+run the sequence itself.
+
+Which leaves a sharper question about this class. `IOAVDisplayConnectionManager`
+belongs to `com.apple.iokit.IOAVFamily`, which **is** hand-loaded and answers
+zero, and it still does not allocate -- so that load did not register this
+class, while `AppleDisplayManager`'s load registered its own. The driver's
+repair pass says `repaired 3 of 219 classes`, so most of these metaclasses are
+blank and only a few get fixed. With the count corrected, enrolment now actually
+runs for this name, which is the next thing to measure rather than assume.
+

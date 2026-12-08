@@ -7471,7 +7471,17 @@ stallion_mobile_display_publish (IOService *platform)
 	 * said anything at all -- an abstract class asked to allocate itself.
 	 * Nothing here needs IOGPU by name; it is built directly.
 	 */
-	enrol (names, 7);
+	/*
+	 * The count comes from the array, not from a literal.
+	 *
+	 * It was `enrol (names, 7)`, and two entries added to the array below
+	 * -- AppleDisplayManager and IOAVDisplayConnectionManager -- were
+	 * silently never passed. The log printed exactly the original seven and
+	 * neither new name, which is how it was caught. The sampler had the same
+	 * bug with a hard-coded `2`; a literal count beside an array that people
+	 * append to is a trap that has now cost a boot twice in one file.
+	 */
+	enrol (names, sizeof (names) / sizeof (names[0]));
 
 	/*
 	 * The provider first.
