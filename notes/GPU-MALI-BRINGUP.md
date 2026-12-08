@@ -5089,3 +5089,62 @@ the stand-in. It eliminated the wrong thing: with no accelerator there is no
 device either, so both states produce a compositor without one. The stand-in
 being *hollow* was never tested, only its being *absent*.
 
+
+## The power-off timer was telling the firmware we would power the cores
+
+Read off the same boot as the section above, and it is a complete explanation
+for the queue that never starts.
+
+    gpu: after 9 ms the cores ready are 0 of 0x1110055, tilers 0x1, level 2 0
+
+Cores never ready, and the level 2 cache -- which *did* come ready in 40 us
+earlier in the same boot -- back to zero by the end. Nothing in this driver
+ever powers either of them off.
+
+The firmware did, because we asked it to. The timer write was:
+
+    global[0x14 / 4] = 1u << 31;       // GLB_PWROFF_TIMER, countdown off
+
+and the comment above it argued that `DISABLE_GLB_PWROFF_TIMER` is "zero *with
+the system timestamp source selected*". Both halves of that are wrong, and the
+register header says so in two lines:
+
+    #define GLB_PWROFF_TIMER_TIMER_SOURCE_SHIFT 31
+    #define GLB_PWROFF_TIMER_TIMER_SOURCE_SYSTEM_TIMESTAMP 0x0U
+    #define GLB_PWROFF_TIMER_TIMER_SOURCE_GPU_COUNTER 0x1U
+
+System timestamp is `0x0`, so the value `DISABLE_GLB_PWROFF_TIMER` builds is
+plain `0x00000000`. Setting bit 31 selected the *GPU counter* and left the
+timeout field at zero -- and the reference says exactly what a zero timeout
+means, in a comment, at the point of conversion:
+
+    if (dur_val == 0 && !always_on) {
+        /* Lower Bound - as 0 disables timeout and host controls
+           shader-core power management. */
+
+So for a fortnight the firmware has been told the host would manage shader core
+power, and the host never did. That is `cores ready 0`, a group that binds, a
+queue that binds, work that is accepted, a doorbell that is acknowledged at
+every level, no fault anywhere, and nothing ever executing. Every one of those
+observations is what a correctly-driven firmware with no powered cores would
+produce, which is why none of them pointed anywhere.
+
+The surrounding comment also claimed the previous value of zero-with-source-zero
+meant "power off immediately". It meant the opposite -- host control -- and the
+value actually written meant the same thing by a different route. Two wrong
+readings of the same field that happened to agree.
+
+Now: 20000 ticks, which is the reference's own `DEFAULT_GLB_PWROFF_TIMEOUT_NS`
+of 800 us against a system timestamp running near 25 MHz, converted as the
+reference converts it (`dur * freq / 1e9`). Source stays the system timestamp,
+bit 31 clear. The exact count does not matter; being far from zero does.
+
+And `GLB_PWROFF_TIMER_CONFIG` at `0x88` is now written alongside it with
+`NO_MODIFIER` set, which is the branch kbase takes whenever the count fits in a
+signed 32-bit field. It had never been written at all.
+
+**This is the first explanation of the stuck queue that accounts for every
+symptom at once rather than one of them.** It is also the fourth thing in this
+file found by reading a register header instead of reasoning about what a field
+probably means.
+

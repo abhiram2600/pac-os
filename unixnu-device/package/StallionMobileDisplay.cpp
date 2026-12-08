@@ -5641,8 +5641,46 @@ stallion_mali_try_mcu (void)
 		{
 			volatile uint32_t *const global = (volatile uint32_t *)(gShared + 0x2000);
 
+			/*
+			 * The power-off timer, correctly this time.
+			 *
+			 * The paragraph above reasoned this backwards and the
+			 * hardware said so: `1u << 31` is a *timeout of zero*
+			 * with the timer source set to the GPU counter, and
+			 * the reference is unambiguous about what a timeout of
+			 * zero means --
+			 *
+			 *     if (dur_val == 0 && !always_on)
+			 *         // Lower Bound - as 0 disables timeout and
+			 *         // host controls shader-core power management.
+			 *
+			 * The source bit is also the other way round from what
+			 * was assumed: `GLB_PWROFF_TIMER_TIMER_SOURCE_SYSTEM_TIMESTAMP`
+			 * is `0x0` and `GPU_COUNTER` is `0x1`, so the value
+			 * `DISABLE_GLB_PWROFF_TIMER` builds is plain zero, not
+			 * the top bit. Setting the top bit chose the counter
+			 * and left the timeout at zero, which is the one
+			 * combination that hands core power to a host that
+			 * never takes it -- and `cores ready 0 of 0x1110055`,
+			 * with a queue that accepts work and never starts it,
+			 * is precisely what that looks like.
+			 *
+			 * So: the reference's own default, 800 us, converted
+			 * the way the reference converts it -- `dur * freq /
+			 * 1e9` against the system timestamp, which runs near
+			 * 25 MHz on this part, giving about 20000 ticks. The
+			 * exact figure does not matter; being far from zero
+			 * does. Source stays the system timestamp, bit 31
+			 * clear.
+			 *
+			 * `GLB_PWROFF_TIMER_CONFIG` is written alongside it as
+			 * the reference does, with NO_MODIFIER set, which is
+			 * the branch taken whenever the count fits in a signed
+			 * 32-bit field. It had never been written at all.
+			 */
 			global[0x10 / 4] = 0x08000000u;    // GLB_PROGRESS_TIMER, generous
-			global[0x14 / 4] = 1u << 31;       // GLB_PWROFF_TIMER, countdown off
+			global[0x14 / 4] = 20000u;         // GLB_PWROFF_TIMER, 800 us, system timestamp
+			global[0x88 / 4] = 1u;             // GLB_PWROFF_TIMER_CONFIG, NO_MODIFIER
 			__asm__ volatile ("dsb sy" ::: "memory");
 
 			const uint32_t timers = (acknowledge[0] ^ 0xau) & 0xau;
