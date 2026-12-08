@@ -3769,3 +3769,44 @@ project has already spent a fortnight reasoning from the outside of a black
 box, with four separate instruments turning out to be measuring the wrong thing
 or measuring at the wrong moment. A firmware that can be asked what it thinks
 is worth more than another inference.
+
+## Three requests answered, and the log is genuinely empty
+
+    gpu: the configuration update asked 0x200 and answered 0x200 after 10 us
+         -- the firmware reread its settings
+
+Ping, core allocation, configuration update: three global requests, all
+acknowledged in ten microseconds. And the log is still empty -- the check scans
+all 16384 bytes for a single non-zero one, so that is a real reading of the
+buffer rather than a cursor that might lie.
+
+Which is most likely correct behaviour rather than a fault. `fwlog` records
+events, and an initialised firmware with nothing submitted has no events to
+record. It is not worth another boot to settle on its own: the question
+answers itself the moment there is work, and if work runs while the log stays
+empty then the log is a separate and much smaller problem.
+
+## Next phase: giving the firmware something to do
+
+The bring-up is done. What remains is a different kind of work -- not finding a
+missing register but implementing the submission path:
+
+1. a command stream group bound, with its suspend buffers and endpoint masks
+2. a queue inside it, with a ring buffer, insert and extract cursors
+3. a command stream in that ring, beginning with something trivial
+4. the group's doorbell rung, and the acknowledge waited for
+
+and then Metal on top of that, which is the original plan's P2 and P3.
+
+**Read the layout before writing it.** The groups are programmed through
+per-group pages in the same shared interface -- `GLB_VERSION` reported
+`groups 8 stride 0xa0`, so eight groups of `0xa0` bytes after the global block
+-- and every offset this driver would use to program them is a guess at where
+that block begins. So this boot reads each group's request, acknowledge and
+endpoint masks and prints them. Orderly, quiet values mean the layout is
+understood; noise means the base is wrong, which is far better learned from a
+read than from a write that lands somewhere unintended.
+
+Given how many of this project's wrong turns were a measurement taken at the
+wrong offset or the wrong moment, verifying the map before driving on it is the
+cheapest possible insurance.

@@ -5426,6 +5426,47 @@ stallion_mali_try_mcu (void)
 			settling++;
 		}
 
+		/*
+		 * And the group interface, read before anything is written into
+		 * it.
+		 *
+		 * Submitting work means binding a command stream group and a
+		 * queue inside it, and that is programmed through per-group
+		 * pages in this same shared interface -- GLB_VERSION reported
+		 * "groups 8 stride 0xa0", so eight groups of 0xa0 bytes each,
+		 * after the global block. Every offset used to program them
+		 * would be this driver's guess at where that block begins.
+		 *
+		 * So read first. Each group's REQ and ACK are at offset 0 of its
+		 * input and output pages, and a freshly started firmware should
+		 * show them equal and quiet. If the groups are where the layout
+		 * says, this will look orderly; if the base is wrong it will
+		 * look like noise, and that is far better learned from a read
+		 * than from a write that lands somewhere unintended.
+		 */
+		for (unsigned group = 0; group < 8; group++) {
+			const unsigned at = 0x2000 + 0x40 + group * 0xa0;
+			const unsigned answeredAt = 0x6000 + 0x40 + group * 0xa0;
+
+			if (at + 0xa0 > gSharedBytes || answeredAt + 0xa0 > gSharedBytes) {
+				break;
+			}
+
+			char groups[220];
+			snprintf (groups, sizeof (groups),
+			          "gpu: group %u asks %08x answers %08x, compute %08x%08x "
+			          "fragment %08x%08x other %08x",
+			          group,
+			          ((volatile uint32_t *)(gShared + at))[0],
+			          ((volatile uint32_t *)(gShared + answeredAt))[0],
+			          ((volatile uint32_t *)(gShared + at))[0x24 / 4],
+			          ((volatile uint32_t *)(gShared + at))[0x20 / 4],
+			          ((volatile uint32_t *)(gShared + at))[0x2c / 4],
+			          ((volatile uint32_t *)(gShared + at))[0x28 / 4],
+			          ((volatile uint32_t *)(gShared + at))[0x30 / 4]);
+			stallion_log_text (groups);
+		}
+
 		snprintf (ping, sizeof (ping),
 		          "gpu: the configuration update asked %#x and answered %#x after %u us -- %s",
 		          configAsked, acknowledge[0] & 0x200u, settling * 10,
