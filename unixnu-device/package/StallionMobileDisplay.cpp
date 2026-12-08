@@ -5632,8 +5632,21 @@ stallion_mali_try_mcu (void)
 				uint8_t *inserts = stallion_pages_new (1, &insertPhysical);
 				uint8_t *extracts = stallion_pages_new (1, &extractPhysical);
 				const uint64_t ringAt = 0x07000000ULL;
+				/*
+				 * The output page immediately after the input one,
+				 * which the scheduler's own code requires:
+				 *
+				 *     user_output = user_input + PAGE_SIZE;
+				 *
+				 * They were a megabyte apart, and although both
+				 * addresses are written into the stream explicitly,
+				 * kbase derives the second from the first -- so the
+				 * firmware is entitled to assume they are one
+				 * allocation of two pages, and nothing guarantees it
+				 * reads the second field at all.
+				 */
 				const uint64_t insertAt = 0x07100000ULL;
-				const uint64_t extractAt = 0x07200000ULL;
+				const uint64_t extractAt = insertAt + kMaliPageBytes;
 
 				if (ring == nullptr || inserts == nullptr || extracts == nullptr) {
 					stallion_log_text ("gpu: no memory for the queue");
@@ -5650,7 +5663,16 @@ stallion_mali_try_mcu (void)
 					const volatile uint32_t *const replied =
 						(const volatile uint32_t *)(gShared + 0x7200);
 
-					stream[0x04 / 4] = 0;                    // CS_CONFIG
+					/*
+					 * And the stream's interrupts opened, which the
+					 * scheduler does with "Enable all interrupts for
+					 * now" -- CS_ACK_IRQ_MASK set to all ones. A
+					 * firmware that may not raise a completion is a
+					 * firmware with no reason to hurry, and this was
+					 * left at zero.
+					 */
+					stream[0x0c / 4] = 0xffffffffu;          // CS_ACK_IRQ_MASK
+					stream[0x04 / 4] = 0;                    // CS_CONFIG: doorbell 0, priority 0
 					stream[0x10 / 4] = (uint32_t)ringAt;     // CS_BASE
 					stream[0x14 / 4] = (uint32_t)(ringAt >> 32);
 					stream[0x18 / 4] = 4 * kMaliPageBytes;   // CS_SIZE

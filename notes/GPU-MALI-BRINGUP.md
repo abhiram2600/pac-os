@@ -4052,3 +4052,36 @@ about the encoding -- and `CS_FAULT` and `CS_FATAL` in the stream's output page
 say which. `CS_STATUS_CMD_PTR` is read alongside them, because where the
 firmware thinks the program counter is separates "never started" from "started
 and stopped somewhere".
+
+## The nops did not run, and the firmware is not complaining either
+
+    gpu: eight nops: insert 0x40, extract 0 after 500000 us,
+         program counter 0, fault 0 fatal 0 -- it did not run them
+
+Extract never moved, the program counter never moved, and **both fault
+registers are clean**. So the firmware is not rejecting the work, not faulting
+on the ring, and not objecting to the encoding -- it simply never starts. That
+is a different thing from a failure, and it points at configuration rather than
+contents, which is what choosing no-ops bought.
+
+Reading the scheduler's own stream programming gives two things this driver had
+wrong:
+
+**The output page must sit immediately after the input page.**
+
+    user_output = user_input + PAGE_SIZE;
+
+Ours were a megabyte apart, at `0x07100000` and `0x07200000`. Both addresses
+are written into the stream explicitly, so it looked harmless -- but kbase
+*derives* the second from the first, which means the firmware is entitled to
+treat them as one two-page allocation and is not obliged to read the second
+field at all. Now adjacent.
+
+**And the stream's interrupts were left shut.** The scheduler sets
+`CS_ACK_IRQ_MASK` to all ones with the comment "Enable all interrupts for now";
+ours was zero. A firmware that may not raise a completion has no reason to
+hurry, and this is the field that says which completions it may raise.
+
+Neither is a guess: both come from the sequence the working driver runs, read
+rather than inferred. `CS_CONFIG` stays zero, which is doorbell zero and
+priority zero -- the kernel's own doorbell, which is the one being rung.
