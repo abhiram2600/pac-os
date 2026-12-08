@@ -22,9 +22,16 @@ looked up by hand.
 `char wanted[32]` rather than `MAXCOMLEN + 1`, because `MAXCOMLEN` is not
 declared in this translation unit -- the same correction patch 0033 needed.
 
+The boot argument is read once into a static, not per call. The first version
+read it on every system call the machine made, which re-parses the boot
+argument string from the hottest path in the kernel; that boot died twice in
+"PAC failure from kernel with IB key while returning" before WindowServer had
+started, so the trace never printed a line and the panic was not in this
+function. One static read, and the per-call cost is a comparison.
+
 --- a/bsd/dev/arm/systemcalls.c
 +++ b/bsd/dev/arm/systemcalls.c
-@@ -111,7 +111,39 @@
+@@ -111,7 +111,43 @@
  
  	syscode = (code < nsysent) ? code : SYS_invalid;
  	callp   = &sysent[syscode];
@@ -32,32 +39,36 @@ declared in this translation unit -- the same correction patch 0033 needed.
 +	/*
 +	 * What a named process is doing, when it will not say.
 +	 *
-+	 * WindowServer on this board starts once, keeps one pid, never exits,
-+	 * takes no exception, logs nothing, makes exactly two IOKit lookups in
-+	 * 330 seconds and registers no matching notifications -- all measured,
-+	 * the last two by a patch written for the purpose. A process in that
-+	 * state is not failing, it is waiting, and nothing in the kernel so far
-+	 * says what for.
++	 * WindowServer on this board starts once, keeps one pid for the whole
++	 * boot, never exits, takes no exception, logs nothing of its own, makes
++	 * exactly two IOKit lookups in 330 seconds and registers no matching
++	 * notifications -- all measured. A process in that state is waiting,
++	 * not failing, and nothing else in the kernel says what for. The tail
++	 * of its system calls is what it was doing when it went quiet, and a
++	 * trace that simply ends narrows the wait to a Mach trap, which does
++	 * not come through this dispatcher.
 +	 *
-+	 * Its system calls say. The useful part is the tail: the last few before
-+	 * it goes quiet are what it was doing when it stopped, and a process
-+	 * blocked in a Mach trap shows as a run of ordinary calls that simply
-+	 * ends. Capped, because an unbounded trace of a running process would
-+	 * flood the log it is read out of, and `watchsys=<name>` so only the one
-+	 * process is followed.
++	 * The boot argument is read **once**, not per call. The first version
++	 * of this called PE_parse_boot_argn on every system call the machine
++	 * made, which re-parses the boot argument string each time from the
++	 * hottest path in the kernel, and that boot died twice in
++	 * `PAC failure from kernel with IB key while returning` before
++	 * WindowServer even started -- so the trace never printed a line and
++	 * the panic was not in this function. One static read, and the check
++	 * costs a comparison.
 +	 */
 +	{
-+		static unsigned traced = 0;
++		static int following = -1;
++		static char wanted[32];
++		static unsigned traced;
  
-+		if (traced < 400) {
-+			char wanted[32] = {};
-+
-+			if (PE_parse_boot_argn("watchsys", wanted, sizeof(wanted)) &&
-+			    proc != PROC_NULL &&
-+			    strncmp(wanted, proc->p_comm, sizeof(wanted)) == 0) {
-+				traced++;
-+				printf("syscall: %s %u\n", proc->p_comm, (unsigned)code);
-+			}
++		if (following < 0) {
++			following = PE_parse_boot_argn("watchsys", wanted, sizeof(wanted)) ? 1 : 0;
++		}
++		if (following > 0 && traced < 400 && proc != PROC_NULL &&
++		    strncmp(wanted, proc->p_comm, sizeof(wanted)) == 0) {
++			traced++;
++			printf("syscall: %s %u\n", proc->p_comm, (unsigned)code);
 +		}
 +	}
 +

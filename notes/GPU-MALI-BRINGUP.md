@@ -6127,3 +6127,46 @@ the payoff depends on SkyLight printing anything, which it has not. And
 another process's threads from `kern_exit.c` -- the obvious way to ask "where is
 it parked" -- is more surgery than a syscall counter.
 
+
+## Patch 0035 panicked the boot, and the cause was in how it read a boot argument
+
+The syscall trace printed nothing and the boot ended twice at the same place:
+
+    panic(cpu 0): PAC failure from kernel with IB key while returning
+        at pc 0xfffffff00c081870, lr 0xfffffff00c25bc14
+    who: at 0 s WindowServer is gone and loginwindow is gone
+
+Two boots, the same pc, so not random. And `0` lines of `syscall:` output with
+`WindowServer is gone` at nought seconds, so **the panic happened before
+WindowServer existed and the trace never fired at all.**
+
+Symbolising the pc was worth doing and worth reporting carefully. Subtracting
+the slide the log prints (`0x4920000`) gives `0xfffffff007761870`, and the
+nearest preceding exported symbols are `_inp_getmoptions + 0x454` and
+`_soshutdown + 0x4` -- which are nonsense, and the honest reading is that the
+faulting function is static and has no symbol, so nearest-preceding tells us
+nothing. What it does tell us is where it is *not*: `_unix_syscall` is at
+`0xfffffff007a2eb60`, two and a half megabytes away. **The panic is not in the
+patched function.**
+
+So the printf was not the problem. The boot-argument read was:
+
+    if (PE_parse_boot_argn("watchsys", wanted, sizeof(wanted)) && ...)
+
+`PE_parse_boot_argn` re-parses the boot argument string every time it is
+called, and this called it **on every system call the machine made**, from the
+hottest path in the kernel, from the first process onwards. A corrupted return
+address several megabytes away is exactly the shape of damage that kind of
+mistake does.
+
+Fixed the way it should have been written: one static read, with the result
+cached, so the per-call cost is a comparison. A race between processors on the
+first call is benign -- the worst case parses twice and agrees.
+
+Worth keeping as a rule, because every instrument in this project goes in a hot
+path sooner or later: **read a boot argument once into a static, never per
+call.** The existing instruments that do it per call are in cold paths --
+`kern_exit.c` on process exit, `exception.c` on the first exception,
+`IOUserClient.cpp` on a registry lookup -- which is why none of them has shown
+this. `unix_syscall` is not a cold path.
+
