@@ -5390,3 +5390,29 @@ what is not there?** Whatever comes back names a service, which names either a
 class to publish or a property to set, instead of another plausible-sounding
 candidate from a port of a different phone.
 
+
+## Two things worth knowing about the display classes, before guessing again
+
+Set down so they are not rediscovered, but note that neither is measured --
+patch 0034 is what will say whether any of it matters.
+
+**`IODisplay` is abstract, `AppleDisplay` is not.** The kernelcache carries
+`AppleDisplay` with its own `operator new` and `operator delete`, which an
+abstract class does not get, along with `IOBacklightDisplay` and
+`AppleBacklightDisplay`. If a display object does turn out to be wanted, the
+concrete subclass is the thing to build, not the abstract base that aborted
+inside the kext when IOKit called one of `build`'s zero-answering stubs.
+
+**`IODisplayConnect is not in the registry` was probably never a symptom.**
+`IODisplayConnect` is the IOGraphics stack's own child of an `IOFramebuffer`:
+the chain is `IOFramebuffer` -> `IODisplayConnect` -> `IODisplay`, managed by
+`IODisplayWrangler`. This board publishes an `IOMobileFramebuffer`, which is
+IOMobileGraphics and not IOGraphics, so nothing in the running system would
+ever create an `IODisplayConnect` under it. A log line reporting its absence is
+reporting that we are not an `IOFramebuffer`, which we know. It has been read
+as evidence for several days and is evidence of nothing.
+
+Which is the same mistake as the `plugin:` lines, in a different place: an
+instrument whose output was always going to look like failure, read as though
+it had discovered one.
+
