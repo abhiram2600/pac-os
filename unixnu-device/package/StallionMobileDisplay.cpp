@@ -558,6 +558,17 @@ stallion_display_sample (void)
 			"IOMobileFramebuffer", "IOMobileFramebufferLegacy",
 			"AppleDisplayManager", "IOMobileFramebufferShim",
 			"AppleARMIODevice",
+			/*
+			 * What WindowServer does with the manager now that it
+			 * finds it. `AppleDisplayManager` has a
+			 * `newUserClient`, so a compositor that wants to ask it
+			 * about displays opens one, and the count says whether
+			 * that happened. `IOAVDisplayConnection` is the other
+			 * half of what the manager pairs -- it matches shims
+			 * against connections -- so it says whether the manager
+			 * has anything at all to report.
+			 */
+			"AppleDisplayManagerUserClient", "IOAVDisplayConnection",
 		};
 
 		for (unsigned which = 0; which < sizeof (kNames) / sizeof (kNames[0]); which++) {

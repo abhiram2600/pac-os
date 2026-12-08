@@ -6026,3 +6026,56 @@ The `registerService`-again path is left in place but disabled (`if (false &&
 hand-built instance turns out to work and the question becomes how to make
 IOKit do it properly.
 
+
+## AppleDisplayManager exists, and WindowServer finds it
+
+Nine boots, and the gate is open:
+
+    AppleDisplayManager Hello world !!
+    panel: AppleDisplayManager probe answered an instance, score 0
+    panel: AppleDisplayManager started and registered
+    panel: at  60 s the registry holds 1 matching AppleDisplayManager
+    ...
+    panel: at 300 s the registry holds 1 matching AppleDisplayManager
+    match: WindowServer asked for one match for provider AppleDisplayManager name - -- found
+
+**`found`.** The one service the compositor asks for by name, which has been
+`NOT FOUND` on every boot since patch 0034 could see the question, now exists --
+Apple's own class, its own `probe` running for the first time on this phone,
+started and registered and stable for the rest of the boot. No panic.
+
+It was built the way `probeCandidates` builds one: `allocClassWithName`, `init`
+with Apple's personality, `attach` to the `dispmgr` nub, `probe`, `start`,
+`registerService`. Every one of those steps succeeded first time, which is
+itself the finding -- nothing about the class or the nub was ever wrong.
+**`probe` returned an instance with score 0 and `start` returned true, so IOKit
+had no reason to refuse; it simply never ran the sequence.** Why it would not is
+now a tidiness question, not a blocker, and the disabled
+`registerService`-again path is left in the file as the place to resume it.
+
+The panel is still unchanged and every swap counter is still zero, which is
+expected rather than disappointing: the display manager's whole job is pairing
+framebuffer shims with display connections, and there are no shims.
+
+### The shim is Apple display-coprocessor code, and probably the wrong path
+
+`IOMobileFramebufferShim` has **no personality anywhere in the kernelcache**, so
+IOKit never creates one by matching -- something constructs it directly. An
+older comment in this driver claimed the shim's personality matches
+`AppleARMIODevice` nubs named `disp0,t605x` through `dispext7,t605x`, and that
+is wrong: the string `disp0,t605x` appears exactly once in the whole kernel, in
+our own driver. The `disp0,t605x` nub was published on the strength of that
+claim and no shim was ever going to attach to it.
+
+Its symbols are missing from the kernel we build and present in Apple's, and
+the owner is **`com.apple.driver.AppleMobileDispT605X-DCP`** -- the display
+coprocessor driver for that SoC. Prelinking that would pull in the DCP stack,
+which expects Apple display hardware this phone does not have. So "add it to
+the roots" is not obviously the move it was for `AppleDisplayManager`.
+
+So the next boot asks what the compositor does now instead of guessing what it
+needs. The sampler counts two more classes: `AppleDisplayManagerUserClient`,
+because `AppleDisplayManager` has a `newUserClient` and a compositor that wants
+to ask about displays opens one; and `IOAVDisplayConnection`, the other half of
+what the manager pairs, which says whether it has anything to report at all.
+
