@@ -5981,3 +5981,48 @@ never mentions the nub at all -- and that absence is itself the finding, because
 it would mean `doServiceMatch` never ran on it despite two `registerService`
 calls.
 
+
+## IOKit's own trace does not reach this, so do probeCandidates by hand
+
+`io=0x236` reached the kernel -- it is in the boot arguments the log prints --
+and produced none of IOKit's matching narration: zero `::probe(`, zero
+`Attaching`, zero `matching fails`, zero `Registering:`. That logging sits
+behind `IOMATCHDEBUG` and reads its flags from `getDebugFlags(personality)`
+rather than the global in the paths that matter, so the boot argument is not
+the switch it looks like. Not worth another boot to chase.
+
+One real thing did come out of it: **`Couldn't alloc class` appears in this
+log** -- eighteen times, all for `NativeUfs`. So `probeCandidates` does run on
+this board and does log allocation failures, and it has never logged one for
+`AppleDisplayManager`. Combined with `platformAdjustService` returning one on
+every path, both silent-failure explanations are gone.
+
+Eight boots on one class, with every condition it needs now measured true:
+prelinked, loaded, personality in the catalogue and offered for this nub, class
+enrolled and prepared, nub an `AppleARMIODevice` answering to the right name,
+and **the personality selecting that nub at every sample for five minutes**.
+Two `registerService` calls produced no probe and no complaint.
+
+So stop asking IOKit. `probeCandidates` is six steps -- allocate the `IOClass`
+by name, init it with the personality, attach it to the provider, probe, start,
+register -- and this driver already performs exactly that sequence for its own
+classes. The sampler now does it, once, with a line per step:
+
+    panel: AppleDisplayManager would not allocate
+    panel: AppleDisplayManager is not an IOService
+    panel: AppleDisplayManager would not initialise
+    panel: AppleDisplayManager would not attach
+    panel: AppleDisplayManager probe answered an instance, score N
+    panel: AppleDisplayManager would not start
+    panel: AppleDisplayManager started and registered
+
+Whichever line appears is the answer, and it names itself. If the last one
+appears, WindowServer gets the service it has been asking for since the first
+boot that could see the question, and *why* IOKit would not do this itself
+becomes a tidiness problem rather than a blocker.
+
+The `registerService`-again path is left in place but disabled (`if (false &&
+...)`) rather than deleted, because it is the thing to re-enable if the
+hand-built instance turns out to work and the question becomes how to make
+IOKit do it properly.
+

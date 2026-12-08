@@ -664,9 +664,84 @@ stallion_display_sample (void)
 			 * worth exactly one more pass, from a point where the
 			 * match is known to succeed.
 			 */
+			/*
+			 * Or make it ourselves, which is all probeCandidates does.
+			 *
+			 * Eight boots have gone into getting IOKit to instantiate
+			 * this one class, and every condition it needs is now
+			 * measured true: the kext is prelinked, it answers zero
+			 * to a hand load, its personality is in the catalogue and
+			 * is offered for this nub, the class is enrolled and
+			 * prepared, the nub is an AppleARMIODevice answering to
+			 * the name the personality asks for, and the personality
+			 * selects the nub at every sample for five minutes. Two
+			 * `registerService` calls produced no probe, and the two
+			 * silent-failure paths that could explain it are both
+			 * ruled out by reading the code -- `platformAdjustService`
+			 * returns one on every path, and a failed
+			 * `allocClassWithName` would log `Couldn't alloc class`,
+			 * which this log does carry for `NativeUfs` and never for
+			 * this class.
+			 *
+			 * `probeCandidates` is not complicated: allocate the
+			 * IOClass by name, init it with the personality, attach
+			 * it to the provider, probe, start, register. This driver
+			 * already does exactly that sequence for its own classes.
+			 * So do it here, with a line per step, and stop asking
+			 * IOKit to do it.
+			 *
+			 * If some step refuses, that is the answer and it names
+			 * itself. If every step succeeds, the service exists and
+			 * WindowServer gets what it has been asking for -- and
+			 * the question of why IOKit would not do it itself becomes
+			 * a tidiness problem rather than a blocker.
+			 */
+			static bool madeItOurselves = false;
+
+			if (many != 0 && !madeItOurselves && gManagerNub != nullptr) {
+				madeItOurselves = true;
+
+				OSObject *raw = OSMetaClass::allocClassWithName ("AppleDisplayManager");
+				IOService *made = OSDynamicCast (IOService, raw);
+				char step[200];
+
+				if (raw == nullptr) {
+					stallion_log_text ("panel: AppleDisplayManager would not allocate");
+				} else if (made == nullptr) {
+					stallion_log_text ("panel: AppleDisplayManager is not an IOService");
+					raw->release ();
+				} else if (!made->init (gManagerPersonality)) {
+					stallion_log_text ("panel: AppleDisplayManager would not initialise");
+					made->release ();
+				} else if (!made->attach (gManagerNub)) {
+					stallion_log_text ("panel: AppleDisplayManager would not attach");
+					made->release ();
+				} else {
+					SInt32 score = 0;
+					IOService *probed = made->probe (gManagerNub, &score);
+
+					snprintf (step, sizeof (step),
+					          "panel: AppleDisplayManager probe answered %s, score %d",
+					          probed != nullptr ? "an instance" : "nothing", (int)score);
+					stallion_log_text (step);
+
+					if (probed == nullptr) {
+						made->detach (gManagerNub);
+						made->release ();
+					} else if (!made->start (gManagerNub)) {
+						stallion_log_text ("panel: AppleDisplayManager would not start");
+						made->detach (gManagerNub);
+						made->release ();
+					} else {
+						made->registerService ();
+						stallion_log_text ("panel: AppleDisplayManager started and registered");
+					}
+				}
+			}
+
 			static bool askedAgain = false;
 
-			if (many != 0 && !askedAgain && gManagerNub != nullptr) {
+			if (false && many != 0 && !askedAgain && gManagerNub != nullptr) {
 				OSDictionary *wanted =
 					IOService::serviceMatching ("AppleDisplayManager");
 				OSIterator *existing = wanted != nullptr ?
