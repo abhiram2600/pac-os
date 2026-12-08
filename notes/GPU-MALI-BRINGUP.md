@@ -5571,3 +5571,38 @@ attach, or `a dispmgr nub stands below the platform` -- because this is the
 first time anything on this board has offered the compositor the one service it
 asks for, and which step fails matters more than that one did.
 
+
+## Being prelinked is not being loaded
+
+The `dispmgr` nub worked -- `mobile display: a dispmgr nub stands below the
+platform` -- and the compositor was told the same thing again:
+
+    match: WindowServer asked for one match for provider AppleDisplayManager name - -- NOT FOUND
+
+So the class is in the kernel, the provider it matches on is in the registry
+under the name its personality asks for, and IOKit still never made the match.
+Which means IOKit never *considered* it: a personality is only a candidate once
+its kext has been loaded and has handed the catalogue its personalities, and
+prelinking a kext does not load it.
+
+This driver has known that for a while and the knowledge was two hundred lines
+away from where it was needed. It loads five kexts by hand --
+`IOSurface`, `IOAVFamily`, `IOMobileGraphicsFamily`, `IOGPUFamily`,
+`IOGraphicsFamily` -- all of which are prelinked too, and all of which answer
+zero:
+
+    kext: com.apple.iokit.IOSurface load answered 0
+    kext: com.apple.iokit.IOAVFamily load answered 0
+    kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
+    kext: com.apple.iokit.IOGPUFamily load answered 0
+    kext: com.apple.iokit.IOGraphicsFamily load answered 0
+
+`com.apple.driver.AppleDisplayManager` was simply not in that list. It is now.
+
+Three boots on one question, and each one was a different necessary step rather
+than a wrong guess: the kext was not in the kernel; then the class had no
+provider to match; now the kext was never loaded. Worth stating plainly because
+the pattern will recur -- **to make an Apple service exist on this board, all
+three have to be true: prelinked, loaded, and given a provider its personality
+matches.** Checking all three at once is one boot instead of three.
+

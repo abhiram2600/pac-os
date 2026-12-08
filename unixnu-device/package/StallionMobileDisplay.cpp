@@ -6993,6 +6993,24 @@ stallion_mobile_display_publish (IOService *platform)
 		"com.apple.iokit.IOMobileGraphicsFamily",
 		"com.apple.iokit.IOGPUFamily",
 		"com.apple.iokit.IOGraphicsFamily",
+		/*
+		 * The one WindowServer asks for by name.
+		 *
+		 * Prelinking `com.apple.driver.AppleDisplayManager` put the
+		 * class in the kernel -- vtable, metaclass, `start`, and its
+		 * personality kept -- and publishing a `dispmgr`
+		 * AppleARMIODevice gave that personality the provider it
+		 * matches on. The nub stood below the platform and the
+		 * compositor was still told `NOT FOUND`, so IOKit never
+		 * considered the match at all.
+		 *
+		 * A personality is only a candidate once its kext is loaded and
+		 * has handed the catalogue its personalities. Being prelinked
+		 * is not being loaded: the five above are all prelinked too, and
+		 * all five are loaded here by hand for exactly this reason.
+		 * This was simply missing from the list.
+		 */
+		"com.apple.driver.AppleDisplayManager",
 	};
 	typedef int (*LoadKext) (const char *, bool, bool, int, int, void *);
 	typedef void *(*LookupKext) (const char *);
