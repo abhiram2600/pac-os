@@ -873,7 +873,7 @@ stallion_display_sample (void)
 						uint32_t wantShim = 0;
 
 						const bool askedForShim =
-							PE_parse_boot_argn ("shim", &wantShim, sizeof (wantShim)) &&
+							PE_parse_boot_argn ("fbshim", &wantShim, sizeof (wantShim)) &&
 							wantShim != 0;
 
 						if (!askedForShim) {
@@ -7498,6 +7498,28 @@ stallion_mobile_display_publish (IOService *platform)
 	 * AppleDisplayManager waits for by name.
 	 */
 	prepare (kIOAVDisplayConnectionManager);
+	/*
+	 * And the framebuffer shim, by address rather than by descriptor.
+	 *
+	 * `emit-class-addresses.py` refuses this class -- "slot 519 is not
+	 * signed like the others" -- so there is no `StallionClass` for it. It
+	 * does not matter: `prepare_at` takes the four things that actually
+	 * get written (the metaclass, its name, its parent, and the metaclass
+	 * object's own vtable) and none of them come from the instance vtable
+	 * the generator chokes on.
+	 *
+	 * This is the specific thing that was missing when allocating the shim
+	 * panicked three boots in a row inside its own constructor: the
+	 * metaclass object was never constructed, so the word at its start is
+	 * empty and every virtual call on it faults. From the symbol table of
+	 * the kernel this board builds:
+	 *
+	 *   __ZN23IOMobileFramebufferShim10gMetaClassE        0xfffffff00cb5f9b0
+	 *   __ZN23IOMobileFramebufferShim10superClassE        0xfffffff0081c1cc0
+	 *   __ZTVN23IOMobileFramebufferShim9MetaClassE        0xfffffff0081c2d78
+	 */
+	prepare_at (0xfffffff00cb5f9b0ULL, "IOMobileFramebufferShim",
+	            0xfffffff0081c1cc0ULL, 0xfffffff0081c2d78ULL);
 	/*
 	 * And the two element classes the mode is made of. Their kext's static
 	 * initialisers never ran either, so their metaclasses hold nothing, and

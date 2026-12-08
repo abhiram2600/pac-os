@@ -6416,3 +6416,39 @@ takes a `StallionClass` and there is none for the shim. Making the generator
 handle that slot, or filling the descriptor by hand from the symbol table, is
 the work that unblocks it.
 
+
+## Construct the shim's metaclass first, which is what was missing
+
+The gated boot was clean -- zero panics, the full 330 seconds, the manager
+found by WindowServer, `the framebuffer shim is left alone` -- so the DCP kext
+can stay and the only harmful part was the allocation.
+
+And the generator refusing the shim turns out not to be a blocker at all.
+`prepare()` takes a `StallionClass`, but it is a thin wrapper: the real work is
+in **`prepare_at (where, name, superClass, metaVtable)`**, which takes the four
+things that actually get written and **none of them come from the instance
+vtable** the generator chokes on. Its own comment names the exact failure the
+shim showed:
+
+> These objects were never constructed, so the word at their start is empty,
+> and every virtual call on one faults -- which is why reading a class's name
+> worked (that is a plain load) while handing one to a dictionary did not.
+
+That is precisely a data abort inside the class's own constructor with none of
+our step lines printed. So the shim's metaclass is now constructed before
+anything tries to allocate from it, with the three addresses taken from the
+symbol table of the kernel this board builds:
+
+    __ZN23IOMobileFramebufferShim10gMetaClassE   0xfffffff00cb5f9b0
+    __ZN23IOMobileFramebufferShim10superClassE   0xfffffff0081c1cc0
+    __ZTVN23IOMobileFramebufferShim9MetaClassE   0xfffffff0081c2d78
+
+The build is re-enabled for this boot to measure it.
+
+**The boot argument is `fbshim=1`, not `shim=1`.** `kernel_args` already
+contains `apfs-boot-shim=1` and `libexec-boot-shim=1`, so `shim` as an argument
+name appears three times in the string and `PE_parse_boot_argn` could match the
+wrong token. Counting occurrences in `payload.json` is how that was caught
+before a boot was spent on it -- and it is worth doing for any new argument
+whose name is a substring of an existing one.
+
