@@ -98,26 +98,49 @@ program counter 0, nothing faults. Eight NOPs submitted (NOP really is a 64-bit
 zero). `regs_history` cannot see shared memory and `fwlog` has never produced a
 byte, so this part is blind.
 
-**Display: we are not building the display driver we have.**
-`~/Documents/pac/UniXNU/drivers/GopFramebuffer/NativeLegacyDisplay.cpp` is a
-full `IOMobileFramebufferLegacy` subclass, verified on `sheng`, that
-synthesises an EDID, sets `IOMFBUUID`, `IOMFBNumLayers`, `DisplayAttributes`,
-`TimingElements` and the rest, and attaches an **`IODisplay` child**. Ours sets
-`DisplayWidth`/`DisplayHeight` only, and every boot logs `IODisplayConnect is
-not in the registry`. WindowServer drives a display, not a framebuffer.
-`board.toml` lists `GopFramebuffer` in `include` but the build never compiles
-it -- no archive, no symbol, not named in the build log, `drivers/` not linked
-into the tree. **Finding what selects kernel components and getting it built is
-the live task.**
+**Display: the blocker is the accelerator, not the framebuffer.** Measured in
+one six-minute boot, and it supersedes everything written here before about
+`IODisplay` and EDID. WindowServer **never opens the framebuffer** -- one open
+in the whole boot, by the diagnostics loader. It fails earlier:
 
-**Also measured: the panel shows the boot log, not macOS.** Measured, not inferred:
-239 framebuffer samples across an hour, all identical; every swap counter zero;
-WindowServer alive and stable on pid 111 but opens no display. It fails at
-creating a Metal device (`plugin: super gave nothing`), so the GPU is a
-prerequisite rather than an optimisation. ForSheng's `EXC_ARM_DA_ALIGN` is **not** our bug: patch 0033 arms a
-first-exception trap via `wsstop=WindowServer`, and across 330 seconds
-WindowServer took no exception at all. It starts once at one pid and never
-dies. Patch 0032 (write-combine) stays as a correctness fix but changed
+    plugin: initWithAcceleratorPort:options: entered
+    plugin: principal asked to conform to MTLDeviceSPI
+    renderer: a client opens it, type 5
+    renderer: method 2, 0 scalars in, 0 bytes in, 0 scalars out
+    renderer: the client closed
+    plugin: super gave nothing
+
+Apple's Metal device construction asks our accelerator one question, closes the
+connection and returns nil. No device means it never looks for a display, so no
+framebuffer property can matter yet. **Do not spend boots on display
+properties until `super` returns a device.**
+
+Why it gave up was ours: `externalMethod` returned `kIOReturnUnsupported` for
+every selector. It now succeeds with zeroed scalars and a zeroed structure
+output, and logs the full argument shape both directions, so the *sequence* of
+questions becomes visible. That sequence is the specification nobody wrote down
+for us; follow it selector by selector.
+
+Two corrections to older entries here. `no-accel=1` not painting the panel
+eliminated the accelerator's *absence*, not its hollowness -- with no
+accelerator there is no device either. And `prepare()` is not what makes a name
+allocatable; `enrol()` is, which inserts name and metaclass into libkern's
+`sAllClassesDict`. `build()` does run the class's real constructor, but it
+stubs pure-virtual slots to answer zero, so handing an abstract class like
+`IODisplay` to IOKit aborts inside the kext when it dereferences one of those
+zeros.
+
+The shared `NativeLegacyDisplay.cpp` is still worth building eventually (it is
+a verified `IOMobileFramebufferLegacy` subclass with EDID, `IOMFBUUID`,
+`IOMFBNumLayers` and the full property set), but it is not on the critical path
+now.
+
+**Also measured: the panel shows the boot log, not macOS.** Measured, not
+inferred: every framebuffer sample identical, every swap counter zero,
+WindowServer alive and stable on one pid. ForSheng's `EXC_ARM_DA_ALIGN` is
+**not** our bug: patch 0033 arms a first-exception trap via
+`wsstop=WindowServer`, and WindowServer took no exception at all in 330
+seconds. Patch 0032 (write-combine) stays as a correctness fix but changed
 nothing.
 
 ## How this project goes wrong
