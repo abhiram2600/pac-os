@@ -6886,6 +6886,40 @@ stallion_mali_try_mcu (void)
 						stallion_log_text (row);
 					}
 
+					/*
+					 * What the firmware was actually handed, and whether
+					 * it can reach it.
+					 *
+					 * Every field in the submission path now matches the
+					 * reference and `extract` has never moved, so the
+					 * next thing to doubt is not another field but
+					 * whether the values the firmware reads are the ones
+					 * this driver believes it wrote, and whether the
+					 * addresses in them are mapped in the address space
+					 * the group runs under.
+					 *
+					 * Nothing here changes behaviour. The stream's input
+					 * page is read back as the firmware would read it,
+					 * and the three addresses in it are walked through
+					 * the page tables -- which has been done for the
+					 * firmware's own regions since the day they were
+					 * mapped, and never once for the ring.
+					 */
+					char seen[220];
+
+					snprintf (seen, sizeof (seen),
+					          "gpu: the stream holds base %08x%08x size %#x "
+					          "input %08x%08x output %08x%08x config %#x req %#x",
+					          stream[0x14 / 4], stream[0x10 / 4], stream[0x18 / 4],
+					          stream[0x34 / 4], stream[0x30 / 4],
+					          stream[0x3c / 4], stream[0x38 / 4],
+					          stream[0x04 / 4], stream[0]);
+					stallion_log_text (seen);
+
+					stallion_mali_walk (ringAt);
+					stallion_mali_walk (insertAt);
+					stallion_mali_walk (extractAt);
+
 					snprintf (group, sizeof (group),
 					          "gpu: eight nops: insert 0x40, extract %#x after %u us, "
 					          "program counter %#x, fault %#x fatal %#x -- %s",

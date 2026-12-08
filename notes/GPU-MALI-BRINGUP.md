@@ -6600,3 +6600,41 @@ coprocessor, not by the shader cores -- so `extract` is the only measurement
 that matters, and it has never advanced under either configuration. Bind
 latency is not the measurement.
 
+
+## The faithful CS_REQ is acknowledged in 20 us, and the ring still does not run
+
+    gpu: the queue asked for state 1, answered 1 after 20 us, extract 0
+    gpu: eight nops: insert 0x40, extract 0 after 500000 us, program counter 0,
+         fault 0 fatal 0 -- it did not run them
+
+Worth noting against the record: the aggregated `CS_REQ` with all three idle
+notifications acknowledged **in twenty microseconds**, not the five hundred
+milliseconds that caused it to be reverted the first time. So the slow bind was
+almost certainly the state-toggle bug -- a stream asked to STOP and then to
+START -- and not the idle bits at all. The revert cost several boots chasing the
+wrong field.
+
+The submission path now matches the reference in every field that has been
+compared: global configuration five bits of six, group endpoints and allow
+masks complete, `CS_BASE`, `CS_SIZE`, `CS_USER_INPUT`, `CS_USER_OUTPUT`,
+`CS_CONFIG`, `CS_ACK_IRQ_MASK`, the aggregated `CS_REQ`, and the two-level
+doorbell. And `extract` has never moved.
+
+So stop doubting fields. The two things never checked are whether the firmware
+reads back the values this driver believes it wrote, and whether the addresses
+in them are mapped in the address space the group runs under. **The page tables
+have been walked for the firmware's own regions since the day they were mapped
+and never once for the ring.**
+
+This boot adds, with no change in behaviour:
+
+- the stream's input page read back as the firmware reads it -- base, size,
+  user input, user output, config and the live `CS_REQ`;
+- `stallion_mali_walk` over the ring, the insert page and the extract page.
+
+If a walk comes back without a leaf, the whole class of "the firmware cannot
+see its ring" is confirmed and the fault count being zero is explained --
+nothing faults because nothing is fetched. If every walk resolves and every
+field reads back correctly, then the firmware is being handed a correct queue
+and declining to run it, which is a different and much narrower problem.
+
