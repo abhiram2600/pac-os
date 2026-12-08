@@ -5222,3 +5222,63 @@ obvious meaning. If zeros are not enough it will be because the event machine
 block carries a handle that has to be real, and that is a thing to build, not a
 thing to guess.
 
+
+## Metal makes a device, and our own probe ends the boot
+
+Answering selector 2 instead of refusing it worked, and the sequence was
+exactly what the dispatch table predicted:
+
+    plugin: initWithAcceleratorPort:options: entered
+    plugin: principal asked to conform to MTLDeviceSPI
+    renderer: a client opens it, type 5
+    renderer: method 2, in 0 scalars 0 bytes, out 0 scalars 536 bytes
+    renderer: method 0, in 0 scalars 0 bytes, out 0 scalars  64 bytes
+    renderer: method 5, in 0 scalars 0 bytes, out 0 scalars  32 bytes
+    plugin: super gave a device
+    plugin: principal asked to conform to MTLDevice
+    plugin: principal asked to conform to MTLDeviceSPI
+
+`s_get_event_machine`, then `s_get_config`, then `s_get_device_info` -- three
+selectors, the three the table says have fixed-size outputs and no inputs --
+and then **`super gave a device`**, which has never happened on this board.
+Zeros were enough for all three. The device then answers `MTLDevice` as well as
+`MTLDeviceSPI`, so Metal is treating it as a real one.
+
+Then the boot ended at two minutes:
+
+    stallion: panic: watchdogd[155] exited -- exit reason namespace 2 subcode 0x6
+
+Namespace 2 is a signal and subcode 6 is `SIGABRT`, so watchdogd aborted, and a
+watchdogd that dies other than cleanly is a kernel panic by Apple's own policy.
+(The nested `Kernel data abort ... far 0xc` after it is the panic printer
+falling over inside the panic, not a second bug worth chasing.)
+
+**The abort is ours, and it is the probe rather than the compositor.**
+`shims/watchdogd.c` carries a passenger: it calls
+`MTLCreateSystemDefaultDevice` early, as root, and reports the answer by
+opening the accelerator with a type the kernel logs -- `0x50` for a device,
+`0x51` for nothing. Every boot until now took the `0x51` path, because
+`MTLCreateSystemDefaultDevice` returned `NULL` the moment `super` did, and the
+shim then exited cleanly. Now the device exists, Metal carries on using it, and
+somewhere past construction our zeros stop being a good enough answer and it
+aborts -- taking watchdogd, and the boot, with it. WindowServer was still
+starting; it never got its two minutes.
+
+So the probe was costing the thing it was built to measure. The shim's own
+comment had already settled the principle -- "a watchdogd that fails to start
+is a panic, and the question is not worth that" -- and the fix is to make that
+true now that the question can crash: the probe runs in a `fork`ed child. The
+child may abort as freely as it likes; the parent reports how it died and still
+returns zero.
+
+That also buys a third answer, which matters because the first two no longer
+cover the ground. A child that dies on a signal got *further* than one that
+returned nothing, so it has its own type:
+
+    0x53  Metal made a device and then died asking for more of it
+
+and since the child reports `0x50` before whatever kills it, the log carries
+both halves. If the next boot shows `0x50` followed by `0x53` and runs its full
+length, we will have Metal's own verdict on which of the three zeroed answers
+is insufficient, with the boot intact to watch WindowServer in.
+

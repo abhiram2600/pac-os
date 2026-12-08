@@ -27,8 +27,21 @@
 //   0x50  Metal returned a device
 //   0x51  Metal returned nothing
 //   0x52  the frameworks would not load at all
+//   0x53  Metal made a device and then died asking for more of it
+//
+// And the asking happens in a child, because the answer stopped being a
+// return value. Once the accelerator answered its first external method
+// instead of refusing it, `super` handed Metal a device, Metal went on using
+// it, and somewhere past construction it aborted -- which killed this program,
+// and a watchdogd that dies other than cleanly is a kernel panic by Apple's
+// own policy, so the boot ended at two minutes with WindowServer still
+// starting. The comment above already said the question is not worth a panic.
+// A child makes that true: it can abort as freely as it likes, the parent
+// reports how it died and still returns zero.
 #include <dlfcn.h>
+#include <signal.h>
 #include <stdio.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <IOKit/IOKitLib.h>
 
@@ -61,20 +74,53 @@ say(unsigned type)
  * that fails to start is a panic, and the question is not worth that.
  */
 static void
-ask_metal_for_a_device(void)
+ask_metal(void)
 {
 	void *metal = dlopen("/System/Library/Frameworks/Metal.framework/Metal", RTLD_LAZY);
 
 	if (metal == NULL) {
 		say(0x52);
-		return;
+		_exit(0);
 	}
 	void *(*create)(void) = (void *(*)(void))dlsym(metal, "MTLCreateSystemDefaultDevice");
 	if (create == NULL) {
 		say(0x52);
-		return;
+		_exit(0);
 	}
 	say(create() != NULL ? 0x50 : 0x51);
+	_exit(0);
+}
+
+static void
+ask_metal_for_a_device(void)
+{
+	const pid_t child = fork();
+
+	if (child == 0) {
+		ask_metal();
+		_exit(0);          /* not reached */
+	}
+	if (child < 0) {
+		/* No child to ask in, and asking here would risk the boot. */
+		return;
+	}
+
+	int how = 0;
+
+	if (waitpid(child, &how, 0) != child) {
+		return;
+	}
+
+	/*
+	 * A child that died on a signal got further than one that returned
+	 * nothing: it had a device in hand and Metal kept going. That is a
+	 * different answer from either of the two this program could give
+	 * before, so it gets its own type -- and the child has already
+	 * reported 0x50 before whatever killed it, so the log carries both.
+	 */
+	if (WIFSIGNALED(how)) {
+		say(0x53);
+	}
 }
 
 int
