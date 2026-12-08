@@ -5282,3 +5282,82 @@ both halves. If the next boot shows `0x50` followed by `0x53` and runs its full
 length, we will have Metal's own verdict on which of the three zeroed answers
 is insufficient, with the boot intact to watch WindowServer in.
 
+
+## Retraction: WindowServer has never touched either device
+
+Committed earlier today, in `claude.md: the display blocker is the accelerator,
+not the framebuffer`:
+
+> WindowServer never opens the framebuffer; it fails earlier, building a Metal
+> device over our accelerator, and gives up when the accelerator refuses its
+> first question.
+
+**The second half is wrong.** The first half is right and the conclusion drawn
+from it was not.
+
+Every property read on the accelerator in the whole boot, counted by the
+process that made it:
+
+    49  watchdogd read ...
+     6  kernel_task read ...
+
+`watchdogd` is *our own probe*. `shims/watchdogd.c` calls
+`MTLCreateSystemDefaultDevice` as a passenger, which is what loads the Metal
+plugin, which is what opens the accelerator and asks it selectors 2, 0 and 5.
+So every `plugin:` line in every log -- including `plugin: super gave nothing`,
+which this file has treated as WindowServer's verdict for days -- is the probe
+talking to itself. WindowServer is nowhere in it.
+
+So the measured position is narrower and stranger than what was written down.
+WindowServer **never opens the framebuffer and never opens the accelerator**.
+It starts once, keeps one pid, takes no exception in 330 seconds, and touches
+neither device. It is not failing at Metal; it is not getting as far as asking
+for anything.
+
+And `-disable_ws_acceleration` is in the boot arguments, twice, which is
+consistent with it: the compositor was told not to use acceleration, so it has
+no reason to open an accelerator at all. That argument makes the accelerator a
+poor candidate for the thing blocking it.
+
+Which means the display-properties work was not the wrong tree after all. The
+instruction added to `CLAUDE.md` this morning -- "do not spend boots on display
+properties until `super` returns a device" -- was derived from the bad reading
+and is withdrawn. The framebuffer side is back to being the open question, and
+`NativeLegacyDisplay.cpp` on the Snapdragon port, which publishes
+`NativeDisplayEDID`, `IODisplayEDID`, `IOMFBNumLayers`, `IOMFBUUID` and an
+attached display child, is again the most informed guess available about what a
+compositor looks for before it opens anything.
+
+This is the third time in this file that an instrument has been read as
+measuring the compositor when it was measuring us. The lesson that keeps not
+being learned: **log the process name next to the observation, and read it.**
+The `renderer: <name> read <property>` line has carried that name all along,
+and nobody looked at it until the counts were tallied.
+
+The accelerator work is not wasted -- the Metal device does now construct,
+which it never did, and `s_get_device_info`'s real shape is known (below). It
+is just not what is holding the panel.
+
+## What s_get_device_info actually returns
+
+Read out of Apple's own handler with `scripts/disas.py`, because the 32 bytes
+it demands have to be filled with something and zeros are a null pointer:
+
+    ldr  x20, [x2, #0x58]        ; arguments->structureOutput
+    ldr  x8,  [x0, #0xe8]
+    str  x8,  [x20]              ; [0x00] a value held on the user client
+    ...  IOGPU::createGlobalCommPageClientMapping(task)
+    blraa (vtable + 0x138)
+    str  x0,  [x20, #8]          ; [0x08] the comm page, mapped into the client
+    blraa (vtable + 0x148)
+    str  w0,  [x20, #0x18]       ; [0x18] that mapping's length
+    ...  IOGPUClientSharedMachine::getClientSharedAddressForId(0, &out)
+    str  x8,  [x20, #0x10]       ; [0x10] the client shared address
+
+So device info is a pair of real shared-memory addresses in the calling task,
+with a length -- the global comm page and the client shared machine. A Metal
+device built on zeros there holds two null pointers, and the abort past
+construction is very likely the first dereference of one. Filling them honestly
+means implementing IOGPU's shared-memory contract, which is the scale of work
+the plan files under Metal compositing rather than something to bolt on.
+
