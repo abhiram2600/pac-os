@@ -3143,3 +3143,38 @@ do with displays.
 The next boot asks the object directly: what it calls itself, and whether it
 will cast to each of the four names. Two log lines, and they separate "the
 runtime does not know this name" from "this object is not that class".
+
+## Retraction: the registry count was taken before the service was registered
+
+The previous section is wrong and should be read only as a record of the
+mistake. The object was asked directly and answered plainly:
+
+    mobile display: this object calls itself IOMobileFramebufferLegacy and casts:
+                    IOMobileFramebuffer yes, legacy yes, IOFramebuffer no, IOService yes
+
+So the class is right, the metaclass repair is sound, and `metaCast` resolves
+both names. The name-registration theory is dead.
+
+**And the three zeros meant nothing.** The log's own ordering gives it away:
+the counts print at lines 456-458 and the cast report at 462, and the count
+block had been placed in the power and hotplug code -- which runs inside
+`start()`, *before* `registerService()` is reached. The registry was counted
+before the service was registered. Zero was guaranteed.
+
+That is the third time in this project an instrument has been wrong rather than
+the hardware, and the second time today. The sticky MMU status register, the
+read past the end of the Q-channels, and now a count taken before the thing it
+counts. The lesson that keeps not being learned: **before believing a
+measurement, check where in the sequence it runs.** A number that can only come
+out one way is not evidence.
+
+What stands after the retraction:
+
+- the display object is the correct class and casts correctly -- not in doubt
+- the compositor never opens it, never submits a swap, and the panel is never
+  painted -- all directly measured and still unexplained
+- whether the service is discoverable **after** registration is still unknown,
+  because it has never actually been measured
+
+The count has been moved to sit immediately after `registerService`, next to
+the cast report, where it can answer.
