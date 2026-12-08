@@ -3442,3 +3442,40 @@ That is the second time today a prediction about this memory was stated as a
 reason and then falsified by the next boot. The honest version is that the
 attributes of a `withPhysicalAddress` mapping were never checked, only assumed,
 and the assumption was carried into a comment where it looked like knowledge.
+
+## The firmware is in low memory, and the compiler was fusing descriptor writes
+
+The copy worked. All seven regions are mapped from the reserved region and
+their contents verified:
+
+    gpu: 00000000-00010000  16 pages from 0xfb720000, file 0000131c-0000139c
+    gpu: 00800000-00820000  32 pages from 0xfb730000, file 000028b4-0001907c
+    gpu: the pages for 00000000 hold 02033000 00801fb5 00802079 00802079
+    gpu: the pages for 00800000 hold d00cf8df fbf0f002 47004800 00803909
+
+The vector table and the Thumb code are where they should be, at physical
+addresses that all fit in 32 bits, for the first time.
+
+Then another unaligned abort, and the registers named it:
+
+    panic: Unaligned kernel data abort at pc 0xfffffff00c2602f8
+      x1: 0x00000000fb7e4000  x9:  0xfffffff441629034  x10: 0xfffffff441629028
+      x11: 0xfffffff44162902c x12: 0xfffffff441629030
+
+**Four consecutive addresses, four bytes apart.** The mapper writes
+descriptors in a loop over consecutive slots, and the compiler is entitled to
+fuse two adjacent 64-bit stores into a single 128-bit `STP`. On Normal memory
+that is free speed; on Device memory it is an unaligned access. The table
+pointers were plain `uint64_t *`, so nothing forbade it.
+
+Writing each descriptor through a volatile pointer does forbid it: every
+descriptor becomes its own access, of a width Device memory accepts.
+
+This is the fourth self-inflicted abort in this sequence, and all four are the
+same lesson in different clothes: **a `withPhysicalAddress` mapping is Device
+memory, and Device memory is not "memory that happens to be uncached".** It
+refuses cache-line zeroing, it refuses wide copies, and it refuses whatever the
+optimiser invents. Every access to these two pools now goes through a routine
+that writes a fixed, aligned width -- `stallion_zero`, `stallion_copy`,
+`stallion_put_entry`, and the existing 32-bit halves for registers -- and
+nothing in the driver hands either pool to code that may choose its own.

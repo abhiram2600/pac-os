@@ -360,6 +360,28 @@ stallion_copy (void *to, const void *from, uint64_t bytes)
 	}
 }
 
+/*
+ * One descriptor written, and nothing merged with it.
+ *
+ * The mapper writes consecutive descriptors in a loop, and the compiler is
+ * entitled to fuse two adjacent 64-bit stores into one 128-bit STP. On Normal
+ * memory that is free speed. On Device memory it is an unaligned access and it
+ * panicked the boot -- the registers said so plainly, with x9 through x12
+ * holding four consecutive addresses four bytes apart:
+ *
+ *     panic: Unaligned kernel data abort at pc 0xfffffff00c2602f8
+ *       x1: 0x00000000fb7e4000  x9: 0xfffffff441629034  x10: 0xfffffff441629028
+ *
+ * The table pointers were plain `uint64_t *`, so nothing forbade the fusion.
+ * Writing through a volatile pointer does: each descriptor is then its own
+ * access, of a width Device memory accepts.
+ */
+static inline void
+stallion_put_entry (uint64_t *where, uint64_t value)
+{
+	*(volatile uint64_t *)where = value;
+}
+
 static bool
 stallion_low_region (void)
 {
@@ -3555,7 +3577,7 @@ stallion_table_below (uint64_t *table, unsigned slot)
 	if (below == nullptr) {
 		return nullptr;
 	}
-	table[slot] = physical | kEntryAccess | kTableEntry;
+	stallion_put_entry (&table[slot], physical | kEntryAccess | kTableEntry);
 	return below;
 }
 
@@ -3582,8 +3604,9 @@ stallion_mali_map (uint64_t where, uint64_t physical, uint64_t bytes, uint64_t f
 				return false;
 			}
 		}
-		table[(at >> 12) & (kMaliTableSlots - 1)] =
-			((physical + done) & 0x0000fffffffff000ULL) | flags | kEntryAccess | kAteBottom;
+		stallion_put_entry (&table[(at >> 12) & (kMaliTableSlots - 1)],
+		                    ((physical + done) & 0x0000fffffffff000ULL) |
+		                    flags | kEntryAccess | kAteBottom);
 	}
 	return true;
 }
