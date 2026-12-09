@@ -868,14 +868,34 @@ The loop body rules out the obvious causes: `match_display_to_shim` does
 string is absent from every boot, so the cast succeeds and the call happens.
 Inside, the first thing is `ldr w8, [x0, #0x430] ; cbz w8, out`.
 
-**STOPPING THE INFERENCE.** Three boots have been spent guessing which
-conditional fails, and twice the guess was wrong about which object was which.
-**In flight:** the driver logs the manager's own fields right before asking --
-`panel: the manager holds %u shims; [0] %p [1] %p [2] %p` (`+0x430` is the
-count the gate tests, `+0xb0` the array it walks). If the count is zero at that
-moment, every slot patched on the shim and connection is irrelevant because the
-loop never starts, and the earlier `fFbTotalCount=1` came from a different
-moment or instance.
+**ANSWERED IN ONE LINE: `panel: the manager holds 0 shims; [0] 0 [1] 0 [2] 0`**
+-- both "before the shim" and "after the shim". So
+`is_disp_matched_to_shim` returned at its first instruction
+(`ldr w8, [x0, #0x430] ; cbz w8, out`), `disp_matches_shim` was never called,
+and **every slot patched on the shim and connection was irrelevant** -- the
+name machinery, the `+0x1028` gate, the `+0x888` buffer: never asked, by either
+object, in any boot.
+
+The log pins it to the line:
+
+    1012  the framebuffer shim is registered
+    1013  the manager holds 0 shims
+    1029  AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
+
+**`registerService` does not deliver a matching notification -- it schedules
+one.** The manager learned of the shim 16 log lines after we asked it. The
+earlier ordering fix moved the call after `registerService` and stopped there,
+satisfied.
+
+**In flight:** the mapping is asked from the **watchdog** (4 s and 12 s ticks),
+where nothing races.
+
+**RULE (three wasted measurements, same shape): for anything IOKit *schedules*
+rather than performs, "after the call" is not "after the effect".** Read the
+state you depend on immediately before depending on it -- which is what the
+shim-count line now does and should have done from the first attempt.
+
+
 
 **THE METHOD THAT IS WORKING:** let Apple's own logging say what is missing,
 find the call site by its format string, take the slot and discriminator from
