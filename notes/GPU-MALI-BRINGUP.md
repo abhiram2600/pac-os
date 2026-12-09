@@ -11936,3 +11936,55 @@ the process group the moment the parent stopped waiting.
 
 Reported as `0x05` (could not fork) and `0x06` (child running, will ask in
 three minutes).
+
+## WindowServer's own words
+
+It worked. `log show` ran from the child and its output landed in the pstore
+log beside everything else:
+
+    (libsystem_info.dylib) Retrieve User by ID
+    [com.apple.libcoreservices:] _dirhelper_update_tmpdir: old=(null)
+    [com.apple.SkyLight:default] watchdog monitoring not yet enabled,
+        skipping watchdog early initialization
+    [com.apple.SkyLight:default] Server is starting up
+    [com.apple.defaults:User Defaults] All kCFPreferencesCurrentUser domains
+        in this process will be volatile, because homeDirPath starts with
+        /var/empty
+    [com.apple.xpc:connection] activating connection: name=com.apple.cfprefsd.daemon
+    [com.apple.coreanimation:WindowServer] Initializing CAWindowServer...
+    (IOMobileFramebuffer)  AppleDisplayManagerOpen:  success, return 0
+    (IOMobileFramebuffer) kern_DisplayCapabilitiesGet called
+    [com.apple.coreanimation:DisplayManager] Apple display manager
+        AED Enabled:NO DW Enabled:NO
+    [com.apple.xpc:connection] activating connection: name=com.apple.timesync.expositor
+
+This rewrites what WindowServer was understood to be doing. It is **not**
+stalled before display discovery out of confusion -- SkyLight starts,
+CoreAnimation initialises its `CAWindowServer`, and the two IOKit calls this
+project has been watching for weeks are CoreAnimation's own
+`AppleDisplayManagerOpen` and `kern_DisplayCapabilitiesGet`. Both **succeed**.
+It then reads our answer as `AED Enabled:NO DW Enabled:NO` and carries on to a
+timesync XPC connection.
+
+And then three minutes of silence: the capture ran at 03:27:23 with
+`--last 3m`, so the window covered 03:24:23 onwards, and WindowServer's last
+message in it is the timesync connection at 03:24:23.277.
+
+So the question is no longer "why does it not look at the display" -- it did
+look, through CoreAnimation, and got an answer. The question is what it does
+*after* `DisplayManager` and before anything appears, and the default log
+level does not show it. Three things change for the next boot:
+
+- `--info --debug` on the `log show`, because the compact default skips
+  exactly the level CoreAnimation and SkyLight use for their own progress
+  (`Df` lines above are debug and only appeared because they were promoted).
+- `--last 4m`, to take in the whole of WindowServer's startup rather than a
+  window that begins inside it.
+- `wdfeed=9` instead of `6`, so the board lives long enough for a verbose
+  capture to finish before the watchdog returns it to fastboot.
+
+Worth recording as fact rather than inference: `AED Enabled:NO` and
+`DW Enabled:NO` are what CoreAnimation reads from our capabilities answer, and
+neither is obviously wrong for a phone. `homeDirPath starts with /var/empty`
+is also worth keeping in view -- WindowServer is running with no usable home
+directory, which makes all of its preferences volatile.
