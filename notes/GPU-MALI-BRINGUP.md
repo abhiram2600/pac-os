@@ -7849,3 +7849,41 @@ write.** That is a real result about the instruction, independent of the doorbel
 problem, and it is what the next boot's `STORE_MULTIPLE` round is there to
 compare against once it actually gets a chance to run.
 
+
+## The doorbells are fine; the stream's idle notifications were never answered
+
+    gpu: SYNC_SET32:     extract 0x430 after 0 us,      doorbells 1/1 0/0 in 10 us
+    gpu: STORE_MULTIPLE: extract 0x430 after 500000 us, doorbells 0/0 1/1 in 10 us
+
+**The lost-toggle theory is refuted.** Both pairs read matched -- the group's
+request equals its acknowledge, the global's equals its acknowledge, each within
+ten microseconds -- and the last submission still did not fetch. The firmware is
+acknowledging the bell and declining to look. Measuring the thing instead of
+reasoning about it cost one boot and removed a plausible wrong answer, which is
+the trade this project should always take.
+
+What fits better is a mistake this file has already made twice, in two other
+places. `CS_REQ` is written here with three **idle notifications** enabled --
+`IDLE_SYNC_WAIT` bit 8, `IDLE_EMPTY` bit 10, `IDLE_SHARED_SB_DEC` bit 12 --
+because the reference enables them. Every submission drains the ring, which is
+precisely what `IDLE_EMPTY` reports, and **nothing in this driver has ever
+answered it.** The firmware raises the notification in `CS_ACK` and waits for the
+host to match it in `CS_REQ`, exactly the discipline of `GLB_ACK_IDLE_EVENT` and
+`CSG_IRQ_REQ` -- both of which were also missing here, and both of which are now
+answered.
+
+It also fits the shape of the failure, which nothing else has: submissions
+succeed while unanswered notifications accumulate, and the stream stops once it
+is waiting on the host. Three worked, then four, then five, then six -- and the
+run lengthens because each boot adds another submission before the one that
+fails.
+
+So the three bits are mirrored from `CS_ACK` into `CS_REQ` after every round, and
+both values are printed with the result.
+
+**The rule, for the third time in this file: enabling a notification obliges the
+host to answer it.** The global idle event, the group's command-stream
+interrupt, and now the stream's idle bits -- three separate registers, the same
+oversight, each one found only after it had cost boots. Anything this driver
+enables in a request word needs its answer written at the same time, not later.
+

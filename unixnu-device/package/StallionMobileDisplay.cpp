@@ -7807,6 +7807,53 @@ stallion_mali_try_mcu (void)
 							}
 
 							/*
+							 * The stream's idle notifications answered,
+							 * which is the same mistake as the global one.
+							 *
+							 * The doorbells are **not** being lost: both
+							 * pairs now read matched -- `1/1 0/0` and
+							 * `0/0 1/1`, acknowledged in ten microseconds
+							 * -- and the last submission still did not
+							 * fetch. So the toggle theory is refuted and
+							 * the firmware is acknowledging the bell and
+							 * declining to look.
+							 *
+							 * `CS_REQ` is written here with three idle
+							 * notifications enabled -- `IDLE_SYNC_WAIT`
+							 * bit 8, `IDLE_EMPTY` bit 10,
+							 * `IDLE_SHARED_SB_DEC` bit 12 -- because the
+							 * reference enables them. Every submission
+							 * drains the ring, which is exactly what
+							 * `IDLE_EMPTY` reports, and **nothing here has
+							 * ever answered it.** The firmware mirrors the
+							 * notification into `CS_ACK` and waits for the
+							 * host to match it in `CS_REQ`, the same
+							 * request/acknowledge discipline as
+							 * `GLB_ACK_IDLE_EVENT` and `CSG_IRQ_REQ`, both
+							 * of which were missing here and both of which
+							 * are now answered.
+							 *
+							 * That fits the shape of the failure better
+							 * than anything else: submissions succeed
+							 * while unanswered notifications accumulate,
+							 * and the stream stops once it is waiting on
+							 * the host. Five in a row worked this boot;
+							 * the sixth did not.
+							 *
+							 * So mirror those three bits from `CS_ACK`
+							 * into `CS_REQ` after each round, and print
+							 * both so the state is visible rather than
+							 * assumed.
+							 */
+							const uint32_t idleBits = (1u << 8) | (1u << 10) | (1u << 12);
+							const uint32_t raisedIdle = replied[0] & idleBits;
+
+							if ((stream[0] & idleBits) != raisedIdle) {
+								stream[0] = (stream[0] & ~idleBits) | raisedIdle;
+								__asm__ volatile ("dsb sy" ::: "memory");
+							}
+
+							/*
 							 * The host's own cache clean before looking,
 							 * and the stream's blocked reason with it so a
 							 * wedge cannot be mistaken for a missing write
@@ -7822,13 +7869,14 @@ stallion_mali_try_mcu (void)
 							snprintf (wrote, sizeof (wrote),
 							          "gpu: %s: extract %#x after %u us, fault %#x, "
 							          "blocked %#x, doorbells %u/%u %u/%u in %u us, "
-							          "scratch %08x %08x -- %s",
+							          "idle req %#x ack %#x, scratch %08x %08x -- %s",
 							          kRounds[round].what,
 							          *(const volatile uint32_t *)extracts, spun * 10,
 							          replied[0x80 / 4], replied[0x60 / 4],
 							          asks[0x08 / 4] & 1u, answers[0x08 / 4] & 1u,
 							          doorbells[0x08 / 4] & 1u, rung[0x08 / 4] & 1u,
 							          heard * 10,
+							          stream[0] & idleBits, replied[0] & idleBits,
 							          ((const volatile uint32_t *)scratch)[0],
 							          ((const volatile uint32_t *)scratch)[2],
 							          ((const volatile uint32_t *)scratch)[0] == 0xc0ffee11u ||
