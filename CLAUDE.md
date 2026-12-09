@@ -676,11 +676,28 @@ first virtual slot, the real object inherits the connection as a **secondary
 base**, its vptr pointing into a larger derived table whose name need not
 mention "Connection".
 
-**NEXT (and it sidesteps finding that class): we supply the connection**, so
-give it a hand-made table of ~300 slots -- first 62 copied from
-`IOAVDisplayConnection`, the rest answering zero, and our own name-filling
-function at byte offset `0x888`. The manager calls exactly two slots on this
-object and both are known.
+**IN FLIGHT: done, both halves.**
+
+*A table wide enough:* the connection now carries a **300-slot** vtable -- the
+first 62 are `IOAVDisplayConnection`'s, authenticated and re-signed for their
+new location; the rest answer zero; ours sits at `0x888`. The object's vptr is
+re-signed with `kIOAVDisplayConnection.vptrBlend` (it is authenticated against
+the object's address and would otherwise fail its own `autda`).
+
+*A name copied, not guessed:* `stallion_connection_name(self, buffer, size)`
+asks the **manager** its own `+0x1c0` question and copies the answer into the
+8-byte buffer, so the compare matches whatever the string is. It logs both
+sides -- the first look at that string.
+
+**Neither discriminator is guessed:** they are the `movk` constants in
+`disp_matches_shim` itself -- **`0x7e4e`** for the manager's `+0x1c0` and
+**`0x9857`** for the connection's `+0x888`. Signing with anything else faults
+on the branch.
+
+**Look for:** `the manager wants the name "..."`;
+`get_disp_mapping answered 0, displays 1, paired 1`; and any sign of
+WindowServer doing something new, since a paired display is the first thing the
+manager could actually report to it.
 
 **Note: the hooks build log keeps only 35 lines**, and ten shadow warnings push
 the real error off the top -- a compile failure in `StallionMobileDisplay.cpp`
