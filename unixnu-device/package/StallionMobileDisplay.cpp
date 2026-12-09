@@ -3844,6 +3844,37 @@ stallion_capabilities_watch (void *manager, void *out)
 		return 0xe00002bc;      // kIOReturnNotReady, and say so rather than lie
 	}
 
+	/*
+	 * Logged on the way in as well as the way out.
+	 *
+	 * The pointer comparison refuted the two-instances theory outright:
+	 * the manager we patch and the manager the trampoline is called on are
+	 * the same address, `0xfffffff518046f00`. And the trampoline fires
+	 * exactly **once**, during `newUserClient`, with the cap set at six --
+	 * so slot 279 is genuinely called once.
+	 *
+	 * Yet WindowServer's selector 14 prints
+	 * `AED: display_capabilities_get starting`, and that line belongs to
+	 * `AppleDisplayManager::display_capabilities_get` -- a *manager*
+	 * method, which is what the user client's own
+	 * `display_capabilities_get` tail-calls through `+0x8b8`. Both facts
+	 * cannot be true of the same slot, so one of the readings is wrong and
+	 * no amount of further staring will say which.
+	 *
+	 * An entry line settles the half that is cheap to settle: whether our
+	 * trampoline is entered at all for the second call. If "entering"
+	 * appears without "answered", the call is entered and does not return;
+	 * if neither appears, the slot is not in that path and `+0x8b8` is not
+	 * slot 279's offset after all.
+	 */
+	if (said < 6) {
+		char line[160];
+
+		snprintf (line, sizeof (line), "panel: capabilities entering, call %u",
+		          said + 1);
+		stallion_log_text (line);
+	}
+
 	const uint32_t answered = gRealCapabilities (manager, out);
 
 	if (said < 6) {

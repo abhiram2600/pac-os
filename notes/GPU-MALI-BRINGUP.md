@@ -11203,3 +11203,42 @@ patch it, and the `manager` argument the trampoline receives. Two pointers, one
 comparison, no further inference required -- and if they differ, then the whole
 display-manager side of this work has been aimed at an object WindowServer
 never talks to.
+
+## One manager, one call, and two readings that cannot both be right
+
+The pointer comparison refuted the two-instances theory outright:
+
+    panel: the display manager at 0xfffffff518046f00 now offers a name from slot 56
+           and a watched slot 279
+    panel: capabilities asked by WindowServer on 0xfffffff518046f00 -- answered 0,
+           reply 00000001
+
+**The same address.** There is one `AppleDisplayManager`, our patches are on
+the object WindowServer's user client uses, and the guess that the whole
+display-manager side of this work had been aimed at the wrong object was wrong.
+Worth saying plainly, because that guess was stated strongly.
+
+What remains is a genuine contradiction rather than a gap:
+
+- The trampoline on slot 279 fires **exactly once**, during `newUserClient`,
+  with the cap set at six -- so slot 279 is called once and only once.
+- WindowServer's selector 14 prints `AED: display_capabilities_get starting`,
+  and that line belongs to **`AppleDisplayManager::display_capabilities_get`**
+  at `0xfffffff009123224` -- a *manager* method, which is exactly what the user
+  client's own `display_capabilities_get` tail-calls through `+0x8b8`.
+
+Both cannot be true of the same slot. Either `+0x8b8` is not the slot our
+trampoline occupies -- which would mean the vptr-relative arithmetic used
+everywhere in this file is off for this case -- or the trampoline is entered
+for the second call and does not come back, which would hide its exit line.
+
+An entry line distinguishes them, and nothing else does:
+
+- `entering` without `answered` -> the call is entered and never returns.
+- neither -> slot 279 is not in that path, and `+0x8b8` is not its offset.
+- both, twice -> the earlier log simply missed it and the chain works.
+
+That is three distinguishable outcomes from one line of code, which is a better
+position than the four previous attempts to reason it out from the
+disassembly. The habit worth keeping from this stretch: when two careful
+readings disagree, stop reading and make the code say which.
