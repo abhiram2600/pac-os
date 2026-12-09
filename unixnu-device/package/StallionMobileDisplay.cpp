@@ -7669,7 +7669,7 @@ stallion_mali_try_mcu (void)
 					 * a tail sanity check.
 					 */
 					{
-						const uint64_t kSteps[13] = {
+						const uint64_t kSteps[16] = {
 							0x2200000000000001ULL,                 /* REQ_RESOURCE [COMPUTE] */
 							0x1c00000100000000ULL,                 /* opcode 28, as captured */
 							0x023e000000000000ULL,                 /* MOVE32 r0x3e, 0 */
@@ -7700,18 +7700,55 @@ stallion_mali_try_mcu (void)
 							 */
 							(36ULL << 56) | 0x33ULL,
 							0ULL,                                  /* NOP */
+							/*
+							 * And then the question that matters more
+							 * than any store: **does this hardware
+							 * execute these instructions at all?**
+							 *
+							 * Thirteen rounds retired in twenty
+							 * microseconds each and `CS_STATUS_CMD_PTR`
+							 * read zero in every one of them. `extract`
+							 * advancing proves the ring was *consumed*;
+							 * it does not prove a command-stream
+							 * processor ran anything. A firmware that
+							 * drains a ring it cannot schedule looks
+							 * exactly like this.
+							 *
+							 * `SYNC_WAIT32` settles it. Opcode 39, with
+							 * the condition in bits 28-31 (`Greater` is
+							 * 1), the data register in 32-39 and the
+							 * address register in 40-47. Waiting for the
+							 * scratch word -- which is zero and which
+							 * nothing will ever write -- to become
+							 * *greater than one* is a condition that can
+							 * never be met.
+							 *
+							 * If the hardware executes, this round must
+							 * time out with `extract` stuck and
+							 * `CS_STATUS_BLOCKED_REASON` reading
+							 * `SYNC_WAIT 3`. If it comes back
+							 * "accepted", nothing in this queue has ever
+							 * executed and every result above is the
+							 * firmware emptying a ring.
+							 */
+							(kMove32 << 56) | (0x5cULL << 48) | 1ULL,
+							(39ULL << 56) | (0x50ULL << 40) |
+								(0x5cULL << 32) | (1ULL << 28),
+							0ULL,                                  /* NOP */
 						};
-						static const char *const kWhat[13] = {
+						static const char *const kWhat[16] = {
 							"REQ_RESOURCE [COMPUTE]", "opcode 28",
 							"MOVE32 r0x3e, 0", "MOVE32 r0x3f, 0",
 							"MOVE48 r0x50, scratch", "MOVE32 r0x54, 0xc0ffee11",
 							"SYNC_SET32", "MOVE48 r0x56, scratch+8",
 							"MOVE32 r0x5a, 0xfeedface", "STORE_MULTIPLE",
 							"a plain NOP", "FLUSH_CACHE2 L2+LSC",
-							"a NOP after the flush",
+							"a NOP after the flush", "MOVE32 r0x5c, 1",
+							"SYNC_WAIT32 scratch > 1, impossible",
+							"a NOP after the impossible wait",
 						};
 
-						for (unsigned step = 0; step < 13; step++) {
+						for (unsigned step = 0; step < 16; step++) {
 							const uint32_t at = 0x40u + step * 8u;
 							const uint32_t upto = at + 8u;
 

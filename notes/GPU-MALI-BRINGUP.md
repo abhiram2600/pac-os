@@ -8232,3 +8232,40 @@ now explained by a fourteen-word submission rather than by the instruction, and
 single-instruction submissions have since run eleven for eleven. So
 `FLUSH_CACHE2` with L2 and LSC both clean-and-invalidate (`(36 << 56) | 0x33`)
 goes in on its own, followed by a NOP, where it can cost one round at most.
+
+## Flushing the LSC changed nothing, so the question is now whether anything executes
+
+With `0x23304` at every host cache-clean site *and* a `FLUSH_CACHE2 L2+LSC`
+inside the stream, the scratch page is still zero. All thirteen steps retired:
+
+    step  9 STORE_MULTIPLE          extract 0x90 of 0x90 after 30 us -- accepted
+    step 10 a plain NOP             extract 0x98 of 0x98 after 40 us -- accepted
+    step 11 FLUSH_CACHE2 L2+LSC     extract 0xa0 of 0xa0 after 40 us -- accepted
+    step 12 a NOP after the flush   extract 0xa8 of 0xa8 after 20 us -- accepted
+    gpu: after the staircase and a cache clean, extract 0xa8, scratch 0 0 -- no write yet
+
+One thing worth keeping from that: `FLUSH_CACHE2` does **not** wedge the stream.
+It was dropped weeks ago for wedging, and that was the fourteen-word submission
+all along. The LSC fix is still right -- the old command genuinely never
+flushed the load-store cache -- it just was not the cause here.
+
+**So the assumption underneath all of this gets tested next.** Every one of
+thirteen rounds printed `cmd ptr 0`. `extract` advancing proves the ring was
+*consumed*; it does not prove a command-stream processor executed anything. A
+firmware draining a ring it cannot schedule onto hardware would look precisely
+like this -- instructions accepted in twenty microseconds, no faults, no state
+changes, no memory written, and `CS_STATUS_CMD_PTR` never once pointing at an
+instruction.
+
+`SYNC_WAIT32` answers it in one round. Opcode 39, condition in bits 28-31
+(`Greater` 1), data register in 32-39, address register in 40-47. Waiting for
+the scratch word -- zero, and nothing will ever write it -- to become greater
+than one is a condition that can never be satisfied.
+
+- If the hardware executes, that round **must** time out with `extract` stuck
+  and `CS_STATUS_BLOCKED_REASON` reading `SYNC_WAIT 3`.
+- If it comes back "accepted", nothing in this queue has ever executed, every
+  result above is the firmware emptying a ring, and the bring-up problem is
+  scheduling the group onto hardware rather than anything about instructions.
+
+Either answer redirects the work, which is what makes it worth a boot.
