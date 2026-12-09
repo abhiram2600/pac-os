@@ -7134,3 +7134,53 @@ implementing the event response made the firmware strictly *worse* served than
 leaving it disabled. Enabling a notification obliges the host to answer it, and
 this file now has two examples of the same mistake.
 
+
+## The firmware on this phone does not trace, and that is not our bug
+
+Three results, none of which needed a boot.
+
+**The idle event is answered and the stream still does not activate.**
+
+    gpu: the idle event was answered 1 times, GLB_ACK now 0x400070e, CS_ACTIVE 0
+
+Mirroring bit 26 works -- `req` now matches `ack` -- and changes nothing. Kept,
+because it is a duty the host owes.
+
+**Retraction: the tiler heap was never a gap.** `CS_TILER_HEAP_START`/`END`
+turned up in an enumeration across all of `kbase`'s `.c` files, and the only
+writes are in `kbase_csf_program_cs_oom_prepared_chunk` -- the tiler
+**out-of-memory** path, pointing both registers at a freshly prepared chunk.
+`program_cs` never touches them. So leaving them zero is exactly what the
+reference does, and the claim recorded two sections ago that "the reference
+always points them at a real chunked heap" was wrong. The lesson is narrow and
+worth keeping: **enumerate within the function that matters, not across the
+tree** -- the same enumeration technique that found five real defects also
+manufactured a false one when its scope was too wide.
+
+**And the observability question is closed.** `notes/mali-register-history.txt`
+has offsets printed as zero because of a formatting bug in the phone's own
+kernel build, which limits it -- but the phone's `debugfs` has more than that
+file. On the **working Android driver**, right now:
+
+    fw_trace_enable_mask   ffffffff
+    fw_trace_mode          0
+    fw_traces              0 bytes
+
+The vendor driver has every trace bit enabled, on firmware it boots
+successfully and runs a desktop on, and the trace buffer is **empty**. So this
+firmware build does not emit traces at all, and every line in this file
+reporting "the firmware's log is still empty" was reporting a property of the
+firmware rather than a defect in this driver. **`fwlog` is not achievable
+observability on this phone and should not be chased again.**
+
+That also retires the suggestion, made a few sections ago, that getting `fwlog`
+to produce a byte was the way out of the blind part of this problem. It is not.
+There is no way out through the firmware's own logging.
+
+Also from the capture, for what it is worth: **no write of `0x01110055`
+anywhere in the real driver's 714-access reset and firmware boot.** Android's
+kbase does not power the shader cores during bring-up, which makes this
+driver's bring-up `SHADER_PWRON` an addition rather than a restoration. It is
+kept because it demonstrably brings the cores ready and nothing regressed, but
+it is not what the vendor driver does at that point.
+
