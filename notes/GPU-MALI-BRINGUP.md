@@ -11856,3 +11856,30 @@ silence is not the manager's fault.
 
 This is the same mistake as the CoreGraphics count, caught one step earlier:
 a call returning success is not the same as a call returning an answer.
+
+### The mapping is not empty
+
+    open: watchdogd opens IOResources (type 68)    -- 0x44, four non-zero words
+
+Four non-zero 32-bit words in the 705 bytes selector 8 returns. So the cheap
+half of the question is settled and the damning answer did not come: the
+display manager is **not** telling userspace "no displays", and WindowServer's
+silence is not that.
+
+It does not say *what* the manager answered, and the connect-type channel
+`watchdogd` reports through cannot carry 705 bytes -- one small integer per
+report is the whole bandwidth. So the kernel prints it instead.
+`display_resources_mapping_get(ADMDisplayMappingGet *)` at
+`0xfffffff009120e8c` is the same handler selector 8 reaches; the driver calls
+it with a zeroed kilobyte and logs the return, the count and position of the
+non-zero words, the first eight words, and four words from wherever the
+content actually starts.
+
+The shape of the answer decides where to look next:
+
+- four non-zero words **among the first sixteen** -- the mapping is a short
+  header and the rest is genuinely empty, so the manager is describing a
+  display with no resources attached.
+- four non-zero words **further in** -- the header is empty and the content
+  sits somewhere a compositor may not read, which would be a layout problem
+  rather than a content problem.

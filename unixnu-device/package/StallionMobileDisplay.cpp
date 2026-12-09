@@ -3945,6 +3945,72 @@ stallion_mapping_thread (void *where, wait_result_t why)
 	stallion_ask_mapping ("eight seconds after the shim");
 
 	/*
+	 * And what the mapping actually contains, in full.
+	 *
+	 * `watchdogd` counted four non-zero 32-bit words in the 705 bytes
+	 * selector 8 returns, which settles the cheap half of the question --
+	 * the manager is not answering "no displays", so WindowServer's
+	 * silence is not that. It does not say *what* it answered, and the
+	 * connect-type channel `watchdogd` reports through cannot carry 705
+	 * bytes.
+	 *
+	 * The kernel can just print it. `display_resources_mapping_get
+	 * (ADMDisplayMappingGet *)` at `0xfffffff009120e8c` is the same
+	 * handler selector 8 reaches, called here with a zeroed kilobyte --
+	 * comfortably larger than the 705 bytes the dispatcher sizes it at --
+	 * and the first sixteen words logged as they are.
+	 *
+	 * Four non-zero words among the first sixteen would mean the mapping
+	 * is a short header and the rest is genuinely empty; four non-zero
+	 * words further in would mean the header is empty and the content is
+	 * somewhere a compositor may not look.
+	 */
+	if (manager != nullptr) {
+		typedef uint32_t (*MappingGet) (void *, void *);
+		MappingGet mapping_get = (MappingGet)ptrauth_sign_unauthenticated (
+			(const void *)(0xfffffff009120e8cULL + (uintptr_t)vm_kernel_slide),
+			ptrauth_key_asia, 0);
+		uint8_t answer[1024];
+		char line[240];
+
+		stallion_zero (answer, sizeof (answer));
+
+		const uint32_t said = mapping_get (manager, answer);
+		const uint32_t *const words = (const uint32_t *)answer;
+		unsigned filled = 0;
+		unsigned first = 0;
+
+		for (unsigned i = 0; i < 705 / 4; i++) {
+			if (words[i] != 0) {
+				if (filled == 0) {
+					first = i;
+				}
+				filled++;
+			}
+		}
+		snprintf (line, sizeof (line),
+		          "panel: the mapping answered %#x with %u non-zero words, "
+		          "the first at %u",
+		          said, filled, first);
+		stallion_log_text (line);
+
+		snprintf (line, sizeof (line),
+		          "panel: mapping [0..7] %08x %08x %08x %08x %08x %08x "
+		          "%08x %08x",
+		          words[0], words[1], words[2], words[3], words[4],
+		          words[5], words[6], words[7]);
+		stallion_log_text (line);
+
+		snprintf (line, sizeof (line),
+		          "panel: mapping [%u..] %08x %08x %08x %08x",
+		          first, words[first],
+		          first + 1 < 705 / 4 ? words[first + 1] : 0,
+		          first + 2 < 705 / 4 ? words[first + 2] : 0,
+		          first + 3 < 705 / 4 ? words[first + 3] : 0);
+		stallion_log_text (line);
+	}
+
+	/*
 	 * Ended by terminating this thread rather than returning: a
 	 * continuation started by `kernel_thread_start` has nowhere to return
 	 * to. `thread_terminate` takes the thread as an argument and
