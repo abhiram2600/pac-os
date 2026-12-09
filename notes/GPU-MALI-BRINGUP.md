@@ -8739,3 +8739,54 @@ surface. The display wall is untouched: `AppleDisplayManager` still waits on an
 
 But the GPU is no longer a black box. It runs programs we write, and we can see
 the result without a log.
+
+## Back to the display, with what the same boot already said
+
+The GPU side has its milestone, so the display side is where the goal is. This
+boot's log says more than any previous one, and none of it needed a new
+experiment:
+
+    kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
+    kext: com.apple.driver.AppleMobileDispT605X-DCP load answered 0
+    match: WindowServer asked for one match for provider AppleDisplayManager -- found
+    AppleDisplayManager: AppleDCPDPTXRemotePortUFP is not currently registered.
+    AppleDisplayManager newUserClient init. IOMFB drivers 0 Display Wall supported 1
+    AppleDisplayManager newUserClient: shim is null
+    who: at 345 s WindowServer is up and loginwindow is up
+    panel: at 330 s the pixels sum to 0x105c47196 (unchanged) ... swaps begun 0
+
+So, plainly:
+
+- **WindowServer and loginwindow are up and stay up**, for the whole six-minute
+  boot. This is further than the Snapdragon port reaches.
+- Both display kexts load (`answered 0`), the display manager matches, and
+  WindowServer finds it and opens a user client on it.
+- And then `IOMFB drivers 0`: the display manager has nothing it recognises as
+  a display, so WindowServer is handed none and `swaps begun 0` for the whole
+  boot. Our framebuffer is in the registry and never asked for a single swap.
+
+Two names come out of it. `shim is null` is the known wall. But
+**`AppleDCPDPTXRemotePortUFP is not currently registered`** is new, specific,
+and the display manager volunteered it -- a DisplayPort transmitter remote port,
+a service that cannot exist on this board.
+
+A lookup for it is a *class* match, and this file already has the mechanism for
+answering one: `enrol` puts a name against a metaclass in libkern's dictionary
+and a cast by name resolves through it -- which is exactly how
+`IOMobileFramebuffer` is answered by the legacy class's parent. So the name now
+points at `AppleARMIODevice`, and a second nub of that class stands below the
+platform under it, beside the `dispmgr` nub that got the display manager to
+match in the first place.
+
+Whether satisfying it moves anything past "shim is null" is the open question.
+It cost one name and one nub to ask, and the sampler already counts and prints
+everything needed to read the answer.
+
+Also worth recording from the same lines: the only symbol in the whole
+collection that mentions the shim is
+`AppleDisplayManager::disp_matches_shim(IOAVDisplayConnection const*,
+IOMobileFramebufferShim*)`. No kext in the collection *defines*
+`IOMobileFramebufferShim` -- and the vtable this driver uses for it sits at
+`0xfffffff00cb5f9b0`, far above the collection's `0xfffffff009...` kexts. So the
+shim's code arrives from a kext loaded off the filesystem at run time, not from
+the prelinked collection, which is why prelinking more roots never produced one.

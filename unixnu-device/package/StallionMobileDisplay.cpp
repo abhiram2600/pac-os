@@ -9007,6 +9007,36 @@ stallion_mobile_display_publish (IOService *platform)
 		{ kIOMobileFramebufferUserClient.metaclass + slide, "IOMobileFramebufferUserClient" },
 		{ kIOMFBSwapIORequest.metaclass + slide, "IOMFBSwapIORequest" },
 		/*
+		 * And the name Apple's display manager says it is missing.
+		 *
+		 * This boot's own words, from AppleDisplayManager itself:
+		 *
+		 *   AppleDisplayManager: AppleDCPDPTXRemotePortUFP is not
+		 *   currently registered.
+		 *   AppleDisplayManager newUserClient init. IOMFB drivers 0
+		 *   Display Wall supported 1
+		 *   AppleDisplayManager newUserClient: shim is null
+		 *
+		 * WindowServer is up, loginwindow is up, our framebuffer is in
+		 * the registry -- and `swaps begun 0` for the whole boot,
+		 * because the display manager has nothing it recognises as a
+		 * display to hand out.
+		 *
+		 * `AppleDCPDPTXRemotePortUFP` is a DisplayPort transmitter
+		 * remote port, a service that does not and cannot exist on this
+		 * board. But a lookup for it is a *class* match, and this list
+		 * is exactly the mechanism for that: `enrol` puts a name against
+		 * a metaclass in libkern's dictionary, and a cast by name then
+		 * resolves through it. Point the name at `AppleARMIODevice` and
+		 * a nub of that class answers a match for it -- the same way
+		 * `IOMobileFramebuffer` is answered by the legacy class's
+		 * parent two entries above.
+		 *
+		 * Whether satisfying it moves the display manager past "shim is
+		 * null" is the question; it costs one name and one nub to ask.
+		 */
+		{ kAppleARMIODevice.metaclass + slide, "AppleDCPDPTXRemotePortUFP" },
+		/*
 		 * And AppleDisplayManager, for the reason this list exists.
 		 *
 		 * Everything else about it is already true and measured: the
@@ -9186,6 +9216,32 @@ stallion_mobile_display_publish (IOService *platform)
 		} else {
 			manager->registerService ();
 			stallion_log_text ("mobile display: a dispmgr nub stands below the platform");
+
+			/*
+			 * And one standing in for the DisplayPort remote port
+			 * the display manager looks up by name.
+			 */
+			uint64_t *port_table = nullptr;
+			IOService *port = build (kAppleARMIODevice, &port_table);
+
+			if (port == nullptr) {
+				stallion_log_text ("mobile display: no dptx nub");
+			} else if (!port->init ((OSDictionary *)nullptr)) {
+				stallion_log_text ("mobile display: the dptx nub would not initialise");
+			} else {
+				port->setName ("AppleDCPDPTXRemotePortUFP");
+				port->setProperty ("name", "AppleDCPDPTXRemotePortUFP");
+				port->setProperty ("compatible", "dptx-remote-port");
+				port->setProperty ("device_type", "dptx-remote-port");
+
+				if (!port->attach (platform)) {
+					stallion_log_text ("mobile display: the dptx nub would not attach");
+				} else {
+					port->registerService ();
+					stallion_log_text ("mobile display: a dptx remote port nub "
+					                   "stands below the platform");
+				}
+			}
 
 			/*
 			 * And whether the catalogue has anything to offer it.
