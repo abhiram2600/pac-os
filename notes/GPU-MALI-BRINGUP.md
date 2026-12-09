@@ -10937,3 +10937,44 @@ This is the same approach that found the gate in the first place: when Apple's
 code goes quiet, put our own line on each side of the silence. It has been more
 productive than any amount of further disassembly, because it reports what
 actually executed rather than what should.
+
+## The hang is inside Apple's code, and the harness has outlived its usefulness
+
+The brackets worked. In the **zero-shim** run the connection's name slot *is*
+asked -- `panel: the connection was asked for its name` right after
+`match_display_to_shim starting` -- so our connection is reachable and its
+vtable patch is live. In the **one-shim** run neither new line appears:
+
+    AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
+    panel: the manager holds 1 shims; [0] 0xfffffff7bdb50000 [1] 0 [2] 0
+    AED: get_displays_and_mapping_set starting
+    panel: the display manager was given one connection
+    HDMI debounce: setting display to zero pipes
+    AED: match_display_to_shim starting
+    (nothing: not our gate at the shim's +0x1028, not the connection's name)
+
+So the block is **before** the shim's gate, inside Apple's code, between
+`getObject`, `safeMetaCast` and that call -- and the manager's lock is
+definitively not it, since `shim_service_match` printed its closing line one
+line earlier.
+
+**Which is the point to stop poking.** That call was always a harness, and an
+unnatural one: nothing in a working system has the kernel asking itself for a
+display mapping. `get_disp_mapping` and `get_displays_and_mapping_set` exist to
+serve a *user client*, and WindowServer is the thing that calls one -- it has
+already been seen calling `display_capabilities_get` through exactly that path.
+Calling them from a kernel thread with no user client, no reply port and no
+caller state is not a test of whether the display works; it is a test of
+whether Apple's code tolerates being called that way, and the answer is that it
+does not.
+
+Everything the pairing needs is now in place and verified individually: the
+connection source at `+0x4d8`, slot 272 answering with a connection, the
+connection's name at `+0x1c0` (proved reachable by its own log line), the two
+pipe counts, and the shim's gate at `+0x1028`. So the experiment worth running
+is the one that has never actually been run: leave it alone, gate the tracers
+on **WindowServer**, and see what WindowServer does with a display manager that
+finally has something to offer.
+
+The thread stays, because it is the only ordinary context this driver has for
+slow work, and now just reports the shim count eight seconds in.

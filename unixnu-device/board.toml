@@ -182,7 +182,7 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
                 # shim is now the one making the calls. A narrow gate also keeps the
                 # shared caps for the process that matters -- "all" spent all 300
                 # poke lines on early-boot daemons once already.
-                "watchmatch=watchdogd",
+                "watchmatch=WindowServer",
 #
 # How long the kernel keeps feeding the firmware's watchdog.
 #

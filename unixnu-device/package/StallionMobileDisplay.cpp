@@ -3491,10 +3491,44 @@ stallion_mapping_thread (void *where, wait_result_t why)
 	(void)where;
 	(void)why;
 
+	/*
+	 * The mapping is no longer asked for by us, and the reason is worth
+	 * keeping.
+	 *
+	 * Asked from a thread, with a shim actually in the manager's list, the
+	 * call **blocks for good**: it prints `AED: match_display_to_shim
+	 * starting` and stops, before even our gate at the shim's `+0x1028`
+	 * (which logs once and never did). The manager's lock is not it --
+	 * `service matched shim: 0, fFbTotalCount=1` prints at the end of
+	 * `shim_service_match`, one line before the ask. So the block is
+	 * inside Apple's code between `getObject`, `safeMetaCast` and that
+	 * gate, somewhere not visible from here.
+	 *
+	 * And the call was always a harness. Nothing in a working system has
+	 * the kernel asking itself for a display mapping: `get_disp_mapping`
+	 * and `get_displays_and_mapping_set` exist to serve a *user client*,
+	 * and WindowServer is the thing that calls one. Every piece the
+	 * pairing needs is now in place -- the connection source at `+0x4d8`,
+	 * slot 272, the names, the pipe counts, the shim's gate -- so the
+	 * useful experiment is no longer to poke it ourselves but to leave it
+	 * alone and watch what WindowServer does with it.
+	 *
+	 * The thread stays, because it is the only ordinary context this
+	 * driver has for anything slow, and reports the state it would have
+	 * asked in.
+	 */
 	IOSleep (8000);
-	stallion_ask_mapping ("from a thread");
-	IOSleep (20000);
-	stallion_ask_mapping ("later still");
+
+	IOService *const manager = gDisplayManager;
+
+	if (manager != nullptr) {
+		char line[200];
+
+		snprintf (line, sizeof (line),
+		          "panel: eight seconds in, the manager holds %u shims",
+		          *(const uint32_t *)((const uint8_t *)manager + 0x430));
+		stallion_log_text (line);
+	}
 
 	/*
 	 * Ended by terminating this thread rather than returning: a
