@@ -956,11 +956,25 @@ context Apple's code does not expect.
     Display Capabilities: Not available
     --- no IOAVDisplayCapabilities available ---
 
-The code is `cbz x20, no-capabilities`, where `x20` is the capabilities object
-the connection is asked for -- and `display_capabilities_get` is exactly what
-WindowServer just called. Find the slot that returns it the same way
-`getMonitorName` and the pipe counts were found: walk back from the format
-string to the virtual call that fed it.
+**FOUND AND ANSWERED (in flight):** the capabilities object comes from the
+connection's `+0x140` -- `ldr x9, [x16, #0x140] ; movk x17, #0x243a ; blraa`
+-- i.e. **slot 40, discriminator `0x243a`**, which is one of the pure slots our
+stub has been reporting as asked for since the pairing was first reached.
+
+**This is the one WindowServer asked for** (`display_capabilities_get`,
+selector 14 -- its only question to the manager), so it governs the answer it
+gets.
+
+No `IOAVDisplayCapabilities` symbol exists in the collection and the dump reads
+raw words (`[x20]`, `[x20+4]`, `[x20+8]`), so it is a **plain struct**, not an
+object with a vtable. A zeroed 256-byte block is answered, allocated once and
+kept (the caller does not own it; fields are read after return). **null is a
+refusal; zeroed fields are a display that claims nothing** -- different inputs,
+and only the second lets Apple proceed far enough to say what it wanted.
+
+Apple prints all three words, so the next log says what the fields are and what
+a real display would have put there -- the pattern this stretch runs on: answer
+badly, read what Apple says about the bad answer, let it specify the good one.
 
 Also noted: `HDMI debounce: setting display to zero pipes` -- something resets
 the pipe counts after we answer, so those slots may need to keep answering.
