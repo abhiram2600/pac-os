@@ -131,31 +131,27 @@ boot and every later all-NOP submission stopped too, with `CS_ACTIVE 1` and no
 fault, fatal or blocked reason. Earlier boots only looked like a sequencing
 problem because the program always sat last, so the NOPs ahead of it ran.
 
-Copying the vendor's ring head verbatim -- `REQ_RESOURCE [COMPUTE]`, an
-undocumented opcode 28 word `0x1c00000100000000`, `MOVE32 r0x3e, 0`,
-`MOVE32 r0x3f, 0`, real work from `0x40` -- did **not** help: same `extract 0`.
-And the stream says it never fetched a word rather than choking on one:
-`CS_STATUS_CMD_PTR 0`, `CS_STATUS_REQ_RESOURCE 0`, `CS_ACK 1`, nothing set
-anywhere. Also a confound to own: those boots changed two things at once, the
-ring head gaining content and the scratch page being mapped before the first
-submission instead of after.
+**Every instruction retires, including both stores.** The staircase -- one
+instruction per submission, eight bytes at a time -- ran eleven for eleven:
+`REQ_RESOURCE`, the captured opcode-28 word, both `MOVE32 r0x3e/r0x3f`, both
+`MOVE48`, both data `MOVE32`, `SYNC_SET32`, `STORE_MULTIPLE` and a NOP, each in
+twenty microseconds with no fault. So there is no instruction this hardware
+rejects, nothing wedges the stream, and the scratch mapping is innocent (the
+control NOPs ran after it). What is left of the old failures is narrow: a
+*single* submission of fourteen words with content at ring offset 0 gives
+`extract 0`, while the same words eight bytes at a time all retire.
 
-**The current experiment is a staircase**: ring head back to zero as a control,
-then one instruction per submission -- the four preamble words, then
-`MOVE48`/`MOVE32`/`SYNC_SET32`, then `MOVE48`/`MOVE32`/`STORE_MULTIPLE`, then a
-NOP -- each at the next eight bytes with its own doorbell and a 100 ms wait,
-each printing extract, cmd ptr, resource, fault, blocked reason and scratch.
-The first round that fails names the word. If the control NOPs run after the
-scratch mapping, the mapping is innocent.
+**The live suspect is the host's cache clean, which never flushed the LSC.**
+`GPU_COMMAND` is `opcode | (payload << 8)`; for FLUSH_CACHES (opcode 4) the
+payload is L2 in bits 0-3 (CLEAN_INVALIDATE 0x3), LSC in 4-7 (0x30) and Other
+in 8-11 (0x200). This driver sent `0x20304` -- L2 and Other, **LSC NONE** -- at
+all four of its clean sites, and the load-store cache is exactly where a
+command-stream store lands. Now `0x23304` everywhere. `FLUSH_CACHE2` is also
+back in the staircase as its own step, since the wedge that got it dropped is
+now explained by the fourteen-word submission instead.
 
-Closed by measurement: Both
-`SYNC_SET32` and `STORE_MULTIPLE` retire without faulting and without writing.
-the register-pair bug (`MOVE48 r0x50` writes
-`r0x50` *and* `r0x51`, so data in `r0x51`/`r0x53` clobbered the address's high
-half -- data registers now `r0x54` and `r0x5a`), and an unmapped address
-(walking `0x7200000` reaches a level-3 leaf `0x400000fb807457`, present, RW,
-NX). All the instruction encodings were re-checked against `v10.xml` field by field
-and are correct, so the encoding is not the remaining suspect.
+Retracted: `CSG_STATUS_EP_CURRENT 0` meant nothing -- the reference reads that
+register in one debugfs printer and never waits on it.
 
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
