@@ -435,11 +435,27 @@ two files (`bsd/kern/kern_exec.c`, `bsd/dev/arm/systemcalls.c`), same result.
 driver, not from XNU's exec or syscall paths.** The four IOKit tracers work
 because `IOUserClient.cpp` is not one of those paths.
 
-**In flight instead: the watchdog names every newly spawned process.** A pid is
-handed out once and upwards, so anything above the highest pid seen last tick
-was spawned in between; the watchdog scans that range each tick and prints
-`fresh: <name>(<pid>)`. A service refused and retried appears over and over. No
-XNU patch, no boot argument, cannot panic anything.
+**The watchdog now names every newly spawned process** (`fresh: <name>(<pid>)`)
+-- no XNU patch, no boot argument, cannot panic anything. First run, clean
+boot, ~200 processes over 24 lines. What relaunches: **`digest-service` eleven
+times**, `bluetoothd` seven, plus `distnoted`, `bind_unix_socket`, `bash`,
+`cupsd`. Eleven digest-service launches against nine constraint refusals is
+suggestive, but **neither is display-related, so the launch-constraint lead is
+probably a dead end** -- useful, since it was the last lead and can now be set
+aside.
+
+**The tracer was wrong and proved itself wrong:** `WindowServer` appeared in
+**no** `fresh:` line in a boot where `who:` reported it up from 135 s. A
+high-water mark scan skips a pid whose `proc_name` is still empty (mid-exec),
+and once a higher pid is named that low pid is never revisited -- so every
+process caught mid-exec at a tick boundary vanishes permanently. Without
+independent knowledge that WindowServer was running, this would have produced
+the confident false conclusion "WindowServer never spawns". Fixed with **one
+bit per pid** (256 bytes, exact).
+
+**RULE: a tracer that can only move forwards silently drops whatever was not
+ready when it passed.** Prefer "remember what has been reported" over
+"remember how far I got".
 
 A compositor waiting on a daemon that cannot launch explains every measurement
 so far without anything in the kernel being wrong. If nothing relevant is
