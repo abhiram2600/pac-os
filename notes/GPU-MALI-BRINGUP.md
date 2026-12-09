@@ -10418,3 +10418,40 @@ connection**, so its vtable can be whatever the caller needs: a table of three
 hundred-odd slots, the first sixty-two copied from `IOAVDisplayConnection`, the
 rest answering zero, and our own name-filling function placed at byte offset
 `0x888`. The manager calls exactly two slots on this object and both are known.
+
+## Answering the pairing's question by asking it of the manager
+
+Two pieces went in together.
+
+**A table wide enough for the slot being called.** The connection now carries a
+three-hundred-slot vtable: the first sixty-two are
+`IOAVDisplayConnection`'s own, authenticated and signed again for where they
+now sit; the rest answer zero, which is what `build` already does for a pure
+slot; and ours sits at `0x888`. Before this, the call read two hundred slots
+past the end of a `62 + 2` word allocation and branched to whatever was there,
+which it has been doing all along and only harmlessly by luck.
+
+**A name copied from the manager rather than guessed.**
+`stallion_connection_name(self, buffer, size)` asks the manager the same
+question the pairing asks -- its own slot `+0x1c0` -- and copies the answer
+into the eight-byte buffer, so the comparison matches whatever the string turns
+out to be. It logs both sides, which is the first look anyone has had at that
+string.
+
+Neither discriminator is a guess. They are written into the `movk` of each
+call site in `disp_matches_shim` -- `0x7e4e` for the manager's slot and
+`0x9857` for the connection's -- and signing with anything else faults on the
+branch rather than failing quietly. That is the same lesson the generated
+header already carries about slot diversity, applied to two call sites read
+straight out of the disassembly.
+
+The object's own vptr is re-signed for the new table with
+`kIOAVDisplayConnection.vptrBlend`, the same constant `build` uses, because the
+vptr is authenticated against the object's address and would otherwise fail its
+own `autda`.
+
+What to look for: `the manager wants the name "..."` naming the string,
+`get_disp_mapping answered 0, displays 1, paired 1` if the pairing takes, and
+-- the real prize -- any sign of WindowServer doing something it has never
+done, since a paired display is the first thing in this project that the
+display manager could actually report to it.

@@ -109,6 +109,8 @@ IOService *build_using (const struct StallionClass &which, uint64_t constructor,
  */
 extern OSObject *gConnection;
 uint32_t stallion_connection_mapping (void *self, OSArray *array);
+extern IOService *gDisplayManager;
+uint32_t stallion_connection_name (void *self, char *buffer, uint32_t size);
 #include "StallionMetaClasses.h"
 
 extern "C" {
@@ -870,6 +872,109 @@ stallion_display_sample (void)
 								ptrauth_blend_discriminator (
 									entry,
 									kIOAVDisplayConnectionManagerDiversity[slot]));
+
+							gDisplayManager = made;
+
+							/*
+							 * And a vtable for the connection big enough
+							 * to hold the slot the manager calls.
+							 *
+							 * `+0x888` is the 274th virtual slot, and
+							 * `IOAVDisplayConnection`'s own table has
+							 * sixty-two. There is no subclass of it in
+							 * the collection, and an object's vptr points
+							 * at the first virtual slot, so the real
+							 * object inherits the connection as a
+							 * *secondary* base and its vptr points into a
+							 * much larger derived table. Finding that
+							 * class is unnecessary: we supply the object,
+							 * so its table can be whatever the caller
+							 * reaches for.
+							 *
+							 * Three hundred slots. The first sixty-two
+							 * are the real class's, signed again for
+							 * where they now sit; the rest answer zero,
+							 * which is what `build` already does for a
+							 * pure slot; and ours goes at `0x888`.
+							 *
+							 * Without this the call read two hundred
+							 * slots past the end of a `62 + 2` word
+							 * allocation and branched to whatever was
+							 * there -- which it has been doing, harmless
+							 * only by luck.
+							 */
+							const unsigned kWide = 300;
+							const unsigned kNameSlot = 0x888 / 8;
+							uint64_t *wide = (uint64_t *)
+								IOMallocZeroData ((kWide + 2) * sizeof (uint64_t));
+							const uint64_t *family = (const uint64_t *)
+								(kIOAVDisplayConnection.vtable +
+								 (uintptr_t)vm_kernel_slide);
+
+							if (wide == nullptr) {
+								stallion_log_text ("panel: no wide table for the "
+								                   "connection");
+							} else {
+								wide[0] = family[0];
+								wide[1] = family[1];
+								for (unsigned slot = 0; slot < kWide; slot++) {
+									const bool real =
+										slot < kIOAVDisplayConnection.slots;
+									const uint16_t blend = real ?
+										kIOAVDisplayConnectionDiversity[slot] : 0;
+
+									if (real && blend != 0) {
+										wide[2 + slot] = (uint64_t)
+											ptrauth_auth_and_resign (
+												(const void *)family[2 + slot],
+												ptrauth_key_asia,
+												ptrauth_blend_discriminator (
+													&family[2 + slot], blend),
+												ptrauth_key_asia,
+												ptrauth_blend_discriminator (
+													&wide[2 + slot], blend));
+									} else if (real) {
+										wide[2 + slot] = family[2 + slot];
+									} else {
+										wide[2 + slot] = (uint64_t)
+											ptrauth_sign_unauthenticated (
+												ptrauth_strip (
+													(const void *)
+													kPureStubs.stubs[slot],
+													ptrauth_key_asia),
+												ptrauth_key_asia,
+												ptrauth_blend_discriminator (
+													&wide[2 + slot], 0));
+									}
+								}
+								/*
+								 * `0x9857` is the discriminator the call
+								 * site itself uses -- it is the `movk` in
+								 * `disp_matches_shim` -- so this is read
+								 * off the instruction rather than guessed.
+								 */
+								wide[2 + kNameSlot] = (uint64_t)
+									ptrauth_sign_unauthenticated (
+										ptrauth_strip (
+											(const void *)
+											&stallion_connection_name,
+											ptrauth_key_asia),
+										ptrauth_key_asia,
+										ptrauth_blend_discriminator (
+											&wide[2 + kNameSlot], 0x9857));
+
+								*(const void **)gConnection =
+									ptrauth_sign_unauthenticated (
+										(const void *)&wide[2],
+										ptrauth_key_asda,
+										ptrauth_blend_discriminator (
+											gConnection,
+											kIOAVDisplayConnection.vptrBlend));
+								__asm__ volatile ("dsb sy" ::: "memory");
+								stallion_log_text ("panel: the connection has a "
+								                   "300-slot table with our name "
+								                   "at 0x888");
+							}
 
 							*(void **)((uint8_t *)made + 0x4d8) = source;
 							__asm__ volatile ("dsb sy" ::: "memory");
@@ -3036,6 +3141,84 @@ build (const struct StallionClass &which, uint64_t **table)
  * operation with a different target.
  */
 OSObject *gConnection;
+
+/*
+ * The display manager instance, kept so the connection can ask it its own
+ * question.
+ */
+IOService *gDisplayManager;
+
+/*
+ * The name the pairing compares, copied from the manager rather than guessed.
+ *
+ * `AppleDisplayManager::disp_matches_shim` pairs a display with a shim by
+ * comparing two strings:
+ *
+ *   ldr x16, [x0] ... mov x17, #0x1c0 ... movk x16, #0x7e4e ... blraa
+ *       the manager's own slot 54 returns a C string; null or empty is a
+ *       refusal before anything else happens
+ *   str xzr, [sp] ; ldr x16, [x19] ... mov x17, #0x888
+ *       ... movk x16, #0x9857 ... blraa x8, x16     with (object, buf, 8)
+ *       the connection fills an eight-byte buffer
+ *   bl 0xfffffff009128564 ; cmp w0, #0 ; cset w0, eq
+ *       and they are compared
+ *
+ * Rather than guess what the manager will say, this asks it the same question
+ * and copies the answer, so the comparison matches whatever the string turns
+ * out to be. The two discriminators are not guesses either: they are written
+ * into the `movk` of each call site -- `0x7e4e` for the manager's slot and
+ * `0x9857` for ours -- and signing with anything else faults on the branch.
+ *
+ * It logs what it copied, which is the first look anyone has had at that
+ * string.
+ */
+uint32_t
+stallion_connection_name (void *self, char *buffer, uint32_t size)
+{
+	(void)self;
+
+	if (buffer == nullptr || size == 0) {
+		return 0;
+	}
+	buffer[0] = 0;
+
+	IOService *const manager = gDisplayManager;
+
+	if (manager == nullptr) {
+		return 0;
+	}
+
+	const uint64_t *const table = (const uint64_t *)ptrauth_auth_data (
+		*(void **)manager, ptrauth_key_asda,
+		ptrauth_blend_discriminator (manager, 0xcda1));
+	const void *const entry = (const void *)((const uint8_t *)table + 0x1c0);
+	typedef const char *(*Named) (void *);
+	Named named = (Named)ptrauth_auth_function (
+		*(const void **)entry, ptrauth_key_asia,
+		ptrauth_blend_discriminator (entry, 0x7e4e));
+	const char *const name = named (manager);
+
+	if (name == nullptr) {
+		stallion_log_text ("panel: the manager has no name to match");
+		return 0;
+	}
+
+	uint32_t at = 0;
+
+	while (at + 1 < size && name[at] != 0) {
+		buffer[at] = name[at];
+		at++;
+	}
+	buffer[at] = 0;
+
+	char line[160];
+
+	snprintf (line, sizeof (line),
+	          "panel: the manager wants the name \"%s\", and the connection "
+	          "now answers \"%s\"", name, buffer);
+	stallion_log_text (line);
+	return 0;
+}
 
 uint32_t
 stallion_connection_mapping (void *self, OSArray *array)
