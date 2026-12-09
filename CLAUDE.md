@@ -419,13 +419,27 @@ WindowServer's complete kernel conversation, all boot:
 anyway. The blocker is in userspace, above the IOKit boundary. Four patches
 were worth it to establish that rather than assume it.
 
-**Lead:** nine occurrences of
+**Lead, now instrumented:** nine occurrences of
 `_process_matches_constraint: error: Requirement not satisfied: Constraint not matched`
-through the boot, with **no process name**. That is a launch constraint refused
-repeatedly -- what a service failing to start over and over looks like -- and a
-compositor waiting on a daemon that cannot launch looks exactly like this: up,
-idle, asking the kernel for nothing. The next instrument has to supply the
-name.
+through the boot, with **no process name**. That message is AMFI's, and AMFI is
+a kext rather than ours to patch -- but every refusal it makes arrives in XNU
+as an exec returning an error, and at `bad_notrans` in `exec_activate_image`
+the image path is still in hand.
+
+**In flight: patch `0039-say-which-image-failed-to-exec`** prints
+`exec: <path> refused with <errno>`, capped at 64, deliberately *not* gated on
+a process name (the process we want is one we cannot name yet). The errno
+distinguishes a constraint refusal from a missing file, which matters on a
+board that shims much of the boot.
+
+A compositor waiting on a daemon that cannot launch explains every measurement
+so far without anything in the kernel being wrong. If nothing relevant is
+refused, that points instead at a service that launches and then fails quietly.
+
+**Standing habit:** verify a tracer's format string is in the booted kernel by
+**raw byte search** before trusting a silent log. `strings` refuses this
+Mach-O ("malformed object, unknown load command 12") and reports zero for
+everything.
 
 **Four tracers, all on `watchmatch=<name>`:** 0034 dictionaries, 0036 opens,
 0037 selectors + notification ports, 0038 interests.
