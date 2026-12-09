@@ -1026,15 +1026,31 @@ print either, and `cmp w2, #4 ; b.ne` -> printf -> return is the only other way
 out -- so the size check passed, the tail call to the manager's `+0x8b8` was
 made, and it did not land in our trampoline.
 
-**One explanation left to test: `[client + 0xd8]` is not the instance whose
-vtable we patched** -- either a second `AppleDisplayManager` or not a manager
-at all. Everything done to the manager was done to one object; the object the
-user client uses has never been identified.
+**REFUTED: there is ONE manager and our patches are on the right object.**
+Both pointers are `0xfffffff518046f00` -- the instance we patch and the one the
+trampoline is called on. The guess that this whole side of the work had been
+aimed at an object WindowServer never talks to was wrong, and was stated
+strongly.
 
-**In flight:** print both pointers -- the instance we patch, at patch time, and
-the `manager` argument the trampoline receives. If they differ, the whole
-display-manager side of this work has been aimed at an object WindowServer
-never talks to.
+**What remains is a contradiction, not a gap:**
+- the slot-279 trampoline fires **exactly once**, during `newUserClient`, with
+  the cap at six -- so it is called once only;
+- WindowServer's selector 14 prints `AED: display_capabilities_get starting`,
+  which belongs to **`AppleDisplayManager::display_capabilities_get`**
+  (`0xfffffff009123224`) -- the manager method the user client's own
+  `display_capabilities_get` tail-calls via `+0x8b8`.
+
+Both cannot be true of the same slot. Either `+0x8b8` is not the offset our
+trampoline occupies (which would mean the vptr-relative arithmetic used
+throughout this file is off here), or the trampoline is entered for the second
+call and never returns, hiding its exit line.
+
+**In flight: an entry line**, giving three distinguishable outcomes --
+`entering` without `answered` (entered, never returns); neither (slot 279 is
+not in that path); both twice (the chain works and the earlier log missed it).
+
+**Habit worth keeping: when two careful readings disagree, stop reading and
+make the code say which.**
 
 (Fifth build lost to definition order: `Capabilities`/`gRealCapabilities` used
 far above their definitions; both forward-declared now. The compile-record
