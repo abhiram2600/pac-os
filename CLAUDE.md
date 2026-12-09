@@ -572,12 +572,30 @@ nonsense. By argument shape and symbol order:
 
 **Selector 8 = `display_resources_mapping_get`, nothing in, 705 bytes out.**
 That call reaches `get_disp_mapping` -> our source at `+0x4d8` -> slot 272 ->
-the connection we built -> matched against the shim at `+0xb0`. So the shim
-should call `IOConnectCallStructMethod(conn, 8, NULL, 0, out, &705)`: if slot
-272 logs "the display manager was given one connection" and the call succeeds,
-everything built here works and only WindowServer's asking is missing. (Handler
-pointers are PAC-signed and don't resolve, so the selector numbers are inferred
-from shapes -- the first call confirms or refutes immediately.)
+the connection we built -> matched against the shim at `+0xb0`. (Handler
+pointers are PAC-signed and don't resolve, so selector numbers are inferred
+from argument shapes -- the call confirms or refutes immediately.)
+
+**IN FLIGHT: the shim makes that call.** `ask_for_a_display_mapping()` opens
+`AppleDisplayManager` and invokes selector 8 with a 1024-byte buffer for the
+705-byte reply (the dispatcher refuses a short buffer *before* the handler
+runs, which would look like the handler failing). Reports:
+
+    0x90 manager opened   0x91 would not open   0x92 none to open
+    0xa0 selector 8 succeeded                   0xb0+n failed, n = low nibble
+    0xc0 selector 3 (wall enumerate) succeeded too
+
+`watchmatch=watchdogd` -- where the calls now come from, and narrow enough that
+the shared caps belong to the right process.
+
+**How to read the result (written before the boot):**
+- slot 272 logs + selector 8 succeeds -> the whole chain works; only
+  WindowServer's asking is missing.
+- selector 8 fails -> the fault is in our half, now reachable in one call.
+- slot 272 silent but call succeeds -> the mapping path does not go through
+  `+0x4d8`, and the disassembled chain is wrong somewhere.
+- `0xb0+n` meaning bad argument -> selector 8 is not the mapping get, and the
+  inferred numbering is wrong.
 
 **RULE: a shared cap is only safe with a gate narrow enough that one process
 can reach it.** With `all`, every cap belongs to whoever boots first and the
