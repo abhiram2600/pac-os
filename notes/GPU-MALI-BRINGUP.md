@@ -8603,3 +8603,40 @@ question stops being "does it execute" and becomes which instructions build a
 presentation path -- and the display wall (`AppleDisplayManager` waiting on an
 `IOMobileFramebufferShim` that needs the DCP) is unchanged and still the other
 half of the problem.
+
+## Next: pixels drawn by the GPU into the live framebuffer
+
+The scratch page proved execution. This is the first thing that should be
+*visible on the phone*.
+
+Nothing new has to be discovered to try it: the framebuffer's physical address
+already arrives in `gVideo` and this driver already maps it for the console, so
+the GPU needs only the same pages in its own address space -- and, now that we
+know why, the address space flushed afterwards, or the mapping is invisible to
+it exactly as the ring was.
+
+The program is unrolled rather than looped, because `STORE_MULTIPLE` carries
+everything needed: a signed sixteen-bit **byte offset** in bits 0-15 and a
+sixteen-register mask in 16-31. Sixteen registers is sixty-four bytes per
+store, and offsets up to `32704` reach thirty-two kilobytes without touching
+the address register at all. So:
+
+    MOVE48 r0x50 = frame                      the framebuffer in the GPU's AS
+    MOVE32 r0x60..r0x6f = 0xffff00ff          sixteen registers of magenta
+    x8 blocks:
+      x512  STORE_MULTIPLE base r0x60, mask 0xffff, addr r0x50, offset n*64
+      ADD_IMMEDIATE64 r0x50 = r0x50 + 0x8000
+
+`ADD_IMMEDIATE64` is opcode 17 with the immediate in bits 0-31, the source
+register in 40-47 and the destination in 48-55.
+
+That is 4121 instructions, thirty-three kilobytes of the sixty-four kilobyte
+ring, placed at ring `0x200` so it cannot disturb the staircase above it. It
+paints 256 KB -- about sixty rows at four bytes a pixel and this panel's width:
+a magenta band across the top, chosen because it is unmistakable whichever way
+round the channel order turns out to be.
+
+The log line reports `extract`, the fault registers, and the first words of the
+framebuffer read back through the console's own mapping, so the result is
+evidence either way: if the console redraws over the band, the read-back still
+says whether the GPU's stores landed.

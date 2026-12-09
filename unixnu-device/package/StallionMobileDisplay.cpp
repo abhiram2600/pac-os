@@ -8048,6 +8048,135 @@ stallion_mali_try_mcu (void)
 						          ((const volatile uint32_t *)scratch)[2]);
 						stallion_log_text (all);
 
+						/*
+						 * And now pixels, drawn by the GPU into the
+						 * framebuffer the panel is already scanning out.
+						 *
+						 * The scratch page proved execution; this is the
+						 * first thing that should be *visible*. The
+						 * framebuffer's physical address is already known
+						 * -- the boot hands it over in `gVideo` and this
+						 * driver maps it for the console -- so the GPU
+						 * only needs the same pages in its own address
+						 * space, and the address space flushed afterwards
+						 * or it will not see them at all.
+						 *
+						 * The program is unrolled rather than looped,
+						 * because `STORE_MULTIPLE` carries a signed
+						 * sixteen-bit byte offset of its own (bits 0-15)
+						 * and a sixteen-register mask (16-31). Sixteen
+						 * registers is sixty-four bytes a store, and
+						 * offsets up to `32704` reach thirty-two
+						 * kilobytes without touching the address
+						 * register. Eight such blocks, with one
+						 * `ADD_IMMEDIATE64` advancing the address by
+						 * `0x8000` between them -- opcode 17, immediate
+						 * in bits 0-31, source register in 40-47,
+						 * destination in 48-55 -- paint two hundred and
+						 * fifty-six kilobytes. At four bytes a pixel and
+						 * this panel's width that is about sixty rows: a
+						 * band across the top, in magenta, which is
+						 * unmistakable whichever way round the channels
+						 * are.
+						 *
+						 * Four thousand one hundred and twenty-one
+						 * instructions is thirty-three kilobytes of a
+						 * sixty-four kilobyte ring, placed at `0x200` so
+						 * it cannot disturb anything above.
+						 */
+						const uint64_t frame = (uint64_t)gVideo.v_baseAddr & ~3ULL;
+						const uint64_t frameBytes = 0x40000ULL;
+						const uint64_t frameAt = 0x50000000ULL;
+
+						if (frame == 0) {
+							stallion_log_text ("gpu: no framebuffer to paint");
+						} else if (!stallion_mali_map (frameAt, frame, frameBytes,
+						                               sharedRW)) {
+							stallion_log_text ("gpu: the framebuffer would not map");
+						} else {
+							const uint64_t kAddImm64 = 17ULL;
+							const uint32_t kMagenta = 0xffff00ffu;
+							uint64_t *const paint = (uint64_t *)(ring + 0x200);
+							unsigned at = 0;
+
+							stallion_mali_as_flush (1);
+
+							stallion_put_entry (&paint[at++],
+							                    (kMove48 << 56) | (0x50ULL << 48) |
+							                    (frameAt & 0xffffffffffffULL));
+
+							for (unsigned reg = 0; reg < 16; reg++) {
+								stallion_put_entry (&paint[at++],
+								                    (kMove32 << 56) |
+								                    ((0x60ULL + reg) << 48) |
+								                    kMagenta);
+							}
+
+							for (unsigned block = 0; block < 8; block++) {
+								for (unsigned step = 0; step < 512; step++) {
+									stallion_put_entry (&paint[at++],
+									                    (kStoreMultiple << 56) |
+									                    (0x60ULL << 48) |
+									                    (0x50ULL << 40) |
+									                    (0xffffULL << 16) |
+									                    (uint64_t)(step * 64));
+								}
+								stallion_put_entry (&paint[at++],
+								                    (kAddImm64 << 56) |
+								                    (0x50ULL << 48) |
+								                    (0x50ULL << 40) | 0x8000ULL);
+							}
+							__asm__ volatile ("dsb sy" ::: "memory");
+
+							const uint32_t upto = 0x200u + at * 8u;
+
+							*(volatile uint32_t *)inserts = upto;
+							__asm__ volatile ("dsb sy" ::: "memory");
+
+							asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+							__asm__ volatile ("dsb sy" ::: "memory");
+							doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+							__asm__ volatile ("dsb sy" ::: "memory");
+							*(gMali + 0x80000 / 4) = 1;
+							*(gMali + 0x90000 / 4) = 1;
+
+							unsigned drawn = 0;
+
+							while (*(const volatile uint32_t *)extracts != upto &&
+							       drawn < 100000) {
+								IODelay (10);
+								drawn++;
+							}
+
+							*(gMali + 0x24 / 4) = 0x20000;
+							*(gMali + 0x30 / 4) = 0x23304;
+							(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
+							*(gMali + 0x24 / 4) = 0x20000;
+							__asm__ volatile ("dsb sy" ::: "memory");
+
+							const volatile uint32_t *const shown =
+								(const volatile uint32_t *)gScanout;
+							char painted[320];
+
+							snprintf (painted, sizeof (painted),
+							          "gpu: painted %u instructions to %#x: extract "
+							          "%#x of %#x after %u us, fault %#x, mmu %#x, "
+							          "AS1 fault %#x at %#llx, frame %#llx holds "
+							          "%08x %08x %08x -- %s",
+							          at, (unsigned)frameAt,
+							          *(const volatile uint32_t *)extracts, upto,
+							          drawn * 10, replied[0x80 / 4],
+							          *(gMali + 0x2000 / 4), *(gMali + 0x245c / 4),
+							          (unsigned long long)stallion_mali_read64 (0x2460),
+							          (unsigned long long)frame,
+							          shown == nullptr ? 0 : shown[0],
+							          shown == nullptr ? 0 : shown[1],
+							          shown == nullptr ? 0 : shown[16384],
+							          shown != nullptr && shown[0] == kMagenta ?
+							          "THE GPU DREW ON THE SCREEN" : "nothing drawn");
+							stallion_log_text (painted);
+						}
+
 						*(gMali + 0x24 / 4) = 0x20000;
 						*(gMali + 0x30 / 4) = 0x23304;
 						(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
