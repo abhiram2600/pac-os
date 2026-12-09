@@ -124,22 +124,27 @@ rebinding, so the stream survives its ring draining and a consumed ring can be
 refilled. `CS_STATUS_CMD_PTR` reads 0 throughout, which is correct -- it points
 at the *current* command and a drained stream has none; `extract` is the measure.
 
-**Open: no GPU store has landed yet, and there is a sequencing bug.** Both
+**Open: no GPU store has landed yet. There is no sequencing bug** -- that was
+retracted. Our program *wedges the stream*: six real instructions at ring
+offset 0, the slot that had run 128/128 times, gave `extract 0` for the whole
+boot and every later all-NOP submission stopped too, with `CS_ACTIVE 1` and no
+fault, fatal or blocked reason. Earlier boots only looked like a sequencing
+problem because the program always sat last, so the NOPs ahead of it ran.
+
+The ring head has a required shape, and the vendor capture gives it verbatim
+for all eight of its queues: `REQ_RESOURCE [COMPUTE]`, an undocumented opcode
+28 word `0x1c00000100000000`, `MOVE32 r0x3e, 0`, `MOVE32 r0x3f, 0`, nothing
+until `0x40`, real work from `0x40`. We had never emitted `REQ_RESOURCE`, and
+every dump reads `CS_STATUS_REQ_RESOURCE 0`. The ring head now copies it.
+
+Closed by measurement: Both
 `SYNC_SET32` and `STORE_MULTIPLE` retire without faulting and without writing.
-Two causes closed by measurement: the register-pair bug (`MOVE48 r0x50` writes
+the register-pair bug (`MOVE48 r0x50` writes
 `r0x50` *and* `r0x51`, so data in `r0x51`/`r0x53` clobbered the address's high
 half -- data registers now `r0x54` and `r0x5a`), and an unmapped address
 (walking `0x7200000` reaches a level-3 leaf `0x400000fb807457`, present, RW,
-NX). The rule that keeps holding over every boot:
-
-> every submission that is not the last one of the boot runs; every one that
-> is last does not.
-
-Consolidating both stores into one submission did not escape it -- it just
-became the last one. So the program now rides the **first** submission, at ring
-offset 0, padded with two NOPs to the `0x40` that has worked 128/128 times.
-Four theories about the sequencing already refuted: group asleep, lost doorbell
-toggle, unanswered idle notifications, cache clean between rounds.
+NX). All the instruction encodings were re-checked against `v10.xml` field by field
+and are correct, so the encoding is not the remaining suspect.
 
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
