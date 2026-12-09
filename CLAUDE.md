@@ -295,11 +295,37 @@ pipeline and reads an embedded device tree this board lacks. (So "the
 constructor is the obstacle" was only half right; `IOService`'s stand-in is
 still the right way to build it.)
 
-**In flight: register without starting.** The display manager watches this
-class with a *publish* notification, which fires when a service **registers**,
-not when it starts. A registered, unstarted service is ordinary in IOKit -- it
-is what the `dispmgr` and DPTX nubs already are. Sequence is now build, `init`,
-`attach`, `registerService`.
+**THE DISPLAY MANAGER COUNTED THE SHIM.** Registering without starting worked
+(a publish notification fires on `registerService`, not on `start` -- the
+`dispmgr` and DPTX nubs are also registered and never started):
+
+    panel: the framebuffer shim is registered, and deliberately not started
+    AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
+
+`fFbTotalCount=1` is the `+0x430` field -- the `IOMFB drivers %u` that read
+zero in every previous boot -- incremented by the manager's own handler.
+Nothing was poked. `service matched shim: 0` is the next thing to understand:
+`AppleDisplayManager::disp_matches_shim(IOAVDisplayConnection const*,
+IOMobileFramebufferShim*)` returned false.
+
+**Then it panicked, and the stand-in's cost is now explicit.**
+
+    pc 0xfffffff00c0e20fc = IORecursiveLockLock + 0x18
+    lr 0xfffffff00abf3fc8 = IOMobileFramebufferAP::hdcp_client_will_stop(...) + 0x24
+      ldr x0, [x0, #0x5048] ; bl IORecursiveLockLock
+
+Skipping the real constructor means **every member is zero**, so each member
+the code touches must be installed by hand. Two known and now filled with real
+`IORecursiveLock`s: **`+0x5048`** (read by `hdcp_client_will_stop`) and
+**`+0x7ec0`** (where `IOMobileFramebufferAP`'s constructor stores one). Both
+are inside the object's 35784 bytes.
+
+The class's constructor's first act is `UnifiedPipeline2::UnifiedPipeline2`, so
+the shim derives from `UnifiedPipeline2` *and* the `IOMobileFramebufferAP`
+chain -- which is what the secondary vtable at slot 519 meant.
+
+`disas.py` had the duplicate-symbol bug too; it now prefers `initprot 0x5`
+addresses, so kernel-symbol disassembly is correct by default.
 
 **Rule:** a class's `(this, metaclass)` constructor is only safe to run if the
 class has no members that touch hardware or firmware. For anything in the IOMFB
