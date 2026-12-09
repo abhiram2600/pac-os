@@ -285,13 +285,21 @@ construction reads the embedded device tree and faults here. So
 `allocClassWithName` versus `build` was never the distinction -- both die in
 the same place.
 
-**Fix in flight:** run `IOService::IOService(OSMetaClass const*)` --
-**`0xfffffff00c0f0664`**, the `__TEXT_EXEC` copy -- instead. It does the retain count and
-`OSMetaClass::instanceConstructed` (so libkern counts the instance and
-`addInstance` does not fault while matching) and touches none of the class's
-members, which stay zero. The vtable is still the shim's, so Apple's code calls
-the shim's methods. `build` is now `build_using(which, constructor, table)`;
-`build` passes `which.constructor` so existing callers are unchanged.
+**Where it actually faults: `start`, not the constructor.** With the
+`__TEXT_EXEC` copy of `IOService::IOService(OSMetaClass const*)`
+(`0xfffffff00c0f0664`) the object builds cleanly -- `build_using`, `init` and
+`attach` all completed, each has its own failure line and none printed -- and
+the boot still died at `read_edt_string` from `pipe_is_dispext`. The only call
+left was `start`, so `IOMobileFramebufferShim::start` is what runs the IOMFB
+pipeline and reads an embedded device tree this board lacks. (So "the
+constructor is the obstacle" was only half right; `IOService`'s stand-in is
+still the right way to build it.)
+
+**In flight: register without starting.** The display manager watches this
+class with a *publish* notification, which fires when a service **registers**,
+not when it starts. A registered, unstarted service is ordinary in IOKit -- it
+is what the `dispmgr` and DPTX nubs already are. Sequence is now build, `init`,
+`attach`, `registerService`.
 
 **Rule:** a class's `(this, metaclass)` constructor is only safe to run if the
 class has no members that touch hardware or firmware. For anything in the IOMFB
