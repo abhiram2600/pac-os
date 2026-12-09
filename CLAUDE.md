@@ -928,10 +928,39 @@ connection source at `+0x4d8`, slot 272 answering, the connection's name at
 `+0x1c0` (proved by its own log line), both pipe counts, the shim's gate at
 `+0x1028`.
 
-**In flight: the experiment never actually run** -- leave it alone, gate the
-tracers on **WindowServer**, and see what it does with a manager that finally
-has something to offer. The thread stays (only ordinary context for slow work)
-and just reports the shim count at 8 s.
+**WINDOWSERVER ASKS THE MANAGER A QUESTION, FOR THE FIRST TIME.** With the
+tracers on WindowServer and the manager holding a shim:
+
+    open:  WindowServer opens AppleDisplayManager (type 0)
+    AppleDisplayManagerUserClient init / start
+    call:  WindowServer calls selector 14 on AppleDisplayManagerUserClient
+    AED: display_capabilities_get starting
+
+Every previous boot had exactly **one** selector call (`0` on
+`IOHIDUserClient`) and WindowServer asked the manager nothing. **Selector 14 is
+`display_capabilities_get`** (Apple's own trace names it).
+
+**Two corrections:** the earlier selector numbering inferred from symbol order
+was wrong at least for 14; and `AED: display_capabilities_get starting`, seen
+once in a `watchdogd`-gated boot and attributed to "something in userspace",
+was WindowServer all along.
+
+**Also: nothing hangs now.** With our thread's mapping calls removed, the two
+remaining start-path calls both answer, the thread reports `the manager holds
+1 shims` at 8 s, and the boot runs the full six minutes with WindowServer up.
+The hang was specific to calling that function with a shim present from a
+context Apple's code does not expect.
+
+**NEXT GAP, already named in Apple's dump of our connection:**
+
+    Display Capabilities: Not available
+    --- no IOAVDisplayCapabilities available ---
+
+The code is `cbz x20, no-capabilities`, where `x20` is the capabilities object
+the connection is asked for -- and `display_capabilities_get` is exactly what
+WindowServer just called. Find the slot that returns it the same way
+`getMonitorName` and the pipe counts were found: walk back from the format
+string to the virtual call that fed it.
 
 Also noted: `HDMI debounce: setting display to zero pipes` -- something resets
 the pipe counts after we answer, so those slots may need to keep answering.
