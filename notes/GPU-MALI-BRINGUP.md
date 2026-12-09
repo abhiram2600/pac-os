@@ -11988,3 +11988,51 @@ Worth recording as fact rather than inference: `AED Enabled:NO` and
 neither is obviously wrong for a phone. `homeDirPath starts with /var/empty`
 is also worth keeping in view -- WindowServer is running with no usable home
 directory, which makes all of its preferences volatile.
+
+### Where WindowServer actually stops
+
+With `--info --debug` the startup is complete, and the end of it is sharp:
+
+    03:24:24.519 Df [SkyLight:default] Server is starting up
+    03:24:24.538 E  [defaults] All kCFPreferencesCurrentUser domains in this
+                    process will be volatile, because homeDirPath starts with
+                    /var/empty
+    03:24:24.539 I  [defaults] Volatilizing domain, because home directory is
+                    invalid.  (six of these)
+    03:24:24.539 Df [xpc:connection] activating connection: name=com.apple.cfprefsd.daemon
+    03:24:24.560 Df [coreanimation:WindowServer] Initializing CAWindowServer...
+    03:24:24.570 Df (IOMobileFramebuffer) AppleDisplayManagerOpen: success, return 0
+    03:24:24.570 Df (IOMobileFramebuffer) kern_DisplayCapabilitiesGet called
+    03:24:24.572 Df [coreanimation:DisplayManager] Apple display manager
+                    AED Enabled:NO DW Enabled:NO
+    03:24:24.595 Df [xpc:connection] activating connection: name=com.apple.timesync.expositor
+    03:24:27.268 Db [SkyLight:EventLogBinary] ev '... WindowServer starting (pid=120)'
+
+And then nothing, for the remaining four minutes of the boot.
+
+Two details that matter. The main thread is `120:375` and its last word is the
+timesync connection at `.595`. The `WindowServer starting (pid=120)` line
+2.7 seconds later is thread `120:41c` -- a *different* thread. So the main
+thread stops mid-startup, immediately after activating an XPC connection, and
+never speaks again while a worker thread carries on far enough to log one
+event.
+
+That is the shape of a synchronous XPC call to a service that never answers.
+It is also only a shape, and this project has lost boots to exactly that kind
+of reasoning before -- so the next boot does not act on it, it checks it.
+
+`sample` reads a thread's stack directly and we are root. The child now runs,
+through `/bin/sh` so that more than one question fits:
+
+    /usr/bin/sample WindowServer 1 -file /dev/stdout
+    /usr/bin/log show --last 5m --info --debug \
+        --predicate 'eventMessage CONTAINS "timesync"'
+
+One second of sampling, and a one-line filter rather than a second full dump,
+because pstore holds about a hundred kilobytes and this boot already fills
+most of it.
+
+A backtrace will say what the main thread is waiting on without any inference
+at all. If it is parked in `xpc_connection_send_message_with_reply_sync`, the
+display work is finished and the problem is a missing daemon. If it is
+somewhere in SkyLight's display setup, it is ours again.

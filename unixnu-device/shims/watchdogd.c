@@ -44,6 +44,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <stdlib.h>
 #include <IOKit/IOKitLib.h>
 
 /*
@@ -748,24 +749,34 @@ ask_the_log_about_windowserver(void)
 		(void)close(console);
 	}
 
-	(void)write(2, "ws-log: what WindowServer has been saying\n", 41);
+	/*
+	 * The backtrace first, because it is the prize.
+	 *
+	 * The verbose log said where WindowServer stops but not why. Its main
+	 * thread's last act is activating an XPC connection to
+	 * `com.apple.timesync.expositor` at 03:24:24.595; a *different* thread
+	 * logs `WindowServer starting (pid=120)` 2.7 seconds later, and then
+	 * neither says another word for the rest of the boot. A main thread
+	 * that stops mid-startup and never speaks again, immediately after
+	 * activating an XPC connection, is the shape of a synchronous XPC call
+	 * to a service that never answers -- but that is a guess, and a
+	 * backtrace is not.
+	 *
+	 * `sample` reads it directly. Run through /bin/sh rather than execv so
+	 * that more than one question can be asked, and so a missing tool is a
+	 * shell error on the console rather than a silent dead child.
+	 *
+	 * Output is bounded deliberately: pstore holds about a hundred
+	 * kilobytes and this boot already fills most of it, so the sample is
+	 * taken over one second and the second question is a one-line filter
+	 * rather than another full dump.
+	 */
+	(void)write(2, "ws-log: where WindowServer's threads are standing\n", 50);
+	(void)system("/usr/bin/sample WindowServer 1 -file /dev/stdout 2>&1");
 
-	char *const argv[] = {
-		(char *)"/usr/bin/log",
-		(char *)"show",
-		(char *)"--last",
-		(char *)"4m",
-		(char *)"--info",
-		(char *)"--debug",
-		(char *)"--style",
-		(char *)"compact",
-		(char *)"--predicate",
-		(char *)"process == \"WindowServer\"",
-		NULL
-	};
-
-	(void)execv(argv[0], argv);
-	(void)write(2, "ws-log: /usr/bin/log would not run\n", 35);
+	(void)write(2, "ws-log: anything anyone said about timesync\n", 44);
+	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
+	             "--predicate 'eventMessage CONTAINS \"timesync\"' 2>&1");
 	_exit(0);
 }
 
