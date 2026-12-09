@@ -1087,6 +1087,24 @@ patched for two boots on the theory that `disp_matches_shim` asked the
 leaves **a second `AppleDisplayManager` instance** as the only explanation
 standing.
 
+**In flight: ask libkern how many managers exist.**
+`OSMetaClass::getInstanceCount` is exported at `0xfffffff00c06f5dc`
+(`__TEXT_EXEC`, checked before use this time). The thread now reports, at 8 s:
+the manager's address, its shim count, and the instance count of the class.
+
+- **one** -> single manager, our patches are on it, and the contradiction is
+  somewhere I have not looked;
+- **two or more** -> the object WindowServer's user client talks to was never
+  ours, and every manager-aimed patch has been on the wrong instance.
+
+**Uncomfortable detail worth stating:** the driver *builds* its own manager
+with `allocClassWithName` and starts it, while IOKit may independently have
+matched the prelinked `AppleDisplayManager` personality against the `dispmgr`
+nub. The sampler's long-standing
+`the display manager's personality selects 1` has always been read as
+confirmation that our instance was the matched one -- it was never evidence of
+that.
+
 **Habit worth keeping: when two careful readings disagree, stop reading and
 make the code say which.**
 
