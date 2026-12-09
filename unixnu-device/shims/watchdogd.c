@@ -911,6 +911,48 @@ ask_the_log_about_windowserver(void)
 	 * project already writes into, so a missing cache would be a fixable
 	 * answer.
 	 */
+	/*
+	 * Spinning or waiting? One line of `ps` settles it.
+	 *
+	 * Three seconds of sampling showed the stack is not a tight spin at a
+	 * single address -- it is two MobileGestalt question handlers deep:
+	 *
+	 *   MGGetFloat32Answer + 48
+	 *     libMobileGestalt + 0x23d98
+	 *       libMobileGestalt + 0x239e4     <- the question dispatcher
+	 *         libMobileGestalt + 0x3ed40   <- `blraaz x0`, a handler block
+	 *           libMobileGestalt + 0x22590
+	 *             libMobileGestalt + 0x239e4   <- the dispatcher AGAIN
+	 *               libMobileGestalt + 0x3ed40
+	 *                 libMobileGestalt + 0x2238c
+	 *
+	 * Disassembling the target's own libMobileGestalt out of its shared
+	 * cache named the frames: `+0x239e4` is a dispatcher that does
+	 * `ldr x0, [x22, #8]; bl <thunk>` to call a per-question handler, and
+	 * `+0x3ed40` is the return address inside that thunk -- four
+	 * instructions whose body is `blraaz x0`. So MobileGestalt is
+	 * answering one question whose handler asks a second question, and the
+	 * second handler is stuck at `+0x2238c`, which is the return address of
+	 * a `bl` to an auth-stub that resolves through `__AUTH_GOT` at
+	 * runtime. Static analysis cannot name it from here.
+	 *
+	 * But it does not need to. A thread spinning burns processor time; a
+	 * thread waiting does not. `ps -M` prints per-thread times, and two
+	 * readings five seconds apart tell the two apart with no symbols at
+	 * all -- and they want completely different fixes. A lock held by the
+	 * outer handler and taken again by the inner one would be a deadlock;
+	 * a loop that never terminates would be a computation that cannot
+	 * finish on this board.
+	 */
+	(void)write(2, "ws-log: is WindowServer burning processor time\n", 47);
+	(void)system("/bin/ps -M -p $(/bin/ps -axo pid=,comm= | "
+	             "/usr/bin/grep WindowServer | /usr/bin/head -1 | "
+	             "/usr/bin/awk '{print $1}') 2>&1 | /usr/bin/head -6 ; "
+	             "/bin/sleep 5 ; echo '--- five seconds later' ; "
+	             "/bin/ps -M -p $(/bin/ps -axo pid=,comm= | "
+	             "/usr/bin/grep WindowServer | /usr/bin/head -1 | "
+	             "/usr/bin/awk '{print $1}') 2>&1 | /usr/bin/head -6");
+
 	(void)write(2, "ws-log: does the gestalt leaf move\n", 35);
 	(void)system("/usr/bin/sample WindowServer 3 -file /dev/stdout 2>&1 | "
 	             "/usr/bin/grep -i -e MobileGestalt -e AppleDisplay | "

@@ -12472,3 +12472,54 @@ each wall has been one call that nobody on this board could answer, and each
 one has been cleared by answering it. The clock manager wanted publishing; the
 colour remap wanted a zero. The pattern has held three times and may hold
 again.
+
+### The gestalt stall is two question handlers deep, not a tight spin
+
+Three seconds of sampling (2157 samples, all one chain) gave four more frames
+than one second did:
+
+    MGGetFloat32Answer + 48
+      libMobileGestalt + 0x23d98
+        libMobileGestalt + 0x239e4     <- question dispatcher
+          libMobileGestalt + 0x3ed40   <- the handler thunk
+            libMobileGestalt + 0x22590
+              libMobileGestalt + 0x239e4   <- the dispatcher AGAIN
+                libMobileGestalt + 0x3ed40
+                  libMobileGestalt + 0x2238c
+
+And the cache directory does not exist at all:
+
+    ls: /private/var/containers/Shared/SystemGroup/...mobilegestaltcache/
+        Library/Caches/: No such file or directory
+    ls: /private/var/containers/Shared/SystemGroup: No such file or directory
+
+**The target's own `libMobileGestalt` is readable, and that settles what the
+frames are.** Its shared cache is inside `141-22145-021.dmg` (the OS cryptex),
+`__TEXT` at `0x186E73000`, living in `dyld_shared_cache_arm64e.01` at file
+offset `0x6a73000`. Disassembled there:
+
+- `+0x239e4` is the return address in a **question dispatcher**: at
+  `0x186e969dc` it does `ldr x0, [x22, #8]; bl 0x186eb1d30`, calling a
+  per-question handler.
+- `+0x3ed40` is the return address inside that thunk, whose entire body is
+  `pacibsp; stp; mov x29,sp; blraaz x0; ldp; retab` -- a four-instruction
+  trampoline that calls a handler block through `x0`.
+- `+0x2238c` is the return address of `bl 0x188094a00`, and that target is an
+  **auth-stub** (`adrp x17; add; ldr x16,[x17]; braa x16,x17`) resolving
+  through `__AUTH_GOT` at `0x1e20a9708` at runtime. Static analysis cannot
+  name it from here.
+
+So the shape is clear even though the name is not: MobileGestalt is answering
+one question whose handler asks a **second** question, and the second
+handler is stuck in a call it cannot resolve statically. It is not a tight
+spin at one address, which is what one second of sampling had suggested --
+that reading is retracted.
+
+**Which leaves one question that needs no symbols at all: is it spinning or
+waiting?** A spinning thread burns processor time; a waiting one does not, and
+the two want completely different fixes. An outer handler holding a lock that
+the inner handler takes again is a self-deadlock. A loop that never terminates
+is a computation that cannot finish on this board.
+
+`ps -M` prints per-thread times, so two readings five seconds apart answer it
+outright. That is what the next boot takes, alongside the stack.
