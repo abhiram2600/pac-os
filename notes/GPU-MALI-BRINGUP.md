@@ -8318,3 +8318,34 @@ retires its ring to keep the protocol moving.
 **The work is now group residency, not instructions.** That is a reference
 question again, and the reference is `mali_kbase_csf_scheduler.c`: what else
 does kbase do between "write CSG_REQ START" and a group that actually runs.
+
+## We have been knocking at the MCU's door and never at the queue's
+
+The reference's doorbell map, from `mali_kbase_csf_registers.h` and
+`mali_kbase_csf_firmware.h`:
+
+    #define DOORBELL(n) (DOORBELL_0 + (n) * 65536)
+    #define CSF_KERNEL_DOORBELL_NR ((u32)0)
+    #define CSF_HW_DOORBELL_PAGE_SIZE ((u32)0x10000)
+
+Doorbell **0 is the kernel doorbell** -- the one that notifies the MCU. A queue
+gets its own doorbell, programmed into `CS_CONFIG` bits 8-15, and kbase hands
+out user doorbells starting at 1 because 0 is reserved. `program_cs` sets
+`CS_CONFIG` to `(doorbell_nr << 8) | priority`, and submitting work rings
+*that* doorbell, not the kernel one.
+
+This driver writes `CS_CONFIG = (1 << 8) | 8`, which every stream dump
+confirms (`config 0x108`). So the hardware has been listening at `0x90000`,
+and for weeks we have rung `0x80000` -- only ever the MCU's.
+
+That is the exact shape of everything in the logs: the MCU is poked, notices
+`insert` has moved, and retires the ring to keep the protocol consistent, while
+the command-stream processor is never told there is work to fetch. Hence
+`CS_STATUS_CMD_PTR` zero in every dump ever taken, `CS_STATUS_REQ_RESOURCE`
+never set by a retired `REQ_RESOURCE`, and an unsatisfiable `SYNC_WAIT32` that
+does not block.
+
+So the user doorbell at `0x90000` is now rung alongside the kernel one, at the
+first submission and at every staircase round. If this is it, the staircase
+changes character completely: `SYNC_WAIT32` must hang, and the two stores must
+land in the scratch page.

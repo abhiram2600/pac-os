@@ -7260,6 +7260,7 @@ stallion_mali_try_mcu (void)
 					doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
 					__asm__ volatile ("dsb sy" ::: "memory");
 					*(gMali + 0x80000 / 4) = 1;
+					*(gMali + 0x90000 / 4) = 1;        // the queue's user doorbell
 					IODelay (1000);
 
 					snprintf (before, sizeof (before),
@@ -7764,6 +7765,26 @@ stallion_mali_try_mcu (void)
 							doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
 							__asm__ volatile ("dsb sy" ::: "memory");
 							*(gMali + 0x80000 / 4) = 1;
+							/*
+							 * And the queue's **user** doorbell, which
+							 * this driver has never rung.
+							 *
+							 * `DOORBELL(n) = DOORBELL_0 + n * 65536`,
+							 * and doorbell 0 is
+							 * `CSF_KERNEL_DOORBELL_NR` -- the one that
+							 * notifies the MCU. A queue gets its own
+							 * doorbell from `CS_CONFIG` bits 8-15, and
+							 * ours says 1, so the hardware is
+							 * listening at `0x90000` and we have been
+							 * knocking at `0x80000` for weeks. That is
+							 * exactly the shape of what the log shows:
+							 * the MCU is poked, sees `insert` move, and
+							 * retires the ring, while the command-stream
+							 * processor is never told there is work --
+							 * `CS_STATUS_CMD_PTR` zero in every dump and
+							 * an impossible wait that does not block.
+							 */
+							*(gMali + 0x90000 / 4) = 1;
 
 							unsigned held = 0;
 							while (*(const volatile uint32_t *)extracts != upto &&
