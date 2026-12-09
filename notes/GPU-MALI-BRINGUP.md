@@ -7360,3 +7360,59 @@ This was findable at any point from this file's own comment and the entry values
 printed in every boot log. It took twenty boots to compare two numbers that were
 side by side on screen.
 
+
+## THE GPU RUNS A COMMAND STREAM
+
+    gpu: shader cores asked 0x1110055, ready 0x1110055 after 40 us
+    gpu: with an empty ring, CS_ACTIVE 0x1 after 0 us
+    gpu: before the ring -- insert 0x40
+    gpu: after the ring  -- extract 0x40
+    gpu: eight nops: insert 0x40, extract 0x40 after 0 us, program counter 0,
+         fault 0 fatal 0 -- THE GPU RAN THEM
+
+**`CS_ACTIVE 1`. `extract` caught up to `insert`. Zero faults, zero panics, a
+full-length boot.** The Mali-G715 on this phone executed a command stream
+submitted by this driver, which it has never done before.
+
+The cause was the page-table cache attribute on three pages, and nothing else.
+Everything else that was fixed along the way was real but not sufficient on its
+own.
+
+Two details confirm it rather than leaving it to coincidence. The ring's leaf
+entry changed from `0xfb7f5443` to **`0xfb7f5457`** -- attribute index 0 to
+index 5, the shared mailbox's attribute -- and the empty-ring probe now reports
+`CS_ACTIVE 0x1 after 0 us`, where every previous boot reported `0` after a
+hundred milliseconds. The firmware was never declining anything: **it was
+reading `insert` out of a stale cache line and correctly concluding the ring was
+empty.**
+
+That also retires the conclusion drawn from the empty-ring test. That test was
+built to separate "activation is blocked" from "the firmware declines the
+contents", and it reported the first. It could not have reported anything else:
+with a stale `insert`, an empty ring and a full one are the same ring. The
+inference was sound and the premise was not.
+
+And it explains the shape of the whole investigation. Twenty boots of
+field-by-field comparison found five real defects and none of them moved
+`extract`, because the one that mattered was not a field at all -- it was two
+bits in a page-table entry, printed in every boot log next to the shared
+mailbox's entry, which differed from it.
+
+The group's acknowledge is now `0x20000001` rather than `0x00000001`, and the
+stream's is `1` with `CS_ACTIVE` set, so the firmware is reporting a running
+group with a running stream.
+
+### What this cost, and the lesson worth keeping
+
+The attribute was findable from this driver's own comment, which says in as many
+words that a cacheable mapping means "we and the coprocessor would simply not
+see each other's writes", and from two leaf values side by side in every log.
+**The expensive mistake was comparing our code against the reference driver
+instead of comparing our own data against itself.** Every register matched the
+reference; the bug was in a value this driver computed and printed and nobody
+read twice.
+
+Keep: when a comparison against an external reference is exhausted and the
+symptom persists, **diff the system against itself** -- the region that works
+against the region that does not.
+
