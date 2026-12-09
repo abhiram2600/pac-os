@@ -340,20 +340,29 @@ manager has none to give.
 The old note's "shim **or** connection manager" is one mechanism: shims at
 `+0xb0`, connection source at `+0x4d8`.
 
-**THE PLAN (this driver's existing idiom):**
-1. Build an `IOAVDisplayConnectionManager` stand-in (136 bytes, 274 slots,
-   already in `StallionClasses.h`), not with its own constructor.
-2. **Replace vtable slot 272 with our own function** -- `build` already
-   rewrites slots (it stubs pure virtuals to answer zero), so this is the same
-   operation with a different target. Ours appends an `IOAVDisplayConnection`
-   to the array it is handed.
-3. Build the connection: 16 bytes, 61 slots, so **`OSObject`'s** constructor
-   (`0xfffffff00c070ed0`, `__TEXT_EXEC`) -- **never `IOService`'s**, which
-   would write past a 16-byte allocation.
-4. Store it at `AppleDisplayManager + 0x4d8`.
+**IMPLEMENTED, in flight:**
+1. `IOAVDisplayConnection` (16 bytes, 61 slots) built with **`OSObject`'s**
+   constructor -- the `__TEXT_EXEC` copy `0xfffffff00c070ed0`. Never
+   `IOService`'s: 16 bytes is a vtable pointer and a retain count, and
+   IOService's constructor would write past the allocation. (`AppleARMIODevice`
+   is 264 bytes, which is how we know 136 and 16 are both too small.)
+2. `IOAVDisplayConnectionManager` (136 bytes, 274 slots), same constructor,
+   stored at **`AppleDisplayManager + 0x4d8`**.
+3. **Vtable slot 272 replaced with our own function**, which appends the
+   connection and returns 0. The return is an *error code*, not a count: the
+   caller does `cbz w0` and prints "getDisplayConnectionMapping failed with
+   error 0x%x", so **zero is success**. The entry is signed as `build` signs
+   every slot -- key plus a discriminator blended from the entry's new address
+   and the slot's diversity constant from the generated header; the wrong
+   constant faults on the branch.
 
-Then read what `disp_matches_shim` compares, since the connection's name
-virtuals must answer something.
+This is the first time the driver puts *its own behaviour* into one of Apple's
+classes rather than neutralising a slot.
+
+**Definition order has now cost four builds.** This file is one very long
+function; anything new the panel code calls (`build`, `build_using`,
+`gConnection`, `stallion_connection_mapping`) needs a forward declaration at
+the top.
 
 `swaps begun 0` still, so nothing is on screen yet.
 
