@@ -228,13 +228,30 @@ display manager matches, WindowServer opens a user client on it. Then
 `IOMFB drivers 0`: it has nothing it recognises as a display, so WindowServer
 gets none and never asks our framebuffer for a swap.
 
-**In flight:** `AppleDCPDPTXRemotePortUFP is not currently registered` is the
-display manager volunteering a specific missing service (a DisplayPort
-transmitter remote port, impossible on this board). A lookup for it is a *class*
-match, and `enrol` already answers class matches by name -- that is how
-`IOMobileFramebuffer` is answered by the legacy class's parent. So the name now
-points at `AppleARMIODevice` and a second nub of that class stands below the
-platform under it, beside the `dispmgr` nub.
+**DONE: the DPTX lookup is satisfied.** `AppleDCPDPTXRemotePortUFP is not
+currently registered` appears **zero** times now, where every earlier boot had
+it. Pointing that name at `AppleARMIODevice` in libkern's class dictionary and
+standing a nub of that class under it was enough, and
+`AppleDisplayManagerUserClient init`/`start` are new lines. **The technique
+generalises:** any class match Apple's code makes by name can be answered this
+way, provided nothing then calls a method the stand-in lacks.
+
+**The manager's two fields, from `AppleDisplayManager::newUserClient`:**
+- `+0x430` (u32) is the `IOMFB drivers` count.
+- `+0xb0` is the shim pointer whose nullness prints "shim is null".
+- `+0xa0/0xa2/0xa4/0xa5` are flag bytes it sets on the way through.
+
+It is not searching when it says zero -- it reads a count and a pointer that
+the notification it registers on class `IOMobileFramebufferShim` is meant to
+have filled.
+
+**NEXT (this project's existing technique):** build an
+`IOMobileFramebufferShim` *without running its constructor* -- zeroed storage
+plus a re-signed copy of its vtable at `0xfffffff00cb5f9b0`, exactly as this
+driver already does for classes whose constructors are unsafe -- then `init`,
+attach below our framebuffer, `registerService()`. If the manager's notification
+fires it increments `+0x430` and stores `+0xb0` itself, which is better than
+poking the fields because its own bookkeeping stays consistent.
 
 **Where the shim actually comes from:** the only symbol in the whole collection
 mentioning it is `AppleDisplayManager::disp_matches_shim(IOAVDisplayConnection
