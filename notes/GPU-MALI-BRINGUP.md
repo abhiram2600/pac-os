@@ -6958,3 +6958,46 @@ found and fixed two boots ago; this is the other half, and it was still there.
 Both are now values, both written through their masks, with the interrupt mask
 set first as the reference does.
 
+
+## The group fixes land clean, and the global interrupt mask was never written
+
+Both group corrections went in without regression:
+
+    gpu: group 0 asked for state 1 with 7 cores, answered 1 after 20 us
+    gpu: the queue asked for state 1, answered 1 after 20 us
+
+So `CSG_ACK_IRQ_MASK` set to all ones **does not break the bind** -- twenty
+microseconds, the same as always -- which retires the claim recorded here that
+it did. That claim came from a boot where the state field was being toggled and
+`CSG_IRQ_REQ` was never acknowledged, and it cost this project a correct
+register for several weeks.
+
+And `CS_ACTIVE` is still 0.
+
+So the same bounded comparison was run on the global side: **every `GLB_`
+register the reference ever writes**, enumerated out of its sources. Fifteen.
+This driver writes `GLB_ALLOC_EN_LO/HI`, `GLB_PROGRESS_TIMER`,
+`GLB_PWROFF_TIMER` and its config, `GLB_IDLE_TIMER` and its config,
+`GLB_DB_REQ` and `GLB_REQ`. The eviction timer and the three `GLB_DEBUG_*`
+registers are deliberately out of scope.
+
+That leaves exactly one never touched: **`GLB_ACK_IRQ_MASK` at `0x04`.** The
+reference's global init accumulates a mask through the whole function and ends
+by writing it under its own comment "Unmask the interrupts". Here the register
+has sat at whatever the zeroed shared region left it, which means **every global
+acknowledge interrupt has been masked for the whole of every boot of this
+project.**
+
+It is now all ones, for the same reason the group's is: that is the value the
+reference uses for the group, with the comment "Enable all interrupts for now",
+and it has just been demonstrated harmless there. The performance-counter bits
+are the one part the reference preserves rather than sets, and this driver never
+programs the counters, so there is nothing to preserve.
+
+Two notes for whoever reads this next. The enumeration technique -- list every
+register the reference writes in a block, diff against what this driver writes,
+and look at the remainder -- has now found three real defects in two passes
+(`CSG_ACK_IRQ_MASK`, the group's toggled state, `GLB_ACK_IRQ_MASK`) after many
+boots of single-field guessing found none. And a `/* */` inside a block comment
+is an error under `-Werror` here; it cost a build, not a boot.
+

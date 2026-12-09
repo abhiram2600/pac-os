@@ -6125,6 +6125,38 @@ stallion_mali_try_mcu (void)
 			 * the branch taken whenever the count fits in a signed
 			 * 32-bit field. It had never been written at all.
 			 */
+			/*
+			 * The global acknowledge interrupt mask, never written.
+			 *
+			 * Enumerating every global register the reference writes --
+			 * the same bounded comparison that found the group's missing
+			 * `CSG_ACK_IRQ_MASK` and its toggled state field -- leaves
+			 * exactly one this driver has never touched:
+			 * `GLB_ACK_IRQ_MASK` at `0x04`. The reference's global init
+			 * accumulates a mask and ends with
+			 *
+			 *   global_write(GLB_ACK_IRQ_MASK, ack_irq_mask);
+			 *
+			 * under its own comment "Unmask the interrupts",
+			 *
+			 * while here it has stayed at whatever the zeroed shared
+			 * region left it: **all global acknowledge interrupts
+			 * masked, for the whole of every boot.**
+			 *
+			 * All ones rather than the reference's accumulation, for the
+			 * same reason the group's mask is all ones: that is the value
+			 * the reference uses for the group with the comment "Enable
+			 * all interrupts for now", and it has just been shown
+			 * harmless there -- the bind still acknowledged in twenty
+			 * microseconds with it set, which also retired the earlier
+			 * claim that it broke the bind.
+			 *
+			 * The performance-counter bits are the one part the reference
+			 * is careful to preserve rather than set, and this driver
+			 * never programs the counters, so there is nothing to
+			 * preserve.
+			 */
+			global[0x04 / 4] = 0xffffffffu;    // GLB_ACK_IRQ_MASK
 			global[0x10 / 4] = 0x08000000u;    // GLB_PROGRESS_TIMER, generous
 			global[0x14 / 4] = 20000u;         // GLB_PWROFF_TIMER, 800 us, system timestamp
 			global[0x88 / 4] = 1u;             // GLB_PWROFF_TIMER_CONFIG, NO_MODIFIER
