@@ -318,29 +318,42 @@ offset **`0xb88`** (slot 369) for a display index, and stores the pointer at
 `+0xb0 + index * 8`. Our stand-in answers zero, so index 0 lands at `+0xb0` --
 which is why `shim is null` is gone. The bookkeeping is all the manager's own.
 
-**TWO REMAINING GATES, and they are different:**
-1. `service matched shim: 0` --
-   `disp_matches_shim(IOAVDisplayConnection const*, IOMobileFramebufferShim*)`
-   compares a name from a *display connection* against the shim's, reached via
-   `is_disp_matched_to_shim(IOAVDisplayConnection const*, unsigned*)` and
-   `display_resources_request_status_get`. There is no connection to match.
-2. **WindowServer never opens our framebuffer** -- no `externalMethod` line in
-   the whole boot, `swaps begun 0`, despite `IOMFB drivers 1`. The framebuffer
-   itself is sound: active, retained 5, casts to IOMobileFramebuffer and
-   IOService, chain `IOMobileFramebufferLegacy -> IOMobileFramebufferService ->
-   IOMobileFramebuffer -> IOService -> IORegistryEntry -> OSObject`.
+**ONE REMAINING GATE, not two.** WindowServer makes exactly **two** registry
+requests in the whole boot -- `IOHIDSystem` (every match) and
+`AppleDisplayManager` (one match, found) -- and never asks for a framebuffer.
+So "WindowServer never opens our framebuffer" is **downstream** of
+`service matched shim: 0`: it gets displays *through* the manager, and the
+manager has none to give.
 
-**NEXT: the display connection.** `IOAVDisplayConnection` is **16 bytes**, 61
-slots (`vtable 0xfffffff008505200`) -- a vtable pointer and a retain count,
-nothing else -- so it is an **`OSObject`, not an `IOService`**. That matters
-twice: it cannot be `registerService`d, and the sampler's "0 matching
-IOAVDisplayConnection" could never have been non-zero, since `serviceMatching`
-only finds IOService subclasses (another measurement answering the wrong
-question). So it must arrive via `IOAVDisplayConnectionManager` (136 bytes, 274
-slots, already in `StallionClasses.h`); first establish whether *that* is an
-IOService, since 136 bytes is small for one. **And never pass `IOService`'s
-constructor to `build_using` for a 16-byte object** -- it would write past the
-allocation.
+**The connection chain, traced end to end by disassembly:**
+
+    AppleDisplayManager::get_disp_mapping(OSArray**, OSArray**)
+      ldr x20, [x0, #0x4d8]     ; an object the manager holds
+      bl  OSArray::withCapacity(16)
+      ldr x8, [x16, #0x880]     ; a virtual on it -> fills the array
+    AppleDisplayManager::match_display_to_shim(OSArray*, int*)
+      -> is_disp_matched_to_shim(IOAVDisplayConnection const*, unsigned*)
+      -> disp_matches_shim(IOAVDisplayConnection const*, IOMobileFramebufferShim*)
+
+`+0x880` is slot **272**, and `IOAVDisplayConnectionManager` has **274** slots
+(`0x10 + 272*8 = 0x880`) -- a strong check that the object at `+0x4d8` is one.
+The old note's "shim **or** connection manager" is one mechanism: shims at
+`+0xb0`, connection source at `+0x4d8`.
+
+**THE PLAN (this driver's existing idiom):**
+1. Build an `IOAVDisplayConnectionManager` stand-in (136 bytes, 274 slots,
+   already in `StallionClasses.h`), not with its own constructor.
+2. **Replace vtable slot 272 with our own function** -- `build` already
+   rewrites slots (it stubs pure virtuals to answer zero), so this is the same
+   operation with a different target. Ours appends an `IOAVDisplayConnection`
+   to the array it is handed.
+3. Build the connection: 16 bytes, 61 slots, so **`OSObject`'s** constructor
+   (`0xfffffff00c070ed0`, `__TEXT_EXEC`) -- **never `IOService`'s**, which
+   would write past a 16-byte allocation.
+4. Store it at `AppleDisplayManager + 0x4d8`.
+
+Then read what `disp_matches_shim` compares, since the connection's name
+virtuals must answer something.
 
 `swaps begun 0` still, so nothing is on screen yet.
 
