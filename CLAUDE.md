@@ -164,14 +164,34 @@ in every dump of every boot. It also reads `C_EP(Alloc/Req) 0/7`, independently
 confirming that `EP_CURRENT 0` was never evidence of anything. Everything else
 already matches: ring size 0x10000, queue priority 8, doorbell 1, `Active 1`.
 
-**LIVE LEAD: address space 1 faults, and we have never read its fault
-registers.** `MMU_IRQ_RAWSTAT` (`0x2000`) carries one page-fault bit per address
-space in its low half. Every boot prints `0xff0002` -- bit 1 is AS **1**, the
-space the group runs in (`CSG_CONFIG 1`) and the one the command-stream
-processor fetches `CS_BASE` through -- and every boot then dumps **AS0**'s fault
-registers, which are naturally clean. AS1 is at `0x2440`: FAULTSTATUS `+0x1c`,
-FAULTADDRESS `+0x20`, STATUS `+0x28`. The staircase now prints all three per
-round.
+**THE MMU HAS BEEN REFUSING THE FETCH.** Reading address space 1's fault
+registers (never read before this) gave, identically on all sixteen rounds:
+
+    AS1 fault 0x7c0002c1 at 0x40000000
+
+The fault address is the ring exactly. `0xc1` is a **translation fault at
+level 1**, access type read. So the command-stream processor *is* fetching
+`CS_BASE` and always was -- the firmware was never ignoring us, and `extract`
+standing still is a stalled fetch, not an unread queue.
+
+Hardware and page table disagree about the same address: a software walk of
+`0x40000000` resolves (level 0 slot 0, level 1 slot 1, leaf `0xfb7f5457`,
+present, readable). The hardware is simply **not re-reading the table** -- there
+is no `AS_COMMAND` anywhere in this driver, and `mali_kbase_mmu_hw_direct.c`
+issues one on every page-table change. AS commands: `NOP 0, UPDATE 1, LOCK 2,
+UNLOCK 3, FLUSH_PT 4, FLUSH_MEM 5`. Per-space block `0x2400 + space * 0x40`:
+LOCKADDR `+0x10`, COMMAND `+0x18`, FAULTSTATUS `+0x1c`, FAULTADDRESS `+0x20`,
+STATUS `+0x28`. A lock region is an address with `log2(size) - 1` low bits, so
+`47` covers everything.
+
+`stallion_mali_as_flush(space)` now does LOCKADDR-over-everything, `FLUSH_MEM`,
+wait `AS_STATUS` bit 0, then `UNLOCK` + `MMU_IRQ_CLEAR` (a faulted space stays
+stalled until cleared). Called when the queue's pages map and after the scratch
+page maps.
+
+This also explains the MCU-zone difference: those mappings were made *before*
+AS1 was programmed, so the hardware's first table read already had them.
+**Every address this driver mapped late has been invisible to the GPU.**
 
 **The host cache clean was wrong, and is fixed.**
 `GPU_COMMAND` is `opcode | (payload << 8)`; for FLUSH_CACHES (opcode 4) the
