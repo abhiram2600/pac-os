@@ -118,6 +118,14 @@ uint32_t stallion_one_pipe (void *self);
 uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 uint32_t stallion_shim_gate (void *self);
 void *stallion_connection_capabilities (void *self);
+uint32_t stallion_capabilities_watch (void *manager, void *out);
+/*
+ * Declared up here with the other forward declarations, because the patching
+ * happens in the panel code hundreds of lines above the definition -- the same
+ * trap this file already has a rule about, and the fifth time it has bitten.
+ */
+typedef uint32_t (*Capabilities) (void *, void *);
+extern Capabilities gRealCapabilities;
 extern "C" void stallion_ask_mapping (const char *when);
 static void stallion_mapping_thread (void *where, wait_result_t why);
 #include "StallionMetaClasses.h"
@@ -929,6 +937,34 @@ stallion_display_sample (void)
 								 * this call, so it is read off the
 								 * instruction rather than guessed.
 								 */
+								/*
+								 * And slot 279 wrapped, so the answer
+								 * WindowServer receives is visible. The
+								 * original is kept authenticated for the
+								 * trampoline to call.
+								 */
+								{
+									const unsigned slot = 0x8b8 / 8;
+									const uint16_t blend =
+										kAppleDisplayManagerDiversity[slot];
+
+									gRealCapabilities = (Capabilities)
+										ptrauth_auth_function (
+											(const void *)theirs[2 + slot],
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												&theirs[2 + slot], blend));
+									mine[2 + slot] = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_capabilities_watch,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												&mine[2 + slot], blend));
+								}
+
 								mine[2 + 0x1c0 / 8] = (uint64_t)
 									ptrauth_sign_unauthenticated (
 										ptrauth_strip (
@@ -3730,6 +3766,53 @@ stallion_ask_mapping (const char *when)
  * after the call returns and nothing here is told when it is finished with.
  */
 static void *gCapabilities;
+
+/*
+ * What Apple's own code answers WindowServer, which has never been visible.
+ *
+ * `AppleDisplayManagerUserClient::display_capabilities_get(out, size)` does
+ * almost nothing itself:
+ *
+ *   cmp w2, #4 ; b.ne error            ; the reply is four bytes
+ *   ldr x0, [x0, #0xd8]                ; the manager, from the user client
+ *   ldr x16, [x16, #0x8b8]             ; and a tail call to its slot 279
+ *   movk x17, #0x7f04 ; braa
+ *
+ * so the answer WindowServer gets is whatever the manager's slot `+0x8b8`
+ * returns -- Apple's implementation, in our private copy of its table, which
+ * we have not touched. Everything up to here has been about what *we* answer;
+ * this is the first look at what *it* answers.
+ *
+ * A trampoline: keep the original entry, call it, log its return and the four
+ * bytes it wrote, and hand the result back unchanged. The log is one-shot
+ * because WindowServer asks once, and the call is left otherwise exactly as it
+ * was -- this adds an observation, not a behaviour.
+ */
+Capabilities gRealCapabilities;
+
+uint32_t
+stallion_capabilities_watch (void *manager, void *out)
+{
+	static bool said = false;
+
+	if (gRealCapabilities == nullptr) {
+		return 0xe00002bc;      // kIOReturnNotReady, and say so rather than lie
+	}
+
+	const uint32_t answered = gRealCapabilities (manager, out);
+
+	if (!said) {
+		said = true;
+
+		char line[200];
+
+		snprintf (line, sizeof (line),
+		          "panel: Apple answered WindowServer %#x, reply %08x",
+		          answered, out != nullptr ? *(const uint32_t *)out : 0);
+		stallion_log_text (line);
+	}
+	return answered;
+}
 
 void *
 stallion_connection_capabilities (void *self)

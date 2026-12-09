@@ -11091,3 +11091,41 @@ prints about the bad answer, let it specify the good one. `getMonitorName`, the
 two pipe counts, the capabilities pointer, and now the capability fields
 themselves -- each one was named in Apple's own output before it was understood
 in the disassembly.
+
+## Watching what Apple answers, rather than only what we answer
+
+The filled capabilities were accepted -- `the connection answered capabilities
+1080x2424 at 157075200`, and Apple's dump prints `maxWidth: 1080` back --
+and WindowServer still asks its one question and stops.
+
+So the next thing to know is not what *we* answer but what *Apple* answers, and
+that has never been visible. `display_capabilities_get` does almost nothing
+itself:
+
+    cmp w2, #4 ; b.ne error          ; the reply is four bytes
+    ldr x0, [x0, #0xd8]              ; the manager, out of the user client
+    ldr x16, [x16, #0x8b8]           ; tail call to its slot 279
+    movk x17, #0x7f04 ; braa
+
+The answer WindowServer receives is whatever the manager's slot `+0x8b8`
+returns -- Apple's own implementation, sitting in our private copy of its
+table, which we have not touched. Every gap closed so far has been on our side
+of that call.
+
+So slot 279 is now a **trampoline**: keep the original entry authenticated,
+call it, log its return value and the four bytes it wrote, hand the result back
+unchanged. One-shot, because WindowServer asks once, and deliberately not a
+behaviour change -- it adds an observation and nothing else. If the original
+pointer is somehow missing the trampoline answers `kIOReturnNotReady` rather
+than pretending, because a wrong success here would be indistinguishable from
+the thing being measured.
+
+This is a different instrument from everything before it. The five gaps so far
+were all found by reading Apple's complaints about our answers; this reads
+Apple's answer to someone else's question, which is the only thing left that
+can explain a compositor that asks once and gives up.
+
+(A fifth build went to definition order -- `Capabilities` and
+`gRealCapabilities` used in the panel code hundreds of lines above their
+definitions. Both are forward-declared at the top now. The compile-record
+replay found it in one go, as it did last time.)
