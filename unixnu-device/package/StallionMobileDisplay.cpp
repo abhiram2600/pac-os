@@ -1011,12 +1011,53 @@ stallion_display_sample (void)
 							 * stores a lock. Both are inside the
 							 * object's 35784 bytes.
 							 */
-							*(IORecursiveLock **)((uint8_t *)shim + 0x5048) =
-								IORecursiveLockAlloc ();
-							*(IORecursiveLock **)((uint8_t *)shim + 0x7ec0) =
-								IORecursiveLockAlloc ();
+							/*
+							 * All of them, found by decoding the kext
+							 * rather than by waiting for each panic.
+							 *
+							 * Two boots gave two offsets one at a time --
+							 * `+0x5048` from `hdcp_client_will_stop`,
+							 * then `+0xa0` from `remove_notification` --
+							 * and that is a grind with no end in sight.
+							 * So the whole executable segment was decoded
+							 * looking for the pattern that faults:
+							 *
+							 *   ldr x0, [xN, #imm]
+							 *   bl  <IORecursiveLockLock stub>
+							 *
+							 * There are exactly **three** such offsets in
+							 * the entire kext:
+							 *
+							 *   0x80    6 functions, e.g. IOMFB::DCPPowerManager::set_device_power
+							 *   0xa0   13 functions, e.g. IOMobileFramebufferAP::crc_notify
+							 *   0x5048  2 functions, e.g. IOMobileFramebufferAP::hdcp_get_reply
+							 *
+							 * plus `0x7ec0`, where
+							 * `IOMobileFramebufferAP`'s own constructor
+							 * stores one. All four are inside the
+							 * object's 35784 bytes.
+							 *
+							 * `0x80` belongs to a different class --
+							 * `DCPPowerManager` -- but this class
+							 * multiply inherits, so an embedded base at
+							 * offset zero puts its lock at our `+0x80`
+							 * too. The alternative there is the zero that
+							 * is already in it, which faults for certain,
+							 * so a real lock is the better guess.
+							 */
+							static const unsigned kLockAt[] =
+								{ 0x80, 0xa0, 0x5048, 0x7ec0 };
+
+							for (unsigned which = 0;
+							     which < sizeof (kLockAt) / sizeof (kLockAt[0]);
+							     which++) {
+								*(IORecursiveLock **)((uint8_t *)shim +
+								                      kLockAt[which]) =
+									IORecursiveLockAlloc ();
+							}
 							__asm__ volatile ("dsb sy" ::: "memory");
-							stallion_log_text ("panel: the shim's two known locks are made");
+							stallion_log_text ("panel: the shim has all four of its "
+							                   "recursive locks");
 
 							/*
 							 * Registered, but **not started**.

@@ -9039,3 +9039,49 @@ And `disas.py` had the duplicate-symbol bug too: it resolved
 `hdcp_client_will_stop` to the `__PRELINK_TEXT` copy and died with no file
 offset. It now prefers an address in a segment whose `initprot` is `0x5`, which
 makes every future disassembly of a kernel symbol correct by default.
+
+## Every lock the shim needs, found by decoding the kext instead of waiting for panics
+
+One lock fixed one path and the next boot died in another:
+
+    lr 0xfffffff00abec66c = IOMobileFramebufferAP::remove_notification(
+                                IOMFB_NotificationType, IOMFBNotifyRequest*) + 0x2c
+      ldr x0, [x0, #0xa0]
+      bl  IORecursiveLockLock
+
+It did survive to 105 seconds, where the boot before managed 30, so each lock
+buys real progress -- but one offset per boot is a grind with no visible end.
+
+So the whole executable segment was decoded by hand, looking for exactly the
+pattern that faults:
+
+    ldr x0, [xN, #imm]
+    bl  <IORecursiveLockLock stub>
+
+There are **three** such offsets in the entire kext, and that is the complete
+set:
+
+    0x80     6 functions, e.g. IOMFB::DCPPowerManager::set_device_power
+    0xa0    13 functions, e.g. IOMobileFramebufferAP::crc_notify
+    0x5048   2 functions, e.g. IOMobileFramebufferAP::hdcp_get_reply
+
+plus `0x7ec0`, where `IOMobileFramebufferAP`'s own constructor stores one. All
+four are inside the object's 35784 bytes, and all four now hold real
+`IORecursiveLock`s.
+
+`0x80` belongs to `DCPPowerManager` rather than the framebuffer, but this class
+multiply inherits, so an embedded base at offset zero puts its lock at our
+`+0x80` as well. The alternative there is the zero already in it, which faults
+for certain, so a real lock is the better guess.
+
+Two method notes worth keeping:
+
+- **Capstone's `disasm` stops at the first undecodable word.** Iterating it
+  over a whole segment silently returns almost nothing -- my first two scans
+  reported "0 lock offsets" for that reason alone, not because there were none.
+  Decoding `bl` and `ldr` by hand from the raw words (`0x94000000` and
+  `0xF9400000` with the immediate at bits 10-21) is exact and has no such
+  failure mode.
+- **Scan ranges must come from one segment.** The first attempt took a
+  file-offset range spanning segment boundaries, so most of what it decoded was
+  not the code it claimed to be.
