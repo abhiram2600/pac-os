@@ -176,9 +176,16 @@ in the cache command (`0x23304`, not `0x20304`), the user doorbell at
 Unexplained but no longer load-bearing: `CS_STATUS_CMD_PTR` reads zero at rest
 while the vendor's idle drained queue reads `0x5ffffa1040`.
 
-**In flight: GPU-drawn pixels.** The framebuffer's physical address already
-arrives in `gVideo` and this driver maps it for the console, so the GPU needs
-only the same pages in its own address space, mapped and then **flushed**. The
+**The store is repeatable** -- a second boot gave `scratch c0ffee11 feedface`
+again, 30 us, no fault.
+
+**In flight: GPU-drawn pixels.** First attempt printed "no framebuffer to
+paint": `gVideo` is filled by the *display driver's* start, which runs after GPU
+bring-up, so `v_baseAddr` was still zero. The paint block now calls
+`IOService::getPlatform()->getConsoleInfo(&console)` itself and makes its own
+write-combined mapping of those physical pages for read-back (`gScanout` is not
+up yet either), logging width/height/rowBytes with the read-back words. The GPU
+needs the same pages in its own address space, mapped and then **flushed**. The
 program is unrolled: `MOVE48 r0x50 = frame`, sixteen `MOVE32` of magenta into
 `r0x60..r0x6f`, then 8 blocks of 512 `STORE_MULTIPLE` (mask `0xffff` = 16
 registers = 64 bytes, signed 16-bit byte offset in bits 0-15 reaching `32704`)
