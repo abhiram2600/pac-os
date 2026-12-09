@@ -376,12 +376,29 @@ nothing else.
 holds a connection to it -- yet it is never asked for a display mapping (slot
 272 logs zero times in a full boot).
 
-**In flight: patch `0037-say-which-selector-a-process-calls`** hooks
-`is_io_connect_method` and prints process, selector, user-client class and
-argument shape before any handler runs. Three tracers now share
-`watchmatch=<name>` at three depths: dictionaries matched (0034), services
-opened (0036), selectors called (0037) -- between them a userspace display
-request has nowhere to hide.
+**Patch 0037 (selector tracer), in flight.** The single-hook version printed
+**nothing at all** in a clean boot -- a hole in the instrument, not an answer:
+`is_io_connect_method` is one of several MIG entry points. It now hooks every
+connect route carrying a selector or notification type:
+`is_io_connect_method`, `_var_output`, `_async_method` (selector) and
+`set_notification_port`, `_64`, `get_notification_semaphore`
+(notification_type). The legacy scalar/structure forms name it `index`, and the
+notification routes carry a type -- any of which is an ordinary way for a
+compositor to wait for a display.
+
+Three tracers now share `watchmatch=<name>` at three depths: dictionaries
+matched (0034), services opened (0036), selectors called (0037).
+
+**Two build traps, both cost builds:**
+- The helper must be **forward-declared after the includes**:
+  `is_io_connect_get_notification_semaphore` sits ~1000 lines before the
+  connect methods, so a definition beside those fails with "use of undeclared
+  identifier 'stallion_say_call'".
+- **`diff -u a b > c && python3 ...` silently does nothing** -- `diff` exits 1
+  when files differ, so the `&&` never fires and the patch keeps its old
+  contents while the build fails *identically*. Symptom: a fix that provably
+  cannot work, failing in exactly the same place. Use `;`, not `&&`, after a
+  `diff`.
 
 **Patch-writing rule:** never hand-write `@@ -a,b +c,d @@` -- the first version
 was refused with `corrupt patch at line 70`. Edit a copy of the real source and
