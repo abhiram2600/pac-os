@@ -654,11 +654,33 @@ manager's `+0x1c0` returns** (slot `(0x1c0-0x10)/8 = 54` of
 answer `+0x888` with our own function writing that name -- the same technique
 already working in slot 272.
 
-**Caution before writing to either table:** `+0x888` is slot 271, but
-`IOAVDisplayConnection`'s generated entry says **61 slots**. So either the
-object asked is the **shim** (519 slots, 271 inside), or the connection's
-vtable is longer than the generator reported -- the multiple-inheritance early
-stop that already caught us once. Settle which before editing.
+**SETTLED: `+0x888` is called on the CONNECTION** (`mov x19, x1`; `+0x1c0` is
+on `x0`, the manager's own slot 54).
+
+**And the generator had been lying about vtable lengths, twice -- a real latent
+bug.** First-zero scanning stopped early on a class with a secondary vtable
+(the shim, 519); first-non-signed scanning fixed that and stopped early on
+`IOAVDisplayConnection`, which has **interior zero padding at slots 61-63** and
+continues past it. `build` allocates `slots + 2` words, so a call beyond the
+count **reads past the end of the allocation and branches to whatever is
+there** -- our connection stand-in has been such an object all along.
+
+**Fixed: a vtable is bounded by the next symbol at a higher address**, not by
+its contents; non-signed slots get diversity 0 and are copied verbatim. New
+counts: connection **62**, shim **532** (was 519), connection manager **275**,
+AppleDisplayManager **291**.
+
+**Structural fact: 62 slots cannot contain `+0x888`, and no subclass of
+`IOAVDisplayConnection` exists in the collection.** Since a vptr points at the
+first virtual slot, the real object inherits the connection as a **secondary
+base**, its vptr pointing into a larger derived table whose name need not
+mention "Connection".
+
+**NEXT (and it sidesteps finding that class): we supply the connection**, so
+give it a hand-made table of ~300 slots -- first 62 copied from
+`IOAVDisplayConnection`, the rest answering zero, and our own name-filling
+function at byte offset `0x888`. The manager calls exactly two slots on this
+object and both are known.
 
 **Note: the hooks build log keeps only 35 lines**, and ten shadow warnings push
 the real error off the top -- a compile failure in `StallionMobileDisplay.cpp`
