@@ -8461,3 +8461,56 @@ staircase now prints `MMU_IRQ_RAWSTAT`, AS1's fault status and AS1's fault
 address on every round. If that address is the ring, the hardware has been
 trying to fetch all along and being refused -- which is a completely different
 problem from a firmware that ignores us, and one with a cause we can see.
+
+## THE HARDWARE HAS BEEN FETCHING ALL ALONG, AND THE MMU HAS BEEN REFUSING IT
+
+Reading address space 1's fault registers answered the whole thing in one line,
+repeated identically on all sixteen rounds:
+
+    AS1 fault 0x7c0002c1 at 0x40000000
+
+The fault address is **the ring, exactly**. Decoded, `0x7c0002c1` is:
+
+    exception  0xc1   translation fault, level 1
+    access     0x2    read
+    source id  0x7c   the requester
+
+So the command-stream processor *is* fetching `CS_BASE`, and has been all
+along. It is the MMU that refuses it. That is the opposite of everything
+concluded for the last two weeks: the firmware was never ignoring us, the
+hardware was never idle, and `extract` standing still is a stalled fetch rather
+than a queue nobody looked at.
+
+And the hardware and our page table disagree about the same address. A software
+walk of `0x40000000` resolves perfectly -- level 0 slot 0, level 1 slot 1,
+level 3 leaf `0xfb7f5457`, present, readable, non-cacheable. The hardware says
+the level-1 entry is invalid.
+
+They disagree because **the hardware is not re-reading the table.** Its
+level-1 entry for `0x40000000` genuinely was invalid when address space 1 was
+first programmed; it cached that, and nothing has ever told it to look again.
+There is no `AS_COMMAND` anywhere in this driver, and `mali_kbase_mmu_hw_direct.c`
+issues one on every single page-table change.
+
+The reference's commands are `NOP 0`, `UPDATE 1`, `LOCK 2`, `UNLOCK 3`,
+`FLUSH_PT 4`, `FLUSH_MEM 5`. The per-space block is `0x2400` plus `0x40` each,
+with `LOCKADDR +0x10`, `COMMAND +0x18`, `FAULTSTATUS +0x1c`, `FAULTADDRESS
++0x20`, `STATUS +0x28`. A lock region is an address with `log2(size) - 1` in
+its low bits, so `47` covers the whole forty-eight-bit space from zero.
+
+`stallion_mali_as_flush(space)` now does what kbase does: `LOCKADDR` over
+everything, `AS_COMMAND FLUSH_MEM`, wait for `AS_STATUS` bit 0 to clear, then
+`UNLOCK` and `MMU_IRQ_CLEAR` for that space -- because a faulted address space
+stays stalled until the host clears it. It runs once when the queue's pages are
+mapped, before anything is told to fetch from them, and again after the scratch
+page is mapped. It prints the status, the fault and the fault address so the
+next log says whether the fault is gone.
+
+This also explains, at last, why the MCU zone behaved differently: those
+mappings were made *before* address space 1 was programmed, so the hardware's
+first read of the table already had them. `0x40000000` was mapped afterwards.
+Every address this driver mapped late has been invisible to the GPU.
+
+(Build note: the helper first went in above `stallion_mali_read64` and
+`stallion_mali_write64` and failed to compile for two undeclared identifiers.
+It lives below them now. Cost a build, not a boot.)

@@ -4497,6 +4497,72 @@ stallion_mali_write64 (uint32_t offset, uint64_t value)
 }
 
 /*
+ * Invalidate one address space's translation caches.
+ *
+ * This is the piece that was missing, and the fault register named it.
+ * `AS1 fault 0x7c0002c1 at 0x40000000` -- exception `0xc1` is a translation
+ * fault at **level 1**, access type read, and the address is the ring exactly.
+ * So the command-stream processor has been fetching `CS_BASE` all along and
+ * being refused by the MMU, while a software walk of the very same table
+ * resolves the address perfectly: level 0 slot 0, level 1 slot 1, a level-3
+ * leaf, present and readable.
+ *
+ * The hardware and the table disagree because the hardware is not re-reading
+ * the table. Its level-1 entry for `0x40000000` was genuinely invalid when the
+ * address space was first programmed, it cached that, and this driver has never
+ * told it otherwise -- there is no `AS_COMMAND` anywhere in this file, and
+ * `kbase_mmu_hw_direct.c` issues one on every page-table change.
+ *
+ * The reference's commands are `NOP 0`, `UPDATE 1`, `LOCK 2`, `UNLOCK 3`,
+ * `FLUSH_PT 4`, `FLUSH_MEM 5`, and the per-space block is `0x2400` plus
+ * `0x40` each: `LOCKADDR` at `+0x10`, `COMMAND` at `+0x18`, `STATUS` at
+ * `+0x28`. The lock region is an address with `log2(size) - 1` in its low
+ * bits, so `47` covers the whole forty-eight-bit space from zero.
+ *
+ * `FLUSH_MEM` rather than `FLUSH_PT`: it invalidates the page-table caches and
+ * cleans the data caches for the region, which is what kbase uses when a
+ * mapping has appeared rather than merely changed.
+ */
+static void
+stallion_mali_as_flush (unsigned space)
+{
+	const uint32_t block = 0x2400 + space * 0x40;
+
+	stallion_mali_write64 (block + 0x10, 47);     // AS_LOCKADDR, the whole space
+	__asm__ volatile ("dsb sy" ::: "memory");
+	*(gMali + (block + 0x18) / 4) = 5;            // AS_COMMAND, FLUSH_MEM
+	__asm__ volatile ("dsb sy" ::: "memory");
+
+	unsigned spun = 0;
+
+	while ((*(gMali + (block + 0x28) / 4) & 1u) != 0 && spun < 10000) {
+		IODelay (10);
+		spun++;
+	}
+
+	/*
+	 * And the fault acknowledged, because a faulted address space stays
+	 * stalled until the host clears it. `MMU_IRQ_CLEAR` is at `0x2008`
+	 * with one bit per space, and `UNLOCK` releases the region.
+	 */
+	*(gMali + (block + 0x18) / 4) = 3;            // AS_COMMAND, UNLOCK
+	__asm__ volatile ("dsb sy" ::: "memory");
+	*(gMali + 0x2008 / 4) = 1u << space;          // MMU_IRQ_CLEAR
+	__asm__ volatile ("dsb sy" ::: "memory");
+
+	char line[220];
+
+	snprintf (line, sizeof (line),
+	          "gpu: address space %u flushed in %u us, status %#x, "
+	          "fault %#x at %#llx, mmu irq now %#x",
+	          space, spun * 10, *(gMali + (block + 0x28) / 4),
+	          *(gMali + (block + 0x1c) / 4),
+	          (unsigned long long)stallion_mali_read64 (block + 0x20),
+	          *(gMali + 0x2000 / 4));
+	stallion_log_text (line);
+}
+
+/*
  * Our own tables, walked in software, exactly as the hardware would.
  *
  * The unit reports a translation fault at level 0 on an address whose region
@@ -6833,6 +6899,13 @@ stallion_mali_try_mcu (void)
 				                               kMaliPageBytes, sharedRW)) {
 					stallion_log_text ("gpu: the queue's pages would not map");
 				} else {
+					/*
+					 * The address space's caches invalidated as soon as
+					 * the queue's pages exist, before anything is told to
+					 * fetch from them.
+					 */
+					stallion_mali_as_flush (1);
+
 					volatile uint32_t *const stream =
 						(volatile uint32_t *)(gShared + 0x3400);
 					const volatile uint32_t *const replied =
@@ -7292,6 +7365,7 @@ stallion_mali_try_mcu (void)
 						 */
 						stallion_zero (scratch, kMaliPageBytes);
 						__asm__ volatile ("dsb sy" ::: "memory");
+							stallion_mali_as_flush (1);
 						stallion_log_text ("gpu: scratch mapped, ring head left zero");
 					} else {
 						stallion_log_text ("gpu: no scratch page for the store test");
