@@ -147,14 +147,22 @@ us from "the firmware ignores the queue" to "the firmware drains the queue".
   `CS_CONFIG` bits 8-15 -- ours says 1, so the hardware listens at `0x90000`
   and we only ever rang `0x80000`. Now both are rung. No change.
 
-**The live suspect: the ring was inside the firmware's own window.** kbase keeps
-two mappings per queue -- `queue->base_addr` -> `CS_BASE`, from a *client*
+**The ring's address DOES matter -- first lever that moved anything.** kbase
+keeps two mappings per queue: `queue->base_addr` -> `CS_BASE`, from a *client*
 region (the vendor's live queues read `0x5fffe01000` and friends), and
 `queue->user_io_gpu_va` -> `CS_USER_INPUT`, from
 `kbase_csf_mcu_shared_add_queue`, inside `KBASE_REG_ZONE_MCU_SHARED`
-(`0x04000000`-`0x08000000`). This driver put **both** in the MCU zone. The ring
-now sits at `0x40000000`, outside it; the cursors stay where the reference puts
-them.
+(`0x04000000`-`0x08000000`). This driver had put both in the MCU zone.
+
+- Ring in the MCU zone: firmware retires every submission in 20 us, hardware
+  never fetches.
+- Ring only at `0x40000000`: firmware does not touch the queue at all
+  (`extract 0`, sixteen rounds, 100 ms each). Mapping verified by a walk.
+
+So the firmware reads the ring through its *own* window and needs it to exist.
+The same sixteen physical pages are now mapped at **both** `0x40000000` and
+`0x07000000`, with `CS_BASE` on the client address -- one set of pages, two
+consumers, which is what kbase does.
 
 **The host cache clean was wrong, and is fixed.**
 `GPU_COMMAND` is `opcode | (payload << 8)`; for FLUSH_CACHES (opcode 4) the
