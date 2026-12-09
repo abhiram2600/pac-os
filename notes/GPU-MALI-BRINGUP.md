@@ -7643,3 +7643,44 @@ spread out in time: **anything submitted more than a millisecond after the last
 work must wake the group first.** The two NOP rounds only worked because they
 were fast enough not to notice.
 
+
+## The group was awake, so ask the stream why it stopped
+
+    gpu: the group answered 0x20000001 before the store and 0x20000001 after 0 us
+
+**Refuted, and cheaply.** The group's state was already 1 and the acknowledge
+did not change, in nought microseconds. It never slept, the idle and power-off
+timers are not involved, and the "wake it first" theory dies for the cost of one
+register write -- which is what it was built to do. The general property written
+down last time is withdrawn: submissions spread out in time do **not** need the
+group woken, at least not at these intervals.
+
+So the difference between the two NOP rounds and this one really is the ring's
+contents, and `CS_FAULT` and `CS_FATAL` are both still zero. A stream that
+fetched a bad instruction raises a fault. **This one has fetched and stalled.**
+
+There is a register for precisely that question, and this driver has never read
+it. `CS_STATUS_BLOCKED_REASON` at `0x60` of the stream's output page:
+
+    UNBLOCKED 0   WAIT 1   PROGRESS_WAIT 2   SYNC_WAIT 3
+    DEFERRED 4    RESOURCE 5   FLUSH 6
+
+`RESOURCE` would mean the stream wants an endpoint it has not been granted.
+`SYNC_WAIT` would mean it is waiting on a sync object -- which for a
+`SYNC_SET32` with a zero wait mask would mean the mask does not mean what it
+looks like, and that is a specification question with an answer in the XML
+rather than a guess.
+
+Read alongside it, all from the same page: `CS_STATUS_CMD_PTR` at `0x40`, which
+says **which of the three instructions it stopped on** and therefore whether the
+stall is at the first move or at the store; `CS_STATUS_WAIT` at `0x48`;
+`CS_STATUS_REQ_RESOURCE` at `0x4c`; and `CS_STATUS_SCOREBOARDS` at `0x5c`.
+
+Worth noting that these words have been sitting in the periodic `stream 0
+answers` dump this driver already prints -- offsets `0x40` through `0x60` of a
+page it dumps in full every boot -- but only at the end of the boot, when the
+stream is idle and unblocked and they all read zero. **The data was being
+printed and the moment was wrong.** That is the same failure as the very first
+entry in this file's "how this project goes wrong" list, and it is now being
+read at the moment it means something.
+

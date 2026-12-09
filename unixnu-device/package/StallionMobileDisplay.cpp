@@ -7677,6 +7677,45 @@ stallion_mali_try_mcu (void)
 							spun++;
 						}
 
+						/*
+						 * And why it is not progressing, which the stream
+						 * says itself.
+						 *
+						 * The group is awake -- `CSG_ACK 0x20000001`
+						 * before and after, state already 1, nought
+						 * microseconds -- so the suspension theory is
+						 * refuted and the difference really is the ring's
+						 * contents. A stream that fetched a bad
+						 * instruction raises `CS_FAULT`, and that is
+						 * zero, so it has fetched these and **stalled**.
+						 *
+						 * There is a register for exactly this question.
+						 * `CS_STATUS_BLOCKED_REASON` at `0x60` of the
+						 * output page takes `UNBLOCKED 0`, `WAIT 1`,
+						 * `PROGRESS_WAIT 2`, `SYNC_WAIT 3`,
+						 * `DEFERRED 4`, `RESOURCE 5`, `FLUSH 6` -- and
+						 * `RESOURCE` would mean it wants an endpoint it
+						 * has not been given, `SYNC_WAIT` that it is
+						 * waiting on a sync object, which for a
+						 * `SYNC_SET32` with a zero wait mask would mean
+						 * the mask does not mean what it looks like.
+						 *
+						 * Alongside it: `CS_STATUS_CMD_PTR` at `0x40`,
+						 * which says **which instruction** it stopped on
+						 * and so whether the stall is at the first move or
+						 * the store; `CS_STATUS_WAIT` at `0x48`;
+						 * `CS_STATUS_REQ_RESOURCE` at `0x4c`; and
+						 * `CS_STATUS_SCOREBOARDS` at `0x5c`.
+						 */
+						char why[240];
+						snprintf (why, sizeof (why),
+						          "gpu: the stream stopped at %08x%08x, wait %#x, "
+						          "resources %#x, scoreboards %#x, blocked %#x",
+						          replied[0x44 / 4], replied[0x40 / 4],
+						          replied[0x48 / 4], replied[0x4c / 4],
+						          replied[0x5c / 4], replied[0x60 / 4]);
+						stallion_log_text (why);
+
 						char wrote[240];
 						snprintf (wrote, sizeof (wrote),
 						          "gpu: the store program: extract %#x after %u us, "
