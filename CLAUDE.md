@@ -773,8 +773,38 @@ the driver building a manager that could answer. **The measurement and the
 state were never aligned** -- the same failure as the ordering bug, one layer
 up.
 
-**Next boot wants BOTH: gate on WindowServer and the manager built**, so what
-it asks for is read directly rather than inferred from stray Apple traces.
+**APPLE NAMED THE MISSING PIECE.** `get_displays_and_mapping_set` reached the
+pairing first try:
+
+    AED: get_displays_and_mapping_set starting
+    AED: match_display_to_shim starting
+    pure: slot 41 / 51 / 50 / 49 was asked for
+    Warning: getMonitorName() returned NULL for display index 0.
+    panic: Kernel data abort ... x0: 0
+
+- it was the right function (`match_display_to_shim` now traces);
+- the pairing asks our connection **slots 41, 51, 50, 49** and our stub
+  answered zero to each;
+- **`getMonitorName()` returning NULL is the blocker**, and the caller
+  dereferences it;
+- the call site `ldr x9, [x16, #0x188] ; movk x17, #0xaff6 ; blraa` puts
+  `getMonitorName` at the connection's **`+0x188` = slot 49** -- one of the
+  slots the stub reported.
+
+**So `+0x888` was never the name slot** -- that came from reading
+`disp_matches_shim` in isolation, a function further down the path that has
+never been reached. Two boots went into a 300-slot table for an offset nothing
+asks for. (The table still earned its keep: the pure-slot stubbing it forced is
+why slots 41/49/50/51 answered survivably instead of branching into heap
+garbage, and why Apple's warning printed at all.)
+
+**In flight:** slot 49 answers a name, `0xaff6` from the call site's own
+`movk`. The `+0x888` entry stays -- harmless, and may be reached once the name
+is non-null.
+
+**Also still pending:** gate on WindowServer *with* the manager built, to read
+what it asks for directly (`display_capabilities_get` was seen via a stray
+Apple trace).
 
 **RULE (fourth artefact of this kind): when a test depends on two things being
 true at once, log both and put the test after the later one.** All four have
