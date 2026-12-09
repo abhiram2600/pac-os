@@ -131,96 +131,54 @@ boot and every later all-NOP submission stopped too, with `CS_ACTIVE 1` and no
 fault, fatal or blocked reason. Earlier boots only looked like a sequencing
 problem because the program always sat last, so the NOPs ahead of it ran.
 
-**NOTHING HAS EVER EXECUTED ON THIS GPU.** An unsatisfiable `SYNC_WAIT32`
-(wait for a zero word to exceed one) retired in 20 us, as did the NOP after it.
-`extract` advancing to meet `insert` means the ring was *consumed*, and that is
-all it has ever meant. Retract: "THE GPU EXECUTES COMMAND STREAMS, REPEATABLY",
-the 128-instruction runs, and every "accepted" staircase round. The stores
-never failed to write -- they were never run. `CS_STATUS_CMD_PTR` has read zero
-in every dump in every boot, and `CS_STATUS_REQ_RESOURCE` was never set by a
-retired `REQ_RESOURCE`. The page-table cache-attribute fix does stand: it moved
-us from "the firmware ignores the queue" to "the firmware drains the queue".
+**THE GPU EXECUTES COMMAND STREAMS AND WRITES MEMORY.** Verified, not inferred:
 
-**Tried and not the cause (both fixes kept, both real):**
-- *The user doorbell.* `DOORBELL(n) = DOORBELL_0 + n * 65536`, doorbell 0 is
-  `CSF_KERNEL_DOORBELL_NR` (the MCU's), and a queue's own doorbell comes from
-  `CS_CONFIG` bits 8-15 -- ours says 1, so the hardware listens at `0x90000`
-  and we only ever rang `0x80000`. Now both are rung. No change.
+    gpu: the whole program in one go: extract 0x110 of 0x110 after 20 us,
+         fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0,
+         scratch c0ffee11 feedface -- THE GPU WROTE TO MEMORY
 
-**The ring's address changes the symptom but nothing executes either way.**
-kbase keeps two mappings per queue: `queue->base_addr` -> `CS_BASE` from a
-*client* region (the vendor's live queues read `0x5fffe01000`), and
-`queue->user_io_gpu_va` -> `CS_USER_INPUT` from
-`kbase_csf_mcu_shared_add_queue`, inside `KBASE_REG_ZONE_MCU_SHARED`
-(`0x04000000`-`0x08000000`). `CS_BASE` in the MCU zone: firmware retires every
-submission in 20 us. `CS_BASE` outside it (ring now at `0x40000000`): firmware
-does not touch the queue at all, and mapping it in *both* windows does not bring
-the draining back. Neither executes.
+Ten instructions (vendor preamble + both stores) in **one** submission at ring
+`0xc0`, 20 us, no fault. `SYNC_SET32` wrote `0xc0ffee11`, `STORE_MULTIPLE`
+wrote `0xfeedface`, eight bytes apart, through a register pair the program
+loaded itself.
 
-**The vendor's own dump (`notes/mali-working-group.txt`, read properly) gives
-the discriminator:** a working, idle, fully-drained queue reads
-`CMD_PTR: 0x5ffffa1040` -- non-zero, pointing at ring+0x40. Ours has read zero
-in every dump of every boot. It also reads `C_EP(Alloc/Req) 0/7`, independently
-confirming that `EP_CURRENT 0` was never evidence of anything. Everything else
-already matches: ring size 0x10000, queue priority 8, doorbell 1, `Active 1`.
+Two causes, both real:
 
-**THE MMU HAS BEEN REFUSING THE FETCH.** Reading address space 1's fault
-registers (never read before this) gave, identically on all sixteen rounds:
+1. **No `AS_COMMAND`.** The MMU cached AS1's level-1 entry as invalid and this
+   driver never told it to look again, so every fetch of `CS_BASE` faulted:
+   `AS1 fault 0x7c0002c1 at 0x40000000` (exception `0xc1` = translation fault
+   level 1, read) -- the ring exactly. AS commands: `NOP 0, UPDATE 1, LOCK 2,
+   UNLOCK 3, FLUSH_PT 4, FLUSH_MEM 5`; per-space block `0x2400 + space * 0x40`
+   with LOCKADDR `+0x10`, COMMAND `+0x18`, FAULTSTATUS `+0x1c`, FAULTADDRESS
+   `+0x20`, STATUS `+0x28`; a lock region is an address with `log2(size) - 1`
+   low bits, so `47` covers everything. `stallion_mali_as_flush(space)` does
+   LOCKADDR, `FLUSH_MEM`, wait `AS_STATUS` bit 0, `UNLOCK`, `MMU_IRQ_CLEAR` --
+   a faulted space stays stalled until the host clears it. **Any page mapped
+   after an address space is programmed is invisible to the GPU until flushed.**
+2. **One instruction per submission.** A dependent program cannot be split:
+   stores read addresses from registers an earlier `MOVE48` set, and a group
+   the firmware may suspend between submissions need not preserve them.
 
-    AS1 fault 0x7c0002c1 at 0x40000000
+Confirmed by this: the Mesa `v10.xml` encodings are right as written, and the
+ring at `0x40000000` (outside the MCU zone, `CS_BASE` as a client address) with
+the cursors at `0x07100000` works.
 
-The fault address is the ring exactly. `0xc1` is a **translation fault at
-level 1**, access type read. So the command-stream processor *is* fetching
-`CS_BASE` and always was -- the firmware was never ignoring us, and `extract`
-standing still is a stalled fetch, not an unread queue.
+Retracted along the way, all mine: "the GPU executes command streams" as
+claimed earlier (that was the firmware draining a ring -- `extract` meeting
+`insert` proves only consumption); "the last submission never fetches";
+"our program wedges the stream"; "fourteen words at offset 0 wedge the stream";
+`CSG_STATUS_EP_CURRENT 0` meaning anything (a working group reads
+`C_EP(Alloc/Req) 0/7`); `REQ_RESOURCE` being the missing piece; the user
+doorbell being the cause. Fixes kept where they were genuine defects: the LSC
+in the cache command (`0x23304`, not `0x20304`), the user doorbell at
+`0x90000`, the register-pair bug (`MOVE48 r0x50` writes `r0x50` *and* `r0x51`).
 
-Hardware and page table disagree about the same address: a software walk of
-`0x40000000` resolves (level 0 slot 0, level 1 slot 1, leaf `0xfb7f5457`,
-present, readable). The hardware is simply **not re-reading the table** -- there
-is no `AS_COMMAND` anywhere in this driver, and `mali_kbase_mmu_hw_direct.c`
-issues one on every page-table change. AS commands: `NOP 0, UPDATE 1, LOCK 2,
-UNLOCK 3, FLUSH_PT 4, FLUSH_MEM 5`. Per-space block `0x2400 + space * 0x40`:
-LOCKADDR `+0x10`, COMMAND `+0x18`, FAULTSTATUS `+0x1c`, FAULTADDRESS `+0x20`,
-STATUS `+0x28`. A lock region is an address with `log2(size) - 1` low bits, so
-`47` covers everything.
+Unexplained but no longer load-bearing: `CS_STATUS_CMD_PTR` reads zero at rest
+while the vendor's idle drained queue reads `0x5ffffa1040`.
 
-`stallion_mali_as_flush(space)` now does LOCKADDR-over-everything, `FLUSH_MEM`,
-wait `AS_STATUS` bit 0, then `UNLOCK` + `MMU_IRQ_CLEAR` (a faulted space stays
-stalled until cleared). Called when the queue's pages map and after the scratch
-page maps.
-
-**It worked: the fault is gone and the fetch path is fixed.**
-`address space 1 flushed in 10 us, status 0, fault 0 at 0, mmu irq now 0xff0000`
--- bit 1 clear, AS1 fault registers zero, and the queue drains again with the
-ring at `0x40000000` where before the flush it faulted on every round.
-
-**Still unproven: execution.** `cmd ptr 0` on every round, and the impossible
-`SYNC_WAIT32` still retires. That last one needs a caveat, not a conclusion:
-one instruction per submission is the wrong instrument for a program whose
-instructions depend on each other -- `SYNC_WAIT32` reads its address from
-`r0x50`, set eight submissions earlier, and a group the firmware may suspend
-between submissions need not preserve registers. The boot in flight submits all
-ten instructions (vendor preamble + both stores) in **one** go at ring `0xc0`,
-insert `0x110`, scratch zeroed first.
-
-Also retracted: "fourteen words at offset 0 wedge the stream" -- that boot had
-the MMU refusing every fetch; size had nothing to do with it.
-
-This also explains the MCU-zone difference: those mappings were made *before*
-AS1 was programmed, so the hardware's first table read already had them.
-**Every address this driver mapped late has been invisible to the GPU.**
-
-**The host cache clean was wrong, and is fixed.**
-`GPU_COMMAND` is `opcode | (payload << 8)`; for FLUSH_CACHES (opcode 4) the
-payload is L2 in bits 0-3 (CLEAN_INVALIDATE 0x3), LSC in 4-7 (0x30) and Other
-in 8-11 (0x200). This driver sent `0x20304` -- L2 and Other, **LSC NONE** -- at
-all four of its clean sites, and the load-store cache is exactly where a
-command-stream store lands. Now `0x23304` everywhere. `FLUSH_CACHE2` is also
-back in the staircase as its own step, since the wedge that got it dropped is
-now explained by the fourteen-word submission instead.
-
-Retracted: `CSG_STATUS_EP_CURRENT 0` meant nothing -- the reference reads that
-register in one debugfs printer and never waits on it.
+**Next: something on the screen.** The GPU runs programs we write; the question
+is now which instructions build a presentation path. The display wall is
+unchanged and is the other half.
 
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
