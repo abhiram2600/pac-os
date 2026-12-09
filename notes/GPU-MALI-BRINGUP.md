@@ -10745,3 +10745,45 @@ logging named `getMonitorName` and the pipe counts, but says nothing here, and
 *absence* of our own name-function log line was itself evidence -- a log line
 that never appears is a measurement, as long as something guarantees it would
 have appeared if the code ran.
+
+## `disp_matches_shim` is static, and both objects were the wrong way round
+
+The gate at `+0x1028` went in cleanly -- no panics -- and `paired 0` did not
+budge, with the connection's name function still never called. Reading the
+caller's prologue properly explains why, and it is a mistake that has been sat
+in this file for several boots.
+
+`disp_matches_shim`'s mangled name carries **no `this`**:
+`__ZN19AppleDisplayManager17disp_matches_shimEPK21IOAVDisplayConnectionP23IOMobileFramebufferShim`
+-- it is a **static** member taking exactly two arguments. And
+`is_disp_matched_to_shim` calls it as
+
+    mov x0, x20    ; x20 = x1 = the connection
+    mov x1, x23    ; x23 = the shim
+    bl  disp_matches_shim
+
+so inside it `x0` is the **connection** and `x19 = x1` is the **shim**. Which
+inverts both halves of the comparison as this file had them:
+
+    +0x1c0  is a slot on the CONNECTION, not the manager -- it returns the string
+    +0x888  is a slot on the SHIM, not the connection -- it fills the 8-byte buffer
+
+Everything built on the other reading was aimed at objects the pairing never
+asks. The manager got a private 291-slot vtable with slot 56 patched, for a
+call it never receives; the connection got an entry at `+0x888` that nothing
+reaches. Two boots of work on the wrong objects, and the reason the connection's
+name function never logged was never a gate at all -- it was simply not the
+object being asked.
+
+The assumption underneath the error is worth naming because it is easy to make
+again: **a mangled name beginning with a class is not necessarily a member
+call.** `AppleDisplayManager::disp_matches_shim` reads like a method on the
+manager, and the natural assumption that `x0` is `this` is what put the string
+on the manager and the buffer on the connection. The mangled name says
+otherwise -- a member would have had `this` and three registers in play, not
+two -- and so does the call site.
+
+Corrected: the connection answers `+0x1c0` with a name (slot 56, `0x7e4e`), and
+the shim answers `+0x888` by filling the buffer with the same name (slot 273,
+`0x9857`). Both discriminators are, as before, the `movk` constants from the
+instructions that make the calls.

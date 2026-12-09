@@ -113,6 +113,7 @@ extern IOService *gDisplayManager;
 uint32_t stallion_connection_name (void *self, char *buffer, uint32_t size);
 const char *stallion_manager_name (void *self);
 uint32_t stallion_one_pipe (void *self);
+uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 void stallion_ask_mapping (const char *when);
 #include "StallionMetaClasses.h"
 
@@ -1144,15 +1145,23 @@ stallion_display_sample (void)
 										ptrauth_blend_discriminator (
 											&wide[2 + 0x188 / 8], 0xaff6));
 
-								wide[2 + kNameSlot] = (uint64_t)
+								/*
+								 * The connection's `+0x1c0`, which is the
+								 * string side of the compare -- slot 56,
+								 * discriminator `0x7e4e` from that call
+								 * site's own `movk`. The `+0x888` entry
+								 * that used to be here was on the wrong
+								 * object entirely.
+								 */
+								wide[2 + 0x1c0 / 8] = (uint64_t)
 									ptrauth_sign_unauthenticated (
 										ptrauth_strip (
-											(const void *)
-											&stallion_connection_name,
+											(const void *)&stallion_manager_name,
 											ptrauth_key_asia),
 										ptrauth_key_asia,
 										ptrauth_blend_discriminator (
-											&wide[2 + kNameSlot], 0x9857));
+											&wide[2 + 0x1c0 / 8], 0x7e4e));
+								(void)kNameSlot;
 
 								*(const void **)gConnection =
 									ptrauth_sign_unauthenticated (
@@ -1508,8 +1517,21 @@ stallion_display_sample (void)
 										ptrauth_blend_discriminator (gate,
 										                             0x1d2));
 								__asm__ volatile ("dsb sy" ::: "memory");
+								uint64_t *const named =
+									&shim_table[2 + 0x888 / 8];
+
+								*named = (uint64_t)
+									ptrauth_sign_unauthenticated (
+										ptrauth_strip (
+											(const void *)&stallion_shim_name,
+											ptrauth_key_asia),
+										ptrauth_key_asia,
+										ptrauth_blend_discriminator (named,
+										                             0x9857));
+								__asm__ volatile ("dsb sy" ::: "memory");
 								stallion_log_text ("panel: the shim now answers "
-								                   "its pairing gate at 0x1028");
+								                   "its pairing gate at 0x1028 "
+								                   "and its name at 0x888");
 							}
 
 							/*
@@ -3515,6 +3537,47 @@ stallion_ask_mapping (const char *when)
  * reported being asked for, which is a useful cross-check that the offsets
  * and the live calls agree.
  */
+/*
+ * The eight-byte name the shim side of the pairing writes.
+ *
+ * `disp_matches_shim` is a **static** member -- its mangled name carries no
+ * `this` -- and `is_disp_matched_to_shim` calls it as
+ *
+ *   mov x0, x20   ; the connection
+ *   mov x1, x23   ; the shim
+ *   bl  disp_matches_shim
+ *
+ * so inside it `x0` is the connection and `x19 = x1` is the **shim**. Which
+ * means the two objects were the wrong way round in this file for several
+ * boots: `+0x1c0` is a slot on the **connection**, not the manager, and
+ * `+0x888` is a slot on the **shim**, not the connection. Everything built on
+ * the other reading -- the manager's private vtable, the connection's entry at
+ * `+0x888` -- was aimed at objects the pairing never asks.
+ *
+ * This fills the buffer with the same name the connection answers, so the
+ * compare succeeds by construction.
+ */
+uint32_t
+stallion_shim_name (void *self, char *buffer, uint32_t size)
+{
+	(void)self;
+
+	if (buffer == nullptr || size == 0) {
+		return 0;
+	}
+
+	static const char kName[] = "disp0";
+	uint32_t at = 0;
+
+	while (at + 1 < size && kName[at] != 0) {
+		buffer[at] = kName[at];
+		at++;
+	}
+	buffer[at] = 0;
+	stallion_log_text ("panel: the shim answered the pairing with \"disp0\"");
+	return 0;
+}
+
 uint32_t
 stallion_one_pipe (void *self)
 {
