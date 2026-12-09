@@ -1,0 +1,56 @@
+Say which services a process opens a user client on.
+
+The display manager's user client is reached and answers `IOMFB drivers 1`,
+and its whole protocol turns out to be display *wall* and display *resources*
+configuration -- `display_wall_enumerate`, `display_resources_mapping_get`,
+`display_resources_allocation_set` and the rest. None of that presents a
+frame, so WindowServer must get a framebuffer from somewhere else -- and the
+match tracer says it asks the registry for only two things all boot:
+IOHIDSystem and AppleDisplayManager.
+
+Those two facts cannot both be the whole story. The gap is a lookup the match
+tracer cannot see: a service found by iterating the registry, or by a path, or
+a user client opened on something obtained earlier. Every one of those
+converges on `is_io_service_open_extended`, where a process opens a connection
+on a service it has already found by whatever route.
+
+Gated on the same `watchmatch=<name>` boot argument as the match tracer, with
+its own cap. `char wanted[32]` rather than MAXCOMLEN, which is not declared in
+this file.
+
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -4391,7 +4391,32 @@
+ 	bool           disallowAccess = false;
+ 
+ 	CHECK( IOService, _service, service );
++
++	/*
++	 * Which service, and who opened it.
++	 *
++	 * Every route to a user client ends here, whatever the process used to
++	 * find the service -- a matching dictionary, a registry iterator, a
++	 * path -- so this sees the lookups the match tracer cannot.
++	 */
++	{
++		static unsigned opened = 0;
++		char wanted[32] = {};
++		char who[32] = {};
+ 
++		if (opened < 200 &&
++		    PE_parse_boot_argn("watchmatch", wanted, sizeof(wanted))) {
++			proc_selfname(who, sizeof(who));
++			if (strncmp(wanted, "all", sizeof(wanted)) == 0 ||
++			    strncmp(wanted, who, sizeof(wanted)) == 0) {
++				opened++;
++				printf("open: %s opens %s (type %u)\n", who,
++				    service->getMetaClass()->getClassName(),
++				    connect_type);
++			}
++		}
++	}
++
+ 	if (!owningTask) {
+ 		return kIOReturnBadArgument;
+ 	}

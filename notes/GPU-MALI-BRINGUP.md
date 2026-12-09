@@ -9345,3 +9345,46 @@ read is what `AppleDisplayManagerUserClient` offers and what WindowServer needs
 to see before it asks -- `scripts/dump-dispatch.py` prints a user client's
 `IOExternalMethodDispatch` table, which is exactly the right instrument and has
 not been pointed at this class yet.
+
+## The display manager's user client cannot present a frame, so something else must
+
+`AppleDisplayManagerUserClient`'s entire protocol, from its symbols, is display
+arrangement:
+
+    display_wall_enumerate / validate_config / enable / disable / status
+    display_resources_mapping_get / mapping_set
+    display_resources_allocation_get / _getV2 / _set
+    display_resources_validate_allocation_set / _ex
+    display_capabilities_get
+    display_reconfig_complete / display_rearrange
+
+Not one of those presents a frame. It configures which displays exist, how
+they are arranged and what resources they get. So WindowServer uses the
+display manager to *learn about and arrange* displays, and must get the
+surface it actually draws into from somewhere else.
+
+That sits badly beside the other measurement -- the match tracer saw
+WindowServer ask the registry for exactly two things all boot, `IOHIDSystem`
+and `AppleDisplayManager`. Both cannot be the whole story: either WindowServer
+finds its framebuffer by a route the tracer cannot see, or it never looks
+because the display manager has not yet told it a display exists.
+
+The tracer's blind spot is real and worth naming: it hooks
+`internal_io_service_get_matching_service(s)` and
+`internal_io_service_add_notification`, so it sees matching dictionaries and
+nothing else. A service found by iterating the registry, or by path, or one
+obtained earlier and opened later, is invisible to it.
+
+Every one of those routes converges on one function:
+`is_io_service_open_extended`, where a process opens a connection on a service
+it has already found by whatever means. Patch `0036-say-what-a-process-opens`
+prints the class and the opening process there, gated on the same
+`watchmatch=<name>` argument and capped at 200 lines.
+
+That turns "what does WindowServer talk to" from inference into a list.
+
+A note on making the patch: the first version was hand-written and the build
+refused it -- `corrupt patch at line 70` -- because the hunk header's line
+counts did not match the body. Hand-counting `@@ -a,b +c,d @@` is not worth
+doing; editing a copy of the real source and taking `diff -u` of it produces
+the same patch with correct headers and cost one build to learn.
