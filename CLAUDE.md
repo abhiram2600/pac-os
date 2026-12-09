@@ -134,6 +134,23 @@ so that wait never ended. This is one explanation for two recorded mysteries:
 being able to open an `IOMobileFramebuffer`. Slot 288 (div `0x2f5f`) now
 answers `0`, and the mapping ask is re-enabled in `stallion_mapping_thread`.
 
+**A SWAP BEGAN AND COMPLETED.** `swaps begun 1 ... done 1`, where that counter
+read `0` in every previous boot. `shown 0` is expected -- no surface was
+submitted and the id was cancelled on purpose. `watchdogd` also got: the
+framebuffer open, `is_main_display`, `get_display_size` = 1080x2424, and the
+display manager's **selector 8 answering success from userspace**. No part of
+the kernel side is the blocker any more.
+
+**The remaining wall is WindowServer's, made in CoreDisplay above IOKit** --
+it opens the display manager, asks selector 14, and stops. This project has
+never had a line of evidence from that layer. `CGGetActiveDisplayList` is what
+that discovery reduces to, and `watchdogd` now asks it in a forked child.
+
+**Swap records are version-specific.** The Snapdragon port's deleted converter
+had `kSwapRecord27 = 1760` and `kSwapRecord265 = 1416`; 27.3's dispatch table
+checks **2096**. That port abandoned `swap_submit` for the native-GOP route, so
+hand-building the record is uncharted there too -- not the cheapest next step.
+
 **THE DISPLAY IS PAIRED.** `get_displays_and_mapping_set` returns with a shim
 present -- it blocked forever in every previous attempt -- and `count` reads
 `0` where it has read `-1` for weeks. `-1` is what `match_display_to_shim`
