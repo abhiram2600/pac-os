@@ -874,7 +874,58 @@ stallion_display_sample (void)
 							*(void **)((uint8_t *)made + 0x4d8) = source;
 							__asm__ volatile ("dsb sy" ::: "memory");
 
+							/*
+							 * And the chain exercised here, from the
+							 * kernel, with no process involved.
+							 *
+							 * Four attempts to ask this question from
+							 * userspace all died the same way: the open
+							 * of the manager's user client completes --
+							 * `init`, `start`, `IOMFB drivers 1`, all in
+							 * the log -- and the caller never executes
+							 * another line. In-process, forked, forked
+							 * without waiting, forked into its own
+							 * session. WindowServer shows the identical
+							 * signature, which is why this is worth
+							 * doing a different way rather than a fifth
+							 * time.
+							 *
+							 * `AppleDisplayManager::get_disp_mapping(
+							 * OSArray**, OSArray**)` is the function that
+							 * reads `+0x4d8` and calls slot 272. We have
+							 * its address and we have the instance, so
+							 * call it directly: no user client, no
+							 * launchd, no process to be torn down.
+							 *
+							 * Signed with the key alone, which is how
+							 * this kernel signs a plain function pointer
+							 * -- the same reasoning as `build`'s call to
+							 * a class constructor, and signing with a
+							 * type discriminator instead faults on the
+							 * branch.
+							 */
 							char line[220];
+
+							typedef uint32_t (*Mapping) (void *, OSArray **,
+							                             OSArray **);
+							Mapping mapping = (Mapping)
+								ptrauth_sign_unauthenticated (
+									(const void *)(0xfffffff009120420ULL +
+									               (uintptr_t)vm_kernel_slide),
+									ptrauth_key_asia, 0);
+							OSArray *displays = nullptr;
+							OSArray *paired = nullptr;
+							const uint32_t answered = mapping (made, &displays,
+							                                   &paired);
+
+							snprintf (line, sizeof (line),
+							          "panel: get_disp_mapping answered %#x, "
+							          "displays %u, paired %u",
+							          answered,
+							          displays != nullptr ?
+							          displays->getCount () : 0,
+							          paired != nullptr ? paired->getCount () : 0);
+							stallion_log_text (line);
 
 							snprintf (line, sizeof (line),
 							          "panel: a connection source stands at the "

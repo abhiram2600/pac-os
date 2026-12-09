@@ -10285,3 +10285,33 @@ whole chain with no process to be killed, no launchd, no fork, and no user
 client at all. If slot 272 logs its line, the chain works and the problem is
 entirely in the opening of the user client; if it does not, the chain is wrong
 and we find out in a single boot.
+
+## Calling the mapping from the driver, where nothing can be killed
+
+The driver now calls `AppleDisplayManager::get_disp_mapping(OSArray**,
+OSArray**)` directly, at `0xfffffff009120420` plus the slide, on the manager
+instance it built and started itself:
+
+    typedef uint32_t (*Mapping) (void *, OSArray **, OSArray **);
+    ... ptrauth_sign_unauthenticated (..., ptrauth_key_asia, 0) ...
+    const uint32_t answered = mapping (made, &displays, &paired);
+    "panel: get_disp_mapping answered %#x, displays %u, paired %u"
+
+Signed with the key alone, which is how this kernel signs a plain function
+pointer -- the same reasoning `build` already carries for calling a class
+constructor, where signing with a type discriminator faults on the branch.
+
+This exercises the whole chain with nothing that can be torn down: no user
+client, no launchd job, no fork, no process at all. `get_disp_mapping` reads
+`+0x4d8`, calls slot 272, gets the connection we built, and
+`match_display_to_shim` pairs it against the shim at `+0xb0`. Three
+observations come out of one line of log: the return code, how many displays it
+produced, and how many pairings -- and slot 272's own message says whether it
+was reached.
+
+A build was lost to `slide` not being in scope at that point in this very long
+function; `(uintptr_t)vm_kernel_slide` is used directly instead. Worth noting
+only because the hooks build log keeps **35 lines**, and ten shadow warnings
+push the actual error off the top of it -- so a compile failure in this file
+has to be diagnosed by reading the code rather than the log. That is the second
+time that has cost a cycle.
