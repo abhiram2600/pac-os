@@ -7558,7 +7558,25 @@ stallion_mali_try_mcu (void)
 					          "program counter %#x, fault %#x fatal %#x -- %s",
 					          *(const volatile uint32_t *)extracts, ran * 10,
 					          replied[0x40 / 4], replied[0x80 / 4], replied[0x84 / 4],
-					          *(const volatile uint32_t *)extracts == 0x40 ?
+					          /*
+					           * Compared against the **last** insert, not
+					           * against `0x40`.
+					           *
+					           * This line used to test `extract == 0x40`,
+					           * which was right when `0x40` was all that
+					           * had ever been submitted and became a lie
+					           * the moment the two extra rounds pushed
+					           * `insert` to `0x400`: it printed "it did
+					           * not run them" in the same boot where the
+					           * rounds above printed "it ran them"
+					           * twice. A log line that contradicts the
+					           * one above it is worse than no log line,
+					           * and this file has already lost boots to
+					           * instruments that measured the wrong
+					           * thing.
+					           */
+					          *(const volatile uint32_t *)extracts ==
+					          *(const volatile uint32_t *)inserts ?
 					          "THE GPU RAN THEM" : "it did not run them");
 					stallion_log_text (group);
 				}

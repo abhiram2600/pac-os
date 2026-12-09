@@ -7457,3 +7457,45 @@ but guessing an opcode is exactly the habit that cost this project twenty boots
 on the submission path. **Two more NOP rounds first, because they are free and
 they answer whether the queue is reusable.**
 
+
+## Sustained, and the ring is reusable
+
+    gpu: 64 more nops to 0x200: extract 0x200 after 20 us, fault 0 -- it ran them
+    gpu: 64 more nops to 0x400: extract 0x400 after 10 us, fault 0 -- it ran them
+
+**A hundred and twenty-eight more instructions, in two further submissions,
+without rebinding anything, in twenty and ten microseconds.** So the stream
+keeps running after its ring drains, and a consumed ring can be refilled and run
+again -- the two things one successful submission could not establish, and the
+two things any real use of this queue depends on.
+
+The command pointer reads 0 throughout, which is worth noting rather than
+worrying about: it is the pointer to the *current* command, and a stream that
+has drained is not executing one. `extract` is the measure of work done, and it
+tracks `insert` exactly.
+
+**One defect fixed in the reporting, not the driver.** The final line of the
+submission report tested `extract == 0x40`, which was correct when `0x40` was
+all that had ever been submitted and became false the moment the extra rounds
+pushed `insert` to `0x400`. So the same boot printed "it ran them" twice and
+then "it did not run them" about the same queue. It now compares `extract`
+against the live `insert`.
+
+That is a small thing with a bad history here: a log line that contradicts the
+one above it is worse than no log line, and this file has three separate entries
+where an instrument measuring the wrong thing cost boots. Fixing it the moment
+it appeared, rather than reading past it, is the cheap version of that lesson.
+
+### Where the GPU stands
+
+Running, and running repeatably. Firmware boots, answers, schedules; a group and
+a stream bind; the host powers the cache and the cores; every interrupt and event
+is answered; and the coprocessor executes command streams from a reusable ring
+with no faults. What it executes is still only zeroes.
+
+The next step toward anything visible is an instruction with a side effect, and
+the beginning of the instruction set is now known from hardware rather than
+guessed -- `0x01` a 48-bit move, `0x02` a 32-bit move, registers in the second
+byte. A store is the next opcode to identify, and the honest way to get it is
+more capture from the vendor driver rather than guesswork.
+

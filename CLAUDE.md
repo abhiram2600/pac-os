@@ -112,10 +112,17 @@ request answered in 10-20 us (ping, core allocation, config update, timers);
 a command stream group bound with 7 cores; a queue bound with a ring buffer and
 both cursors; doorbell chain works at every level; no fault anywhere.
 
-**THE GPU EXECUTES A COMMAND STREAM.** `CS_ACTIVE 1`, `extract` caught up to
-`insert 0x40`, zero faults, zero panics, full-length boot:
+**THE GPU EXECUTES COMMAND STREAMS, REPEATABLY.** `CS_ACTIVE 1`, `extract`
+tracking `insert`, zero faults, zero panics, full-length boot:
 
     gpu: eight nops: insert 0x40, extract 0x40 after 0 us -- THE GPU RAN THEM
+    gpu: 64 more nops to 0x200: extract 0x200 after 20 us -- it ran them
+    gpu: 64 more nops to 0x400: extract 0x400 after 10 us -- it ran them
+
+A hundred and twenty-eight further instructions in two more submissions without
+rebinding, so the stream survives its ring draining and a consumed ring can be
+refilled. `CS_STATUS_CMD_PTR` reads 0 throughout, which is correct -- it points
+at the *current* command and a drained stream has none; `extract` is the measure.
 
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
