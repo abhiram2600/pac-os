@@ -12317,3 +12317,43 @@ Worth noting what this says about the whole investigation: nothing was ever
 wrong with the display after the pairing landed. Nine boots of display
 measurement were measuring a system that was already correct, while the thing
 holding it up was a clock service two processes away.
+
+## PUBLISHING IT WORKED, AND clocksyncd WENT ALL THE WAY THROUGH
+
+    clock: publishing the clock manager, which was started but never registered
+    clock: the registry now holds 1 IOTimeSyncClockManager
+
+Zero to one, from one `registerService` call. And `clocksyncd` -- whose log has
+ended on `waiting for clock manager to become available` in every boot -- went
+straight past it:
+
+    TSDDaemon clock manager is available
+    _supportsRegistryEntryIDDaemonClientMatching YES
+    (IOKitten) IOKConnection -[IOKConnection callMethodWithSelector:...]
+        failed with error 0xe00002c9
+    TSDDaemonService callMethodForDaemonClient failed clientID 1000,
+        clientMethodSelector 0
+    Assert: result == YES   (TSDClockManager.mm:194)
+    Assert: _service != nil (TSDKernelClock.m:143)
+    TSDDaemon waiting for gPTP manager to become available
+    TSDKextNotifier notifyWhenServiceIsAvailable matchedCount 1, dispatching
+    TSDDaemon gPTP manager is available
+    <private>: No test mock entity to restore
+    Assert: clock != nil    (TSDClockStatistics.m:110)
+
+Two waits cleared -- the clock manager **and** the gPTP manager -- where
+before it never got past the first.
+
+`0xe00002c9` is `kIOReturnInternalError`: selector 0 on the clock manager's
+user client fails, and two asserts follow it. Those are debug lines rather
+than a crash, and the daemon carried on past both and found the gPTP manager,
+so whether that failure matters is not something to assume in either
+direction. It is noted, not acted on.
+
+`swaps begun 1 ... done 1` is unchanged, but that `1` has always been our own
+probe's swap, so it says nothing either way about WindowServer.
+
+The one question that matters now is whether WindowServer's main thread is
+still standing in `-[CAWindowServer _init]`. A stack answers it outright, so
+the child samples WindowServer again and tails its log. The capture is pointed
+back at WindowServer for the first time since the clock work began.

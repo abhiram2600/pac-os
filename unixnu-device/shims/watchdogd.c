@@ -825,33 +825,41 @@ ask_the_log_about_windowserver(void)
 	 * contains the string.
 	 */
 	/*
-	 * The provider has a name, and it is alive.
+	 * Did the wall come down?
 	 *
-	 * The system domain registers all three names with live ports:
+	 * Publishing `IOTimeSyncClockManager` worked -- the registry went from
+	 * zero to one -- and `clocksyncd` went all the way through the two
+	 * waits that had stopped it:
 	 *
-	 *     0x1c803  M D  com.apple.timesync.expositor
-	 *     0x1cdb3  M D  com.apple.timesync.manager
-	 *     0x18063  M D  com.apple.timesync.ptp.manager
+	 *     TSDDaemon clock manager is available
+	 *     _supportsRegistryEntryIDDaemonClientMatching YES
+	 *     (IOKitten) IOKConnection callMethodWithSelector:... failed with
+	 *         error 0xe00002c9
+	 *     TSDDaemonService callMethodForDaemonClient failed clientID 1000,
+	 *         clientMethodSelector 0
+	 *     Assert: result == YES  (TSDClockManager.mm:194)
+	 *     Assert: _service != nil (TSDKernelClock.m:143)
+	 *     TSDDaemon waiting for gPTP manager to become available
+	 *     TSDDaemon gPTP manager is available
 	 *
-	 * and the plist that names the first is
-	 * `/System/Library/LaunchDaemons/com.apple.clocksyncd.plist`. There is
-	 * no `timesync*` or `gptp*` binary anywhere, which is why guessing at
-	 * daemon names got nowhere: the daemon is called **clocksyncd**, and
-	 * this boot shows it running as pid 158.
+	 * `0xe00002c9` is `kIOReturnInternalError`: selector 0 on the clock
+	 * manager's user client fails, and two asserts follow. But they are
+	 * debug lines, not a crash, and the daemon carried on past both and
+	 * found the gPTP manager -- so whether that failure matters is not
+	 * something to assume in either direction.
 	 *
-	 * So it is not missing and it is not unregistered. It is alive, holds
-	 * the service, and does not answer -- which makes it the same question
-	 * WindowServer was, one process further down, and answerable the same
-	 * way. A stack says where it is standing; its own log says what it
-	 * tried.
+	 * The only question that matters is whether WindowServer's main thread
+	 * is still standing in `-[CAWindowServer _init]`. A stack answers it
+	 * outright, and its log says how far startup got this time.
 	 */
-	(void)write(2, "ws-log: where clocksyncd is standing\n", 37);
-	(void)system("/usr/bin/sample clocksyncd 1 -file /dev/stdout 2>&1");
+	(void)write(2, "ws-log: has WindowServer moved\n", 31);
+	(void)system("/usr/bin/sample WindowServer 1 -file /dev/stdout 2>&1 | "
+	             "/usr/bin/head -45");
 
-	(void)write(2, "ws-log: what clocksyncd has been saying\n", 40);
+	(void)write(2, "ws-log: what WindowServer has been saying now\n", 46);
 	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
-	             "--predicate 'process == \"clocksyncd\"' 2>&1 | "
-	             "/usr/bin/head -40");
+	             "--predicate 'process == \"WindowServer\"' 2>&1 | "
+	             "/usr/bin/tail -30");
 	_exit(0);
 }
 
