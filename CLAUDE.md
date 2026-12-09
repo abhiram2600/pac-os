@@ -253,13 +253,31 @@ attach below our framebuffer, `registerService()`. If the manager's notification
 fires it increments `+0x430` and stores `+0xb0` itself, which is better than
 poking the fields because its own bookkeeping stays consistent.
 
-**Where the shim actually comes from:** the only symbol in the whole collection
-mentioning it is `AppleDisplayManager::disp_matches_shim(IOAVDisplayConnection
-const*, IOMobileFramebufferShim*)`. No kext in the collection *defines*
-`IOMobileFramebufferShim`, and the vtable this driver uses sits at
-`0xfffffff00cb5f9b0`, far above the collection's `0xfffffff009...` kexts -- so
-its code arrives from a kext loaded off the filesystem at run time. That is why
-prelinking more roots never produced one.
+**The shim IS in the prelinked collection** -- the earlier claim that it must
+arrive from a kext on disk was wrong (a hand search with the wrong mangled
+name length). It lives in `com.apple.iokit.IOMobileGraphicsFamily`, which is
+prelinked and loads:
+
+    vtable 0xfffffff0081c1cc8, metaclass 0xfffffff00cb5f9b0,
+    superClass 0xfffffff0081c1cc0, metaVtable 0xfffffff0081c2d78,
+    35784 bytes, 519 slots, blend 0xcda1
+
+The last three match the addresses the existing `prepare_at` already used.
+
+`emit-class-addresses.py` had refused it ("slot 519 is not signed like the
+others"): the class **multiply inherits**, so its primary vtable ends at 519
+and a *secondary* vtable follows immediately, first word an offset-to-top of
+`-0x90`. **A vtable ends at the first entry that is not a signed pointer**, not
+at the first zero -- the generator now does that, which is correct for every
+class.
+
+**NEXT / in flight:** with an entry in `StallionClasses.h` the shim is **built,
+not allocated**. `allocClassWithName` killed three boots because it runs the
+class's real constructor; `build` runs only `(this, metaclass)`, the way every
+other Apple class here is created. (`build` is defined far below the panel code
+that needs it -- that is why the old code used `allocClassWithName`; it is
+forward-declared now.) `fbshim=1` is in `board.toml`. If it registers, the
+display manager's notification fills `+0x430` and `+0xb0` itself.
 
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
