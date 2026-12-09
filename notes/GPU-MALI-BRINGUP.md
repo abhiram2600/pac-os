@@ -10978,3 +10978,47 @@ finally has something to offer.
 
 The thread stays, because it is the only ordinary context this driver has for
 slow work, and now just reports the shim count eight seconds in.
+
+## WindowServer asks the display manager a question, for the first time
+
+Leaving the pairing alone and watching was the right call. With the tracers
+gated on WindowServer and the manager finally holding a shim:
+
+    match: WindowServer asked for one match for provider AppleDisplayManager -- found
+    open:  WindowServer opens AppleDisplayManager (type 0)
+    ADM: AED Flash reduction is enabled
+    AppleDisplayManagerUserClient init
+    AppleDisplayManagerUserClient start
+    call:  WindowServer calls selector 14 on AppleDisplayManagerUserClient
+    AED: display_capabilities_get starting
+
+**That `call:` line is new.** Every previous boot had exactly one selector call
+in it, `0` on `IOHIDUserClient`, and WindowServer opened the display manager
+and asked it nothing. It now asks for **selector 14**, and Apple's own trace
+names it: `display_capabilities_get`.
+
+Two corrections fall out. The earlier inference that selector 8 was
+`display_resources_mapping_get` and the numbering ran `3..17` in symbol order
+was wrong at least for 14 -- the dispatch table's `out 4 bytes` at slot 14 is
+`display_capabilities_get`. And `AED: display_capabilities_get starting`, seen
+once before in a boot gated on `watchdogd` and attributed then to "something in
+userspace", was WindowServer all along.
+
+Also confirmed: with our mapping calls removed from the thread, nothing hangs.
+The two remaining calls in the display start path both answer (`answered 0,
+displays 1`), the thread reports `eight seconds in, the manager holds 1 shims`,
+and the boot runs the full six minutes with WindowServer up throughout. The
+hang really was specific to calling that function with a shim present from a
+context Apple's code does not expect.
+
+**The next gap is already named, in Apple's own dump of our connection:**
+
+    Display Capabilities: Not available
+    --- no IOAVDisplayCapabilities available ---
+
+and the code behind it is `cbz x20, no-capabilities` where `x20` is the
+capabilities object the connection is asked for. `display_capabilities_get` is
+exactly what WindowServer just called, so the thing it asked for is the thing
+our connection answers with null. The slot that returns it is the next one to
+answer -- found the same way as `getMonitorName` and the pipe counts, by
+walking back from the format string to the virtual call that fed it.
