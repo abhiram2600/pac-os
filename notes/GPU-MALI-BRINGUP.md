@@ -11344,3 +11344,38 @@ So the slot arithmetic was never the problem, and the remaining puzzle --
 selector 14 reaching `display_capabilities_get` without entering our trampoline
 on the very slot that function occupies -- still points at a second
 `AppleDisplayManager` instance, which is now the only explanation left standing.
+
+## Asking libkern how many managers there are
+
+With the slot arithmetic verified by the fixup decoder, the contradiction has
+exactly one explanation left: selector 14 reaches
+`AppleDisplayManager::display_capabilities_get` -- its own `AED:` line proves
+it ran -- without entering our trampoline, which sits on exactly the slot that
+function occupies. Slot 279, `vptr+0x8b8`, diversity `0x7f04`, all three
+confirmed independently. So the call ran on a **different object**, whose table
+is Apple's.
+
+That is testable without another round of disassembly, because libkern already
+counts instances per class. It is what `OSMetaClass::addInstance` exists for,
+and why a class with a null bookkeeping block faulted during matching several
+boots ago. `OSMetaClass::getInstanceCount` reads the count, and it is
+exported -- `0xfffffff00c06f5dc`, in `__TEXT_EXEC`, checked before use this
+time rather than after.
+
+So the thread now reports, eight seconds in: the manager's address, how many
+shims it holds, and how many `AppleDisplayManager` objects libkern knows about.
+One number settles three boots of circling:
+
+- **one** -- there is a single manager, our patches are on it, and the
+  contradiction lies somewhere I have not looked at yet;
+- **two or more** -- the object WindowServer's user client talks to was never
+  ours, and every patch aimed at the manager has been aimed at the wrong
+  instance from the beginning.
+
+Worth noting which way the evidence leans and why that is uncomfortable: the
+driver *builds* its own manager with `allocClassWithName` and starts it, and
+IOKit may well have matched the prelinked `AppleDisplayManager` personality
+against the `dispmgr` nub independently -- the sampler has reported
+`the display manager's personality selects 1` in every boot for weeks, and that
+line has always been read as confirmation that our instance was the matched
+one. It was never evidence of that.

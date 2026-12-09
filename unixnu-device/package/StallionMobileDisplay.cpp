@@ -3615,11 +3615,42 @@ stallion_mapping_thread (void *where, wait_result_t why)
 	IOService *const manager = gDisplayManager;
 
 	if (manager != nullptr) {
-		char line[200];
+		/*
+		 * How many AppleDisplayManagers exist, which is the last
+		 * explanation standing.
+		 *
+		 * Selector 14 reaches `AppleDisplayManager::display_capabilities_get`
+		 * -- its own `AED:` line proves it ran -- without entering our
+		 * trampoline, which sits on exactly the slot that function
+		 * occupies (slot 279, `vptr+0x8b8`, confirmed by
+		 * `vtable-slots.py`). The slot arithmetic is right and the
+		 * diversity matches the call site, so the only way both facts
+		 * hold is that the call ran on a *different object*, whose table
+		 * is Apple's.
+		 *
+		 * libkern counts instances per class -- that is what
+		 * `OSMetaClass::addInstance` is for, and why a class with a null
+		 * bookkeeping block faulted during matching several boots ago.
+		 * `getInstanceCount` reads it, and one call answers a question
+		 * three boots have circled: if it says one, there is a single
+		 * manager and the contradiction is somewhere else entirely; if
+		 * it says two, the object WindowServer talks to was never ours.
+		 */
+		typedef uint32_t (*Counted) (const void *);
+		Counted counted = (Counted)ptrauth_sign_unauthenticated (
+			(const void *)(0xfffffff00c06f5dcULL +
+			               (uintptr_t)vm_kernel_slide),
+			ptrauth_key_asia, 0);
+		const void *const about = (const void *)
+			(kAppleDisplayManager.metaclass + (uintptr_t)vm_kernel_slide);
+		char line[220];
 
 		snprintf (line, sizeof (line),
-		          "panel: eight seconds in, the manager holds %u shims",
-		          *(const uint32_t *)((const uint8_t *)manager + 0x430));
+		          "panel: eight seconds in, the manager at %p holds %u shims, "
+		          "and libkern counts %u of its class",
+		          manager,
+		          *(const uint32_t *)((const uint8_t *)manager + 0x430),
+		          counted (about));
 		stallion_log_text (line);
 	}
 
