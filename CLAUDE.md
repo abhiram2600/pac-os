@@ -538,6 +538,20 @@ which would have been the instrument lying rather than staying silent.
 **Method: list every routine that could answer the question and check each for
 the hook, rather than checking that the patch applied.**
 
+**The hook worked and the run was still wasted: `watchmatch=all` spent the
+cap before WindowServer existed.** 300 `poke:` lines, the cap exactly, none of
+them WindowServer's -- 80 diskarbitrationd, 70 init_featureflags, 70
+coreservicesd, the rest early-boot daemons. WindowServer starts at 135 s; the
+caps in these five patches are **single counters shared by every process**.
+`watchmatch` is back to `WindowServer` so all 300 poke slots go to the process
+in question (the shim's answer is already in hand).
+
+**RULE: a shared cap is only safe with a gate narrow enough that one process
+can reach it.** With `all`, every cap belongs to whoever boots first and the
+interesting process is always last. Third artifact of this kind in these
+notes, all the same shape: the instrument was configured for the previous
+question and left that way for the next.
+
 **Shim rebuild procedure (notes warn about it; it cost four boots once):**
 compile → `codesign -s - --force` → `make-addon.py --from` the existing addon
 replacing `libexecshim/watchdogd` → `trust-append-module.py` with the new
