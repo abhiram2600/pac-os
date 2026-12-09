@@ -10787,3 +10787,42 @@ Corrected: the connection answers `+0x1c0` with a name (slot 56, `0x7e4e`), and
 the shim answers `+0x888` by filling the buffer with the same name (slot 273,
 `0x9857`). Both discriminators are, as before, the `movk` constants from the
 instructions that make the calls.
+
+## Stopping the inference and asking the manager directly
+
+With the objects the right way round -- the connection answering `+0x1c0` and
+the shim answering `+0x888` -- the answer is still `paired 0`, and the shim's
+name function never logged either. So `disp_matches_shim` is still not being
+reached.
+
+The loop body rules out the obvious candidates. `match_display_to_shim` does,
+per display:
+
+    ldr x8, [x16, #0x218] ; blraa        ; the array's getObject(index)
+    mov x1, x24 ; bl safeMetaCast        ; cast to IOAVDisplayConnection
+    cbz x0, error                        ; the "last object was not a..." path
+    bl  is_disp_matched_to_shim
+
+and that error string is absent from every boot, so the cast on our fabricated
+connection succeeds and `is_disp_matched_to_shim` *is* called. Inside it, the
+first thing is `ldr w8, [x0, #0x430] ; cbz w8, out`.
+
+**Which is where the inference stops and a measurement starts.** Everything
+about this pairing has been read out of disassembly for several boots, and
+twice the reading was wrong about which object was which -- the manager instead
+of the connection, the connection instead of the shim. Continuing to guess
+which conditional fails is the same mistake a third time.
+
+So the driver now logs the manager's own two fields, immediately before asking
+for the mapping:
+
+    panel: the manager holds %u shims; [0] %p [1] %p [2] %p
+
+`+0x430` is the count the gate tests and `+0xb0` is the array it walks. If the
+count is zero at that moment, then every slot patched on the shim and on the
+connection is irrelevant, because the loop never starts -- and the
+`fFbTotalCount=1` seen earlier came from a different moment, or a different
+instance, than the one doing the matching.
+
+That is a one-line answer to a question three boots have been circling, and it
+costs nothing to ask.

@@ -3501,6 +3501,34 @@ stallion_ask_mapping (const char *when)
 
 	stallion_zero (request, sizeof (request));
 
+	/*
+	 * The two fields `is_disp_matched_to_shim` reads before it does
+	 * anything, logged rather than assumed.
+	 *
+	 *   ldr w8, [x0, #0x430] ; cbz w8, out      the shim count
+	 *   add x25, x0, #0xb0                      the shim array
+	 *   ldr x23, [x25, x24, lsl #3]             shim i
+	 *
+	 * Everything about the pairing has been inferred from disassembly for
+	 * several boots, and twice the inference was wrong about which object
+	 * was which. These are the manager's own words on whether it has a
+	 * shim to offer at the moment the mapping is asked for -- and if
+	 * `+0x430` is zero here, every slot patched on the shim and the
+	 * connection is irrelevant, because the loop never starts.
+	 */
+	{
+		const uint32_t shims = *(const uint32_t *)((const uint8_t *)manager +
+		                                           0x430);
+		void *const *const list = (void *const *)((const uint8_t *)manager +
+		                                          0xb0);
+		char about[200];
+
+		snprintf (about, sizeof (about),
+		          "panel: the manager holds %u shims; [0] %p [1] %p [2] %p",
+		          shims, list[0], list[1], list[2]);
+		stallion_log_text (about);
+	}
+
 	const uint32_t answered = mapping (manager, &displays, &paired, &count,
 	                                   request);
 	char line[240];
