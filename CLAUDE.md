@@ -457,6 +457,26 @@ bit per pid** (256 bytes, exact).
 ready when it passed.** Prefer "remember what has been reported" over
 "remember how far I got".
 
+**WindowServer spawns exactly ONCE (pid 112) and stays up.** With the bitmap
+the record is trustworthy. So the old suspicion in these notes -- "a compositor
+that cannot stay up is the remaining explanation" -- is settled and **wrong**.
+It is alive and idle, and launches are no longer worth looking at.
+
+**In flight: patch 0040, the last uninstrumented route -- registry walking.**
+`IORegistryEntryGetChildIterator` and `IORegistryEntryCreateCFProperty` are
+neither a match, nor an open, nor a selector, so a process that finds or
+inspects its display by walking the tree appears in none of the four tracers.
+Two hooks print
+
+    poke: <who> walks the children in plane <plane> on <class> named <name>
+    poke: <who> reads property <name> on <class> named <name>
+
+If it prints a walk, it names what WindowServer inspects and what it expects to
+find -- the first thing in a while that could identify a missing *property*
+rather than a missing service. If it prints nothing, WindowServer touches the
+kernel five times a boot and the IOKit boundary is genuinely exhausted rather
+than assumed.
+
 A compositor waiting on a daemon that cannot launch explains every measurement
 so far without anything in the kernel being wrong. If nothing relevant is
 refused, that points instead at a service that launches and then fails quietly.
