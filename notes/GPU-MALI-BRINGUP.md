@@ -8349,3 +8349,33 @@ So the user doorbell at `0x90000` is now rung alongside the kernel one, at the
 first submission and at every staircase round. If this is it, the staircase
 changes character completely: `SYNC_WAIT32` must hang, and the two stores must
 land in the scratch page.
+
+## The user doorbell was not it either; the ring was in the firmware's own window
+
+Ringing `0x90000` alongside `0x80000` changed nothing -- all sixteen steps
+"accepted" again, same twenty microseconds, impossible wait still not blocking.
+The doorbell map in the reference is real and the fix is kept, but it was not
+the cause.
+
+The next thing is in the capture, and it was in plain sight: the vendor's rings
+live at `0x5fffe01000`, `0x5ffff8d000`, `0x5ffff79000` -- *client* addresses,
+nowhere near the MCU shared zone. kbase keeps **two** mappings per queue and
+programs them into two different registers:
+
+- `queue->base_addr` -> `CS_BASE`. Comes from a region in the client context
+  (`mali_kbase_csf.c`: `queue->base_addr = queue_addr`, a user region address).
+- `queue->user_io_gpu_va` -> `CS_USER_INPUT`. Comes from
+  `kbase_csf_mcu_shared_add_queue`, and lives in `KBASE_REG_ZONE_MCU_SHARED`,
+  `0x04000000`-`0x08000000`.
+
+This driver put **both** in the MCU zone, the ring at `0x07000000` and the
+cursors at `0x07100000`. That zone is the firmware's own private window, and a
+ring handed to the firmware inside it is a very plausible thing for it to
+retire itself without ever asking the command-stream processor to fetch -- which
+is exactly the behaviour measured for weeks: everything "accepted" in twenty
+microseconds, `CS_STATUS_CMD_PTR` always zero, `CS_STATUS_REQ_RESOURCE` never
+set, and an unsatisfiable `SYNC_WAIT32` that does not block.
+
+So the ring moves to `0x40000000`, outside the zone, and the cursor pages stay
+where the reference puts them. Same physical pages, same page table, one
+address changed.

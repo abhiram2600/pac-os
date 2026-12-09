@@ -6690,7 +6690,37 @@ stallion_mali_try_mcu (void)
 				uint8_t *ring = stallion_pages_new (16, &ringPhysical);
 				uint8_t *inserts = stallion_pages_new (1, &insertPhysical);
 				uint8_t *extracts = stallion_pages_new (1, &extractPhysical);
-				const uint64_t ringAt = 0x07000000ULL;
+				/*
+				 * The ring goes **outside** the MCU shared zone, because
+				 * `CS_BASE` is a client address and not a firmware one.
+				 *
+				 * kbase keeps two different mappings for a queue and
+				 * programs them into two different registers.
+				 * `queue->base_addr`, which becomes `CS_BASE`, comes from
+				 * a region in the *client context* -- the capture of the
+				 * vendor's live queues shows it as `0x5fffe01000` and
+				 * friends, nowhere near the MCU zone.
+				 * `queue->user_io_gpu_va`, which becomes `CS_USER_INPUT`,
+				 * is the one that comes from `kbase_csf_mcu_shared_add_queue`
+				 * and lives in `KBASE_REG_ZONE_MCU_SHARED`
+				 * (`0x04000000`-`0x08000000`).
+				 *
+				 * This driver put *both* in the MCU zone, at `0x07000000`
+				 * and `0x07100000`. The firmware owns that zone, and a
+				 * ring it is handed inside its own private window is a
+				 * plausible thing for it to retire without ever asking
+				 * the command-stream processor to fetch from it -- which
+				 * is precisely the behaviour measured: every instruction
+				 * "accepted" in twenty microseconds, `CS_STATUS_CMD_PTR`
+				 * always zero, and an impossible `SYNC_WAIT32` that does
+				 * not block.
+				 *
+				 * So the ring moves to `0x40000000`, outside the zone,
+				 * while the cursor pages stay where the reference puts
+				 * them. Same physical pages, same page table, same
+				 * everything else.
+				 */
+				const uint64_t ringAt = 0x40000000ULL;
 				/*
 				 * The output page immediately after the input one,
 				 * which the scheduler's own code requires:
