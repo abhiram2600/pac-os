@@ -499,8 +499,30 @@ threads.** `proc_find`/`proc_name` work (the per-pid spawn record uses them);
 everything past `proc_task` does not. (First half: instrument from the driver,
 not from XNU's exec or syscall paths.)
 
-**So one way remains to hear from WindowServer: its own stderr**, via the
-seeding machinery (`scripts/seed-*.py`) since the system volume is sealed.
+**Shim stderr does NOT reach any log** -- the line our `watchdogd` prints at
+the top of `main` has never appeared in a boot log. So the channel is `say()`:
+report a finding by *opening a service with the finding as the connect type*,
+which patch 0036 logs as `open: <who> opens <class> (type N)`.
+
+**In flight: the shim asks what userspace can see of the display.** Everything
+known so far was measured inside the kernel; whether an ordinary process can
+*see or open* the framebuffer is a separate gate (sandbox/entitlements), and
+WindowServer not attempting an open is equally consistent with "knows it would
+be refused" and "never looks". `ask_what_userspace_sees()` reports on
+`IOResources`:
+
+    0x60+n  n framebuffers visible   0x6a  matching call failed
+    0x70    a framebuffer opened     0x71  found but refused
+    0x80+n  n AppleDisplayManagers visible
+
+`watchmatch` is now **`all`** (WindowServer's side is exhausted; the shim's own
+opens are what matter). All tracers are capped.
+
+**Shim rebuild procedure (notes warn about it; it cost four boots once):**
+compile → `codesign -s - --force` → `make-addon.py --from` the existing addon
+replacing `libexecshim/watchdogd` → `trust-append-module.py` with the new
+cdhash → verify **`gpu_addon_sha256` and `trust_cache_sha256`** in
+`payload.json`, not `payload_sha256`.
 
 A compositor waiting on a daemon that cannot launch explains every measurement
 so far without anything in the kernel being wrong. If nothing relevant is
