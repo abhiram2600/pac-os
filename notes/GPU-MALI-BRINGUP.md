@@ -8269,3 +8269,52 @@ than one is a condition that can never be satisfied.
   scheduling the group onto hardware rather than anything about instructions.
 
 Either answer redirects the work, which is what makes it worth a boot.
+
+## Nothing has ever executed. The GPU has been draining the ring, not running it
+
+    step 14 SYNC_WAIT32 scratch > 1, impossible at 0xb0:
+            extract 0xb8 of 0xb8 after 20 us, cmd ptr 0, resource 0,
+            fault 0, blocked 0, scratch 00000000 00000000 -- accepted
+
+A wait for a word that is zero to become greater than one cannot be satisfied.
+It retired in twenty microseconds, and the NOP after it retired too.
+
+**So the command-stream processor has never executed a single instruction in
+this project.** `extract` advancing to meet `insert` means the ring was
+*consumed*, and that is all it ever meant. Everything built on top of it has to
+go:
+
+- "THE GPU EXECUTES COMMAND STREAMS, REPEATABLY" -- no. The firmware emptied a
+  ring of zeroes and this driver called it execution.
+- The 128-instruction runs, the "it ran them" lines, the staircase's eleven and
+  then thirteen and then sixteen "accepted" rounds -- all of them are the same
+  non-event.
+- Every store conclusion was therefore answering a question that never arose:
+  `SYNC_SET32` and `STORE_MULTIPLE` did not fail to write, they were never run.
+- The register-pair bug, the vendor ring head, `REQ_RESOURCE`, the LSC flush --
+  all real defects, none of them the reason, and none of them testable until
+  something actually executes.
+
+The one piece of this that stands is the page-table cache attribute: the
+firmware genuinely could not see `insert` through a cacheable mapping, and
+fixing that is what made the firmware start consuming the ring at all. It moved
+us from "the firmware ignores the queue" to "the firmware drains the queue",
+which is progress, just not the progress that was claimed.
+
+What the evidence actually supports now:
+
+- The firmware is alive and talking: `GLB_VERSION`, every global request
+  acked in tens of microseconds, `MCU_STATUS 1`, no fatal.
+- A group acks `CSG_REQ` state START, and a stream acks `CS_REQ` START with
+  `CS_ACTIVE 1`.
+- Yet `CS_STATUS_CMD_PTR` has read zero in every single dump ever taken, in
+  every boot, including mid-submission; `CS_STATUS_REQ_RESOURCE` has never been
+  set by a retired `REQ_RESOURCE`; and an unsatisfiable wait does not block.
+
+Those three together say the stream is bound in software and never placed on
+hardware. The group is being accepted and then not scheduled, and the firmware
+retires its ring to keep the protocol moving.
+
+**The work is now group residency, not instructions.** That is a reference
+question again, and the reference is `mali_kbase_csf_scheduler.c`: what else
+does kbase do between "write CSG_REQ START" and a group that actually runs.
