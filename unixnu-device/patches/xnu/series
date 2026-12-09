@@ -33,3 +33,4 @@ device:patches/xnu/0034-say-what-a-process-asks-the-registry-for.patch
 device:patches/xnu/0036-say-what-a-process-opens.patch
 device:patches/xnu/0037-say-which-selector-a-process-calls.patch
 device:patches/xnu/0038-say-what-a-process-takes-an-interest-in.patch
+device:patches/xnu/0039-say-which-image-failed-to-exec.patch

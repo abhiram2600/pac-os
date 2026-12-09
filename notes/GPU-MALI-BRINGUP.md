@@ -9587,3 +9587,36 @@ constraint being refused repeatedly, which is what a service failing to start
 over and over looks like -- and a compositor waiting on a daemon that cannot
 launch would look exactly like this: up, idle, asking the kernel for nothing.
 The message carries no name, so the next instrument has to supply one.
+
+## Naming the refused image
+
+The only lead left in the log is AMFI's, and AMFI is a kext rather than ours to
+patch:
+
+    _process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+
+Nine of them, no process name. But every refusal AMFI makes arrives in XNU as
+an exec that returns an error, and at `bad_notrans` in `exec_activate_image`
+the image path is still in hand. Patch
+`0039-say-which-image-failed-to-exec` prints it with the error:
+
+    exec: <path> refused with <errno>
+
+Capped at 64 lines, and deliberately not gated on a process name -- a failing
+exec is rare and interesting, the thousands that succeed each boot print
+nothing, and the one we are looking for is by definition a process we cannot
+name yet. Including the returned error distinguishes a constraint refusal from
+a missing file, which matters: this board shims a great deal of the boot and
+"not there" and "not allowed" need different fixes.
+
+The tracer was verified in the booted kernel by raw byte search before the boot
+was started, which is now the standing habit after `strings` silently refused
+this Mach-O and nearly produced a false negative.
+
+Why this is the right next question: a compositor waiting on a daemon that
+cannot launch looks exactly like what this board shows -- WindowServer up,
+loginwindow up, both idle, asking the kernel for nothing at all. If some
+display-related service is being refused at exec, that explains every
+measurement taken so far without needing anything in the kernel to be wrong.
+And if nothing relevant is refused, that is worth knowing too, because it
+points the search at a service that launches and then fails quietly.

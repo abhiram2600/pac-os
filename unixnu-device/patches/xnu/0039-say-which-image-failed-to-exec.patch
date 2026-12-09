@@ -1,0 +1,63 @@
+Say which image failed to exec, and why.
+
+The kernel side of WindowServer's display path is now ruled out: with four
+tracers in place it looks up two matching dictionaries all boot, opens two user
+clients, calls one selector, and registers no notification port and no
+interest. It is not waiting on the kernel, so the blocker is in userspace.
+
+The one lead in the same log is nine occurrences of
+
+    _process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+
+with no process name. That message is AMFI's, and AMFI is a kext rather than
+ours to patch -- but every refusal it makes arrives here as an exec returning
+an error, and here the image path is in hand. A compositor waiting on a daemon
+that cannot launch is exactly what this board shows, so naming the refused
+image is the next thing worth knowing.
+
+Capped at 64 lines. A failing exec is rare and interesting; the thousands that
+succeed each boot say nothing and print nothing. The returned `error` is
+included so that a constraint refusal and a missing file are told apart.
+
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -3125,6 +3125,38 @@
+ 	proc_transend(p, 0);
+ 
+ bad_notrans:
++	/*
++	 * Which image failed to exec, and why.
++	 *
++	 * The boot log carries nine of
++	 *
++	 *   _process_matches_constraint: error: Requirement not satisfied:
++	 *   Constraint not matched
++	 *
++	 * with no process name attached. That message comes from AMFI, which is
++	 * a kext and not ours to change -- but every refusal it makes ends up
++	 * here, as an exec that returns an error, and here the image path is in
++	 * hand. A compositor waiting on a daemon that cannot launch looks
++	 * exactly like what this board shows: WindowServer up, idle, asking the
++	 * kernel for nothing, which is why naming the refused image is the next
++	 * thing worth knowing.
++	 *
++	 * Unconditional but capped: an exec that fails is rare and interesting,
++	 * a boot makes thousands that succeed, and this says nothing about
++	 * those. `error` is the value actually returned, so a constraint
++	 * refusal and a missing file are told apart by it.
++	 */
++	if (error != 0) {
++		static unsigned refused = 0;
++
++		if (refused < 64) {
++			refused++;
++			printf("exec: %s refused with %d\n",
++			    imgp->ip_strings != NULL ? imgp->ip_strings : "-",
++			    error);
++		}
++	}
++
+ 	if (imgp->ip_strings) {
+ 		execargs_free(imgp);
+ 	}
