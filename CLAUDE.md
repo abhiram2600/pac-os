@@ -285,8 +285,8 @@ construction reads the embedded device tree and faults here. So
 `allocClassWithName` versus `build` was never the distinction -- both die in
 the same place.
 
-**Fix in flight:** run `IOService::IOService(OSMetaClass const*)`
-(`0xfffffff007ab8664`) instead. It does the retain count and
+**Fix in flight:** run `IOService::IOService(OSMetaClass const*)` --
+**`0xfffffff00c0f0664`**, the `__TEXT_EXEC` copy -- instead. It does the retain count and
 `OSMetaClass::instanceConstructed` (so libkern counts the instance and
 `addInstance` does not fault while matching) and touches none of the class's
 members, which stay zero. The vtable is still the shim's, so Apple's code calls
@@ -296,6 +296,21 @@ the shim's methods. `build` is now `build_using(which, constructor, table)`;
 **Rule:** a class's `(this, metaclass)` constructor is only safe to run if the
 class has no members that touch hardware or firmware. For anything in the IOMFB
 family, assume it does.
+
+**TRAP, cost three boots: kernel symbols appear TWICE in this collection and
+only one copy is executable.**
+
+    IOService::IOService(OSMetaClass const*)  0xfffffff007ab8664 __PRELINK_TEXT initprot 0x1
+                                              0xfffffff00c0f0664 __TEXT_EXEC    initprot 0x5
+    OSObject::OSObject(OSMetaClass const*)    0xfffffff00c070ed0 __TEXT_EXEC
+    OSMetaClass::instanceConstructed() const  0xfffffff00c06ecfc __TEXT_EXEC
+
+A first-match-wins lookup (what `emit-class-addresses.py` does with
+`setdefault`) takes the read-only `__PRELINK_TEXT` one. This never bit before
+because every generated address is a *kext* symbol, and kexts appear once.
+**Signature: a kernel instruction fetch abort whose `pc` is exactly the address
+you meant to call.** Always check the containing segment's `initprot` before
+branching to a hand-looked-up kernel address.
 
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
