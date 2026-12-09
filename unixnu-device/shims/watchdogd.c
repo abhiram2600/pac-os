@@ -43,6 +43,7 @@
 #include <stdio.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <IOKit/IOKitLib.h>
 
 /*
@@ -684,6 +685,88 @@ ask_the_shim_to_take_a_frame(void)
 	IOServiceClose(connection);
 }
 
+
+/*
+ * WindowServer's own words, which this project has never had.
+ *
+ * Every kernel-side instrument is now exhausted and they all say the same
+ * thing: the display manager pairs our display and describes it as one
+ * display named `disp0`; the framebuffer reports 1080 x 2424, begins and
+ * completes a swap, and routes a 2096-byte submission into our own
+ * `swap_submit`. And WindowServer opens the display manager, asks selector 14,
+ * and stops -- reading **no** registry properties, matching nothing after
+ * those two lookups, and registering no notifications. The `0040` hook proves
+ * the property route works, because `watchdogd`'s own reads are logged
+ * through it.
+ *
+ * A process that reads no properties and matches nothing has not *begun*
+ * display discovery. Whatever stops it happens before any of the work this
+ * project has spent weeks on, and it is not visible from the kernel at all.
+ *
+ * `log show` is. logd runs -- launchd's own os_log lines reach the console --
+ * so asking it for WindowServer's messages and pointing the answer at
+ * /dev/console puts them in the pstore log with everything else.
+ *
+ * In a child that outlives this program: `watchdogd` runs at pid ~58 and
+ * WindowServer does not appear until ~114, so there is nothing to ask for yet
+ * when main returns. `setsid` first, because an earlier forked child here
+ * died with the process group the moment the parent stopped waiting.
+ *
+ *   0x05       the child could not be forked
+ *   0x06       the child is running and will ask in three minutes
+ */
+static void
+ask_the_log_about_windowserver(void)
+{
+	const pid_t child = fork();
+
+	if (child < 0) {
+		say_on("IOResources", 0x05);
+		return;
+	}
+	if (child != 0) {
+		say_on("IOResources", 0x06);
+		return;
+	}
+
+	/*
+	 * The child. Nothing here may block the parent, and nothing here is
+	 * allowed to take the boot down with it: every failure is silent and
+	 * ends the child.
+	 */
+	(void)setsid();
+	sleep(180);
+
+	const int console = open("/dev/console", O_WRONLY | O_NOCTTY);
+
+	if (console < 0) {
+		_exit(0);
+	}
+	(void)dup2(console, 1);
+	(void)dup2(console, 2);
+	if (console > 2) {
+		(void)close(console);
+	}
+
+	(void)write(2, "ws-log: what WindowServer has been saying\n", 41);
+
+	char *const argv[] = {
+		(char *)"/usr/bin/log",
+		(char *)"show",
+		(char *)"--last",
+		(char *)"3m",
+		(char *)"--style",
+		(char *)"compact",
+		(char *)"--predicate",
+		(char *)"process == \"WindowServer\"",
+		NULL
+	};
+
+	(void)execv(argv[0], argv);
+	(void)write(2, "ws-log: /usr/bin/log would not run\n", 35);
+	_exit(0);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -693,6 +776,7 @@ main(int argc, char **argv)
 	ask_what_userspace_sees();
 	ask_the_framebuffer_to_begin_a_swap();
 	ask_the_shim_to_take_a_frame();
+	ask_the_log_about_windowserver();
 	ask_coregraphics_in_a_child();
 	ask_in_a_child();
 	ask_metal_for_a_device();

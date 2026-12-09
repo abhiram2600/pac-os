@@ -11883,3 +11883,56 @@ The shape of the answer decides where to look next:
 - four non-zero words **further in** -- the header is empty and the content
   sits somewhere a compositor may not read, which would be a layout problem
   rather than a content problem.
+
+### What the mapping says, decoded
+
+    panel: the mapping answered 0 with 4 non-zero words, the first at 0
+    panel: mapping [0..7] 00000101 00000100 73696400 00003070 00000000 ...
+
+Read as bytes, that is:
+
+    offset 0:  01          one display
+    offset 1:  01
+    offset 4:  00
+    offset 5:  01
+    offset 8:  00
+    offset 9:  "disp0"     73696400 00003070 -> 00 64 69 73 | 70 30 00 00
+
+So `display_resources_mapping_get` returns `kIOReturnSuccess` and describes
+**one display named disp0**, with the rest of the 705 bytes legitimately
+empty. The manager's answer is not the problem either.
+
+### Every kernel-side instrument is now exhausted, and they all agree
+
+- the display manager pairs our display to our shim (`count 0`)
+- it describes one display named `disp0` to userspace
+- the framebuffer reports 1080 x 2424
+- a swap begins and completes
+- a 2096-byte submission routes into our own `swap_submit`
+
+And WindowServer opens the display manager, asks selector 14, and stops --
+reading **no** registry properties, matching nothing after its two lookups,
+and registering no notifications. The `0040` hook is not at fault: it logs
+`watchdogd`'s own property reads in every boot, so the route works.
+
+A process that reads no properties and matches nothing **has not begun display
+discovery**. Whatever stops WindowServer happens before any of the work this
+project has spent weeks on, and it is not visible from the kernel at all.
+
+### So ask logd
+
+`log show` is visible. logd runs -- launchd's own os_log lines reach the
+console -- so `watchdogd` now forks a child that `setsid`s, sleeps three
+minutes, points its stdout and stderr at `/dev/console`, and execs
+
+    /usr/bin/log show --last 3m --style compact \
+        --predicate 'process == "WindowServer"'
+
+which puts WindowServer's own messages into the pstore log with everything
+else. Timing: `watchdogd` starts around 100 s, WindowServer appears at ~114,
+and `wdfeed=6` resets the board at 360 s, so the ask lands near 280 s with
+room to spare. `setsid` first, because an earlier forked child here died with
+the process group the moment the parent stopped waiting.
+
+Reported as `0x05` (could not fork) and `0x06` (child running, will ask in
+three minutes).
