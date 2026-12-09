@@ -176,9 +176,20 @@ in the cache command (`0x23304`, not `0x20304`), the user doorbell at
 Unexplained but no longer load-bearing: `CS_STATUS_CMD_PTR` reads zero at rest
 while the vendor's idle drained queue reads `0x5ffffa1040`.
 
-**Next: something on the screen.** The GPU runs programs we write; the question
-is now which instructions build a presentation path. The display wall is
-unchanged and is the other half.
+**In flight: GPU-drawn pixels.** The framebuffer's physical address already
+arrives in `gVideo` and this driver maps it for the console, so the GPU needs
+only the same pages in its own address space, mapped and then **flushed**. The
+program is unrolled: `MOVE48 r0x50 = frame`, sixteen `MOVE32` of magenta into
+`r0x60..r0x6f`, then 8 blocks of 512 `STORE_MULTIPLE` (mask `0xffff` = 16
+registers = 64 bytes, signed 16-bit byte offset in bits 0-15 reaching `32704`)
+with `ADD_IMMEDIATE64 r0x50 += 0x8000` between blocks. `ADD_IMM64` is opcode 17,
+immediate[31:0], source[47:40], dest[55:48]. 4121 instructions, 33 KB of the
+64 KB ring, placed at ring `0x200`; paints 256 KB, about sixty rows -- a magenta
+band across the top. The log reads the framebuffer back through the console's
+mapping, so it is evidence even if the console redraws over it.
+
+The display wall (`AppleDisplayManager` waiting on an `IOMobileFramebufferShim`
+that needs the DCP started) is unchanged and is the other half of the problem.
 
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
