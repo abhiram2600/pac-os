@@ -3740,11 +3740,53 @@ stallion_connection_capabilities (void *self)
 
 	if (gCapabilities == nullptr) {
 		gCapabilities = IOMallocZeroData (256);
+
+		/*
+		 * Filled with the panel's own numbers, now that Apple has named
+		 * the fields.
+		 *
+		 * The zeroed block was accepted -- `Display Capabilities:
+		 * Present` where it used to say `Not available`, and `Pipe
+		 * Role: disp0` filled in beside it -- and WindowServer still
+		 * asked its one question and stopped. The dump says why: the
+		 * fields are
+		 *
+		 *   --- getDisplayCapabilities ---
+		 *     maxWidth: %u        [0]
+		 *     maxHeight: %u       [4]
+		 *     maxTotalPixelRate:  [8]
+		 *     maxActivePixelRate: [12]
+		 *
+		 * and all four read zero, which describes a display that can
+		 * show nothing. A compositor told that has no reason to go on.
+		 *
+		 * The real numbers are known from the console itself:
+		 * `frame 0xfac00000 (1080x2424 row 4320)`. The pixel rates are
+		 * width x height x sixty, which is the rate this panel needs at
+		 * the only refresh it has; they are a plausible figure rather
+		 * than a measured one, and if Apple wants something specific it
+		 * will say so the same way it said all of this.
+		 */
+		if (gCapabilities != nullptr) {
+			uint32_t *const about = (uint32_t *)gCapabilities;
+
+			about[0] = 1080;
+			about[1] = 2424;
+			about[2] = 1080u * 2424u * 60u;
+			about[3] = 1080u * 2424u * 60u;
+		}
 	}
 	if (!said && gCapabilities != nullptr) {
+		const uint32_t *const about = (const uint32_t *)gCapabilities;
+
 		said = true;
-		stallion_log_text ("panel: the connection answered with a zeroed "
-		                   "capabilities block");
+
+		char line[200];
+
+		snprintf (line, sizeof (line),
+		          "panel: the connection answered capabilities %ux%u at %u",
+		          about[0], about[1], about[2]);
+		stallion_log_text (line);
 	}
 	return gCapabilities;
 }

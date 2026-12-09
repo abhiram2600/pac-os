@@ -11056,3 +11056,38 @@ Apple prints all three words, so the next log says both what the fields are and
 what a real display would have put there. That is the pattern this whole
 stretch has run on: answer the question badly, read what Apple prints about the
 bad answer, and let it specify the good one.
+
+## Apple names the capability fields, so they can be filled honestly
+
+The zeroed block was accepted and changed the dump in two places --
+`Display Capabilities: Present` where it had said `Not available`, and
+`Pipe Role: disp0` filled in beside it. WindowServer still asked its one
+question, `display_capabilities_get`, and still stopped.
+
+The dump says exactly why, because Apple prints the structure field by field:
+
+    --- getDisplayCapabilities ---
+      maxWidth: %u              [x20]
+      maxHeight: %u             [x20 + 4]
+      maxTotalPixelRate: %u     [x20 + 8]
+      maxActivePixelRate: %u    [x20 + 12]
+
+All four read zero. That is not an empty answer, it is a positive claim that
+the display can show nothing at all -- no width, no height, no pixel rate --
+and a compositor told that has no reason to go any further. "Present but
+capable of nothing" is a worse answer than "absent" in exactly one way: it gets
+further before being refused.
+
+So the block now carries the panel's own numbers, which were never in doubt:
+the console describes itself as `frame 0xfac00000 (1080x2424 row 4320)`, so
+`maxWidth 1080`, `maxHeight 2424`. The two pixel rates are width x height x
+sixty, which is what this panel needs at the only refresh rate it has -- and
+that one is a plausible figure rather than a measured one, which is worth
+saying plainly. If Apple wants something specific there it will say so the same
+way it has said everything else in this stretch.
+
+This is the fifth gap closed by the same loop: answer badly, read what Apple
+prints about the bad answer, let it specify the good one. `getMonitorName`, the
+two pipe counts, the capabilities pointer, and now the capability fields
+themselves -- each one was named in Apple's own output before it was understood
+in the disassembly.
