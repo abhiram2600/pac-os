@@ -106,10 +106,30 @@ def main():
         if size is None or blend is None:
             sys.exit('%s: its constructors do not read the way the others do' % name)
 
+        # Where the vtable ends.
+        #
+        # The first zero entry is the end for a singly-inherited class, and
+        # wrong for one that is not: IOMobileFramebufferShim's primary vtable
+        # runs to 519 slots and is followed immediately by a *secondary*
+        # vtable, whose first word is an offset-to-top of -0x90 and whose
+        # second is a null typeinfo. Scanning for a zero sails past the
+        # boundary into that, and the first thing it meets there is not a
+        # signed pointer -- which is what "slot 519 is not signed like the
+        # others" was really saying.
+        #
+        # So the end is the first entry that is not a signed pointer, which is
+        # the same answer for a simple class and the right one for both.
+        def signed(raw):
+            return bool((raw >> 63) & 1) and bool((raw >> 48) & 1) \
+                and ((raw >> 49) & 3) == 0
+
         base = file_offset(vtable) + 16
         slots = 0
-        while slots < 4096 and int.from_bytes(data[base + slots * 8:base + slots * 8 + 8], 'little'):
+        while slots < 4096 and \
+                signed(int.from_bytes(data[base + slots * 8:base + slots * 8 + 8], 'little')):
             slots += 1
+        if slots == 0:
+            sys.exit('%s: its vtable does not start with a signed pointer' % name)
 
         row = []
         out.append('static const uint16_t k%sDiversity[%d] = {' % (name, slots))

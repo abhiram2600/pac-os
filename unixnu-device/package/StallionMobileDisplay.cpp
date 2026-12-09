@@ -47,6 +47,15 @@
 #include <libkern/c++/OSMetaClass.h>
 #include <ptrauth.h>
 #include "StallionClasses.h"
+
+/*
+ * Forward-declared because the panel code needs it and it is defined further
+ * down. This is why the shim was being allocated rather than built: `build`
+ * sits at the metaclass surgery, hundreds of lines below the first place that
+ * wants one, and the earlier attempt reached for `allocClassWithName` instead
+ * -- which runs the class's real constructor and killed three boots.
+ */
+IOService *build (const struct StallionClass &which, uint64_t **table);
 #include "StallionMetaClasses.h"
 
 extern "C" {
@@ -879,9 +888,43 @@ stallion_display_sample (void)
 						if (!askedForShim) {
 							stallion_log_text ("panel: the framebuffer shim is left alone");
 						} else {
-						OSObject *shimRaw =
-							OSMetaClass::allocClassWithName ("IOMobileFramebufferShim");
-						IOService *shim = OSDynamicCast (IOService, shimRaw);
+						/*
+						 * Built, not allocated.
+						 *
+						 * `allocClassWithName` killed three boots with a
+						 * data abort inside the DCP kext, before any
+						 * line of ours could print, because it runs the
+						 * class's own full constructor -- and that
+						 * constructor reaches for things this board does
+						 * not have. `build` is the way every other
+						 * Apple class in this driver comes into
+						 * existence: the right number of zeroed bytes, a
+						 * copy of the vtable with every entry signed
+						 * again for where it now sits, and only the
+						 * `(this, metaclass)` constructor run, which
+						 * does the OSObject bookkeeping and nothing
+						 * else.
+						 *
+						 * The class entry for it is in
+						 * `StallionClasses.h` now: vtable
+						 * `0xfffffff0081c1cc8`, 35784 bytes, 519 slots,
+						 * blend `0xcda1`, from
+						 * `com.apple.iokit.IOMobileGraphicsFamily`,
+						 * which is prelinked and loads. Its metaclass,
+						 * superClass and metaVtable came out identical
+						 * to the three addresses the `prepare_at` for
+						 * this name has been using all along, which is a
+						 * useful check that both found the same class.
+						 *
+						 * If this registers, the display manager's own
+						 * notification does the rest: it increments the
+						 * `IOMFB drivers` count at its `+0x430` and
+						 * stores the shim at its `+0xb0`, so neither
+						 * field has to be written by hand.
+						 */
+						uint64_t *shim_table = nullptr;
+						IOService *shim = build (kIOMobileFramebufferShim, &shim_table);
+						OSObject *shimRaw = shim;
 
 						if (shimRaw == nullptr) {
 							stallion_log_text ("panel: the framebuffer shim would not allocate");

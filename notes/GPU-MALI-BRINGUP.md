@@ -8842,3 +8842,47 @@ driver already does for classes whose real constructors are unsafe -- then
 notification fires, it increments `+0x430` and stores `+0xb0` itself, and we
 never have to write either. That is strictly better than poking the fields,
 because the manager's own bookkeeping stays consistent.
+
+## The shim class was always buildable; the generator just could not find its end
+
+`IOMobileFramebufferShim` is in the prelinked collection after all. The earlier
+reading -- that no kext defines it and its code must arrive from disk -- was
+wrong, and came from searching three kexts' symbol tables by hand with the
+wrong mangled length. It is in `com.apple.iokit.IOMobileGraphicsFamily`, which
+is prelinked and loads:
+
+    vtable       0xfffffff0081c1cc8
+    metaclass    0xfffffff00cb5f9b0
+    superClass   0xfffffff0081c1cc0
+    metaVtable   0xfffffff0081c2d78
+    35784 bytes, 519 slots, blend 0xcda1
+
+The last three are identical to the addresses the driver's existing
+`prepare_at` for this name has used all along, which is a useful independent
+check that the generator and the earlier session found the same class.
+
+`emit-class-addresses.py` refused it with "slot 519 is not signed like the
+others", and that message was right about the fact and wrong about the cause.
+The class **multiply inherits**: its primary vtable runs to 519 slots and is
+followed immediately by a *secondary* vtable whose first word is an
+offset-to-top of `-0x90` and whose second is a null typeinfo. Scanning for a
+zero entry sails straight past the boundary into that. The end of a vtable is
+the first entry that is **not a signed pointer** -- the same answer for a
+simple class and the right one for both -- and the generator now says so.
+
+With an entry in `StallionClasses.h`, the shim is **built instead of
+allocated**. That matters because `allocClassWithName` is what killed three
+boots: it runs the class's real constructor, which reaches for things this
+board does not have. `build` is how every other Apple class in this driver
+comes into existence -- the right number of zeroed bytes, a vtable copy with
+each entry signed again for where it now sits, and only the
+`(this, metaclass)` constructor run.
+
+One build was lost to the reason the old code used `allocClassWithName` in the
+first place: `build` is defined hundreds of lines *below* the panel code that
+wants one. It is forward-declared now, which is all that was ever needed.
+
+If the shim registers, the display manager's own notification does the rest --
+it increments the `IOMFB drivers` count at `+0x430` and stores the pointer at
+`+0xb0` itself, so neither field has to be written by hand and its bookkeeping
+stays consistent. `fbshim=1` is in `board.toml` for this boot.
