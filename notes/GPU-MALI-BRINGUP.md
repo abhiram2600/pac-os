@@ -12445,3 +12445,30 @@ lines out of a nearly-full pstore -- and adds everything anyone said about
 Gestalt.
 
 `swaps begun 1 ... done 1` throughout, still our own probe's swap.
+
+### MobileGestalt says nothing
+
+`eventMessage CONTAINS "Gestalt" OR subsystem == "com.apple.mobilegestalt"`
+over five minutes returned exactly one line: the `log` command's own
+invocation. So MobileGestalt is not complaining about a question it cannot
+answer. It is stuck without a word, which fits a spin rather than a failure --
+and matches the stack having no syscall frame.
+
+Two things are worth knowing and neither needs symbols:
+
+- **Does the leaf move?** One second put all 693 samples at
+  `libMobileGestalt + 0x3ed40`. Three seconds, filtered to the MobileGestalt
+  and AppleDisplay frames, will show whether that is one instruction (a tight
+  spin) or a range (a loop doing work it never finishes). Those want different
+  fixes.
+- **Is its cache there?** MobileGestalt answers most questions from a cache
+  file and computes the rest; a missing or unreadable cache is a known way to
+  send it down paths that never run on an ordinary machine. This board's root
+  is something this project already writes into, so a missing cache would be a
+  fixable answer rather than just an explanation.
+
+Recording the shape of the last three boots, because it is the useful summary:
+each wall has been one call that nobody on this board could answer, and each
+one has been cleared by answering it. The clock manager wanted publishing; the
+colour remap wanted a zero. The pattern has held three times and may hold
+again.

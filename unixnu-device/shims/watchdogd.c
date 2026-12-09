@@ -887,11 +887,41 @@ ask_the_log_about_windowserver(void)
 	             "--predicate 'process == \"WindowServer\"' 2>&1 | "
 	             "/usr/bin/tail -12");
 
-	(void)write(2, "ws-log: what anyone said about MobileGestalt\n", 45);
-	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
-	             "--predicate 'eventMessage CONTAINS \"Gestalt\" OR "
-	             "subsystem == \"com.apple.mobilegestalt\"' 2>&1 | "
-	             "/usr/bin/tail -20");
+	/*
+	 * MobileGestalt says nothing at all.
+	 *
+	 * `eventMessage CONTAINS "Gestalt" OR subsystem ==
+	 * "com.apple.mobilegestalt"` over five minutes returned only the
+	 * `log` invocation itself. So it is not complaining about a question
+	 * it cannot answer; it is stuck without a word, which fits a spin
+	 * rather than a failure.
+	 *
+	 * Two things are worth knowing and neither needs symbols.
+	 *
+	 * Does the leaf move? One second of sampling put all 693 samples at
+	 * `libMobileGestalt + 0x3ed40`. Three seconds across a wider report
+	 * will show whether that is a single instruction (a tight spin) or a
+	 * range (a loop doing work it never finishes). Those want different
+	 * fixes.
+	 *
+	 * And is its cache there? MobileGestalt answers most questions from a
+	 * cache file and falls back to computing them; a missing or
+	 * unreadable cache is a known way to send it down paths that never
+	 * run on a normal machine. This board's root is something this
+	 * project already writes into, so a missing cache would be a fixable
+	 * answer.
+	 */
+	(void)write(2, "ws-log: does the gestalt leaf move\n", 35);
+	(void)system("/usr/bin/sample WindowServer 3 -file /dev/stdout 2>&1 | "
+	             "/usr/bin/grep -i -e MobileGestalt -e AppleDisplay | "
+	             "/usr/bin/head -12");
+
+	(void)write(2, "ws-log: where MobileGestalt keeps its cache\n", 44);
+	(void)system("/bin/ls -l /private/var/containers/Shared/SystemGroup/"
+	             "systemgroup.com.apple.mobilegestaltcache/Library/Caches/ "
+	             "2>&1 ; "
+	             "/bin/ls -ld /private/var/containers/Shared/SystemGroup "
+	             "2>&1");
 	_exit(0);
 }
 
