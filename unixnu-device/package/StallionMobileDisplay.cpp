@@ -7690,39 +7690,60 @@ stallion_mali_try_mcu (void)
 						 * Written to two different words of the same page
 						 * so each result stands alone.
 						 */
-						const uint64_t kStoreMultiple = 21ULL, kFlush = 36ULL;
-						const uint64_t flush = (kFlush << 56) | (3ULL << 4) | 3ULL;
+						/*
+						 * No `FLUSH_CACHE2` in the ring, because it wedges
+						 * the stream.
+						 *
+						 * With a flush appended, **neither** round moved
+						 * `extract` past the three zeroes -- `0x418` after
+						 * five hundred milliseconds, twice -- where the
+						 * boot before, without a flush, the same three
+						 * instructions retired in ten microseconds. The
+						 * flush is the only new thing, its `Wait Mask`
+						 * (bits 16-31) and `Latest Flush ID` (40-47) were
+						 * both left zero, and the blocked-reason enum has
+						 * a `FLUSH 6` state. A flush waiting on an
+						 * identifier that will never arrive is exactly how
+						 * a stream stops without faulting.
+						 *
+						 * The cache question does not need an instruction
+						 * anyway: this driver already cleans the GPU's
+						 * cache from the host, with `GPU_COMMAND 0x20304`
+						 * and a wait on the clean-caches-completed
+						 * interrupt, and uses it before reading the
+						 * firmware's own memory. Doing it there costs
+						 * nothing and cannot wedge anything.
+						 */
+						const uint64_t kStoreMultiple = 21ULL;
 
-						uint64_t first[4];
+						uint64_t first[3];
 						first[0] = (kMove48 << 56) | (addrReg << 48) |
 						           (scratchAt & 0xffffffffffffULL);
 						first[1] = (kMove32 << 56) | (dataReg << 48) | 0xc0ffee11ULL;
 						first[2] = (kSyncSet32 << 56) | (addrReg << 40) | (dataReg << 32);
-						first[3] = flush;
 
-						uint64_t second[4];
+						uint64_t second[3];
 						second[0] = (kMove48 << 56) | (0x52ULL << 48) |
 						            ((scratchAt + 8) & 0xffffffffffffULL);
 						second[1] = (kMove32 << 56) | (0x53ULL << 48) | 0xfeedfaceULL;
 						second[2] = (kStoreMultiple << 56) | (0x53ULL << 48) |
 						            (0x52ULL << 40) | (1ULL << 16);
-						second[3] = flush;
 
 						static const struct { const char *what; uint64_t at; } kRounds[2] = {
-							{ "SYNC_SET32 and a flush", 0x430 },
-							{ "STORE_MULTIPLE and a flush", 0x450 },
+							{ "SYNC_SET32", 0x418 },
+							{ "STORE_MULTIPLE", 0x430 },
 						};
 
 						for (unsigned round = 0; round < 2; round++) {
 							const uint64_t *const what = round == 0 ? first : second;
 							uint64_t *const where = (uint64_t *)(ring + kRounds[round].at);
 
-							for (unsigned which = 0; which < 4; which++) {
+							for (unsigned which = 0; which < 3; which++) {
 								stallion_put_entry (&where[which], what[which]);
 							}
 							__asm__ volatile ("dsb sy" ::: "memory");
 
-							const uint32_t upto = (uint32_t)(kRounds[round].at + 0x20);
+							const uint32_t upto = (uint32_t)(kRounds[round].at + 0x18);
 
 							*(volatile uint32_t *)inserts = upto;
 							__asm__ volatile ("dsb sy" ::: "memory");
@@ -7739,13 +7760,25 @@ stallion_mali_try_mcu (void)
 								spun++;
 							}
 
+							/*
+							 * The host's own cache clean before looking,
+							 * and the stream's blocked reason with it so a
+							 * wedge cannot be mistaken for a missing write
+							 * again.
+							 */
+							*(gMali + 0x24 / 4) = 0x20000;   // GPU_IRQ_CLEAR
+							*(gMali + 0x30 / 4) = 0x20304;   // clean and invalidate
+							(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
+							*(gMali + 0x24 / 4) = 0x20000;
+							__asm__ volatile ("dsb sy" ::: "memory");
+
 							char wrote[240];
 							snprintf (wrote, sizeof (wrote),
 							          "gpu: %s: extract %#x after %u us, fault %#x, "
-							          "scratch %08x %08x -- %s",
+							          "blocked %#x, scratch %08x %08x -- %s",
 							          kRounds[round].what,
 							          *(const volatile uint32_t *)extracts, spun * 10,
-							          replied[0x80 / 4],
+							          replied[0x80 / 4], replied[0x60 / 4],
 							          ((const volatile uint32_t *)scratch)[0],
 							          ((const volatile uint32_t *)scratch)[2],
 							          ((const volatile uint32_t *)scratch)[0] == 0xc0ffee11u ||

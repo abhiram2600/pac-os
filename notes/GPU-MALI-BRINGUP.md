@@ -7771,3 +7771,39 @@ submission, repeatably, with faults reported when they happen and nothing
 reported when they do not.** Whether a store lands is now a question about one
 instruction's encoding, not about the machine.
 
+
+## FLUSH_CACHE2 wedges the stream, so flush from the host instead
+
+    gpu: three zeroes to 0x418: extract 0x418 after 10 us -- the mechanism is sound
+    gpu: SYNC_SET32 and a flush:     extract 0x418 after 500000 us, scratch 0 0
+    gpu: STORE_MULTIPLE and a flush: extract 0x418 after 500000 us, scratch 0 0
+
+**Both rounds stopped dead at the zeroes**, five hundred milliseconds each -- and
+the boot before, *without* a flush, the same three instructions retired in ten
+microseconds. The flush is the only new thing in the ring, and it is the obvious
+suspect: its `Wait Mask` (bits 16-31) and `Latest Flush ID` (bits 40-47) were
+both left zero, and the blocked-reason enum has a `FLUSH 6` state. **A flush
+waiting on an identifier that never arrives is exactly how a stream stops
+without faulting.**
+
+Worth being precise about what this does and does not show. It does not show
+that `FLUSH_CACHE2` cannot be used -- only that it cannot be used with those two
+fields zero, which is an encoding question with an answer in the XML. It is
+dropped here because the cache question never needed an instruction in the first
+place.
+
+This driver already cleans the GPU's cache **from the host**: `GPU_COMMAND
+0x20304`, clean and invalidate, with a wait on the clean-caches-completed
+interrupt at `0x20`. It was written months ago for exactly this reason -- the
+comment beside it says dirty lines in the GPU's cache are invisible to an
+uncached host mapping -- and it is used before reading the firmware's memory. So
+the clean goes there, after each round and before each read, where it cannot
+wedge anything.
+
+The two rounds are also now three instructions each, back to the shape that
+retired in ten microseconds, at `0x418` and `0x430`, and **the stream's
+`BLOCKED_REASON` is printed with each result**. That last part matters: this boot
+and the one before both produced "no write", and only one of them was about
+writing at all. A wedge and a missing store look identical in a scratch word and
+completely different in `blocked`.
+
