@@ -7807,3 +7807,45 @@ and the one before both produced "no write", and only one of them was about
 writing at all. A wedge and a missing store look identical in a scratch word and
 completely different in `blocked`.
 
+
+## The failing submission is always the last one, which is a lost doorbell
+
+Dropping the in-ring flush made the picture legible:
+
+    gpu: three zeroes to 0x418: extract 0x418 after 10 us -- the mechanism is sound
+    gpu: SYNC_SET32:     extract 0x430 after 10 us,     fault 0, blocked 0, scratch 0 0
+    gpu: STORE_MULTIPLE: extract 0x430 after 500000 us, fault 0, blocked 0, scratch 0 0
+
+`SYNC_SET32` **ran** -- ten microseconds, unblocked, no fault -- and wrote
+nothing. `STORE_MULTIPLE` never fetched at all.
+
+Now count the submissions across the last three boots, because the pattern is in
+the sequence rather than in any instruction:
+
+- three succeeded (`0x40`, `0x200`, `0x400`), then the fourth never fetched;
+- four succeeded, then the fifth never fetched;
+- five succeeded, then the sixth never fetched.
+
+**It is always the last one, and the run is getting longer as more submissions
+are added ahead of it.** That cannot be a property of an instruction -- the same
+`SYNC_SET32` retired in ten microseconds in one position and never fetched in
+another -- and it is not the group sleeping, which was measured and refuted. It
+is a property of how closely the submissions follow one another.
+
+Both doorbells are request/acknowledge pairs toggled as `req = ack ^ 1`. If the
+firmware has not written the acknowledge by the time the next submission reads
+it, the new request comes out **equal to the old one**, there is no edge, and the
+firmware never looks at the ring. This file recorded that exact hazard once
+before -- "two cancelled each other" -- and then carried on submitting back to
+back anyway.
+
+So each submission now rings and then waits for both acknowledges to catch their
+requests before anything else happens, and the report prints both pairs and the
+time waited. A lost toggle becomes visible instead of inferred: if the last
+round's doorbells read `1/0` or `0/1`, the cause is settled.
+
+Worth keeping separately from all of this: **`SYNC_SET32` executes and does not
+write.** That is a real result about the instruction, independent of the doorbell
+problem, and it is what the next boot's `STORE_MULTIPLE` round is there to
+compare against once it actually gets a chance to run.
+

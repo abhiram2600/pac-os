@@ -7745,13 +7745,59 @@ stallion_mali_try_mcu (void)
 
 							const uint32_t upto = (uint32_t)(kRounds[round].at + 0x18);
 
+							/*
+							 * Each doorbell waited out before the next,
+							 * because a toggle computed from a stale
+							 * acknowledge is no toggle at all.
+							 *
+							 * The failure is always the **last**
+							 * submission of a sequence, and the sequence
+							 * has been getting longer: three succeeded
+							 * then one failed, then four, then five. That
+							 * is not a property of any instruction -- the
+							 * same `SYNC_SET32` ran in ten microseconds
+							 * this boot and never fetched the last -- it
+							 * is a property of how fast they follow one
+							 * another.
+							 *
+							 * Both doorbells here are request/acknowledge
+							 * pairs toggled as `req = ack ^ 1`. If the
+							 * firmware has not yet written the
+							 * acknowledge when the next submission reads
+							 * it, the new request equals the old one,
+							 * there is no edge, and the firmware never
+							 * looks. This file already recorded that
+							 * hazard once -- "two cancelled each other"
+							 * -- and then went on submitting back to back
+							 * anyway.
+							 *
+							 * So: ring, then wait for each acknowledge to
+							 * catch its request before doing anything
+							 * else, and report both pairs with the result
+							 * so a lost toggle is visible rather than
+							 * inferred.
+							 */
 							*(volatile uint32_t *)inserts = upto;
 							__asm__ volatile ("dsb sy" ::: "memory");
-							asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+
+							const uint32_t wantGroup = (answers[0x08 / 4] ^ 1u) & 1u;
+
+							asks[0x08 / 4] = wantGroup;
 							__asm__ volatile ("dsb sy" ::: "memory");
-							doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+
+							const uint32_t wantGlobal = (rung[0x08 / 4] ^ 1u) & 1u;
+
+							doorbells[0x08 / 4] = wantGlobal;
 							__asm__ volatile ("dsb sy" ::: "memory");
 							*(gMali + 0x80000 / 4) = 1;
+
+							unsigned heard = 0;
+							while (((answers[0x08 / 4] & 1u) != wantGroup ||
+							        (rung[0x08 / 4] & 1u) != wantGlobal) &&
+							       heard < 20000) {
+								IODelay (10);
+								heard++;
+							}
 
 							unsigned spun = 0;
 							while (*(const volatile uint32_t *)extracts != upto &&
@@ -7775,10 +7821,14 @@ stallion_mali_try_mcu (void)
 							char wrote[240];
 							snprintf (wrote, sizeof (wrote),
 							          "gpu: %s: extract %#x after %u us, fault %#x, "
-							          "blocked %#x, scratch %08x %08x -- %s",
+							          "blocked %#x, doorbells %u/%u %u/%u in %u us, "
+							          "scratch %08x %08x -- %s",
 							          kRounds[round].what,
 							          *(const volatile uint32_t *)extracts, spun * 10,
 							          replied[0x80 / 4], replied[0x60 / 4],
+							          asks[0x08 / 4] & 1u, answers[0x08 / 4] & 1u,
+							          doorbells[0x08 / 4] & 1u, rung[0x08 / 4] & 1u,
+							          heard * 10,
 							          ((const volatile uint32_t *)scratch)[0],
 							          ((const volatile uint32_t *)scratch)[2],
 							          ((const volatile uint32_t *)scratch)[0] == 0xc0ffee11u ||
