@@ -8412,3 +8412,52 @@ firmware reading through its private zone.
 
 So the same sixteen physical pages are now mapped at both `0x40000000` and
 `0x07000000`, with `CS_BASE` left pointing at the client address.
+
+## The vendor's own dump settles two things, and names a register we never read
+
+Mapping the ring in both windows did **not** restore the firmware's draining:
+`extract 0` for all sixteen rounds again. So what mattered was `CS_BASE` *being*
+inside the firmware's zone, not the existence of an MCU-shared mapping. Neither
+arrangement executes anything, so the ring's address is not the answer either --
+it is just the first knob that changed the symptom.
+
+The capture in `notes/mali-working-group.txt` is more useful than any of this,
+read properly rather than grepped for `cmd:`. A **working** queue reads:
+
+    GroupID 0, CSG NR 0, CSG Prio 13, Run State 2, Priority 2,
+    C_EP(Alloc/Req) 0/7, F_EP 0/7, T_EP 0/7, Exclusive 0, Idle Y
+    Bind 0, Ringbuf 5ffffa1000, Size 10000, Prio 8,
+    Insert 40, Extract 40, Active 1, Doorbell 1
+    CMD_PTR: 0x5ffffa1040
+    REQ_RESOURCE [COMPUTE]: 1
+    BLOCKED_REASON: UNBLOCKED
+
+Two conclusions:
+
+1. **`C_EP(Alloc/Req) 0/7` on a working group.** Allocated endpoints are zero
+   even here, which independently confirms the retraction: `EP_CURRENT 0` was
+   never evidence of anything.
+2. **`CMD_PTR: 0x5ffffa1040` -- non-zero, on an idle queue whose ring is fully
+   drained** (`Insert 40, Extract 40`). It points at ring + `0x40`, exactly
+   where that queue's real work begins. So a queue that has executed leaves
+   `CS_STATUS_CMD_PTR` pointing at an instruction even at rest, and ours has
+   read zero in every dump of every boot. That is the cleanest discriminator
+   yet, and it says plainly: the command-stream processor has never run.
+
+Everything else matches ours already -- ring size `0x10000`, queue priority 8,
+doorbell 1, `Active 1`, `REQ_RESOURCE [COMPUTE]` first in the ring.
+
+**And there is a register this driver has never read.** `MMU_IRQ_RAWSTAT` at
+`0x2000` carries one page-fault bit per address space in its low half. Every
+boot prints `0xff0002` from it -- and bit 1 is address space **1**, which is
+the space the group runs in (`CSG_CONFIG 1`) and the one the command-stream
+processor fetches `CS_BASE` through. Every boot then dumps the fault registers
+of **AS0**, which is naturally clean, and the AS1 fault has gone unread for the
+whole project.
+
+The address-space block is `0x2400` with `0x40` per space, so AS1 lives at
+`0x2440`: `FAULTSTATUS +0x1c`, `FAULTADDRESS +0x20`, `STATUS +0x28`. The
+staircase now prints `MMU_IRQ_RAWSTAT`, AS1's fault status and AS1's fault
+address on every round. If that address is the ring, the hardware has been
+trying to fetch all along and being refused -- which is a completely different
+problem from a firmware that ignores us, and one with a cause we can see.

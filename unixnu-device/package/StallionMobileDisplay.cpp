@@ -7847,15 +7847,48 @@ stallion_mali_try_mcu (void)
 								held++;
 							}
 
-							char line[260];
+							/*
+							 * And **address space 1's** fault registers,
+							 * which this driver has never read.
+							 *
+							 * `MMU_IRQ_RAWSTAT` at `0x2000` carries one
+							 * page-fault bit per address space in its low
+							 * half. Every boot has printed `0xff0002`
+							 * from it and every boot has then dumped the
+							 * fault registers of **AS0**, which is
+							 * naturally clean -- but bit 1 is AS **1**,
+							 * the address space the group runs in
+							 * (`CSG_CONFIG 1`), and the one the
+							 * command-stream processor fetches
+							 * `CS_BASE` through.
+							 *
+							 * The address-space block is `0x2400` with
+							 * `0x40` per space, so AS1 is at `0x2440`:
+							 * `FAULTSTATUS` at `+0x1c`, `FAULTADDRESS`
+							 * at `+0x20`, `STATUS` at `+0x28`. If the
+							 * fault address is the ring, the hardware
+							 * has been trying to fetch all along and
+							 * being refused, which is a different
+							 * problem from a firmware that ignores us --
+							 * and one with a visible cause.
+							 */
+							const uint32_t raw = *(gMali + 0x2000 / 4);
+							const uint32_t as1status = *(gMali + 0x245c / 4);
+							const unsigned long long as1at =
+								stallion_mali_read64 (0x2460);
+
+							char line[320];
 							snprintf (line, sizeof (line),
 							          "gpu: step %u %s at %#x: extract %#x of %#x "
 							          "after %u us, cmd ptr %#x, resource %#x, "
-							          "fault %#x, blocked %#x, scratch %08x %08x -- %s",
+							          "fault %#x, blocked %#x, mmu %#x, "
+							          "AS1 fault %#x at %#llx, "
+							          "scratch %08x %08x -- %s",
 							          step, kWhat[step], at,
 							          *(const volatile uint32_t *)extracts, upto,
 							          held * 10, replied[0x40 / 4], replied[0x4c / 4],
 							          replied[0x80 / 4], replied[0x60 / 4],
+							          raw, as1status, as1at,
 							          ((const volatile uint32_t *)scratch)[0],
 							          ((const volatile uint32_t *)scratch)[2],
 							          *(const volatile uint32_t *)extracts == upto ?
