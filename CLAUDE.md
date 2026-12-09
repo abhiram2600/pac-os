@@ -96,7 +96,30 @@ source in `.cache/xnu-work/` rather than trusting a shell `&&`. `wdfeed=<minutes
 returns the phone to fastboot; 6 is plenty. Logs come back in
 `notes/uefi-debug-log.txt` from pstore.
 
-## State, as of 2026-12-08
+## State, as of 2026-12-09
+
+**Settled: there is exactly one `AppleDisplayManager`.** `libkern`'s
+`getInstanceCount` says one. Our patches are on it. The slot-279 trampoline
+never saw WindowServer's selector 14 because the user client calls
+`display_capabilities_get` with a direct `bl`, not through the vtable -- and
+that call only reports display-wall capability, so it decides nothing.
+
+**Settled: the wall is the shim's start gate.**
+`IOMobileFramebufferUserClient::externalMethod` loads its provider from
+`+0xd8` and calls that object's `vptr+0x900`
+(`IOMobileFramebufferShim::wait_for_start_complete`), returning immediately if
+the answer is not zero. Our shim is registered and deliberately never started,
+so that wait never ended. This is one explanation for two recorded mysteries:
+`get_displays_and_mapping_set` blocking for good after
+`AED: match_display_to_shim starting`, and `swaps begun 0` despite userspace
+being able to open an `IOMobileFramebuffer`. Slot 288 (div `0x2f5f`) now
+answers `0`, and the mapping ask is re-enabled in `stallion_mapping_thread`.
+
+**Open, and the next thing to look at:** WindowServer makes only **two**
+matching requests and **two** opens in an entire boot (`IOHIDSystem`,
+`AppleDisplayManager`) and never asks for an `IOMobileFramebuffer`. Zero
+`interest:` lines have ever appeared, so either its discovery is blocked
+upstream of IOKit or those hooks miss the route libIOKit actually takes.
 
 **GPU firmware runs.** Was stuck a fortnight on "the coprocessor never fetches
 an instruction". Two causes, both found by reading the machine:
