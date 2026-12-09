@@ -953,10 +953,36 @@ ask_the_log_about_windowserver(void)
 	             "/usr/bin/grep WindowServer | /usr/bin/head -1 | "
 	             "/usr/bin/awk '{print $1}') 2>&1 | /usr/bin/head -6");
 
-	(void)write(2, "ws-log: does the gestalt leaf move\n", 35);
-	(void)system("/usr/bin/sample WindowServer 3 -file /dev/stdout 2>&1 | "
-	             "/usr/bin/grep -i -e MobileGestalt -e AppleDisplay | "
-	             "/usr/bin/head -12");
+	/*
+	 * The whole chain, unfiltered -- and a correction.
+	 *
+	 * `ps -M` answered the spin-or-wait question outright: across five
+	 * seconds the main thread's times did not move at all (STIME 0:00.11,
+	 * UTIME 0:00.31 both times, %CPU 0.0) and its state is **S**. So it is
+	 * *waiting*, not spinning, and every reading that called this a spin
+	 * is wrong.
+	 *
+	 * Which exposes a measurement mistake of my own. The three-second
+	 * sample was piped through
+	 * `grep -i -e MobileGestalt -e AppleDisplay`, so any frame below
+	 * MobileGestalt -- which is exactly where a wait primitive lives --
+	 * was thrown away before it could be read. The chain "ending" at
+	 * `+0x2238c` was the end of what the filter allowed through, not the
+	 * end of the stack.
+	 *
+	 * That is the third time a filter or cap has been mistaken for a
+	 * finding in this work, after `watchmatch` eating the reports and the
+	 * CoreGraphics count answering from another process. The rule earns
+	 * another restatement: **a measurement's limits are part of the
+	 * measurement.**
+	 *
+	 * So: no grep. Sixty lines of the raw report, which is enough for the
+	 * main thread's whole chain, and the wait primitive at the bottom of
+	 * it will name itself.
+	 */
+	(void)write(2, "ws-log: the whole chain, unfiltered\n", 36);
+	(void)system("/usr/bin/sample WindowServer 2 -file /dev/stdout 2>&1 | "
+	             "/usr/bin/head -60");
 
 	(void)write(2, "ws-log: where MobileGestalt keeps its cache\n", 44);
 	(void)system("/bin/ls -l /private/var/containers/Shared/SystemGroup/"

@@ -12523,3 +12523,37 @@ is a computation that cannot finish on this board.
 
 `ps -M` prints per-thread times, so two readings five seconds apart answer it
 outright. That is what the next boot takes, alongside the stack.
+
+### It is waiting, not spinning -- and my filter hid the proof
+
+`ps -M` settled it in two readings five seconds apart:
+
+    USER            PID  TT  %CPU STAT PRI   STIME     UTIME
+    _windowserver   104  ??   0.0 S    79R  0:00.11   0:00.31
+    --- five seconds later
+    _windowserver   104  ??   0.0 S    79R  0:00.11   0:00.31
+
+Identical times, `%CPU 0.0`, state **S**. The thread is **waiting**. Every
+reading in this file that called the gestalt stall a spin is wrong, including
+the one written two sections ago -- and "no syscall frame at the bottom" was
+never good evidence for a spin, because a thread sleeping in a wait primitive
+has one.
+
+And the reason the syscall frame was missing is mine. The three-second sample
+was piped through `grep -i -e MobileGestalt -e AppleDisplay`, which throws away
+every frame below MobileGestalt -- which is precisely where a wait primitive
+lives. The chain "ending" at `+0x2238c` was the end of what the filter allowed
+through, not the end of the stack. The disassembly of those three frames stands
+and was worth doing; the conclusion drawn about the leaf does not.
+
+**That is the third time a filter or a cap has been mistaken for a finding
+here** -- after `watchmatch=WindowServer` eating every `watchdogd` report, and
+`CGGetActiveDisplayList` answering from a process with no window-server
+session. The rule earns another restatement, and it is the one rule in this
+file that keeps paying for itself:
+
+> A measurement's limits are part of the measurement. Before reading a result
+> as a fact about the system, state what the instrument could not have shown.
+
+So the next boot takes sixty lines of the raw report with no grep at all. The
+main thread is asleep in something; it will name itself.
