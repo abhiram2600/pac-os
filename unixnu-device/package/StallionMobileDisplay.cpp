@@ -112,6 +112,7 @@ uint32_t stallion_connection_mapping (void *self, OSArray *array);
 extern IOService *gDisplayManager;
 uint32_t stallion_connection_name (void *self, char *buffer, uint32_t size);
 const char *stallion_manager_name (void *self);
+uint32_t stallion_one_pipe (void *self);
 void stallion_ask_mapping (const char *when);
 #include "StallionMetaClasses.h"
 
@@ -1109,6 +1110,31 @@ stallion_display_sample (void)
 								 * wanted -- but this is the one that
 								 * matters.
 								 */
+								static const struct {
+									unsigned at;
+									uint16_t blend;
+								} kPipes[] = {
+									{ 0x190, 0xffd7 },   /* max pipe count */
+									{ 0x198, 0x59be },   /* current pipe count */
+								};
+
+								for (unsigned which = 0;
+								     which < sizeof (kPipes) / sizeof (kPipes[0]);
+								     which++) {
+									uint64_t *const slot =
+										&wide[2 + kPipes[which].at / 8];
+
+									*slot = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_one_pipe,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												slot, kPipes[which].blend));
+								}
+
 								wide[2 + 0x188 / 8] = (uint64_t)
 									ptrauth_sign_unauthenticated (
 										ptrauth_strip (
@@ -3417,6 +3443,36 @@ stallion_ask_mapping (const char *when)
 	          displays != nullptr ? displays->getCount () : 0,
 	          paired != nullptr ? paired->getCount () : 0, count);
 	stallion_log_text (line);
+}
+
+/*
+ * One pipe, because a display with none has nothing to map.
+ *
+ * With `getMonitorName` answered, Apple accepted the connection as a display
+ * and described it in full -- and named the next gap itself:
+ *
+ *   Monitor Name: disp0
+ *   Max Pipe Count: 0
+ *   Current Pipe Count: 0
+ *   Connection details: 1 displays, 0 total active pipes
+ *   Profiled display 0 at index 0: disp0 (PID:0x0)
+ *   ... answered 0, displays 1, paired 0, count -1
+ *
+ * Both counts come from the connection, at call sites that name their own
+ * discriminators:
+ *
+ *   ldr x9, [x16, #0x190] ; movk x17, #0xffd7   max pipe count
+ *   ldr x9, [x16, #0x198] ; movk x17, #0x59be   current pipe count
+ *
+ * which are slots 50 and 51 -- both of them among the pure slots the stub
+ * reported being asked for, which is a useful cross-check that the offsets
+ * and the live calls agree.
+ */
+uint32_t
+stallion_one_pipe (void *self)
+{
+	(void)self;
+	return 1;
 }
 
 const char *

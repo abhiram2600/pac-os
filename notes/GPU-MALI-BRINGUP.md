@@ -10655,3 +10655,52 @@ printed at all instead of the board dying silently earlier.
 Slot 49 now answers a name, with `0xaff6` taken from the call site's own
 `movk`. The `+0x888` entry is left in place: harmless, and the pairing may yet
 reach it once the name stops being null.
+
+## Apple accepts our display and describes it, then asks for a pipe
+
+Answering `getMonitorName` worked, cleanly -- no panics, and the display stack
+started treating the connection as a real display. Apple printed its own full
+description of it:
+
+    --- IOAVDisplayConnection Details ---
+      Product ID: 0x0
+      Monitor Name: disp0
+      Manufacture Year / Week: 0 / 0
+      Horizontal / Vertical Size (cm): 0 / 0
+      Display Capabilities: Not available
+      Max Pipe Count: 0
+      --- Connection Information ---
+      Current Pipe Count: 0
+      Pipe Role: <Not available>
+      Auto Connect: false
+    --- getDisplayAddress --- domain 0, endpoint 0, localPort 0
+    --- End of Details ---
+    Connection details: 1 displays, 0 total active pipes
+    Profiling 1 displays
+    Profiled display 0 at index 0: disp0 (PID:0x0)
+    panel: get_displays_and_mapping_set ... answered 0, displays 1, paired 0, count -1
+
+**`Monitor Name: disp0` is ours, and `Profiled display 0 at index 0: disp0` is
+Apple's display manager profiling a display this driver invented.** That is
+further into the display stack than anything in this project has reached.
+
+It also names the next gap itself, twice: `Max Pipe Count: 0`, `Current Pipe
+Count: 0`, and `0 total active pipes`. A display with no pipes has nothing to
+map, which is exactly what `paired 0, count -1` means.
+
+Both counts come from the connection, and both call sites carry their own
+discriminators:
+
+    ldr x9, [x16, #0x190] ; movk x17, #0xffd7     max pipe count
+    ldr x9, [x16, #0x198] ; movk x17, #0x59be     current pipe count
+
+Those are slots 50 and 51, and both appear in the `pure: slot N was asked for`
+lines from our own stub -- a useful cross-check that the offsets read out of
+the disassembly and the calls actually made agree. Both now answer 1.
+
+This is the method that has been working for the last several boots and is
+worth naming: **let Apple's own logging say what is missing, find the call site
+by its format string, take the slot and the discriminator from the
+instructions, and answer that one slot.** Four gaps have now been closed that
+way -- the connection source, `getMonitorName`, and the two pipe counts -- and
+each one made the next one visible.
