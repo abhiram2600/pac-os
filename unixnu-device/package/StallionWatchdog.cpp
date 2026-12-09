@@ -26,6 +26,10 @@
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOLib.h>
 #include <kern/thread.h>
+#include <kern/task.h>
+#include <mach/thread_info.h>
+#include <mach/thread_act.h>
+#include <sys/proc.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -276,6 +280,43 @@ feeder (void *, wait_result_t)
 				stallion_log_text (line);
 			}
 		}
+
+		/*
+		 * WindowServer's thread states are NOT reachable from here, and
+		 * this is the record of that rather than another attempt.
+		 *
+		 * The plan was to name what each of its threads waits on, since
+		 * the IOKit side is exhausted and its own `os_log` never reaches
+		 * any log this board captures. Four builds say it cannot be done
+		 * from the driver:
+		 *
+		 *   `task_threads` is not exported to this link -- "Undefined
+		 *   symbols: _task_threads (maybe you meant:
+		 *   _task_threads_from_user)".
+		 *
+		 *   `thread_info` wants a `thread_inspect_t`, and the array
+		 *   `task_threads` would have returned is typed as ports here,
+		 *   so even with the symbol it needs a cast that only papers
+		 *   over the first problem.
+		 *
+		 *   Walking `task->threads` directly fails because **both**
+		 *   `struct task` and `struct thread` are incomplete in this
+		 *   compilation unit: `state`, `wait_event`, `continuation`,
+		 *   `thread_count` are all in the exported headers and all
+		 *   behind MACH_KERNEL_PRIVATE.
+		 *
+		 *   Defining MACH_KERNEL_PRIVATE before the includes breaks the
+		 *   include chain outright -- "osfmk/string.h:54: 'types.h' file
+		 *   not found".
+		 *
+		 * So the rule this file already carries -- instrument from the
+		 * driver, not from XNU's hot paths -- has a second half:
+		 * **the driver can see IOKit and processes, but not tasks or
+		 * threads.** `proc_name` and `proc_find` work; everything past
+		 * `proc_task` does not. The remaining way to hear from
+		 * WindowServer is its own stderr, which means the seeding
+		 * machinery and the sealed system volume, not a kernel change.
+		 */
 
 		if (fed == 8 || fed == 40) {
 			char line[200];

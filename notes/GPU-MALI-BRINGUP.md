@@ -9784,3 +9784,41 @@ The two candidate instruments from here, neither cheap:
 
 Either way, the question has moved out of IOKit for good, and that is the
 result of this stretch of work.
+
+## Thread states are not reachable from the driver, and that is now recorded
+
+The second candidate instrument -- name what each of WindowServer's threads is
+waiting on -- is closed. Four builds, each failing differently, and the
+sequence is worth keeping so it is not attempted a fifth time:
+
+1. `task_threads` is **not exported** to this link: *"Undefined symbols:
+   _task_threads (maybe you meant: _task_threads_from_user)"*.
+2. `thread_info` wants a `thread_inspect_t`, and the array `task_threads`
+   would have returned is typed as ports in a kernel build -- so even with the
+   symbol, it needs a cast that only papers over the first problem.
+3. Walking `task->threads` directly fails because **both `struct task` and
+   `struct thread` are incomplete** in this compilation unit. `state`,
+   `wait_event`, `continuation`, `thread_count` are all present in
+   `osfmk/kern/thread.h` and `osfmk/kern/task.h` in the exported headers, and
+   all behind `MACH_KERNEL_PRIVATE`.
+4. Defining `MACH_KERNEL_PRIVATE` before the includes breaks the include chain
+   outright: *"osfmk/string.h:54: 'types.h' file not found"*.
+
+So the rule this file already carries gains a second half. It was
+**instrument from the driver, not from XNU's exec or syscall paths**; it is now
+also **the driver can see IOKit and processes, but not tasks or threads**.
+`proc_find` and `proc_name` work -- the per-pid spawn record is built on them --
+and everything past `proc_task` does not.
+
+The block is removed rather than left broken, and the reasoning is left in its
+place as a comment so the next attempt starts from here instead of from the
+beginning.
+
+That leaves exactly one way to hear from WindowServer: **its own stderr.** Its
+`os_log` output goes to `logd` over mach and never touches the kernel log,
+which is why no capture in this project has ever contained a line of it. Making
+it write to the console means giving its launchd job a stderr path or the
+environment that forces logging to stderr -- and the system volume is sealed,
+so that is work for the seeding machinery (`scripts/seed-*.py`, which already
+adds files to the data volume for other reasons) rather than an edit to a
+plist.
