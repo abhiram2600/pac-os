@@ -1026,28 +1026,35 @@ print either, and `cmp w2, #4 ; b.ne` -> printf -> return is the only other way
 out -- so the size check passed, the tail call to the manager's `+0x8b8` was
 made, and it did not land in our trampoline.
 
-**REFUTED: there is ONE manager and our patches are on the right object.**
-Both pointers are `0xfffffff518046f00` -- the instance we patch and the one the
-trampoline is called on. The guess that this whole side of the work had been
-aimed at an object WindowServer never talks to was wrong, and was stated
-strongly.
+**RETRACTED -- the "one manager" conclusion was over-claimed.** The comparison
+matched the pointer we patch against the pointer the trampoline *receives*, and
+the only call it receives is the `newUserClient` one, which is ours by
+construction. It never compared the object used by the call that matters. Two
+pointers agreeing said nothing about a third I had not looked at.
 
-**What remains is a contradiction, not a gap:**
-- the slot-279 trampoline fires **exactly once**, during `newUserClient`, with
-  the cap at six -- so it is called once only;
-- WindowServer's selector 14 prints `AED: display_capabilities_get starting`,
-  which belongs to **`AppleDisplayManager::display_capabilities_get`**
-  (`0xfffffff009123224`) -- the manager method the user client's own
-  `display_capabilities_get` tail-calls via `+0x8b8`.
+**The entry line settled the contradiction:** one `entering` + one `answered`,
+both during `newUserClient`; for WindowServer's selector 14, **neither**. So
+**slot 279 is not in that path** (not entered-and-lost).
 
-Both cannot be true of the same slot. Either `+0x8b8` is not the offset our
-trampoline occupies (which would mean the vptr-relative arithmetic used
-throughout this file is off here), or the trampoline is entered for the second
-call and never returns, hiding its exit line.
+**What is actually established:**
+- `newUserClient` calls the manager's slot 279 on **our** instance; our patch
+  works (entry+exit print, Apple answers `0`, reply `1`).
+- selector 14 reaches `AppleDisplayManager::display_capabilities_get`
+  (`0xfffffff009123224` -- its `AED:` line proves it ran) on **some** object,
+  whose slot for that method we have not patched.
 
-**In flight: an entry line**, giving three distinguishable outcomes --
-`entering` without `answered` (entered, never returns); neither (slot 279 is
-not in that path); both twice (the chain works and the earlier log missed it).
+**Still open (all three):** `[client + 0xd8]` is a different
+`AppleDisplayManager`; or `+0x8b8` is a different method than the AED line
+names; or the user client's handler is not the function I disassembled. **The
+chain from selector 14 to a manager method is NOT yet traced**, however
+confidently earlier notes read.
+
+**NEXT, and it removes the guesswork permanently: decode this collection's
+chained fixups** so a vtable entry's target resolves to a symbol. Which slot
+holds which method, and whether two objects share a table, both become lookups.
+This is the single tooling gap behind most of the wrong turns in this stretch --
+the generator reads only the diversity bits precisely because targets were
+unreadable.
 
 **Habit worth keeping: when two careful readings disagree, stop reading and
 make the code say which.**
