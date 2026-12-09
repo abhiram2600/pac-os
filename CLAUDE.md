@@ -401,8 +401,32 @@ satisfied the lookup but hands the manager `gpu` as a display transmitter.
 service answers. (`ADM: AED Flash reduction is enabled` follows, so the manager
 is doing real work with what it found.)
 
-**Tracer patches: 0034 (dictionaries), 0036 (opens), 0037 (selectors and
-notification ports), all gated on `watchmatch=<name>`.**
+**In flight: patch 0038, interest notifications** -- the gap the other three
+left. There are two kinds of IOKit notification: 0034 hooks **matching** ones
+("tell me when a service of this class appears"); an **interest** notification
+("tell me when something happens to this service I already hold") goes through
+`internal_io_service_add_interest_notification`, which none of them touch. A
+compositor that has opened the manager and waits to be *told* a display exists
+would register an interest and sit still -- indistinguishable, to the other
+three, from doing nothing. Hooking the internal routine covers both MIG entry
+points at once.
+
+**Four tracers, all on `watchmatch=<name>`:**
+
+    0034  which matching dictionaries a process looks up or watches
+    0036  which services it opens a user client on
+    0037  which selectors it calls, and which notification ports it sets
+    0038  which services it registers an interest in, and what interest
+
+**If 0038 also prints nothing, that is a strong result:** WindowServer is not
+waiting on the kernel, and the blocker is in userspace -- a different search,
+worth not starting until the kernel side is ruled out.
+
+**The DPTX stand-in stays coarse deliberately.** Narrowing needs a class that
+is an IOService *and* used by nothing else; `IOAVVideoColorElement` (112 bytes)
+and `IOAVVideoTimingElement` (176) are far too small to be IOServices
+(`AppleARMIODevice` is 264), so they cannot be attached or registered. The
+four-way match is false but not the blocker.
 
 **Two build traps, both cost builds:**
 - The helper must be **forward-declared after the includes**:
