@@ -11432,3 +11432,36 @@ requests and **two** opens all boot -- `IOHIDSystem` and `AppleDisplayManager`
 discovery is still blocked upstream, or the `match:`/`interest:` hooks only
 cover a route libIOKit no longer takes (zero `interest:` lines ever appeared,
 which is itself suspicious).
+
+### The display manager's eighteen selectors, decoded
+
+The table is at `0xfffffff00804aa48`, eighteen `IOExternalMethodDispatch`
+entries of 24 bytes, reached from `AppleDisplayManagerUserClient::
+externalMethod` after a `cmp w1, #0x11`:
+
+    0-2   reserved
+    3     display_wall_enumerate                out 644
+    4     display_wall_validate_config          in  40
+    5     display_wall_enable                   in  40
+    6     display_wall_disable                  in  1 scalar
+    7     display_wall_status                   in  1 scalar
+    8     display_resources_mapping_get         out 705
+    9     display_resources_mapping_set         in  611
+    10    display_resources_allocation_get      out 449
+    11    display_resources_allocation_set      in  257
+    12    display_resources_validate_allocation_set     in 257, out 81
+    13    display_resources_allocation_get_v2   out 641
+    14    display_capabilities_get              out 4
+    15    display_resources_validate_allocation_set_ex  in 257, out 177
+    16    display_reconfig_complete             in  65
+    17    display_rearrange                     in  257
+
+So WindowServer's one call is selector 14, four bytes out, and the four bytes
+are `manager+0xa2 & 1` -- `is_dw_supported`, display-wall capability. We answer
+`1`. The call it would make next is selector 8 or 13, and it makes neither.
+
+**Next discriminator, prepared but not yet flashed:** write `0` to
+`manager+0xa2` from the driver's thread, well before WindowServer asks, and
+see whether answering "no display wall" makes it ask for the mapping instead.
+Telling a phone's compositor that it is display-wall capable is at best odd,
+and it is the only answer we have given it all boot.
