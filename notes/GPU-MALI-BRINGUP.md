@@ -11242,3 +11242,48 @@ That is three distinguishable outcomes from one line of code, which is a better
 position than the four previous attempts to reason it out from the
 disassembly. The habit worth keeping from this stretch: when two careful
 readings disagree, stop reading and make the code say which.
+
+## The entry line settles it, and corrects my previous conclusion
+
+    AppleDisplayManager newUserClient(0)
+    panel: capabilities entering, call 1
+    panel: capabilities asked by WindowServer on 0xfffffff593456700 -- answered 0, reply 00000001
+    ... seventy lines later ...
+    AED: display_capabilities_get starting
+
+One entry, one exit, both during `newUserClient`. For WindowServer's selector
+14: **neither line**. So of the three outcomes, it is the second --
+**slot 279 is not in that path** -- and the trampoline is not being entered and
+lost.
+
+**Which means the "one manager" conclusion from last time was over-claimed, and
+I should be clear about how.** The comparison matched the pointer we patch
+against the pointer the trampoline receives -- and the only call the trampoline
+receives is the `newUserClient` one, which is ours by construction. It never
+compared the object used by the call that matters. Two pointers agreeing told
+me nothing about a third I had not looked at, and I wrote it up as a refutation
+of the two-instances theory. It was not one.
+
+What is actually established is narrower and still useful:
+
+- `newUserClient` calls the manager's slot 279 on **our** instance, and our
+  patch of that slot works -- entry and exit both print, and Apple's own code
+  answers `0` with reply `1`.
+- WindowServer's selector 14 reaches
+  `AppleDisplayManager::display_capabilities_get` (its `AED:` line proves it
+  ran) on **some** object, and that object's slot for that method is not one we
+  have patched.
+
+So either `[client + 0xd8]` is a different `AppleDisplayManager`, or
+`+0x8b8` is a different method than the one the AED line names, or the user
+client's handler is not the function I disassembled. All three remain open, and
+the honest position is that the chain from selector 14 to a manager method is
+**not yet traced**, however confidently earlier notes read.
+
+The next step is the one that removes the guesswork permanently: **decode this
+collection's chained fixups**, so a vtable entry's target resolves to a symbol.
+Every one of these questions -- which slot holds which method, whether two
+objects share a table -- is a lookup once that works, and it is the single
+tooling gap behind most of the wrong turns in this stretch. The generator reads
+only the diversity bits precisely because the targets were unreadable, and that
+has been the limiting factor for several boots now.
