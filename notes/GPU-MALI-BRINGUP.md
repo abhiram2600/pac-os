@@ -10023,3 +10023,57 @@ userspace call instead of a six-minute boot of inference.
 `scripts/dump-dispatch.py` prints a user client's `IOExternalMethodDispatch`
 table, which is where the selector numbers for those calls are written down and
 nowhere else.
+
+## The display manager's user-client protocol, selector by selector
+
+`dump-dispatch.py` had to be pointed somewhere real first. The symbol that
+looks like the table, `AppleDisplayManagerUserClient_ktv`, is **not** it --
+dumping there gives entries like "out 4077776 scalars 2097152 bytes", which is
+obvious nonsense and the first clue. The table's address is in
+`externalMethod` itself:
+
+    cmp  w1, #0x11                  ; selector must be <= 17, so 18 of them
+    b.ls ...
+    adrp x9, #0xfffffff00804a000
+    add  x9, x9, #0xa48             ; the table: 0xfffffff00804aa48
+    mov  w8, #0x18                  ; stride 24 = IOExternalMethodDispatch
+    umull x8, w1, w8
+
+Eighteen entries of twenty-four bytes at `0xfffffff00804aa48`. The argument
+checks line up one for one with the handler symbols, and selectors 0-2 are the
+reserved stubs with every count zero:
+
+    sel  handler (by argument shape)              scalars/bytes in   out
+      3  display_wall_enumerate                     0 /   0          0 / 644
+      4  display_wall_validate_config               0 /  40          0 /   0
+      5  display_wall_enable                        0 /  40          0 /   0
+      6  display_wall_disable                       1 /   0          0 /   0
+      7  display_wall_status                        1 /   0          0 /   0
+      8  display_resources_mapping_get              0 /   0          0 / 705
+      9  display_resources_mapping_set              0 / 611          0 /   0
+     10  display_resources_allocation_getV2         0 /   0          0 / 449
+     11  (257 in)                                   0 / 257          0 /   0
+     12  (257 in, 81 out)                           0 / 257          0 /  81
+     13  (641 out)                                  0 /   0          0 / 641
+     14  (4 out)                                    0 /   0          0 /   4
+     15  (257 in, 177 out)                          0 / 257          0 / 177
+     16  (65 in)                                    0 /  65          0 /   0
+     17  (257 in)                                   0 / 257          0 /   0
+
+**Selector 8 is the one that matters: `display_resources_mapping_get`, nothing
+in, 705 bytes out.** That is the call that reaches `get_disp_mapping`, which
+asks our connection source at `+0x4d8` through slot 272, which hands back the
+connection we built, which then gets matched against the shim at `+0xb0`.
+
+So the end-to-end test is one `IOConnectCallStructMethod(conn, 8, NULL, 0, out,
+&705)` from the shim. If slot 272 logs "the display manager was given one
+connection" and the call returns success, every piece built in this stretch
+works and the only thing missing is WindowServer choosing to ask. If it
+refuses, the fault is in our half -- and reachable in one userspace call rather
+than six minutes of boot and inference.
+
+(The handler pointers in the table are PAC-signed and their low bits do not
+resolve against this kernel's addresses, so the mapping above is from argument
+shapes and symbol order rather than from the pointers. Worth saying plainly:
+the selector numbers are inferred, confidently but not directly, and the first
+call will confirm or refute the inference immediately.)
