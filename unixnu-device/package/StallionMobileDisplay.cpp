@@ -6803,6 +6803,30 @@ stallion_mali_try_mcu (void)
 					stallion_log_text ("gpu: no memory for the queue");
 				} else if (!stallion_mali_map (ringAt, ringPhysical, 16 * kMaliPageBytes,
 				                               fetchable) ||
+				           /*
+				            * The **same ring, mapped twice**, because kbase
+				            * maps it twice.
+				            *
+				            * With the ring only in the MCU zone the firmware
+				            * retired every submission in twenty microseconds
+				            * and the hardware never fetched. With it only at
+				            * `0x40000000` the firmware stopped touching the
+				            * queue at all -- `extract 0` for all sixteen
+				            * rounds, a hundred milliseconds each -- which
+				            * says the firmware was reading the ring through
+				            * its own window the whole time, and it needs
+				            * that window.
+				            *
+				            * kbase gives it both: the client mapping whose
+				            * address goes in `CS_BASE`, and an MCU-shared
+				            * mapping of the very same pages, created when
+				            * the group is bound to its slot. So map the same
+				            * sixteen physical pages at the old `0x07000000`
+				            * as well, and leave `CS_BASE` pointing at the
+				            * client address.
+				            */
+				           !stallion_mali_map (0x07000000ULL, ringPhysical,
+				                               16 * kMaliPageBytes, fetchable) ||
 				           !stallion_mali_map (insertAt, insertPhysical,
 				                               kMaliPageBytes, sharedRW) ||
 				           !stallion_mali_map (extractAt, extractPhysical,

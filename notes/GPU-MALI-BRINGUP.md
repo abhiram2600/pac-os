@@ -8379,3 +8379,36 @@ set, and an unsatisfiable `SYNC_WAIT32` that does not block.
 So the ring moves to `0x40000000`, outside the zone, and the cursor pages stay
 where the reference puts them. Same physical pages, same page table, one
 address changed.
+
+## Moving the ring changed the behaviour, which means the address mattered
+
+With `CS_BASE 0x40000000` and the ring mapped only there, the firmware stopped
+touching the queue entirely:
+
+    gpu: the stream holds base 0000000040000000 ... input 0000000007100000 config 0x108
+    gpu: step 0 REQ_RESOURCE [COMPUTE] at 0x40: extract 0 of 0x48 after 100000 us -- STOPPED HERE
+    ... all sixteen rounds, extract 0, a hundred milliseconds each
+
+The mapping is sound -- walking `0x40000000` resolves through level 1 slot 1 to
+a level-3 leaf `0xfb7f5457`: present, read-write, executable, non-cacheable,
+pointing at the same `0xfb7f5000` the old address did.
+
+**This is the first time changing one address changed the queue's behaviour**,
+and it cuts cleanly:
+
+- Ring in the MCU zone: the firmware retires every submission in twenty
+  microseconds, the hardware never fetches.
+- Ring outside it: the firmware does not touch the queue at all.
+
+Which says the firmware was reading the ring through *its own* window all along,
+and it needs that window to exist -- it is not merely tolerating it.
+
+kbase gives it both, and that is the thing this driver never did. The queue's
+ring has a client mapping, whose address is what goes into `CS_BASE`, **and** an
+MCU-shared mapping of the very same physical pages, created when the group is
+bound to its slot. One set of pages, two addresses, two different consumers:
+the command-stream processor fetching through the group's address space, and the
+firmware reading through its private zone.
+
+So the same sixteen physical pages are now mapped at both `0x40000000` and
+`0x07000000`, with `CS_BASE` left pointing at the client address.
