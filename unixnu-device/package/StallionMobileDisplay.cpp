@@ -4674,7 +4674,28 @@ stallion_mali_address_space (void)
 	}
 
 	*(gMali + 0x24 / 4) = 0x20000;                     // GPU_IRQ_CLEAR, clean-caches-completed
-	*(gMali + 0x30 / 4) = 0x20304;                     // GPU_COMMAND, clean and invalidate
+	/*
+	 * `0x23304`, not `0x23304`: the payload has to name the **load-store**
+	 * cache, and ours never did.
+	 *
+	 * `GPU_COMMAND` is an opcode in bits 0-7 with a payload above it --
+	 * the reference's `GPU_COMMAND_CODE_PAYLOAD(opcode, payload)` is
+	 * `opcode | (payload << 8)` -- and for `FLUSH_CACHES` (opcode 4) the
+	 * payload is three independent fields: L2 in bits 0-3 (CLEAN 0x1,
+	 * CLEAN_INVALIDATE 0x3), LSC in 4-7 (CLEAN 0x10, CLEAN_INVALIDATE
+	 * 0x30) and Other in 8-11 (INVALIDATE 0x200). So the reference's
+	 * `CACHE_CLN_INV_FULL` is `(0x233 << 8) | 4` and its
+	 * `CACHE_CLN_INV_L2_LSC`, the one it calls FLUSH_MEM, is
+	 * `(0x033 << 8) | 4`.
+	 *
+	 * This driver has always sent L2 clean-invalidate plus Other
+	 * invalidate with LSC **NONE**. Every "clean the GPU's caches and read
+	 * what it wrote" in this file has therefore left the load-store cache
+	 * alone -- and the load-store cache is exactly where a store issued by
+	 * a command stream lands. The GPU may have been writing all along,
+	 * into the one cache we never flushed.
+	 */
+	*(gMali + 0x30 / 4) = 0x23304;                     // clean+invalidate L2, LSC and other
 
 	if (!stallion_await (gMali, 0x20, 0x20000, 0x20000)) {
 		stallion_log_text ("gpu: the cache clean did not report completion");
@@ -7360,7 +7381,7 @@ stallion_mali_try_mcu (void)
 						 * own L2.
 						 */
 						*(gMali + 0x24 / 4) = 0x20000;
-						*(gMali + 0x30 / 4) = 0x20304;
+						*(gMali + 0x30 / 4) = 0x23304;
 						(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
 						*(gMali + 0x24 / 4) = 0x20000;
 						__asm__ volatile ("dsb sy" ::: "memory");
@@ -7648,7 +7669,7 @@ stallion_mali_try_mcu (void)
 					 * a tail sanity check.
 					 */
 					{
-						const uint64_t kSteps[11] = {
+						const uint64_t kSteps[13] = {
 							0x2200000000000001ULL,                 /* REQ_RESOURCE [COMPUTE] */
 							0x1c00000100000000ULL,                 /* opcode 28, as captured */
 							0x023e000000000000ULL,                 /* MOVE32 r0x3e, 0 */
@@ -7663,17 +7684,34 @@ stallion_mali_try_mcu (void)
 							(kStoreMultiple << 56) | (0x5aULL << 48) |
 								(0x56ULL << 40) | (1ULL << 16),
 							0ULL,                                  /* NOP */
+							/*
+							 * `FLUSH_CACHE2`: L2 mode in bits 0-3, LSC
+							 * mode in 4-7, Other in 8-11, with
+							 * `Clean and invalidate` = 3. Wait mask and
+							 * latest flush id stay zero.
+							 *
+							 * It wedged the stream once and was dropped
+							 * for it -- but that boot's wedge is now
+							 * explained by a fourteen-word submission,
+							 * not by this instruction, and single
+							 * submissions have since run eleven for
+							 * eleven. So it gets one more try, on its
+							 * own, where it can only cost one round.
+							 */
+							(36ULL << 56) | 0x33ULL,
+							0ULL,                                  /* NOP */
 						};
-						static const char *const kWhat[11] = {
+						static const char *const kWhat[13] = {
 							"REQ_RESOURCE [COMPUTE]", "opcode 28",
 							"MOVE32 r0x3e, 0", "MOVE32 r0x3f, 0",
 							"MOVE48 r0x50, scratch", "MOVE32 r0x54, 0xc0ffee11",
 							"SYNC_SET32", "MOVE48 r0x56, scratch+8",
 							"MOVE32 r0x5a, 0xfeedface", "STORE_MULTIPLE",
-							"a plain NOP",
+							"a plain NOP", "FLUSH_CACHE2 L2+LSC",
+							"a NOP after the flush",
 						};
 
-						for (unsigned step = 0; step < 11; step++) {
+						for (unsigned step = 0; step < 13; step++) {
 							const uint32_t at = 0x40u + step * 8u;
 							const uint32_t upto = at + 8u;
 
@@ -7714,7 +7752,7 @@ stallion_mali_try_mcu (void)
 						}
 
 						*(gMali + 0x24 / 4) = 0x20000;
-						*(gMali + 0x30 / 4) = 0x20304;
+						*(gMali + 0x30 / 4) = 0x23304;
 						(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
 						*(gMali + 0x24 / 4) = 0x20000;
 						__asm__ volatile ("dsb sy" ::: "memory");
@@ -7889,7 +7927,7 @@ stallion_mali_try_mcu (void)
 	 * wait for it, then look again.
 	 */
 	*(gMali + 0x24 / 4) = 0x20000;             // GPU_IRQ_CLEAR, clean-caches-completed
-	*(gMali + 0x30 / 4) = 0x20304;             // GPU_COMMAND, clean and invalidate
+	*(gMali + 0x30 / 4) = 0x23304;             // GPU_COMMAND, clean and invalidate
 
 	if (!stallion_await (gMali, 0x20, 0x20000, 0x20000)) {
 		stallion_log_text ("gpu: the cache clean did not complete before the read");

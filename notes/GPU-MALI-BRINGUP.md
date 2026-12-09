@@ -8197,3 +8197,38 @@ Next: make `CSG_STATUS_EP_CURRENT` non-zero. This driver writes
 `many | (many << 8) | (many << 16) | (13 << 28)`, and the firmware answers
 zero, so either the offset is wrong for this arch or the request is malformed.
 That is a reference question, and `mali_kbase` has the answer.
+
+## The host's cache clean never flushed the load-store cache
+
+Retract the endpoints theory first: `CSG_STATUS_EP_CURRENT` is read in exactly
+one place in the whole reference, `mali_kbase_csf_csg.c`'s debugfs printer. It
+is an *allocation status* register, legitimately zero for a group with nothing
+running, and no part of kbase ever waits on it. It is not evidence of anything.
+
+The real defect is in this driver's cache maintenance, and the reference gives
+it exactly. `GPU_COMMAND` is `opcode | (payload << 8)`, and for `FLUSH_CACHES`
+(opcode 4) the payload is three independent fields:
+
+    L2     bits 0-3    CLEAN 0x001   CLEAN_INVALIDATE 0x003
+    LSC    bits 4-7    CLEAN 0x010   CLEAN_INVALIDATE 0x030
+    Other  bits 8-11                 INVALIDATE       0x200
+
+So `CACHE_CLN_INV_L2_LSC` -- the one kbase calls FLUSH_MEM, and the one it uses
+before reading anything the GPU wrote -- is `(0x033 << 8) | 4`, and
+`CACHE_CLN_INV_FULL` is `(0x233 << 8) | 4`.
+
+This driver has sent `0x20304` at all four of its cache-clean sites since the
+day they were written. That is L2 clean-invalidate plus Other invalidate with
+**LSC NONE**. Every single "clean the GPU's caches and read back what it wrote"
+in this file has left the load-store cache untouched -- and the load-store
+cache is where a store issued by a command stream lands. The GPU may have been
+writing all along, into the one cache we never flushed.
+
+All four sites now send `0x23304`.
+
+The staircase also gets two more steps, because the reason `FLUSH_CACHE2` was
+dropped no longer holds: it wedged the stream once, but that boot's wedge is
+now explained by a fourteen-word submission rather than by the instruction, and
+single-instruction submissions have since run eleven for eleven. So
+`FLUSH_CACHE2` with L2 and LSC both clean-and-invalidate (`(36 << 56) | 0x33`)
+goes in on its own, followed by a NOP, where it can cost one round at most.
