@@ -9289,3 +9289,59 @@ function are used by the panel code hundreds of lines above where they are
 defined, exactly as `build` was. Both are forward-declared now. This file is
 one very long function and the pattern has cost four builds in total; anything
 new that the panel code calls needs a declaration at the top.
+
+## "service matched shim: 0" was never a failure -- retracting that reading
+
+The connection source went in cleanly: no panics, full boot, WindowServer and
+loginwindow up at 345 s, and
+
+    IOAVDisplayConnectionManager: slot 273 is pure
+    IOAVDisplayConnectionManager: 2 slots were pure
+    panel: a connection source stands at the display manager's +0x4d8, slot 272 is ours
+    panel: the framebuffer shim is registered, and deliberately not started
+    AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
+
+Two useful facts and one retraction.
+
+**Slots 272 and 273 are pure virtual in `IOAVDisplayConnectionManager`.** That
+class is abstract: Apple's real `getDisplayConnectionMapping` lives in a
+subclass, which is why `build` reported them pure and stubbed them to answer
+zero. Putting our own function in slot 272 is not fighting an implementation,
+it is supplying the one the base class never had -- a better-founded move than
+it looked when planned.
+
+**But our function was never called** -- "the display manager was given one
+connection" appears zero times -- and the reason is the retraction.
+
+**`service matched shim: 0` is not a match result.** Reading the rest of
+`shim_service_match` settles it:
+
+    str  x20, [x9]              ; store the shim in the array at +0xb0
+    ldr  w8, [x19, #0x430]      ; fFbTotalCount
+    add  w8, w8, #1
+    str  w8, [x19, #0x430]      ; ++
+    ldr  x9, [x16, #0xb88]      ; the shim's slot 369, called a second time
+    blraa
+    stp  x0, x8, [sp]           ; its return, and the count
+    adrp x0, "service matched shim: %u, fFbTotalCount=%u"
+
+The first `%u` is simply **the shim's own slot-369 return value** -- the display
+index it reports -- printed alongside the count. Our stand-in answers zero, so
+it prints zero. Nothing failed, nothing was rejected, and
+`disp_matches_shim` is not on this path at all; it is reached from
+`display_resources_request_status_get`, which is a user-client call.
+
+So I had treated a benign log line as the gate for two slots' worth of work.
+The connection source is still right to have -- all three callers of
+`get_disp_mapping` are user-client entry points
+(`display_resources_mapping_get`, `get_displays_and_mapping_set`,
+`display_resources_request_status_get`), so when WindowServer does ask, the
+array will be filled instead of empty.
+
+**The actual gate is narrower than ever:** WindowServer opens the display
+manager's user client, is told `IOMFB drivers 1`, and then **never asks it for
+display resources**. Our slot 272 would log if it did. So the next thing to
+read is what `AppleDisplayManagerUserClient` offers and what WindowServer needs
+to see before it asks -- `scripts/dump-dispatch.py` prints a user client's
+`IOExternalMethodDispatch` table, which is exactly the right instrument and has
+not been pointed at this class yet.
