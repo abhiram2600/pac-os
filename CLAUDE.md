@@ -141,7 +141,21 @@ control NOPs ran after it). What is left of the old failures is narrow: a
 *single* submission of fourteen words with content at ring offset 0 gives
 `extract 0`, while the same words eight bytes at a time all retire.
 
-**The live suspect is the host's cache clean, which never flushed the LSC.**
+**Flushing the LSC changed nothing** -- scratch still zero with `0x23304` at
+every host site *and* a `FLUSH_CACHE2 L2+LSC` inside the stream, which itself
+retired fine (so `FLUSH_CACHE2` never wedged anything; that was the fourteen-word
+submission too). The LSC fix is still correct and kept.
+
+**The live question is whether the hardware executes at all.** Every round
+prints `cmd ptr 0`. `extract` advancing proves the ring was *consumed*, not
+that a command-stream processor ran anything; a firmware draining a ring it
+cannot schedule looks identical. The boot in flight adds an impossible
+`SYNC_WAIT32` (scratch > 1, condition Greater, opcode 39): if the hardware
+executes it must block with `CS_STATUS_BLOCKED_REASON 3`, and if it comes back
+"accepted" then nothing has ever executed and the work is group scheduling, not
+instructions.
+
+**The host cache clean was wrong, and is fixed.**
 `GPU_COMMAND` is `opcode | (payload << 8)`; for FLUSH_CACHES (opcode 4) the
 payload is L2 in bits 0-3 (CLEAN_INVALIDATE 0x3), LSC in 4-7 (0x30) and Other
 in 8-11 (0x200). This driver sent `0x20304` -- L2 and Other, **LSC NONE** -- at
