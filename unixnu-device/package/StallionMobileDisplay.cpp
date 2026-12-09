@@ -4028,6 +4028,95 @@ stallion_mapping_thread (void *where, wait_result_t why)
 	}
 
 	/*
+	 * And the clock manager, which is what macOS is actually waiting for.
+	 *
+	 * The registry says `1 matching IOTimeSyncRootService` and
+	 * `0 matching IOTimeSyncClockManager`, in every sample of every boot.
+	 * The root service therefore matched `IOResources` and started; the
+	 * clock manager, whose personality names `IOTimeSyncRootService` as
+	 * its provider class, never appeared.
+	 *
+	 * `IOTimeSyncClockManager::start` is not obviously fragile -- it calls
+	 * `findTimeSyncTimeClockID`, then `createTranslationService`, and
+	 * fails only if that leaves `+0x140` null -- but none of that matters
+	 * if `start` is never reached, and a count of zero cannot tell the two
+	 * apart.
+	 *
+	 * `registerService` can. Calling it on the root service asks IOKit to
+	 * run matching against it again, which is harmless on a service that
+	 * is already registered and is exactly what a driver published late
+	 * needs. If the clock manager appears afterwards, matching had simply
+	 * never been triggered for that provider and this is the repair as
+	 * well as the measurement. If it does not, `start` is being reached
+	 * and failing, and the five `os_log` formats in it are the next thing
+	 * to read.
+	 *
+	 * The child count before and after says which happened without
+	 * relying on the sampler's next tick.
+	 */
+	{
+		OSDictionary *wanted =
+			IOService::serviceMatching ("IOTimeSyncRootService");
+		IOService *root = wanted != nullptr ?
+			IOService::copyMatchingService (wanted) : nullptr;
+		char line[240];
+
+		OSSafeReleaseNULL (wanted);
+		if (root == nullptr) {
+			stallion_log_text ("clock: there is no IOTimeSyncRootService to ask");
+		} else {
+			OSIterator *children =
+				root->getChildIterator (gIOServicePlane);
+			unsigned many = 0;
+
+			if (children != nullptr) {
+				while (children->getNextObject () != nullptr) {
+					many++;
+				}
+				children->release ();
+			}
+			snprintf (line, sizeof (line),
+			          "clock: the root service at %p is %s with %u children; "
+			          "asking IOKit to match it again",
+			          root, root->isInactive () ? "inactive" : "active", many);
+			stallion_log_text (line);
+
+			root->registerService ();
+			IOSleep (4000);
+
+			children = root->getChildIterator (gIOServicePlane);
+			many = 0;
+			if (children != nullptr) {
+				while (children->getNextObject () != nullptr) {
+					many++;
+				}
+				children->release ();
+			}
+
+			OSDictionary *clocks =
+				IOService::serviceMatching ("IOTimeSyncClockManager");
+			OSIterator *found = clocks != nullptr ?
+				IOService::getMatchingServices (clocks) : nullptr;
+			unsigned managers = 0;
+
+			if (found != nullptr) {
+				while (found->getNextObject () != nullptr) {
+					managers++;
+				}
+				found->release ();
+			}
+			OSSafeReleaseNULL (clocks);
+
+			snprintf (line, sizeof (line),
+			          "clock: after matching it has %u children and the "
+			          "registry holds %u IOTimeSyncClockManager",
+			          many, managers);
+			stallion_log_text (line);
+			root->release ();
+		}
+	}
+
+	/*
 	 * Ended by terminating this thread rather than returning: a
 	 * continuation started by `kernel_thread_start` has nowhere to return
 	 * to. `thread_terminate` takes the thread as an argument and

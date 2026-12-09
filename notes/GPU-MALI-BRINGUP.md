@@ -12217,3 +12217,37 @@ question cleanly:
 Worth saying plainly: this is no longer a display problem. The display work
 finished several boots ago. This is a clock-synchronisation service that
 `CAWindowServer` initialises before it will look at any framebuffer at all.
+
+### Root service yes, clock manager no
+
+    panel: at 360 s the registry holds 1 matching IOTimeSyncRootService
+    panel: at 360 s the registry holds 0 matching IOTimeSyncClockManager
+
+Same at 420 s and 480 s. So the middle answer of the three: the root service
+matched `IOResources` and started, and the clock manager -- whose personality
+names `IOTimeSyncRootService` as its provider class -- never appeared.
+
+`IOTimeSyncClockManager::start` is not obviously fragile. It logs, calls the
+superclass start, then `findTimeSyncTimeClockID`, then
+`createTranslationService`, and fails only if that left `+0x140` null:
+
+    bl   findTimeSyncTimeClockID
+    bl   createTranslationService
+    ldr  x8, [x19, #0x140]
+    cbz  x8, <failure>
+
+But none of that matters if `start` is never reached, and a count of zero
+cannot tell "never matched" from "matched and failed" apart.
+
+`registerService` can, and it is a repair as well as a measurement. Calling it
+on the root service asks IOKit to run matching against that provider again --
+harmless on an already-registered service, and exactly what a provider needs
+when its personalities were considered before something they depend on
+existed. The driver now logs the root service's child count, calls
+`registerService`, waits four seconds, and logs the child count and the
+`IOTimeSyncClockManager` count again.
+
+- a clock manager appearing means matching had simply never been triggered for
+  that provider, and this is the fix;
+- no change means `start` is being reached and failing, and its five `os_log`
+  formats are the next thing to read.
