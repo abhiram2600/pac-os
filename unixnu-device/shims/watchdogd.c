@@ -502,6 +502,93 @@ ask_the_framebuffer_to_begin_a_swap(void)
 	IOServiceClose(connection);
 }
 
+
+/*
+ * What macOS's own graphics stack thinks it has.
+ *
+ * Every measurement so far has been of the kernel, and the kernel side is now
+ * demonstrably working: the display manager pairs our display to our shim, its
+ * selector 8 answers userspace, the framebuffer user client answers
+ * `is_main_display` and `get_display_size` (1080 x 2424), and `swap_start`
+ * succeeded -- `swaps begun` read `1 ... done 1` where it has read zero in
+ * every boot of this project.
+ *
+ * And WindowServer still opens the display manager, asks selector 14, and
+ * stops. That decision is made in userspace, above IOKit, where this project
+ * has never had a single line of evidence.
+ *
+ * CoreGraphics is the layer that makes it. `CGGetActiveDisplayList` is the
+ * question WindowServer's own display discovery reduces to, and a count of
+ * zero here would say the failure is in CoreDisplay's view of the registry
+ * rather than anywhere in the kernel -- which is a completely different place
+ * to look than the one this work has been looking.
+ *
+ * Asked through dlopen and in a forked child, like the Metal probe: a
+ * watchdogd that fails to start is a panic, and CoreGraphics on a boot with no
+ * window server is not a safe thing to call on the only thread.
+ *
+ *   0x10       CoreGraphics would not load
+ *   0x11       it loaded but has no CGGetActiveDisplayList
+ *   0x12 + n   CGGetActiveDisplayList answered, n displays (capped at 9)
+ *   0x1c       it refused
+ *   0x1d       CGMainDisplayID is non-zero
+ *   0x1e       CGMainDisplayID is zero
+ */
+static void
+ask_coregraphics(void)
+{
+	void *graphics = dlopen("/System/Library/Frameworks/CoreGraphics.framework/"
+	                        "CoreGraphics", RTLD_LAZY);
+
+	if (graphics == NULL) {
+		say_on("IOResources", 0x10);
+		_exit(0);
+	}
+
+	int32_t (*active)(uint32_t, uint32_t *, uint32_t *) =
+		(int32_t (*)(uint32_t, uint32_t *, uint32_t *))
+		dlsym(graphics, "CGGetActiveDisplayList");
+
+	if (active == NULL) {
+		say_on("IOResources", 0x11);
+		_exit(0);
+	}
+
+	uint32_t many = 0;
+
+	if (active(0, NULL, &many) == 0) {
+		say_on("IOResources", 0x12 + (many > 9 ? 9 : many));
+	} else {
+		say_on("IOResources", 0x1c);
+	}
+
+	uint32_t (*main_display)(void) =
+		(uint32_t (*)(void))dlsym(graphics, "CGMainDisplayID");
+
+	if (main_display != NULL) {
+		say_on("IOResources", main_display() != 0 ? 0x1d : 0x1e);
+	}
+	_exit(0);
+}
+
+static void
+ask_coregraphics_in_a_child(void)
+{
+	const pid_t child = fork();
+
+	if (child == 0) {
+		ask_coregraphics();
+		_exit(0);          /* not reached */
+	}
+	if (child < 0) {
+		return;
+	}
+
+	int how = 0;
+
+	(void)waitpid(child, &how, 0);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -510,6 +597,7 @@ main(int argc, char **argv)
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
 	ask_what_userspace_sees();
 	ask_the_framebuffer_to_begin_a_swap();
+	ask_coregraphics_in_a_child();
 	ask_in_a_child();
 	ask_metal_for_a_device();
 	return 0;

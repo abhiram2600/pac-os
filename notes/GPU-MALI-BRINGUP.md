@@ -11705,3 +11705,62 @@ reading a boot as evidence of anything.**
 
 `watchmatch=watchdogd` now. WindowServer's two opens and one selector are
 already understood and nothing is lost by not seeing them again.
+
+## A SWAP BEGAN AND COMPLETED
+
+    panel: at 105 s ... swaps begun 1 shown 0 dropped 0 stalled 0 done 1
+
+`swaps begun` has read `0` in every boot of this project. It now reads `1`,
+and `done 1` with it. `shown 0` is expected and not a failure: the swap was
+started, no surface was submitted, and the id was cancelled again
+deliberately.
+
+The whole report set from `watchdogd`, decoded from the connect types (the
+numbers in the log are decimal):
+
+    98  = 0x62   two IOMobileFramebuffers are visible to an ordinary process
+    112 = 0x70   one of them opened
+    129 = 0x81   one AppleDisplayManager is visible
+    226 = 0xe2   the framebuffer opened for the swap probe
+    227 = 0xe3   is_main_display answered
+    229 = 0xe5   get_display_size answered
+    240 = 0xf0   and it said 1080 x 2424
+    231 = 0xe7   swap_start answered -- the swap path is alive
+    144 = 0x90   the display manager opened
+    160 = 0xa0   selector 8, display_resources_mapping_get, answered SUCCESS
+
+So the kernel side is not the problem any more, in any part of it: the manager
+pairs the display, answers a userspace mapping request, the framebuffer
+reports the panel's real size, and a swap can be begun and completed.
+
+### What the Snapdragon port says about swap records
+
+`platform/sheng/macos26/display/0001-native-gop-display.patch` once carried a
+converter -- `kSwapSubmitSelector = 5`, `kSwapRecord27 = 1760`,
+`kSwapRecord265 = 1416`, a split at `0x51e` with 16 bytes inserted -- which
+confirms selector 5 and that the record's size is version-specific. On 27.3 the
+dispatch table's own check says **2096** bytes, so neither of those constants
+applies here.
+
+More importantly those lines are **removals** in that patch: the Snapdragon
+port abandoned driving `swap_submit` and went the native-GOP route instead. So
+building a 2096-byte `IOMFBSwapRec` by hand is uncharted there too, and is not
+the cheapest next step.
+
+### The remaining wall is in userspace, and has never been measured
+
+WindowServer opens the display manager, asks selector 14, and stops. That
+decision is made above IOKit, in CoreDisplay, where this project has never had
+one line of evidence -- every measurement for weeks has been of the kernel.
+
+`CGGetActiveDisplayList` is what WindowServer's display discovery reduces to.
+A count of zero says the failure is in CoreDisplay's view of the registry, not
+anywhere in the kernel, which is a completely different place to look than the
+one this work has been looking. Asked through `dlopen` in a forked child, like
+the Metal probe.
+
+    0x10       CoreGraphics would not load
+    0x11       no CGGetActiveDisplayList in it
+    0x12 + n   it answered, n displays
+    0x1c       it refused
+    0x1d/0x1e  CGMainDisplayID is non-zero / zero
