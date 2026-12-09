@@ -9547,3 +9547,43 @@ candidates in the generated header, `IOAVVideoColorElement` (112 bytes) and
 -- `AppleARMIODevice` is 264 -- so they cannot be attached or registered at
 all. Since the four-way match is false but not the blocker, it is recorded
 rather than papered over.
+
+## The kernel is ruled out: WindowServer registers no interest either
+
+Patch 0038 printed nothing, and this time the instrument was checked before the
+conclusion was drawn. All four tracer format strings are present in the kernel
+that booted:
+
+    open: %s opens          1
+    call: %s %s %u on %s    1
+    interest: %s wants      1
+    match: %s asked         1
+
+(`strings` is no use on this file -- it refuses it as "malformed object,
+unknown load command 12" -- and would have reported zero for all four, which
+is exactly the kind of false negative that cost builds earlier. A raw byte
+search of the Mach-O is the reliable check.)
+
+So the hook shipped and WindowServer registered **no interest notification on
+anything**. Together with the other three, the kernel side is now closed:
+
+- it looks up two matching dictionaries all boot, `IOHIDSystem` and
+  `AppleDisplayManager`;
+- it opens exactly those two user clients;
+- it calls exactly one selector, `0` on `IOHIDUserClient`;
+- it sets no notification port and registers no interest.
+
+**WindowServer is not waiting on the kernel.** It has everything it asked for
+and stops anyway. Whatever holds up the display is in userspace, above the
+IOKit boundary -- and that is a genuinely different search, which is why it was
+worth four patches to establish rather than assume.
+
+One thread worth pulling, from the same log: nine occurrences of
+
+    _process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+
+spread through the boot, with no process name attached. That is a launch
+constraint being refused repeatedly, which is what a service failing to start
+over and over looks like -- and a compositor waiting on a daemon that cannot
+launch would look exactly like this: up, idle, asking the kernel for nothing.
+The message carries no name, so the next instrument has to supply one.
