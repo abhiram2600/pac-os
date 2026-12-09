@@ -12036,3 +12036,65 @@ A backtrace will say what the main thread is waiting on without any inference
 at all. If it is parked in `xpc_connection_send_message_with_reply_sync`, the
 display work is finished and the problem is a missing daemon. If it is
 somewhere in SkyLight's display setup, it is ours again.
+
+## SETTLED: WindowServer is blocked on the TimeSync daemon, not on the display
+
+`sample WindowServer 1` put all 689 samples in a single stack. No inference
+left in it:
+
+    689 Thread_859: ws_main_thread
+      start (dyld)
+        SLXServer (SkyLight)
+          WSInitialize (SkyLight)
+            __WSCAWindowServerInitialize_block_invoke (SkyLight)
+              +[CAWindowServer serverWithOptions:] (QuartzCore)
+                shared_server_init (QuartzCore)
+                  -[CAWindowServer _init] (QuartzCore)
+                    -[CAWindowServerDisplayExternalSyncManager _init]
+                      -[DisplayExternalSyncObserver startObservingSSAMDevices]
+                        +[TSSyncEntityManager sharedSyncEntityManager] (TimeSync)
+                          -[TSSyncEntityManager init] (TimeSync)
+                            -[TSXDaemonServiceClient getSyncEntityManagerProxy]
+                              _NSXPCDistantObjectSimpleMessageSend1 (Foundation)
+                                __NSXPCCONNECTION_IS_WAITING_FOR_A_SYNCHRONOUS_REPLY__
+                                  xpc_connection_send_message_with_reply_sync
+                                    _dispatch_mach_send_and_wait_for_reply
+                                      mach_msg2_trap
+
+The only other thread is an idle worker parked in `__workq_kernreturn`.
+
+**The display work is finished.** `CAWindowServer _init` builds an external
+*sync* manager -- display clock synchronisation -- before it ever looks at a
+framebuffer, and it asks TimeSync for its entity manager **synchronously**.
+That call never returns, so `WSInitialize` never completes, so WindowServer
+never gets as far as the display it has already been told about. Every
+measurement that said "WindowServer ignores our display" was true and
+irrelevant: it never reaches the code that would use it.
+
+This also retires, with evidence, a string of earlier readings: that
+WindowServer "has not begun display discovery", that its silence meant the
+manager's answer was wrong, that `AED Enabled:NO DW Enabled:NO` might be the
+branch point. It did begin, the answer was fine, and the branch point is a
+clock daemon.
+
+### And the daemon is nowhere
+
+Nothing in the entire boot log mentions timesync: no such process in any
+`fresh:` or `census:` line, and launchd never said a word about the job. The
+`eventMessage CONTAINS "timesync"` filter returned only bluetoothd printing an
+unrelated `timesync:0` config field.
+
+Which of two things is true decides the fix:
+
+- the service **is** registered and its daemon never answers -- a synchronous
+  send then blocks forever, which is what we see;
+- the service is **not** registered -- in which case the send should have
+  failed immediately rather than blocking, so this would mean something else
+  is holding the reply.
+
+So ask launchd: `launchctl list` filtered for timesync, `launchctl print
+system/com.apple.timesyncd`, and a listing of `/usr/libexec/timesyncd` and
+`/System/Library/LaunchDaemons/*timesync*`. If the job exists and the binary
+is missing, the repair is in the system root we already write into. If the job
+does not exist at all, disabling the service outright may make the send fail
+fast and let `WSInitialize` continue.

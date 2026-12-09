@@ -771,12 +771,44 @@ ask_the_log_about_windowserver(void)
 	 * taken over one second and the second question is a one-line filter
 	 * rather than another full dump.
 	 */
-	(void)write(2, "ws-log: where WindowServer's threads are standing\n", 50);
-	(void)system("/usr/bin/sample WindowServer 1 -file /dev/stdout 2>&1");
-
-	(void)write(2, "ws-log: anything anyone said about timesync\n", 44);
-	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
-	             "--predicate 'eventMessage CONTAINS \"timesync\"' 2>&1");
+	/*
+	 * Settled, and not by inference: WindowServer's main thread is parked
+	 * in a synchronous NSXPC call to the TimeSync daemon. All 689 samples
+	 * of `sample WindowServer 1` sat in one stack:
+	 *
+	 *   SLXServer -> WSInitialize
+	 *     -> +[CAWindowServer serverWithOptions:] -> shared_server_init
+	 *       -> -[CAWindowServer _init]
+	 *         -> -[CAWindowServerDisplayExternalSyncManager _init]
+	 *           -> -[DisplayExternalSyncObserver startObservingSSAMDevices]
+	 *             -> +[TSSyncEntityManager sharedSyncEntityManager]
+	 *               -> -[TSXDaemonServiceClient getSyncEntityManagerProxy]
+	 *                 -> __NSXPCCONNECTION_IS_WAITING_FOR_A_SYNCHRONOUS_REPLY__
+	 *                   -> xpc_connection_send_message_with_reply_sync
+	 *                     -> mach_msg2_trap
+	 *
+	 * So the display work is finished and this is a missing daemon.
+	 * `CAWindowServer _init` sets up an external *sync* manager -- clock
+	 * synchronisation for displays -- before it ever touches a
+	 * framebuffer, and it asks TimeSync for its entity manager
+	 * synchronously.
+	 *
+	 * And nothing in the entire boot log mentions timesync at all: no
+	 * daemon in any process census, and launchd never said a word about
+	 * the job. A registered service whose daemon never answers blocks
+	 * forever; an *unregistered* one makes the sync send fail immediately,
+	 * which WindowServer might survive. Which of those is true decides the
+	 * fix, so ask launchd directly.
+	 */
+	(void)write(2, "ws-log: what launchd knows about timesync\n", 42);
+	(void)system("/bin/launchctl list 2>&1 | "
+	             "/usr/bin/grep -i -e timesync -e gptp -e 'time' ; "
+	             "echo '--- print system/com.apple.timesyncd' ; "
+	             "/bin/launchctl print system/com.apple.timesyncd 2>&1 | "
+	             "/usr/bin/head -40 ; "
+	             "echo '--- the files' ; "
+	             "/bin/ls -l /usr/libexec/timesyncd "
+	             "/System/Library/LaunchDaemons/*timesync* 2>&1");
 	_exit(0);
 }
 
