@@ -983,8 +983,33 @@ stallion_display_sample (void)
 											made,
 											kAppleDisplayManager.vptrBlend));
 								__asm__ volatile ("dsb sy" ::: "memory");
-								stallion_log_text ("panel: the display manager now "
-								                   "offers a name from slot 56");
+								/*
+								 * The instance address, logged, because
+								 * the next question is whether there is
+								 * more than one.
+								 *
+								 * WindowServer's selector 14 prints
+								 * `AED: display_capabilities_get
+								 * starting` and then does **not** reach
+								 * our trampoline on slot 279, while an
+								 * earlier call during
+								 * `AppleDisplayManagerUserClient start`
+								 * does. The handler takes its manager
+								 * from `[client + 0xd8]`, so either that
+								 * is a different AppleDisplayManager --
+								 * whose vtable we never patched -- or it
+								 * is not a manager at all. Printing the
+								 * one we patched, and the one the
+								 * trampoline is called on, settles it
+								 * without another guess.
+								 */
+								char about[200];
+
+								snprintf (about, sizeof (about),
+								          "panel: the display manager at %p now "
+								          "offers a name from slot 56 and a "
+								          "watched slot 279", made);
+								stallion_log_text (about);
 							}
 
 							/*
@@ -3828,8 +3853,9 @@ stallion_capabilities_watch (void *manager, void *out)
 		said++;
 		proc_selfname (who, sizeof (who));
 		snprintf (line, sizeof (line),
-		          "panel: capabilities asked by %s -- answered %#x, reply %08x",
-		          who[0] != 0 ? who : "?", answered,
+		          "panel: capabilities asked by %s on %p -- answered %#x, "
+		          "reply %08x",
+		          who[0] != 0 ? who : "?", manager, answered,
 		          out != nullptr ? *(const uint32_t *)out : 0);
 		stallion_log_text (line);
 	}

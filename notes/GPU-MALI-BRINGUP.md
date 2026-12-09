@@ -11164,3 +11164,42 @@ someone else's.
 (A sixth build went to `proc_selfname` needing `<sys/proc.h>` -- found in one
 go by replaying the compile record, which is now the first thing to reach for
 rather than the last.)
+
+## One caller, two code paths, and a pointer worth comparing
+
+The named log settles the earlier worry and raises a better one. There is
+exactly **one** capabilities call, and `proc_selfname` names it:
+
+    AppleDisplayManagerUserClient start
+    panel: capabilities asked by WindowServer -- answered 0, reply 00000001
+
+So the caller really is WindowServer, and my suspicion that the one-shot had
+caught some other process was wrong -- though the fix was still right, because
+the label had been asserting it rather than checking it.
+
+But it is the wrong *call*. That line sits beside
+`AppleDisplayManagerUserClient start`, so it comes from the client's own start
+path, in WindowServer's thread because `IOServiceOpen` runs there. WindowServer's
+actual selector 14 arrives seventy lines later:
+
+    call: WindowServer calls selector 14 on AppleDisplayManagerUserClient
+    AED: display_capabilities_get starting
+
+and **our trampoline does not fire for it** -- the counter allows six and only
+one was used. Nor does the handler's own error path print, and that path is the
+only other way out of it: `cmp w2, #4 ; b.ne` leads straight to a printf of
+`0xe00002bc` and a return, which is absent. So the size check passed, the tail
+call to the manager's slot `+0x8b8` was made, and it did not land in our
+trampoline.
+
+Which leaves one explanation worth testing: the handler takes its manager from
+`[client + 0xd8]`, and that is **not the instance whose vtable we patched** --
+either a second `AppleDisplayManager`, or not a manager at all. Everything this
+driver has done to the manager was done to one object, and the object the user
+client uses has never been identified.
+
+So both addresses are now printed: the instance we patch, at the moment we
+patch it, and the `manager` argument the trampoline receives. Two pointers, one
+comparison, no further inference required -- and if they differ, then the whole
+display-manager side of this work has been aimed at an object WindowServer
+never talks to.
