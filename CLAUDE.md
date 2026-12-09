@@ -538,13 +538,46 @@ which would have been the instrument lying rather than staying silent.
 **Method: list every routine that could answer the question and check each for
 the hook, rather than checking that the patch applied.**
 
-**The hook worked and the run was still wasted: `watchmatch=all` spent the
-cap before WindowServer existed.** 300 `poke:` lines, the cap exactly, none of
-them WindowServer's -- 80 diskarbitrationd, 70 init_featureflags, 70
-coreservicesd, the rest early-boot daemons. WindowServer starts at 135 s; the
-caps in these five patches are **single counters shared by every process**.
-`watchmatch` is back to `WindowServer` so all 300 poke slots go to the process
-in question (the shim's answer is already in hand).
+**CONFIRMED with the gate narrow: WindowServer reads NO properties and walks
+NO registry nodes.** Zero `poke:` lines with `watchmatch=WindowServer`, in a
+boot where its 2 matches, 2 opens and 1 call all logged (so the gate provably
+worked) and watchdogd's opens were correctly excluded. Established against all
+five live property routes plus the child iterator.
+
+(The run before this was wasted: `watchmatch=all` spent the shared 300-line cap
+on diskarbitrationd/init_featureflags/coreservicesd before WindowServer exists
+at 135 s.)
+
+**AND: `AppleDisplayManager` has NO self-driven path to produce a display.**
+Every caller of `match_display_to_shim` is a user-client entry point
+(`validate_or_set`, `validate_or_set_ex`, `display_rearrange`,
+`display_resources_allocation_getV2`, `apply_seamless_pipe_mapping`,
+`resolve_seamless_peer_config`, `display_resources_mapping_set`). It is a
+service for a client that configures displays; **it never initiates.** So the
+expectation running through these notes -- that the manager would eventually
+*announce* a display once it had a shim -- was never going to happen. The two
+facts fit: WindowServer never asks, and nothing can ask for it.
+
+**THE END-TO-END TEST, and the next thing to do.** The dispatch table is at
+`0xfffffff00804aa48`, 18 entries of 24 bytes (found in `externalMethod`:
+`cmp w1, #0x11` then `adrp/add x9, #0xa48`, stride `0x18`). Note
+`AppleDisplayManagerUserClient_ktv` is **not** the table -- dumping there gives
+nonsense. By argument shape and symbol order:
+
+    sel 3 wall_enumerate (out 644)      sel 8  resources_mapping_get (out 705)
+    sel 4 wall_validate_config (in 40)  sel 9  resources_mapping_set (in 611)
+    sel 5 wall_enable (in 40)           sel 10 allocation_getV2 (out 449)
+    sel 6 wall_disable (1 scalar)       sel 0-2 reserved stubs, all zero
+    sel 7 wall_status (1 scalar)
+
+**Selector 8 = `display_resources_mapping_get`, nothing in, 705 bytes out.**
+That call reaches `get_disp_mapping` -> our source at `+0x4d8` -> slot 272 ->
+the connection we built -> matched against the shim at `+0xb0`. So the shim
+should call `IOConnectCallStructMethod(conn, 8, NULL, 0, out, &705)`: if slot
+272 logs "the display manager was given one connection" and the call succeeds,
+everything built here works and only WindowServer's asking is missing. (Handler
+pointers are PAC-signed and don't resolve, so the selector numbers are inferred
+from shapes -- the first call confirms or refutes immediately.)
 
 **RULE: a shared cap is only safe with a gate narrow enough that one process
 can reach it.** With `all`, every cap belongs to whoever boots first and the
