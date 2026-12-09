@@ -152,11 +152,23 @@ resolve to level 3 leaves with the ring executable (`ENTRY_NX_BIT` is bit 54)
 and cursors not; host pages uncached; `mmu irq 0xff0000` is **not** bus errors
 (CSF decodes only the low 16 bits as page faults and has no bus-error path).
 
-**The one remaining identified gap: `CS_TILER_HEAP_START`/`END` (stream
-`0x20`-`0x2c`) are written as zero.** The reference always points them at a real
-chunked tiler heap with its own descriptor. We removed the tiler *promise*
-(`CSG_ALLOW_OTHER` 0, `CSG_EP_REQ` tiler field 0) and it changed nothing, so the
-next real work is building a minimal heap rather than zeroing the registers.
+**The tiler heap is NOT a gap -- retracted.** `CS_TILER_HEAP_START`/`END` appear
+in an enumeration of all `.c` files, but the only writes are in
+`kbase_csf_program_cs_oom_prepared_chunk` -- the tiler **out-of-memory** path.
+`program_cs` never writes them, so leaving them zero is exactly what the
+reference does. (Lesson: enumerate within the function that matters, not across
+the tree.)
+
+**So no identified gap remains on the host side of the interface.** Every
+register the reference writes at programming time is written, every value's
+semantics checked against the header, every event answered. The firmware is
+healthy and declines to activate.
+
+**Next source to use: `notes/mali-register-history.txt`** -- a capture of
+Android's own kbase driving this exact GPU. It is MMIO only (it cannot see the
+shared interface), but it gives the *order* of real operations and would show
+any MMIO step this driver omits. That is ground truth rather than another read
+of the source, and it has not been compared against yet.
 
 `fwlog` is wired correctly now (16 KB at `0x5000000`, cursors at `0x5100000`)
 and has still never produced a byte.
