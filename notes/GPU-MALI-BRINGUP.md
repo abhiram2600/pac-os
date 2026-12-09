@@ -9973,3 +9973,53 @@ Worth noting for whoever sets a cap next: **a cap shared across processes is
 only safe with a gate narrow enough that one process can reach it.** With
 `all`, every cap in these five patches belongs to whoever boots first, and the
 interesting process is always last.
+
+## WindowServer reads nothing, and the display manager never initiates
+
+With the gate back on WindowServer and every property route hooked, the result
+is clean and the gate is proved working in the same boot:
+
+    open: WindowServer ...        2 lines
+    match: WindowServer ...       2 lines
+    call: WindowServer ...        1 line
+    poke: ...                     0 lines
+    open: watchdogd ...           0 lines  (correctly excluded by the gate)
+
+**WindowServer reads no properties and walks no registry nodes.** That is now
+established against all five live property routes and the child iterator, not
+one of them.
+
+And the other half, by following the calls rather than guessing: every caller
+of `match_display_to_shim` -- the only thing that would pair our shim with a
+display -- is a **user-client entry point**:
+
+    get_displays_and_mapping_set  <- validate_or_set
+                                  <- validate_or_set_ex
+                                  <- display_rearrange
+                                  <- display_resources_allocation_getV2
+                                  <- apply_seamless_pipe_mapping
+                                  <- resolve_seamless_peer_config
+    set_config                    <- display_resources_mapping_set
+
+**`AppleDisplayManager` has no self-driven path to produce a display.** It is a
+service for a client that configures displays; it never initiates. So the
+expectation running through this file -- that the manager would eventually
+*announce* a display once it had a shim -- was never going to happen, whatever
+we gave it. It builds a mapping only when asked, and the only thing that asks
+is WindowServer, which does not.
+
+So the two facts fit together exactly: WindowServer never asks, and nothing
+else can ask on its behalf.
+
+**The next test is the one that settles whether any of our work pays off.**
+The shim can do what WindowServer declines to: open `AppleDisplayManager` and
+call `display_resources_mapping_get` itself. If a mapping comes back with our
+display in it, then everything built here -- the framebuffer, the shim at
+`+0xb0`, the connection source at `+0x4d8`, slot 272 -- works end to end, and
+the only missing piece is WindowServer choosing to ask. If it comes back empty
+or refuses, the fault is in our half and is now reachable with a single
+userspace call instead of a six-minute boot of inference.
+
+`scripts/dump-dispatch.py` prints a user client's `IOExternalMethodDispatch`
+table, which is where the selector numbers for those calls are written down and
+nowhere else.
