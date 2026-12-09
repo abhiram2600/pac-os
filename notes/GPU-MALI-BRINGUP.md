@@ -11682,3 +11682,26 @@ Report codes: `0xe0` no framebuffer, `0xe1` would not open, `0xe2` opened,
 `0xe3`/`0xe4` is_main_display answered/refused, `0xe5`/`0xe6`
 get_display_size answered/refused, `0xf0` and the size was 1080x2424,
 `0xe7` swap_start answered, `0xe8 + n` it refused.
+
+### A boot lost to my own filter
+
+The swap probe ran -- our driver's own line says so, twice:
+
+    mobile display: watchdogd opens it, type 0
+
+-- and not one of its report codes reached the log. The reason is
+`watchmatch=watchdogd`'s absence: `say_on` reports by *attempting an open* with
+the answer as the connect type, and the `open:` line that carries it is printed
+by patch 0036, which is gated on `watchmatch=<name>` matching the calling
+process. The board has been running `watchmatch=WindowServer` since the boot
+where WindowServer's two lookups were the thing worth seeing, so every
+`watchdogd` report was filtered out at the source.
+
+This is the same class of mistake as `watchmatch=all` spending the shared cap
+on early-boot daemons, and the high-water-mark scanner losing WindowServer: the
+instrument was configured for the previous question. The rule that keeps
+earning its place -- **check what the reporting channel is gated on before
+reading a boot as evidence of anything.**
+
+`watchmatch=watchdogd` now. WindowServer's two opens and one selector are
+already understood and nothing is lost by not seeing them again.
