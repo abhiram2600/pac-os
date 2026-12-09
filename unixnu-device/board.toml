@@ -178,7 +178,11 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
                 # init_featureflags and coreservicesd spent all 300 of it
                 # during early boot -- before WindowServer exists at 135
                 # seconds. Three hundred lines about the wrong processes.
-                "watchmatch=WindowServer",
+                # watchdogd, not WindowServer: WindowServer's side is fully measured, and the
+                # shim is now the one making the calls. A narrow gate also keeps the
+                # shared caps for the process that matters -- "all" spent all 300
+                # poke lines on early-boot daemons once already.
+                "watchmatch=watchdogd",
 #
 # How long the kernel keeps feeding the firmware's watchdog.
 #

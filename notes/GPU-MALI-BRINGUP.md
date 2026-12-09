@@ -10077,3 +10077,51 @@ resolve against this kernel's addresses, so the mapping above is from argument
 shapes and symbol order rather than from the pointers. Worth saying plainly:
 the selector numbers are inferred, confidently but not directly, and the first
 call will confirm or refute the inference immediately.)
+
+## Making the call WindowServer will not make
+
+Everything built on the kernel side is in place and entirely unexercised: the
+framebuffer, the shim the manager counted at `+0xb0`, the connection source at
+`+0x4d8`, and our own function in that source's slot 272. Nothing has ever run
+through it, because the manager never initiates and WindowServer never calls.
+
+So the shim calls. `ask_for_a_display_mapping()` opens
+`AppleDisplayManager` and invokes **selector 8**,
+`display_resources_mapping_get` -- nothing in, 705 bytes out -- which is the
+entry point that reaches `get_disp_mapping`, which asks slot 272 for the
+connection array.
+
+Reported as connect types, since this program's stderr reaches no log:
+
+    0x90       the manager opened
+    0x91       it would not open
+    0x92       there was none to open
+    0xa0       selector 8 answered success
+    0xb0 + n   selector 8 failed, n the low nibble of the return
+    0xc0       selector 3 (wall enumerate) also succeeded, as a second point
+
+The output buffer is 1024 bytes for a 705-byte reply on purpose: the dispatcher
+enforces the size it was built with and refuses a short buffer *before* the
+handler runs, which would look exactly like the handler failing.
+
+`watchmatch` moves to `watchdogd`, which is both where the interesting calls
+now come from and -- per the lesson from two boots ago -- narrow enough that
+the shared 300-line caps belong to the process that matters rather than to
+whichever daemon boots first.
+
+What each outcome means, written down before the boot so the result is read
+honestly:
+
+- **Slot 272 logs its line and selector 8 succeeds.** The whole chain works and
+  the only missing piece is WindowServer choosing to ask. That turns the
+  problem from "is any of this right" into "why does the compositor not ask",
+  which is a far better place to be.
+- **Selector 8 fails.** The fault is in our half, and it is now reachable with
+  one userspace call rather than six minutes of boot and inference.
+- **Slot 272 stays silent but the call succeeds.** Then the mapping path does
+  not go through `+0x4d8` at all, and the chain traced by disassembly is wrong
+  somewhere -- which would be worth knowing immediately.
+- **`0xb0 + n` with n meaning "bad argument".** Then selector 8 is not
+  `display_resources_mapping_get`; the numbers were inferred from argument
+  shapes, not from the handler pointers, and the call is the thing that settles
+  it.

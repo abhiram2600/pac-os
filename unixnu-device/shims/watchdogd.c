@@ -153,6 +153,92 @@ ask_what_userspace_sees(void)
 	say_on("IOResources", 0x80 + (managers > 9 ? 9 : managers));
 }
 
+/*
+ * Ask the display manager for a display mapping, which is the one thing
+ * WindowServer will not do.
+ *
+ * Everything built on the kernel side is now in place and unused: the
+ * framebuffer, the shim the manager counted at its `+0xb0`, the connection
+ * source at its `+0x4d8`, and our own function in that source's vtable slot
+ * 272. None of it is exercised, because the manager never initiates -- every
+ * caller of `match_display_to_shim` is a user-client entry point -- and
+ * WindowServer never calls one.
+ *
+ * So this calls one. `display_resources_mapping_get` is selector 8 of
+ * `AppleDisplayManagerUserClient`: nothing in, 705 bytes out, read out of the
+ * dispatch table at `0xfffffff00804aa48` (18 entries of 24 bytes, found in
+ * `externalMethod` itself). The selector numbers there are inferred from the
+ * argument shapes rather than from the handler pointers, which are PAC-signed
+ * and do not resolve -- so a wrong guess is possible, and the point of making
+ * the call is that it says so immediately.
+ *
+ * If this works, slot 272 logs "the display manager was given one connection"
+ * and every piece of the chain is exercised for the first time. Reported as
+ * connect types, since this program's stderr reaches no log:
+ *
+ *   0x90       the manager opened
+ *   0x91       the manager would not open
+ *   0x92       no manager to open
+ *   0xa0       selector 8 answered success
+ *   0xb0 + n   selector 8 failed, n = the low nibble of the return
+ *   0xc0       selector 3 (wall enumerate) answered success, as a second point
+ */
+static void
+ask_for_a_display_mapping(void)
+{
+	io_iterator_t found = IO_OBJECT_NULL;
+	CFMutableDictionaryRef wanted = IOServiceMatching("AppleDisplayManager");
+
+	if (wanted == NULL ||
+	    IOServiceGetMatchingServices(kIOMainPortDefault, wanted, &found) != KERN_SUCCESS) {
+		say_on("IOResources", 0x92);
+		return;
+	}
+	io_service_t manager = IOIteratorNext(found);
+
+	IOObjectRelease(found);
+	if (manager == IO_OBJECT_NULL) {
+		say_on("IOResources", 0x92);
+		return;
+	}
+
+	io_connect_t connection = IO_OBJECT_NULL;
+	const kern_return_t opened =
+		IOServiceOpen(manager, mach_task_self(), 0, &connection);
+
+	IOObjectRelease(manager);
+	if (opened != KERN_SUCCESS || connection == IO_OBJECT_NULL) {
+		say_on("IOResources", 0x91);
+		return;
+	}
+	say_on("IOResources", 0x90);
+
+	/*
+	 * 705 bytes out, and a buffer comfortably larger than that: the
+	 * dispatcher enforces the size it was built with, and a short buffer
+	 * is refused before the handler runs, which would look like the
+	 * handler failing.
+	 */
+	unsigned char out[1024];
+	size_t size = 705;
+
+	const kern_return_t asked =
+		IOConnectCallStructMethod(connection, 8, NULL, 0, out, &size);
+
+	if (asked == KERN_SUCCESS) {
+		say_on("IOResources", 0xa0);
+	} else {
+		say_on("IOResources", 0xb0 + (unsigned)(asked & 0xf));
+	}
+
+	size = 644;
+	if (IOConnectCallStructMethod(connection, 3, NULL, 0, out, &size) == KERN_SUCCESS) {
+		say_on("IOResources", 0xc0);
+	}
+
+	IOServiceClose(connection);
+}
+
 static void
 say(unsigned type)
 {
@@ -238,6 +324,7 @@ main(int argc, char **argv)
 	(void)argv;
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
 	ask_what_userspace_sees();
+	ask_for_a_display_mapping();
 	ask_metal_for_a_device();
 	return 0;
 }
