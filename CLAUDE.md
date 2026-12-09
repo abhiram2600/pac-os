@@ -426,11 +426,20 @@ a kext rather than ours to patch -- but every refusal it makes arrives in XNU
 as an exec returning an error, and at `bad_notrans` in `exec_activate_image`
 the image path is still in hand.
 
-**In flight: patch `0039-say-which-image-failed-to-exec`** prints
-`exec: <path> refused with <errno>`, capped at 64, deliberately *not* gated on
-a process name (the process we want is one we cannot name yet). The errno
-distinguishes a constraint refusal from a missing file, which matters on a
-board that shims much of the boot.
+**Patch 0039 (exec refusals) PANICKED THREE TIMES and is disabled** --
+`PAC failure from kernel with IB key while returning`, the **same signature**
+as `0035` (syscall tracer), which was disabled for exactly this. Two patches,
+two files (`bsd/kern/kern_exec.c`, `bsd/dev/arm/systemcalls.c`), same result.
+
+**RULE, learned twice at six boots' cost: on this board, instrument from the
+driver, not from XNU's exec or syscall paths.** The four IOKit tracers work
+because `IOUserClient.cpp` is not one of those paths.
+
+**In flight instead: the watchdog names every newly spawned process.** A pid is
+handed out once and upwards, so anything above the highest pid seen last tick
+was spawned in between; the watchdog scans that range each tick and prints
+`fresh: <name>(<pid>)`. A service refused and retried appears over and over. No
+XNU patch, no boot argument, cannot panic anything.
 
 A compositor waiting on a daemon that cannot launch explains every measurement
 so far without anything in the kernel being wrong. If nothing relevant is
