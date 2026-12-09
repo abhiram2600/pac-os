@@ -10367,3 +10367,54 @@ being asked is the **shim** -- 519 slots, where 271 is comfortably inside --
 or the connection's vtable is longer than the generator reported, which would
 be the multiple-inheritance early stop that already caught us once with the
 shim. Worth settling before writing into either table.)
+
+## Two vtable-length rules were wrong, and the connection is a secondary base
+
+Settling which object `+0x888` is called on turned up a real latent bug and a
+structural fact.
+
+**The prologue is unambiguous.** `mov x19, x1` and the `+0x1c0` call is on
+`x0`, so for `AppleDisplayManager::disp_matches_shim(connection, shim)`:
+`+0x1c0` is the manager's own slot 54, and **`+0x888` is called on the
+connection**.
+
+**But the generator had been lying about vtable lengths, twice.**
+
+- Scanning for the first **zero** entry stopped early on a class whose primary
+  vtable is followed by a secondary one. That was `IOMobileFramebufferShim`,
+  reported as 519.
+- Scanning for the first **non-signed** entry fixed that and then stopped early
+  on `IOAVDisplayConnection`, which has three zero entries at slots 61-63 as
+  *interior padding* and continues past them.
+
+Neither is cosmetic: `build` allocates `slots + 2` words and copies that many,
+so a call to a slot beyond the count reads past the end of the allocation and
+branches to whatever is there. Our connection stand-in has been one such object
+all along -- it is only luck that nothing crashed.
+
+The bytes cannot say where a vtable ends, so the symbol table does: **the next
+symbol at a higher address bounds it exactly**, whatever the entries in between
+look like. With that rule the counts become
+
+    IOAVDisplayConnection         62 slots   (bounded by its own MetaClass vtable)
+    IOMobileFramebufferShim      532 slots   (was 519)
+    IOAVDisplayConnectionManager 275 slots   (was 274)
+    AppleDisplayManager          291 slots   (was 290)
+
+and a slot that is not a signed pointer now gets a diversity of zero and is
+copied verbatim rather than re-signed.
+
+**And that makes the structural fact unavoidable: 62 slots cannot contain
+`+0x888`.** There is no subclass of `IOAVDisplayConnection` anywhere in the
+collection either -- the only "Connection" vtables are `IOPowerConnection`,
+`ConnectionWatchdog`, the connection itself and its manager. An object's vptr
+points at the *first virtual slot*, so a `+0x888` call on something typed as
+`IOAVDisplayConnection*` means the real object inherits it as a **secondary
+base**, with the vptr pointing into a much larger derived table whose name need
+not contain "Connection" at all.
+
+Which is awkward to find and, happily, unnecessary. **We supply the
+connection**, so its vtable can be whatever the caller needs: a table of three
+hundred-odd slots, the first sixty-two copied from `IOAVDisplayConnection`, the
+rest answering zero, and our own name-filling function placed at byte offset
+`0x888`. The manager calls exactly two slots on this object and both are known.

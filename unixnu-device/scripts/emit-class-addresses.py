@@ -106,6 +106,31 @@ def main():
         if size is None or blend is None:
             sys.exit('%s: its constructors do not read the way the others do' % name)
 
+        # Where the vtable ends, from the symbol table rather than the bytes.
+        #
+        # Two content-based rules have now both been wrong. Scanning for the
+        # first *zero* entry stops early on a class whose primary vtable is
+        # followed by a secondary one -- that was IOMobileFramebufferShim,
+        # whose real length is 519. Scanning for the first *non-signed* entry
+        # fixed that and then stopped early on IOAVDisplayConnection, which has
+        # three zero entries at slots 61-63 as interior padding and keeps going
+        # past them: slot 271 is a perfectly good signed pointer, and it is the
+        # slot AppleDisplayManager actually calls.
+        #
+        # Reading 61 for a table that long is not a cosmetic error. `build`
+        # allocates `slots + 2` words and copies that many; a call to slot 271
+        # of the copy reads two hundred slots past the end of the allocation
+        # and branches to whatever is there.
+        #
+        # The bytes cannot say where a vtable ends, so the symbol table does:
+        # the next symbol at a higher address bounds it exactly, whatever the
+        # entries in between look like.
+        after = min((value for value in table.values() if value > vtable),
+                    default=0)
+        if after == 0:
+            sys.exit('%s: nothing follows its vtable, so its length is unknown' % name)
+        slots = (after - (vtable + 16)) // 8
+
         # Where the vtable ends.
         #
         # The first zero entry is the end for a singly-inherited class, and
@@ -124,20 +149,17 @@ def main():
                 and ((raw >> 49) & 3) == 0
 
         base = file_offset(vtable) + 16
-        slots = 0
-        while slots < 4096 and \
-                signed(int.from_bytes(data[base + slots * 8:base + slots * 8 + 8], 'little')):
-            slots += 1
-        if slots == 0:
-            sys.exit('%s: its vtable does not start with a signed pointer' % name)
+        if slots <= 0 or slots > 4096:
+            sys.exit('%s: its vtable length came out as %d' % (name, slots))
 
         row = []
         out.append('static const uint16_t k%sDiversity[%d] = {' % (name, slots))
         for index in range(slots):
             raw = int.from_bytes(data[base + index * 8:base + index * 8 + 8], 'little')
-            if not (raw >> 63) & 1 or not (raw >> 48) & 1 or ((raw >> 49) & 3) != 0:
-                sys.exit('%s: slot %d is not signed like the others' % (name, index))
-            row.append('0x%04x,' % ((raw >> 32) & 0xFFFF))
+            # A slot that is not a signed pointer -- interior padding, or a
+            # secondary vtable's header -- gets a diversity of zero, and the
+            # driver copies such a slot verbatim instead of re-signing it.
+            row.append('0x%04x,' % (((raw >> 32) & 0xFFFF) if signed(raw) else 0))
             if len(row) == 8:
                 out.append('\t' + ' '.join(row)); row = []
         if row:
