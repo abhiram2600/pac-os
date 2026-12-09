@@ -485,10 +485,22 @@ matter the moment it does.
    capture. Getting it means stderr logging on its launchd job -- and the
    system volume is sealed, so via the seeding machinery
    (`scripts/seed-*.py`), not an edit.
-2. *Its thread states, from the kernel.* For the known pid, walk the task's
-   threads and print what each waits on -- names a mach port or continuation,
-   needs no userspace cooperation, but reaches into XNU internals from the
-   driver.
+2. *Its thread states, from the kernel.* **CLOSED -- four builds, do not retry.**
+   `task_threads` is not exported ("maybe you meant _task_threads_from_user");
+   `thread_info` wants a `thread_inspect_t` and the array is typed as ports;
+   walking `task->threads` fails because **both `struct task` and
+   `struct thread` are incomplete** here (all the fields are behind
+   `MACH_KERNEL_PRIVATE`); and defining that before the includes breaks the
+   chain ("osfmk/string.h:54: 'types.h' file not found"). The reasoning is left
+   as a comment in `StallionWatchdog.cpp` where the block was.
+
+**RULE, second half: the driver can see IOKit and processes, but NOT tasks or
+threads.** `proc_find`/`proc_name` work (the per-pid spawn record uses them);
+everything past `proc_task` does not. (First half: instrument from the driver,
+not from XNU's exec or syscall paths.)
+
+**So one way remains to hear from WindowServer: its own stderr**, via the
+seeding machinery (`scripts/seed-*.py`) since the system volume is sealed.
 
 A compositor waiting on a daemon that cannot launch explains every measurement
 so far without anything in the kernel being wrong. If nothing relevant is
