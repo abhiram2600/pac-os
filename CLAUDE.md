@@ -147,22 +147,31 @@ us from "the firmware ignores the queue" to "the firmware drains the queue".
   `CS_CONFIG` bits 8-15 -- ours says 1, so the hardware listens at `0x90000`
   and we only ever rang `0x80000`. Now both are rung. No change.
 
-**The ring's address DOES matter -- first lever that moved anything.** kbase
-keeps two mappings per queue: `queue->base_addr` -> `CS_BASE`, from a *client*
-region (the vendor's live queues read `0x5fffe01000` and friends), and
-`queue->user_io_gpu_va` -> `CS_USER_INPUT`, from
+**The ring's address changes the symptom but nothing executes either way.**
+kbase keeps two mappings per queue: `queue->base_addr` -> `CS_BASE` from a
+*client* region (the vendor's live queues read `0x5fffe01000`), and
+`queue->user_io_gpu_va` -> `CS_USER_INPUT` from
 `kbase_csf_mcu_shared_add_queue`, inside `KBASE_REG_ZONE_MCU_SHARED`
-(`0x04000000`-`0x08000000`). This driver had put both in the MCU zone.
+(`0x04000000`-`0x08000000`). `CS_BASE` in the MCU zone: firmware retires every
+submission in 20 us. `CS_BASE` outside it (ring now at `0x40000000`): firmware
+does not touch the queue at all, and mapping it in *both* windows does not bring
+the draining back. Neither executes.
 
-- Ring in the MCU zone: firmware retires every submission in 20 us, hardware
-  never fetches.
-- Ring only at `0x40000000`: firmware does not touch the queue at all
-  (`extract 0`, sixteen rounds, 100 ms each). Mapping verified by a walk.
+**The vendor's own dump (`notes/mali-working-group.txt`, read properly) gives
+the discriminator:** a working, idle, fully-drained queue reads
+`CMD_PTR: 0x5ffffa1040` -- non-zero, pointing at ring+0x40. Ours has read zero
+in every dump of every boot. It also reads `C_EP(Alloc/Req) 0/7`, independently
+confirming that `EP_CURRENT 0` was never evidence of anything. Everything else
+already matches: ring size 0x10000, queue priority 8, doorbell 1, `Active 1`.
 
-So the firmware reads the ring through its *own* window and needs it to exist.
-The same sixteen physical pages are now mapped at **both** `0x40000000` and
-`0x07000000`, with `CS_BASE` on the client address -- one set of pages, two
-consumers, which is what kbase does.
+**LIVE LEAD: address space 1 faults, and we have never read its fault
+registers.** `MMU_IRQ_RAWSTAT` (`0x2000`) carries one page-fault bit per address
+space in its low half. Every boot prints `0xff0002` -- bit 1 is AS **1**, the
+space the group runs in (`CSG_CONFIG 1`) and the one the command-stream
+processor fetches `CS_BASE` through -- and every boot then dumps **AS0**'s fault
+registers, which are naturally clean. AS1 is at `0x2440`: FAULTSTATUS `+0x1c`,
+FAULTADDRESS `+0x20`, STATUS `+0x28`. The staircase now prints all three per
+round.
 
 **The host cache clean was wrong, and is fixed.**
 `GPU_COMMAND` is `opcode | (payload << 8)`; for FLUSH_CACHES (opcode 4) the
