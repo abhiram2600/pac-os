@@ -8141,3 +8141,59 @@ and the rounds after it say whether the stream recovers or is wedged for good.
 The control matters as much as the staircase: if the eight NOPs at a zeroed
 head run *after* the scratch mapping, the mapping is innocent and the confound
 is closed.
+
+## Every instruction is accepted, including both stores -- and still nothing is written
+
+The staircase ran clean, all eleven rounds, first time:
+
+    step 0  REQ_RESOURCE [COMPUTE]      extract 0x48 of 0x48 after 60 us -- accepted
+    step 1  opcode 28                   extract 0x50 of 0x50 after 20 us -- accepted
+    step 2  MOVE32 r0x3e, 0             extract 0x58 of 0x58 after 20 us -- accepted
+    step 3  MOVE32 r0x3f, 0             extract 0x60 of 0x60 after 20 us -- accepted
+    step 4  MOVE48 r0x50, scratch       extract 0x68 of 0x68 after 20 us -- accepted
+    step 5  MOVE32 r0x54, 0xc0ffee11    extract 0x70 of 0x70 after 20 us -- accepted
+    step 6  SYNC_SET32                  extract 0x78 of 0x78 after 20 us -- accepted
+    step 7  MOVE48 r0x56, scratch+8     extract 0x80 of 0x80 after 20 us -- accepted
+    step 8  MOVE32 r0x5a, 0xfeedface    extract 0x88 of 0x88 after 20 us -- accepted
+    step 9  STORE_MULTIPLE              extract 0x90 of 0x90 after 20 us -- accepted
+    step 10 a plain NOP                 extract 0x98 of 0x98 after 20 us -- accepted
+
+So **three retractions at once**, and they are worth stating plainly because
+each cost boots:
+
+1. There is no instruction this hardware rejects. `SYNC_SET32` and
+   `STORE_MULTIPLE` both retire in twenty microseconds.
+2. Nothing wedges the stream. The "our program wedges the queue" conclusion
+   from the boot before was wrong; so was the "last submission never fetches"
+   rule before it. One instruction per submission runs eleven for eleven.
+3. The scratch mapping is innocent. The control -- eight NOPs at a zeroed head,
+   submitted *after* `stallion_mali_map` -- ran in nought microseconds.
+
+What is left of the earlier failures is narrow and specific: a **single
+submission of fourteen words with content at ring offset 0** gave `extract 0`,
+while the same instructions submitted eight bytes at a time all retire. Worth
+knowing eventually, not worth chasing now.
+
+**The real problem is now isolated, and it is not the command stream.** Every
+round printed `cmd ptr 0` and `resource 0`. `CS_STATUS_REQ_RESOURCE` stayed
+zero even in the round right after `REQ_RESOURCE [COMPUTE]` retired, and
+`CS_STATUS_CMD_PTR` never once pointed at an instruction. `extract` advancing
+means the *firmware* consumed the ring; it does not mean the command-stream
+processor executed anything on the hardware.
+
+And the group dump says why, in a line that has been in every log for weeks:
+
+    gpu: with an empty ring, CS_ACTIVE 0x1 ... endpoints now 0
+    gpu: group 0 answers 0: 00000001 00000000 00000001 00000001 00000000 00000000
+
+`CSG_STATUS_EP_CURRENT` (output `0x10`) is **0**, and `CSG_STATUS_EP_REQ`
+(output `0x14`) is **0**. The group has no endpoint slots. A group with no
+endpoints has nothing to run instructions *on*, so the firmware drains the
+ring and retires everything without executing it -- which is exactly the shape
+of what we see: instructions accepted, nothing done, no fault.
+
+Next: make `CSG_STATUS_EP_CURRENT` non-zero. This driver writes
+`CSG_EP_REQ` at group input `0x34` as
+`many | (many << 8) | (many << 16) | (13 << 28)`, and the firmware answers
+zero, so either the offset is wrong for this arch or the request is malformed.
+That is a reference question, and `mali_kbase` has the answer.
