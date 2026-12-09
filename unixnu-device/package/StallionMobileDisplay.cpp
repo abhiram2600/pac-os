@@ -90,10 +90,25 @@
  *   OSMetaClass::instanceConstructed() const   0xfffffff00c06ecfc __TEXT_EXEC
  */
 #define kIOServiceConstructor 0xfffffff00c0f0664ULL
+/*
+ * And `OSObject::OSObject(OSMetaClass const*)`, also the `__TEXT_EXEC` copy,
+ * for a class too small to be an IOService. `IOAVDisplayConnection` is
+ * sixteen bytes; IOService's constructor would write its own fields far past
+ * the end of that allocation.
+ */
+#define kOSObjectConstructor 0xfffffff00c070ed0ULL
 
 IOService *build (const struct StallionClass &which, uint64_t **table);
 IOService *build_using (const struct StallionClass &which, uint64_t constructor,
                         uint64_t **table);
+
+/*
+ * Forward-declared for the same reason `build` is: the panel code that uses
+ * them runs far above where they are defined. This file is one long function
+ * and a definition order that fights it has now cost two builds.
+ */
+extern OSObject *gConnection;
+uint32_t stallion_connection_mapping (void *self, OSArray *array);
 #include "StallionMetaClasses.h"
 
 extern "C" {
@@ -802,6 +817,71 @@ stallion_display_sample (void)
 					} else {
 						made->registerService ();
 						stallion_log_text ("panel: AppleDisplayManager started and registered");
+
+						/*
+						 * And a display connection for it to
+						 * match the shim against.
+						 *
+						 * The shim is accepted now --
+						 * `IOMFB drivers 1`, no "shim is
+						 * null" -- and the one thing left is
+						 * `service matched shim: 0`, which
+						 * compares a connection's name
+						 * against the shim's. There are no
+						 * connections because there is no
+						 * display hardware to enumerate, so
+						 * both ends of that are built here.
+						 */
+						uint64_t *conn_table = nullptr;
+						gConnection = build_using (kIOAVDisplayConnection,
+						                           kOSObjectConstructor,
+						                           &conn_table);
+
+						uint64_t *source_table = nullptr;
+						IOService *source =
+							build_using (kIOAVDisplayConnectionManager,
+							             kOSObjectConstructor,
+							             &source_table);
+
+						if (gConnection == nullptr || source == nullptr) {
+							stallion_log_text ("panel: no connection for the "
+							                   "display manager");
+						} else {
+							/*
+							 * Slot 272 answered by us.
+							 *
+							 * Signed the way every other entry
+							 * in this copy is -- the key, and a
+							 * discriminator blended from where
+							 * the entry now lives with the
+							 * slot's own diversity constant,
+							 * which is the only thing a call
+							 * site will check against.
+							 */
+							const unsigned slot = 272;
+							uint64_t *const entry =
+								&source_table[2 + slot];
+
+							*entry = (uint64_t)ptrauth_sign_unauthenticated (
+								ptrauth_strip ((const void *)
+								               &stallion_connection_mapping,
+								               ptrauth_key_asia),
+								ptrauth_key_asia,
+								ptrauth_blend_discriminator (
+									entry,
+									kIOAVDisplayConnectionManagerDiversity[slot]));
+
+							*(void **)((uint8_t *)made + 0x4d8) = source;
+							__asm__ volatile ("dsb sy" ::: "memory");
+
+							char line[220];
+
+							snprintf (line, sizeof (line),
+							          "panel: a connection source stands at the "
+							          "display manager's +0x4d8, slot %u is ours",
+							          slot);
+							stallion_log_text (line);
+						}
 
 						/*
 						 * And the service it is now waiting
@@ -2873,6 +2953,52 @@ IOService *
 build (const struct StallionClass &which, uint64_t **table)
 {
 	return build_using (which, which.constructor, table);
+}
+
+/*
+ * The display connection we hand the display manager, and the array-filling
+ * method we put in a vtable slot to hand it over.
+ *
+ * `AppleDisplayManager::get_disp_mapping` keeps something at its `+0x4d8` and
+ * asks it, through vtable offset `0x880`, to fill an `OSArray` with display
+ * connections:
+ *
+ *   ldr  x20, [x0, #0x4d8]
+ *   bl   OSArray::withCapacity(16)
+ *   ldr  x8, [x16, #0x880]
+ *   blraa                      ; (object, array) -> error code
+ *   cbz  w0, <success>         ; and on failure it prints
+ *                              ; "getDisplayConnectionMapping failed with
+ *                              ;  error 0x%x"
+ *
+ * `0x880` is slot 272 and `IOAVDisplayConnectionManager` has 274 slots --
+ * `0x10 + 272 * 8` exactly -- so that object is one of those, which is the
+ * other class `AppleDisplayManager::start` was always said to wait for. The
+ * two halves of that are one mechanism: shims land at `+0xb0`, connections
+ * come from `+0x4d8`.
+ *
+ * Apple's own implementation of slot 272 would enumerate real display
+ * hardware. There is none, so ours goes in the slot instead: it appends the
+ * one connection we built and answers zero, which is success. Replacing a
+ * vtable slot is not a new trick here -- `build` already replaces every
+ * pure-virtual entry with a stub that answers zero -- it is the same
+ * operation with a different target.
+ */
+OSObject *gConnection;
+
+uint32_t
+stallion_connection_mapping (void *self, OSArray *array)
+{
+	(void)self;
+
+	if (array == nullptr || gConnection == nullptr) {
+		return 0xe00002bc;      // kIOReturnNotReady, so the failure is named
+	}
+	if (!array->setObject (gConnection)) {
+		return 0xe00002be;      // kIOReturnNoMemory
+	}
+	stallion_log_text ("panel: the display manager was given one connection");
+	return 0;                       // kIOReturnSuccess
 }
 
 /*

@@ -9251,3 +9251,41 @@ and the connection source at `+0x4d8`.
 Whatever `disp_matches_shim` then compares will need the connection's name
 virtuals to answer something, and those are the next thing to read -- but the
 shape of the problem is no longer in doubt, and every address in it is known.
+
+## A display connection, and one vtable slot of our own
+
+Implemented the traced plan. Three things, all in this driver's existing idiom:
+
+**The connection.** `IOAVDisplayConnection`, 16 bytes, 61 slots, built with
+**`OSObject`'s** constructor -- the `__TEXT_EXEC` copy at
+`0xfffffff00c070ed0`. Not `IOService`'s: sixteen bytes is a vtable pointer and
+a retain count, and IOService's constructor would write its own fields far past
+the end of the allocation. (`AppleARMIODevice` is 264 bytes for comparison,
+which is how we know 136 and 16 are both too small to be IOServices.)
+
+**The source.** `IOAVDisplayConnectionManager`, 136 bytes, 274 slots, also with
+`OSObject`'s constructor, stored at **`AppleDisplayManager + 0x4d8`**.
+
+**Slot 272 answered by us.** Apple's implementation of
+`getDisplayConnectionMapping` would enumerate real display hardware, of which
+this board has none, so ours goes in the slot instead: append the one
+connection, return zero. The return value is an error code, not a count -- the
+caller does `cbz w0` and prints "getDisplayConnectionMapping failed with error
+0x%x" when it is non-zero -- so zero is success, and ours answers
+`kIOReturnNotReady` or `kIOReturnNoMemory` if it genuinely cannot.
+
+The entry is signed exactly as `build` signs every other slot in its copy: the
+key, with a discriminator blended from where the entry now lives and the slot's
+own diversity constant from the generated header. That constant is the only
+thing a call site checks against, and using the wrong one faults on the branch.
+
+Replacing a vtable slot is not a new trick here. `build` already rewrites every
+pure-virtual entry to a stub that answers zero; this is the same operation with
+a different target, and it is the first time this driver has put *its own
+behaviour* into one of Apple's classes rather than just neutralising a slot.
+
+Two builds were lost to definition order again -- `gConnection` and the fill
+function are used by the panel code hundreds of lines above where they are
+defined, exactly as `build` was. Both are forward-declared now. This file is
+one very long function and the pattern has cost four builds in total; anything
+new that the panel code calls needs a declaration at the top.

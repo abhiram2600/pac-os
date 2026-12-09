@@ -601,3 +601,29 @@ static const uint16_t kIOMobileFramebufferShimDiversity[519] = {
 static const struct StallionClass kIOMobileFramebufferShim = {
 	0xfffffff0081c1cc8ULL, 0xfffffff00cb5f9b0ULL, 0xfffffff0098118b0ULL, 35784, 519, 0xcda1, kIOMobileFramebufferShimDiversity, "IOMobileFramebufferShim", 0xfffffff0081c1cc0ULL, 0xfffffff009811bc8ULL, "com.apple.iokit.IOMobileGraphicsFamily", 0xfffffff0081c2d78ULL
 };
+
+/*
+ * IOAVDisplayConnection, which is what the display manager matches a shim
+ * against.
+ *
+ * Sixteen bytes and sixty-one slots: a vtable pointer and a retain count, and
+ * no members at all. So it is an OSObject and not an IOService, which matters
+ * twice -- it can never be registered or found by `serviceMatching` (so the
+ * sampler's "0 matching IOAVDisplayConnection" in every boot was measuring
+ * something that could not have been otherwise), and its constructor must be
+ * OSObject's, because IOService's would write its own fields far past the end
+ * of a sixteen-byte allocation.
+ */
+static const uint16_t kIOAVDisplayConnectionDiversity[61] = {
+	0x3771, 0x56b7, 0xbaa2, 0x3607, 0x2e4a, 0x3a87, 0x89a9, 0xfffc,
+	0xfc74, 0x5635, 0xbe60, 0x32e5, 0x9209, 0xb518, 0x565f, 0xab6d,
+	0x8ee2, 0x46e9, 0xe986, 0x7ec6, 0xb1d4, 0x4a6a, 0xedc5, 0x0112,
+	0xb5b6, 0x2429, 0x69d8, 0x682c, 0x7886, 0x1f38, 0x3b4b, 0xb785,
+	0xe3f2, 0x5a9b, 0xfb88, 0x9439, 0x69d2, 0x3c13, 0x7d04, 0xa8f6,
+	0x243a, 0xc514, 0xd770, 0x4c90, 0xe7e1, 0x9e30, 0x8108, 0x885b,
+	0x3c4e, 0xaff6, 0xffd7, 0x59be, 0xaf64, 0xb707, 0xacf8, 0xcbcf,
+	0x7e4e, 0xcfa0, 0x6b6c, 0xae5c, 0x913a,
+};
+static const struct StallionClass kIOAVDisplayConnection = {
+	0xfffffff008505200ULL, 0xfffffff00cc1c6a8ULL, 0xfffffff00a811fb8ULL, 16, 61, 0xcda1, kIOAVDisplayConnectionDiversity, "IOAVDisplayConnection", 0xfffffff0085051f8ULL, 0xfffffff00a812008ULL, "com.apple.driver.AppleARMPlatform", 0xfffffff008505400ULL
+};
