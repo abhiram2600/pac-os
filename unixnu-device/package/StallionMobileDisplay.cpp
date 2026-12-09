@@ -668,6 +668,23 @@ stallion_display_sample (void)
 			 * has anything at all to report.
 			 */
 			"AppleDisplayManagerUserClient", "IOAVDisplayConnection",
+			/*
+			 * And the two that now stand between macOS and the
+			 * panel, which have nothing to do with the display.
+			 *
+			 * `clocksyncd`'s own log ends on
+			 * `TSDDaemon waiting for clock manager to become
+			 * available`, and `IOTimeSyncFamily`'s personalities
+			 * say what it is waiting for:
+			 * `IOTimeSyncClockManager` matches on a provider of
+			 * class `IOTimeSyncRootService`, which itself matches
+			 * on `IOResources` -- a provider that always exists.
+			 * So both should appear on any board without anything
+			 * being published for them, and if the root service is
+			 * there while the clock manager is not, the failure is
+			 * inside `IOTimeSyncRootService::start`.
+			 */
+			"IOTimeSyncRootService", "IOTimeSyncClockManager",
 		};
 
 		for (unsigned which = 0; which < sizeof (kNames) / sizeof (kNames[0]); which++) {

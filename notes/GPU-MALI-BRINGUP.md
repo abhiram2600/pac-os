@@ -12162,3 +12162,58 @@ If `clocksyncd` is itself blocked on something this board does not have, the
 chain is: that thing → `clocksyncd` → WindowServer's `CAWindowServer _init` →
 no display. If it is idle and simply never registered its NSXPC exported
 object, the repair is likelier to be in how it is launched.
+
+## The chain, end to end: a clock manager that never appears
+
+`clocksyncd` is the provider, and its own log says what it is doing. The last
+line is the whole answer:
+
+    clocksyncd 1510.9
+    Bundle ID: com.apple.clocksyncd
+    TSDDaemon waiting for daemon service to become available
+    TSDIOKServiceMatcher startNotificationsWithMatchingDictionary <private> success
+    TSDDaemon daemon service matched and available
+    TSDDaemon waiting for clock manager to become available
+
+And nothing after. (`sample` could not find the process -- it is on-demand and
+had already exited by the time the child ran -- so the log is the whole
+evidence, and it is enough.)
+
+So the chain is complete, and every link is now named:
+
+    no IOTimeSyncClockManager in the registry
+      -> clocksyncd waits for it forever
+        -> com.apple.timesync.expositor never answers
+          -> -[TSXDaemonServiceClient getSyncEntityManagerProxy] blocks
+            -> -[CAWindowServerDisplayExternalSyncManager _init] blocks
+              -> -[CAWindowServer _init] never returns
+                -> WSInitialize never completes
+                  -> WindowServer never looks at the display it was told about
+
+`IOTimeSyncFamily`'s personalities say what should have produced it:
+
+    IOTimeSyncClockManager   IOProviderClass = IOTimeSyncRootService
+                             IOUserClientClass = IOTimeSyncClockManagerUserClient
+    IOTimeSyncRootService    IOProviderClass = IOResources
+
+`IOResources` always exists, so both should match on any board with the kext
+prelinked -- and it is prelinked, it is in the `--root` list. Nothing needs to
+be published for them. So something is failing on its own.
+
+The registry sampler now counts `IOTimeSyncRootService` and
+`IOTimeSyncClockManager` alongside the display classes, which splits the
+question cleanly:
+
+- **neither** -- the kext's personalities are not being considered at all, and
+  the problem is in prelinking or matching, the same ground as the display
+  nubs.
+- **root service but no clock manager** -- `IOTimeSyncRootService::start` is
+  failing, and it has three `os_log` formats in `probe` and two in `start` to
+  disassemble.
+- **both** -- then the clock manager exists and `clocksyncd`'s matcher is
+  looking for something else, and the `<private>` matching dictionary in its
+  log becomes the thing to pin down.
+
+Worth saying plainly: this is no longer a display problem. The display work
+finished several boots ago. This is a clock-synchronisation service that
+`CAWindowServer` initialises before it will look at any framebuffer at all.
