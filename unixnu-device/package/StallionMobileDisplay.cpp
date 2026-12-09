@@ -6466,7 +6466,25 @@ stallion_mali_try_mcu (void)
 				 * it does not, the stream register set is exhausted and
 				 * every register the reference writes is written.
 				 */
-				asks[0x30 / 4] = 0;                        // ALLOW_OTHER, no tiler
+				/*
+				 * The tiler goes back, because a working group asks for
+				 * it.
+				 *
+				 * The same capture prints the endpoint columns of a live
+				 * group:
+				 *
+				 *   C_EP(Alloc/Req), F_EP(Alloc/Req), T_EP(Alloc/Req)
+				 *             0/  7,           0/  7,           0/  7
+				 *
+				 * Two things follow. **Allocated is zero even for a group
+				 * that is running**, which settles the earlier caution
+				 * about `CSG_STATUS_EP_CURRENT` -- reading 0 there was
+				 * never evidence of anything. And the request is
+				 * **seven tilers**, not one and not none, so dropping the
+				 * tiler two boots ago moved away from the reference
+				 * rather than towards it.
+				 */
+				asks[0x30 / 4] = (uint32_t)cores;          // ALLOW_OTHER, the tiler
 
 				unsigned many = 0;
 				for (unsigned bit = 0; bit < 64; bit++) {
@@ -6474,7 +6492,7 @@ stallion_mali_try_mcu (void)
 						many++;
 					}
 				}
-				asks[0x34 / 4] = (uint32_t)(many | (many << 8));   // no tiler endpoint
+				asks[0x34 / 4] = (uint32_t)(many | (many << 8) | (many << 16));
 				asks[0x38 / 4] = 0;                        // EP_REQ high
 
 				asks[0x40 / 4] = (uint32_t)suspendAt;      // SUSPEND_BUF
@@ -6678,7 +6696,34 @@ stallion_mali_try_mcu (void)
 					 * left at zero.
 					 */
 					stream[0x0c / 4] = 0xffffffffu;          // CS_ACK_IRQ_MASK
-					stream[0x04 / 4] = 0;                    // CS_CONFIG: doorbell 0, priority 0
+					/*
+					 * Doorbell **one**, priority eight, from a working
+					 * queue on this phone.
+					 *
+					 * `debugfs/mali0/active_groups` on Android, captured
+					 * while the settings app was compositing, dumps a
+					 * live group and its bound queue:
+					 *
+					 *   Bind Idx, Ringbuf addr, Size, Prio, Insert, Extract, Active, Doorbell
+					 *          0,   5ffffa1000, 10000,    8,     40,      40,      1,        1
+					 *
+					 * **Doorbell 1, priority 8.** This driver has been
+					 * writing `CS_CONFIG` as zero, and an earlier note
+					 * here "confirmed" that doorbell 0 was correct from
+					 * `CSF_KERNEL_DOORBELL_NR ((u32)0)`. That conflated
+					 * two different things: that constant is the doorbell
+					 * the *host* rings for kernel-side submission, while
+					 * `CS_CONFIG`'s `USER_DOORBELL` field is the doorbell
+					 * number **assigned to the queue**, and zero is the
+					 * one reserved for the kernel. Assigning a queue the
+					 * kernel's doorbell is not something the reference
+					 * ever does.
+					 *
+					 * `CS_CONFIG_PRIORITY_SHIFT 0` with mask `0xF` and
+					 * `CS_CONFIG_USER_DOORBELL_SHIFT 8` with mask `0xFF`,
+					 * so doorbell 1 and priority 8 is `0x108`.
+					 */
+					stream[0x04 / 4] = (1u << 8) | 8u;       // CS_CONFIG: doorbell 1, priority 8
 					stream[0x10 / 4] = (uint32_t)ringAt;     // CS_BASE
 					stream[0x14 / 4] = (uint32_t)(ringAt >> 32);
 					stream[0x18 / 4] = 4 * kMaliPageBytes;   // CS_SIZE

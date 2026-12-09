@@ -1,0 +1,598 @@
+CSF active groups status (version: v0):
+Ctx 7441_17 (ndroid.settings)
+GroupID, CSG NR, CSG Prio, Run State, Priority, C_EP(Alloc/Req), F_EP(Alloc/Req), T_EP(Alloc/Req), Exclusive, Idle
+      0,      0,       13,         2,        2,           0/  7,           0/  7,           0/  7,         0,    Y
+Bound queues:
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       0,       5ffffa1000,    10000,    8,               40,               40,      1,        1
+CMD_PTR: 0x5ffffa1040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-0-0 at:0x0000005ffffa1000 cmd_ptr:0x0000005ffffa1040 dump_begin:0x0000005ffffa1000 dump_end:0x0000005ffffa1140
+queue:GPU-17-0-0 at:0x0000005ffffa1000 cmd:0x2200000000000001
+queue:GPU-17-0-0 at:0x0000005ffffa1008 cmd:0x1c00000100000000
+queue:GPU-17-0-0 at:0x0000005ffffa1010 cmd:0x023e000000000000
+queue:GPU-17-0-0 at:0x0000005ffffa1018 cmd:0x023f000000000000
+queue:GPU-17-0-0 at:0x0000005ffffa1040 cmd:0x015a005ffff4d000
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       1,       5ffff8d000,    10000,    8,               40,               40,      1,        1
+CMD_PTR: 0x5ffff8d040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-0-1 at:0x0000005ffff8d000 cmd_ptr:0x0000005ffff8d040 dump_begin:0x0000005ffff8d000 dump_end:0x0000005ffff8d140
+queue:GPU-17-0-1 at:0x0000005ffff8d000 cmd:0x2200000000000001
+queue:GPU-17-0-1 at:0x0000005ffff8d008 cmd:0x1c00000100000000
+queue:GPU-17-0-1 at:0x0000005ffff8d010 cmd:0x023e000000010000
+queue:GPU-17-0-1 at:0x0000005ffff8d018 cmd:0x023f000000000000
+queue:GPU-17-0-1 at:0x0000005ffff8d040 cmd:0x015a005ffff4d000
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       2,       5ffff79000,    10000,    8,               40,               40,      1,        1
+CMD_PTR: 0x5ffff79040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 1
+REQ_RESOURCE [IDVS]: 1
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-0-2 at:0x0000005ffff79000 cmd_ptr:0x0000005ffff79040 dump_begin:0x0000005ffff79000 dump_end:0x0000005ffff79140
+queue:GPU-17-0-2 at:0x0000005ffff79000 cmd:0x220000000000000d
+queue:GPU-17-0-2 at:0x0000005ffff79008 cmd:0x1c00000100000000
+queue:GPU-17-0-2 at:0x0000005ffff79010 cmd:0x0148006000000000
+queue:GPU-17-0-2 at:0x0000005ffff79018 cmd:0x3000480000000000
+queue:GPU-17-0-2 at:0x0000005ffff79020 cmd:0x0156005ffffc3000
+queue:GPU-17-0-2 at:0x0000005ffff79028 cmd:0x023e000000020000
+queue:GPU-17-0-2 at:0x0000005ffff79030 cmd:0x023f000000000000
+queue:GPU-17-0-2 at:0x0000005ffff79040 cmd:0x015a005ffff4d000
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       3,       5ffff65000,    10000,    8,               40,               40,      1,        1
+CMD_PTR: 0x5ffff65040
+REQ_RESOURCE [COMPUTE]: 0
+REQ_RESOURCE [FRAGMENT]: 1
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-0-3 at:0x0000005ffff65000 cmd_ptr:0x0000005ffff65040 dump_begin:0x0000005ffff65000 dump_end:0x0000005ffff65140
+queue:GPU-17-0-3 at:0x0000005ffff65000 cmd:0x2200000000000002
+queue:GPU-17-0-3 at:0x0000005ffff65008 cmd:0x1c00000100000000
+queue:GPU-17-0-3 at:0x0000005ffff65010 cmd:0x0148006000000000
+queue:GPU-17-0-3 at:0x0000005ffff65018 cmd:0x3000480000000000
+queue:GPU-17-0-3 at:0x0000005ffff65020 cmd:0x023e000000030000
+queue:GPU-17-0-3 at:0x0000005ffff65028 cmd:0x023f000000000000
+queue:GPU-17-0-3 at:0x0000005ffff65040 cmd:0x015a005ffff4d000
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       4,       5ffff51000,    10000,    8,               40,               40,      1,        1
+CMD_PTR: 0x5ffff51040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 1
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-0-4 at:0x0000005ffff51000 cmd_ptr:0x0000005ffff51040 dump_begin:0x0000005ffff51000 dump_end:0x0000005ffff51140
+queue:GPU-17-0-4 at:0x0000005ffff51000 cmd:0x2200000000000003
+queue:GPU-17-0-4 at:0x0000005ffff51008 cmd:0x1c00000100000000
+queue:GPU-17-0-4 at:0x0000005ffff51010 cmd:0x023e000000040000
+queue:GPU-17-0-4 at:0x0000005ffff51018 cmd:0x023f000000000000
+queue:GPU-17-0-4 at:0x0000005ffff51040 cmd:0x015a005ffff4d000
+Ctx 502_0 (surfaceflinger)
+GroupID, CSG NR, CSG Prio, Run State, Priority, C_EP(Alloc/Req), F_EP(Alloc/Req), T_EP(Alloc/Req), Exclusive, Idle
+      1,      1,       15,         2,        0,           0/  7,           0/  7,           0/  7,         0,    Y
+Bound queues:
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       0,       5fffe51000,    10000,    8,               80,               80,      1,        2
+CMD_PTR: 0x5fffe51080
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-1-0 at:0x0000005fffe51000 cmd_ptr:0x0000005fffe51080 dump_begin:0x0000005fffe51000 dump_end:0x0000005fffe51180
+queue:GPU-0-1-0 at:0x0000005fffe51000 cmd:0x2200000000000001
+queue:GPU-0-1-0 at:0x0000005fffe51008 cmd:0x1c00000100000000
+queue:GPU-0-1-0 at:0x0000005fffe51010 cmd:0x023e000000000000
+queue:GPU-0-1-0 at:0x0000005fffe51018 cmd:0x023f000000000000
+queue:GPU-0-1-0 at:0x0000005fffe51040 cmd:0x015a005ffff75040
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       1,       5fffe3d000,    10000,    8,               80,               80,      1,        2
+CMD_PTR: 0x5fffe3d080
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-1-1 at:0x0000005fffe3d000 cmd_ptr:0x0000005fffe3d080 dump_begin:0x0000005fffe3d000 dump_end:0x0000005fffe3d180
+queue:GPU-0-1-1 at:0x0000005fffe3d000 cmd:0x2200000000000001
+queue:GPU-0-1-1 at:0x0000005fffe3d008 cmd:0x1c00000100000000
+queue:GPU-0-1-1 at:0x0000005fffe3d010 cmd:0x023e000000010000
+queue:GPU-0-1-1 at:0x0000005fffe3d018 cmd:0x023f000000000000
+queue:GPU-0-1-1 at:0x0000005fffe3d040 cmd:0x015a005ffff75040
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       2,       5fffe29000,    10000,    8,             4f40,             4f40,      1,        2
+CMD_PTR: 0x5fffe2df40
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 1
+REQ_RESOURCE [IDVS]: 1
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-1-2 at:0x0000005fffe2de40 cmd_ptr:0x0000005fffe2df40 dump_begin:0x0000005fffe2de40 dump_end:0x0000005fffe2e040
+queue:GPU-0-1-2 at:0x0000005fffe2de40 cmd:0x025f000000000000
+queue:GPU-0-1-2 at:0x0000005fffe2de48 cmd:0x025400000000003d
+queue:GPU-0-1-2 at:0x0000005fffe2de50 cmd:0x2400540000000233
+queue:GPU-0-1-2 at:0x0000005fffe2de58 cmd:0x0300000000010000
+queue:GPU-0-1-2 at:0x0000005fffe2de60 cmd:0x0148005fcee00000
+queue:GPU-0-1-2 at:0x0000005fffe2de68 cmd:0x024a000000000148
+queue:GPU-0-1-2 at:0x0000005fffe2de70 cmd:0x2000484a00000000
+queue:GPU-0-1-2 at:0x0000005fffe2de80 cmd:0x025f000000000000
+queue:GPU-0-1-2 at:0x0000005fffe2de88 cmd:0x0254000000000048
+queue:GPU-0-1-2 at:0x0000005fffe2de90 cmd:0x2400540000000233
+queue:GPU-0-1-2 at:0x0000005fffe2de98 cmd:0x0300000000010000
+queue:GPU-0-1-2 at:0x0000005fffe2dea0 cmd:0x0148005fcee00000
+queue:GPU-0-1-2 at:0x0000005fffe2dea8 cmd:0x024a000000000148
+queue:GPU-0-1-2 at:0x0000005fffe2deb0 cmd:0x2000484a00000000
+queue:GPU-0-1-2 at:0x0000005fffe2dec0 cmd:0x025f000000000000
+queue:GPU-0-1-2 at:0x0000005fffe2dec8 cmd:0x0254000000000056
+queue:GPU-0-1-2 at:0x0000005fffe2ded0 cmd:0x2400540000000233
+queue:GPU-0-1-2 at:0x0000005fffe2ded8 cmd:0x0300000000010000
+queue:GPU-0-1-2 at:0x0000005fffe2dee0 cmd:0x0148005fcee00000
+queue:GPU-0-1-2 at:0x0000005fffe2dee8 cmd:0x024a000000000148
+queue:GPU-0-1-2 at:0x0000005fffe2def0 cmd:0x2000484a00000000
+queue:GPU-0-1-2 at:0x0000005fffe2df00 cmd:0x025f000000000000
+queue:GPU-0-1-2 at:0x0000005fffe2df08 cmd:0x0254000000ffffe0
+queue:GPU-0-1-2 at:0x0000005fffe2df10 cmd:0x2400540000000233
+queue:GPU-0-1-2 at:0x0000005fffe2df18 cmd:0x0300000000010000
+queue:GPU-0-1-2 at:0x0000005fffe2df20 cmd:0x0148005fcee00000
+queue:GPU-0-1-2 at:0x0000005fffe2df28 cmd:0x024a000000000148
+queue:GPU-0-1-2 at:0x0000005fffe2df30 cmd:0x2000484a00000000
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       3,       5fffe15000,    10000,    8,             ed40,             ed40,      1,        2
+CMD_PTR: 0x5fffe23d40
+REQ_RESOURCE [COMPUTE]: 0
+REQ_RESOURCE [FRAGMENT]: 1
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-1-3 at:0x0000005fffe23c40 cmd_ptr:0x0000005fffe23d40 dump_begin:0x0000005fffe23c40 dump_end:0x0000005fffe23e40
+queue:GPU-0-1-3 at:0x0000005fffe23c40 cmd:0x1c00000200000001
+queue:GPU-0-1-3 at:0x0000005fffe23c48 cmd:0x1b005f0900000000
+queue:GPU-0-1-3 at:0x0000005fffe23c50 cmd:0x1c00000200000001
+queue:GPU-0-1-3 at:0x0000005fffe23c58 cmd:0x0148005fffdfd918
+queue:GPU-0-1-3 at:0x0000005fffe23c60 cmd:0x024a000000000001
+queue:GPU-0-1-3 at:0x0000005fffe23c68 cmd:0x2610484a00000001
+queue:GPU-0-1-3 at:0x0000005fffe23c80 cmd:0x025f000000000000
+queue:GPU-0-1-3 at:0x0000005fffe23c88 cmd:0x0254000000ffffe0
+queue:GPU-0-1-3 at:0x0000005fffe23c90 cmd:0x2400540000000233
+queue:GPU-0-1-3 at:0x0000005fffe23c98 cmd:0x0300000000010000
+queue:GPU-0-1-3 at:0x0000005fffe23ca0 cmd:0x0148005fce600000
+queue:GPU-0-1-3 at:0x0000005fffe23ca8 cmd:0x024a000000000118
+queue:GPU-0-1-3 at:0x0000005fffe23cb0 cmd:0x2000484a00000000
+queue:GPU-0-1-3 at:0x0000005fffe23cb8 cmd:0x0249000000000000
+queue:GPU-0-1-3 at:0x0000005fffe23cc0 cmd:0x1330305d00000007
+queue:GPU-0-1-3 at:0x0000005fffe23cc8 cmd:0x1c0000080000fffc
+queue:GPU-0-1-3 at:0x0000005fffe23cd0 cmd:0x1a5d001300000000
+queue:GPU-0-1-3 at:0x0000005fffe23cd8 cmd:0x135f5f5d00000007
+queue:GPU-0-1-3 at:0x0000005fffe23ce0 cmd:0x13485f5d00000006
+queue:GPU-0-1-3 at:0x0000005fffe23ce8 cmd:0x1b00480900000000
+queue:GPU-0-1-3 at:0x0000005fffe23cf0 cmd:0x2410490000000211
+queue:GPU-0-1-3 at:0x0000005fffe23cf8 cmd:0x1330305f00000002
+queue:GPU-0-1-3 at:0x0000005fffe23d00 cmd:0x1c00000200000001
+queue:GPU-0-1-3 at:0x0000005fffe23d08 cmd:0x1b005f0900000000
+queue:GPU-0-1-3 at:0x0000005fffe23d10 cmd:0x1c00000200000001
+queue:GPU-0-1-3 at:0x0000005fffe23d18 cmd:0x0148005fffdfd910
+queue:GPU-0-1-3 at:0x0000005fffe23d20 cmd:0x024a000000000001
+queue:GPU-0-1-3 at:0x0000005fffe23d28 cmd:0x2610484a00000001
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       4,       5fffe01000,    10000,    8,               80,               80,      1,        2
+CMD_PTR: 0x5fffe01080
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 1
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-1-4 at:0x0000005fffe01000 cmd_ptr:0x0000005fffe01080 dump_begin:0x0000005fffe01000 dump_end:0x0000005fffe01180
+queue:GPU-0-1-4 at:0x0000005fffe01000 cmd:0x2200000000000003
+queue:GPU-0-1-4 at:0x0000005fffe01008 cmd:0x1c00000100000000
+queue:GPU-0-1-4 at:0x0000005fffe01010 cmd:0x023e000000040000
+queue:GPU-0-1-4 at:0x0000005fffe01018 cmd:0x023f000000000000
+queue:GPU-0-1-4 at:0x0000005fffe01040 cmd:0x015a005ffff75040
+Ctx 502_0 (surfaceflinger)
+GroupID, CSG NR, CSG Prio, Run State, Priority, C_EP(Alloc/Req), F_EP(Alloc/Req), T_EP(Alloc/Req), Exclusive, Idle
+      0,      2,       14,         2,        0,           0/  7,           0/  7,           0/  7,         0,    Y
+Bound queues:
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       0,       5ffffc9000,    10000,    8,               40,               40,      1,        3
+CMD_PTR: 0x5ffffc9040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-0-0 at:0x0000005ffffc9000 cmd_ptr:0x0000005ffffc9040 dump_begin:0x0000005ffffc9000 dump_end:0x0000005ffffc9140
+queue:GPU-0-0-0 at:0x0000005ffffc9000 cmd:0x2200000000000001
+queue:GPU-0-0-0 at:0x0000005ffffc9008 cmd:0x1c00000100000000
+queue:GPU-0-0-0 at:0x0000005ffffc9010 cmd:0x023e000000000000
+queue:GPU-0-0-0 at:0x0000005ffffc9018 cmd:0x023f000000000000
+queue:GPU-0-0-0 at:0x0000005ffffc9040 cmd:0x015a005ffff75000
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       1,       5ffffb5000,    10000,    8,               40,               40,      1,        3
+CMD_PTR: 0x5ffffb5040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-0-1 at:0x0000005ffffb5000 cmd_ptr:0x0000005ffffb5040 dump_begin:0x0000005ffffb5000 dump_end:0x0000005ffffb5140
+queue:GPU-0-0-1 at:0x0000005ffffb5000 cmd:0x2200000000000001
+queue:GPU-0-0-1 at:0x0000005ffffb5008 cmd:0x1c00000100000000
+queue:GPU-0-0-1 at:0x0000005ffffb5010 cmd:0x023e000000010000
+queue:GPU-0-0-1 at:0x0000005ffffb5018 cmd:0x023f000000000000
+queue:GPU-0-0-1 at:0x0000005ffffb5040 cmd:0x015a005ffff75000
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       2,       5ffffa1000,    10000,    8,               40,               40,      1,        3
+CMD_PTR: 0x5ffffa1040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 1
+REQ_RESOURCE [IDVS]: 1
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-0-2 at:0x0000005ffffa1000 cmd_ptr:0x0000005ffffa1040 dump_begin:0x0000005ffffa1000 dump_end:0x0000005ffffa1140
+queue:GPU-0-0-2 at:0x0000005ffffa1000 cmd:0x220000000000000d
+queue:GPU-0-0-2 at:0x0000005ffffa1008 cmd:0x1c00000100000000
+queue:GPU-0-0-2 at:0x0000005ffffa1010 cmd:0x0148006000000000
+queue:GPU-0-0-2 at:0x0000005ffffa1018 cmd:0x3000480000000000
+queue:GPU-0-0-2 at:0x0000005ffffa1020 cmd:0x0156005ffffeb000
+queue:GPU-0-0-2 at:0x0000005ffffa1028 cmd:0x023e000000020000
+queue:GPU-0-0-2 at:0x0000005ffffa1030 cmd:0x023f000000000000
+queue:GPU-0-0-2 at:0x0000005ffffa1040 cmd:0x015a005ffff75000
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       3,       5ffff8d000,    10000,    8,               40,               40,      1,        3
+CMD_PTR: 0x5ffff8d040
+REQ_RESOURCE [COMPUTE]: 0
+REQ_RESOURCE [FRAGMENT]: 1
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x5ffffeee08
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0x0000000000000000
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-0-3 at:0x0000005ffff8d000 cmd_ptr:0x0000005ffff8d040 dump_begin:0x0000005ffff8d000 dump_end:0x0000005ffff8d140
+queue:GPU-0-0-3 at:0x0000005ffff8d000 cmd:0x2200000000000002
+queue:GPU-0-0-3 at:0x0000005ffff8d008 cmd:0x1c00000100000000
+queue:GPU-0-0-3 at:0x0000005ffff8d010 cmd:0x0148006000000000
+queue:GPU-0-0-3 at:0x0000005ffff8d018 cmd:0x3000480000000000
+queue:GPU-0-0-3 at:0x0000005ffff8d020 cmd:0x023e000000030000
+queue:GPU-0-0-3 at:0x0000005ffff8d028 cmd:0x023f000000000000
+queue:GPU-0-0-3 at:0x0000005ffff8d040 cmd:0x015a005ffff75000
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       4,       5ffff79000,    10000,    8,               40,               40,      1,        3
+CMD_PTR: 0x5ffff79040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 1
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-0-0-4 at:0x0000005ffff79000 cmd_ptr:0x0000005ffff79040 dump_begin:0x0000005ffff79000 dump_end:0x0000005ffff79140
+queue:GPU-0-0-4 at:0x0000005ffff79000 cmd:0x2200000000000003
+queue:GPU-0-0-4 at:0x0000005ffff79008 cmd:0x1c00000100000000
+queue:GPU-0-0-4 at:0x0000005ffff79010 cmd:0x023e000000040000
+queue:GPU-0-0-4 at:0x0000005ffff79018 cmd:0x023f000000000000
+queue:GPU-0-0-4 at:0x0000005ffff79040 cmd:0x015a005ffff75000
+Ctx 7441_17 (ndroid.settings)
+GroupID, CSG NR, CSG Prio, Run State, Priority, C_EP(Alloc/Req), F_EP(Alloc/Req), T_EP(Alloc/Req), Exclusive, Idle
+      1,      3,       12,         1,        2,           0/  7,           0/  7,           0/  7,         0,    Y
+Bound queues:
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       0,       5ffff29000,    10000,    8,               40,               40,      1,        4
+CMD_PTR: 0x5ffff29040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-1-0 at:0x0000005ffff29000 cmd_ptr:0x0000005ffff29040 dump_begin:0x0000005ffff29000 dump_end:0x0000005ffff29140
+queue:GPU-17-1-0 at:0x0000005ffff29000 cmd:0x2200000000000001
+queue:GPU-17-1-0 at:0x0000005ffff29008 cmd:0x1c00000100000000
+queue:GPU-17-1-0 at:0x0000005ffff29010 cmd:0x023e000000000000
+queue:GPU-17-1-0 at:0x0000005ffff29018 cmd:0x023f000000000000
+queue:GPU-17-1-0 at:0x0000005ffff29040 cmd:0x015a005ffff4d040
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       1,       5ffff15000,    10000,    8,               40,               40,      1,        4
+CMD_PTR: 0x5ffff15040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-1-1 at:0x0000005ffff15000 cmd_ptr:0x0000005ffff15040 dump_begin:0x0000005ffff15000 dump_end:0x0000005ffff15140
+queue:GPU-17-1-1 at:0x0000005ffff15000 cmd:0x2200000000000001
+queue:GPU-17-1-1 at:0x0000005ffff15008 cmd:0x1c00000100000000
+queue:GPU-17-1-1 at:0x0000005ffff15010 cmd:0x023e000000010000
+queue:GPU-17-1-1 at:0x0000005ffff15018 cmd:0x023f000000000000
+queue:GPU-17-1-1 at:0x0000005ffff15040 cmd:0x015a005ffff4d040
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       2,       5ffff01000,    10000,    8,               40,               40,      1,        4
+CMD_PTR: 0x5ffff01040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 0
+REQ_RESOURCE [TILER]: 1
+REQ_RESOURCE [IDVS]: 1
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-1-2 at:0x0000005ffff01000 cmd_ptr:0x0000005ffff01040 dump_begin:0x0000005ffff01000 dump_end:0x0000005ffff01140
+queue:GPU-17-1-2 at:0x0000005ffff01000 cmd:0x220000000000000d
+queue:GPU-17-1-2 at:0x0000005ffff01008 cmd:0x1c00000100000000
+queue:GPU-17-1-2 at:0x0000005ffff01010 cmd:0x0148006000000040
+queue:GPU-17-1-2 at:0x0000005ffff01018 cmd:0x3000480000000000
+queue:GPU-17-1-2 at:0x0000005ffff01020 cmd:0x0156005ffff4b000
+queue:GPU-17-1-2 at:0x0000005ffff01028 cmd:0x023e000000020000
+queue:GPU-17-1-2 at:0x0000005ffff01030 cmd:0x023f000000000000
+queue:GPU-17-1-2 at:0x0000005ffff01040 cmd:0x015a005ffff4d040
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       3,       5fffeed000,    10000,    8,               40,               40,      1,        4
+CMD_PTR: 0x5fffeed040
+REQ_RESOURCE [COMPUTE]: 0
+REQ_RESOURCE [FRAGMENT]: 1
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-1-3 at:0x0000005fffeed000 cmd_ptr:0x0000005fffeed040 dump_begin:0x0000005fffeed000 dump_end:0x0000005fffeed140
+queue:GPU-17-1-3 at:0x0000005fffeed000 cmd:0x2200000000000002
+queue:GPU-17-1-3 at:0x0000005fffeed008 cmd:0x1c00000100000000
+queue:GPU-17-1-3 at:0x0000005fffeed010 cmd:0x0148006000000040
+queue:GPU-17-1-3 at:0x0000005fffeed018 cmd:0x3000480000000000
+queue:GPU-17-1-3 at:0x0000005fffeed020 cmd:0x023e000000030000
+queue:GPU-17-1-3 at:0x0000005fffeed028 cmd:0x023f000000000000
+queue:GPU-17-1-3 at:0x0000005fffeed040 cmd:0x015a005ffff4d040
+Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+       4,       5fffed9000,    10000,    8,               40,               40,      1,        4
+CMD_PTR: 0x5fffed9040
+REQ_RESOURCE [COMPUTE]: 1
+REQ_RESOURCE [FRAGMENT]: 1
+REQ_RESOURCE [TILER]: 0
+REQ_RESOURCE [IDVS]: 0
+SB_MASK: 0
+SB_SOURCE: 0
+PROGRESS_WAIT: Not waiting
+PROTM_PEND: Not waiting
+SYNC_WAIT: Not waiting
+WAIT_CONDITION: less or equal
+SYNC_POINTER: 0x0
+SYNC_VALUE: 0
+SYNC_LIVE_VALUE: 0xffffffffffffffff
+SB_STATUS: 0
+BLOCKED_REASON: UNBLOCKED
+NO CS_TRACE
+CMD_PTR region nr_pages: 17
+queue:GPU-17-1-4 at:0x0000005fffed9000 cmd_ptr:0x0000005fffed9040 dump_begin:0x0000005fffed9000 dump_end:0x0000005fffed9140
+queue:GPU-17-1-4 at:0x0000005fffed9000 cmd:0x2200000000000003
+queue:GPU-17-1-4 at:0x0000005fffed9008 cmd:0x1c00000100000000
+queue:GPU-17-1-4 at:0x0000005fffed9010 cmd:0x023e000000040000
+queue:GPU-17-1-4 at:0x0000005fffed9018 cmd:0x023f000000000000
+queue:GPU-17-1-4 at:0x0000005fffed9040 cmd:0x015a005ffff4d040

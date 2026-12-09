@@ -7184,3 +7184,61 @@ driver's bring-up `SHADER_PWRON` an addition rather than a restoration. It is
 kept because it demonstrably brings the cores ready and nothing regressed, but
 it is not what the vendor driver does at that point.
 
+
+## A working group, captured from the phone's own driver
+
+The best data this project has had, and it needed no boot. `debugfs/mali0` on
+Android has `active_groups`, which dumps live groups and their bound queues.
+The scheduler suspends in milliseconds, so it has to be caught: start an app and
+poll until the file grows past a hundred lines. Saved as
+`notes/mali-working-group.txt`.
+
+    Ctx 7441_17 (ndroid.settings)
+    GroupID, CSG NR, CSG Prio, Run State, Priority, C_EP(Alloc/Req), F_EP(Alloc/Req), T_EP(Alloc/Req), Exclusive, Idle
+          0,      0,       13,         2,        2,           0/  7,           0/  7,           0/  7,         0,    Y
+    Bound queues:
+    Bind Idx,     Ringbuf addr,     Size, Prio,    Insert offset,   Extract offset, Active, Doorbell
+           0,       5ffffa1000,    10000,    8,               40,               40,      1,        1
+    CMD_PTR: 0x5ffffa1040
+
+Four things, two of them corrections to this file.
+
+**`CSG_STATUS_EP_CURRENT` reading 0 was never evidence of anything.** A group
+that is *running*, with a queue whose `Active` is 1 and whose extract has caught
+up to its insert, reports `0/7` allocated for compute, fragment and tiler alike.
+The caution written here a few sections ago was right and is now confirmed from
+a working system.
+
+**The tiler goes back in.** A live group requests **seven** tiler endpoints, not
+one and not none. Dropping the tiler two boots ago moved away from the reference,
+not towards it. `CSG_ALLOW_OTHER` is the core mask again and `CSG_EP_REQ` is
+`7|7<<8|7<<16`.
+
+**Doorbell one, not zero -- and this is a retraction.** The queue's `Doorbell`
+column reads **1**. An earlier section here "confirmed doorbell 0 is right" from
+`CSF_KERNEL_DOORBELL_NR ((u32)0)`, and that conflated two different things: the
+constant is the doorbell the **host rings** for kernel-side submission, while
+`CS_CONFIG`'s `USER_DOORBELL` field is the doorbell **assigned to the queue**.
+Zero is reserved for the kernel. This driver has been assigning a queue the
+kernel's own doorbell since the queue was first bound. `CS_CONFIG` is now
+`(1 << 8) | 8` -- doorbell 1, priority 8, both from the capture, with the field
+positions from `CS_CONFIG_USER_DOORBELL_SHIFT 8` and
+`CS_CONFIG_PRIORITY_SHIFT 0`.
+
+**And the ring instructions are visible**, which retires the NOP question
+permanently:
+
+    cmd:0x2200000000000001
+    cmd:0x1c00000100000000
+    cmd:0x023e000000000000
+    cmd:0x023f000000000000
+
+Real Valhall command-stream words from a real queue. If a ring of zeros ever
+needs to be replaced by something that does work, these are the ground truth to
+build from rather than a third-party note.
+
+Worth stating plainly: **the phone's own driver is a better source than the
+kernel source tree**, because it answers what the values *are* rather than what
+the code *would* compute, and it has been sitting in `debugfs` for the whole
+project. Both of the last two corrections came from one capture.
+
