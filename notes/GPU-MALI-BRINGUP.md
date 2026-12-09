@@ -12133,3 +12133,32 @@ registered by a job that cannot run on this board at all, removing the
 registration early -- from `watchdogd`'s main path, which runs at ~100 s,
 before WindowServer appears at ~114 -- would make the send fail fast and let
 `WSInitialize` continue past a display-clock manager this phone does not need.
+
+### The provider is `clocksyncd`, and it is alive
+
+The system domain registers all three names, with live ports:
+
+    0x1c803  M D  com.apple.timesync.expositor
+    0x1cdb3  M D  com.apple.timesync.manager
+    0x18063  M D  com.apple.timesync.ptp.manager
+
+and the plist that names the first is
+`/System/Library/LaunchDaemons/com.apple.clocksyncd.plist`. There is no
+`timesync*`, `gptp*` or `/usr/sbin/timesync*` binary anywhere -- which is
+exactly why guessing at daemon names got nowhere two boots in a row. The daemon
+is called **clocksyncd**, and this boot shows it running as **pid 158**.
+
+So it is not missing, not unregistered, and not failing to launch. It is alive,
+it holds the service, and it does not answer. Which makes it the same question
+WindowServer was, one process further down -- and answerable the same way, by
+the same two instruments that worked there: a stack for where it is standing,
+and its own log for what it tried.
+
+    /usr/bin/sample clocksyncd 1 -file /dev/stdout
+    /usr/bin/log show --last 5m --info --debug \
+        --predicate 'process == "clocksyncd"' | head -40
+
+If `clocksyncd` is itself blocked on something this board does not have, the
+chain is: that thing → `clocksyncd` → WindowServer's `CAWindowServer _init` →
+no display. If it is idle and simply never registered its NSXPC exported
+object, the repair is likelier to be in how it is launched.

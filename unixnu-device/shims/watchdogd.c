@@ -824,16 +824,34 @@ ask_the_log_about_windowserver(void)
 	 * system domain's own service list, and whichever plist on disk
 	 * contains the string.
 	 */
-	(void)write(2, "ws-log: who registers com.apple.timesync.expositor\n", 51);
-	(void)system("/bin/launchctl print system 2>&1 | "
-	             "/usr/bin/grep -i -B2 -A2 timesync ; "
-	             "echo '--- which plist names it' ; "
-	             "/usr/bin/grep -rl timesync.expositor "
-	             "/System/Library/LaunchDaemons /System/Library/LaunchAgents "
-	             "2>/dev/null | /usr/bin/head -5 ; "
-	             "echo '--- any binary with the name' ; "
-	             "/bin/ls -l /usr/libexec/timesync* /usr/sbin/timesync* "
-	             "/usr/libexec/gptp* 2>&1");
+	/*
+	 * The provider has a name, and it is alive.
+	 *
+	 * The system domain registers all three names with live ports:
+	 *
+	 *     0x1c803  M D  com.apple.timesync.expositor
+	 *     0x1cdb3  M D  com.apple.timesync.manager
+	 *     0x18063  M D  com.apple.timesync.ptp.manager
+	 *
+	 * and the plist that names the first is
+	 * `/System/Library/LaunchDaemons/com.apple.clocksyncd.plist`. There is
+	 * no `timesync*` or `gptp*` binary anywhere, which is why guessing at
+	 * daemon names got nowhere: the daemon is called **clocksyncd**, and
+	 * this boot shows it running as pid 158.
+	 *
+	 * So it is not missing and it is not unregistered. It is alive, holds
+	 * the service, and does not answer -- which makes it the same question
+	 * WindowServer was, one process further down, and answerable the same
+	 * way. A stack says where it is standing; its own log says what it
+	 * tried.
+	 */
+	(void)write(2, "ws-log: where clocksyncd is standing\n", 37);
+	(void)system("/usr/bin/sample clocksyncd 1 -file /dev/stdout 2>&1");
+
+	(void)write(2, "ws-log: what clocksyncd has been saying\n", 40);
+	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
+	             "--predicate 'process == \"clocksyncd\"' 2>&1 | "
+	             "/usr/bin/head -40");
 	_exit(0);
 }
 
