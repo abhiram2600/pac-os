@@ -923,7 +923,51 @@ stallion_display_sample (void)
 									const uint16_t blend = real ?
 										kIOAVDisplayConnectionDiversity[slot] : 0;
 
+									/*
+									 * A pure slot is stubbed, not copied.
+									 *
+									 * `IOAVDisplayConnection` is an
+									 * abstract interface: most of its
+									 * sixty-two entries are bound to
+									 * `___cxa_pure_virtual`. Copying them
+									 * faithfully is exactly wrong -- the
+									 * first boot with this table died
+									 * `__cxa_pure_virtual @
+									 * OSRuntime.cpp:103`, straight after
+									 * "the display manager was given one
+									 * connection", because the pairing
+									 * asks the connection several
+									 * questions before it asks for a name
+									 * and every one of them was a real
+									 * pure entry.
+									 *
+									 * (With the short table those same
+									 * calls read past the end of the
+									 * allocation into whatever was there
+									 * and happened not to panic, which is
+									 * why this only appeared once the
+									 * table was correct.)
+									 *
+									 * `build` already does this for every
+									 * class it makes; the wide table has
+									 * to do it too.
+									 */
+									bool pure = false;
+
 									if (real && blend != 0) {
+										const void *target = ptrauth_strip (
+											ptrauth_auth_function (
+												(const void *)family[2 + slot],
+												ptrauth_key_asia,
+												ptrauth_blend_discriminator (
+													&family[2 + slot], blend)),
+											ptrauth_key_asia);
+
+										pure = (uint64_t)target ==
+											kPureVirtual +
+											(uintptr_t)vm_kernel_slide;
+									}
+									if (real && blend != 0 && !pure) {
 										wide[2 + slot] = (uint64_t)
 											ptrauth_auth_and_resign (
 												(const void *)family[2 + slot],
@@ -933,8 +977,18 @@ stallion_display_sample (void)
 												ptrauth_key_asia,
 												ptrauth_blend_discriminator (
 													&wide[2 + slot], blend));
-									} else if (real) {
+									} else if (real && !pure && blend == 0) {
 										wide[2 + slot] = family[2 + slot];
+									} else if (pure) {
+										wide[2 + slot] = (uint64_t)
+											ptrauth_sign_unauthenticated (
+												ptrauth_strip (
+													(const void *)
+													kPureStubs.stubs[slot],
+													ptrauth_key_asia),
+												ptrauth_key_asia,
+												ptrauth_blend_discriminator (
+													&wide[2 + slot], blend));
 									} else {
 										wide[2 + slot] = (uint64_t)
 											ptrauth_sign_unauthenticated (

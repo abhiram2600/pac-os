@@ -10455,3 +10455,38 @@ What to look for: `the manager wants the name "..."` naming the string,
 -- the real prize -- any sign of WindowServer doing something it has never
 done, since a paired display is the first thing in this project that the
 display manager could actually report to it.
+
+## The correct table found the bug the broken one was hiding
+
+The wide table went in and the board looped three times:
+
+    panel: the connection has a 300-slot table with our name at 0x888
+    panel: the display manager was given one connection
+    stallion: panic: __cxa_pure_virtual @OSRuntime.cpp:103
+
+A pure-virtual slot was called on the connection, after slot 272 handed it
+over and before anything of ours printed. The cause is in the wide table's own
+code: for the sixty-two real slots it *faithfully copied* the class's entries,
+and `IOAVDisplayConnection` is an **abstract interface** whose entries are
+mostly bound to `___cxa_pure_virtual`. Copying them accurately is exactly
+wrong.
+
+`build` has always stubbed pure entries -- it finds them by authenticating each
+slot, comparing against `___cxa_pure_virtual`, and substituting a stub that
+answers zero -- and the hand-made wide table simply did not do the same.
+
+**And this is the useful part: the panic is evidence the table is now
+correct.** With the old sixty-two-slot allocation, those same calls read past
+the end of the allocation into whatever happened to be in the heap and did not
+panic. The pairing asks the connection several questions before it asks for a
+name, and every one of them was landing in that garbage. So "answered 0,
+displays 1, paired 0" was produced by a chain that was already reading out of
+bounds, and the clean `paired 0` was less trustworthy than it looked.
+
+A correct table turned silent corruption into a loud, specific panic on the
+first boot. That is the better failure, and it only became visible once the
+length was right -- which is the second time in two sections that fixing the
+vtable length rule exposed something it had been masking.
+
+The wide table now stubs pure slots exactly as `build` does, keeping the
+slot's own diversity constant so the call site's check still passes.
