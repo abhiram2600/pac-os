@@ -124,6 +124,8 @@ uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 uint32_t stallion_shim_gate (void *self);
 uint32_t stallion_shim_started (void *self);
 uint32_t stallion_shim_no (void *self);
+uint32_t stallion_shim_swap_submit (void *self, void *record,
+                                    void *client, uint32_t *which);
 void *stallion_connection_capabilities (void *self);
 uint32_t stallion_capabilities_watch (void *manager, void *out);
 /*
@@ -1726,6 +1728,51 @@ stallion_display_sample (void)
 									{ 0xf30, 0x8244 },      // is_external
 									{ 0xf28, 0x51cb },      // getPlatformExtDisplayLimits
 								};
+
+								/*
+								 * And the one slot that is not a stub but
+								 * the point of the whole exercise.
+								 *
+								 * `IOMobileFramebufferUserClient::
+								 * swap_submit` checks the record is
+								 * exactly `0x830` bytes and then tail-calls
+								 * its provider's slot at `vptr+0x8e0` --
+								 * `IOMobileFramebufferShim::swap_submit
+								 * (IOMFBSwapRec *, IOUserClient *,
+								 * unsigned *)`, slot 284, diversity
+								 * `0x7dea` from the call site's own `movk`.
+								 *
+								 * The provider is whichever framebuffer
+								 * userspace opened. Every probe so far has
+								 * opened `IOMobileFramebufferLegacy`, whose
+								 * `swap_submit` is Apple's and wants a DCP
+								 * we do not have. But the shim is itself an
+								 * `IOMobileFramebuffer` and userspace can
+								 * open it -- the log says so:
+								 * `watchdogd opens IOMobileFramebufferShim
+								 * (type 0)`. Open the shim instead, and the
+								 * provider is an object whose every slot is
+								 * ours.
+								 *
+								 * So this is where a submitted frame
+								 * arrives in our own code, with the record
+								 * in hand, and the first thing to do with
+								 * it is say what is in it.
+								 */
+								{
+									uint64_t *const submit =
+										&shim_table[2 + 0x8e0 / 8];
+
+									*submit = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_shim_swap_submit,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												submit, 0x7dea));
+								}
 
 								for (unsigned i = 0;
 								     i < sizeof (plain) / sizeof (plain[0]);
@@ -4297,6 +4344,52 @@ stallion_shim_no (void *self)
 		          "panel: the shim was asked something and said no (%u)",
 		          said);
 		stallion_log_text (line);
+	}
+	return 0;
+}
+
+/*
+ * A frame, submitted to us.
+ *
+ * The record is 2096 bytes and its layout is not known here, so the honest
+ * first move is to report enough of it to recognise later -- the first few
+ * words, which in every version of `IOMFBSwapRec` carry the swap id and the
+ * flags -- rather than to guess at fields and act on them.
+ *
+ * Returning zero is `kIOReturnSuccess`. `which` is the out-parameter the user
+ * client passes on; a caller that gets success and no id back is told the
+ * swap was taken, which is true: we took it, and did nothing with it yet.
+ */
+uint32_t
+stallion_shim_swap_submit (void *self, void *record, void *client,
+                           uint32_t *which)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	(void)client;
+
+	if (said < 4) {
+		char line[240];
+
+		said++;
+		if (record != nullptr) {
+			const uint32_t *const words = (const uint32_t *)record;
+
+			snprintf (line, sizeof (line),
+			          "panel: A FRAME WAS SUBMITTED TO US (%u) -- "
+			          "%08x %08x %08x %08x %08x %08x",
+			          said, words[0], words[1], words[2], words[3],
+			          words[4], words[5]);
+		} else {
+			snprintf (line, sizeof (line),
+			          "panel: a frame was submitted with no record (%u)",
+			          said);
+		}
+		stallion_log_text (line);
+	}
+	if (which != nullptr) {
+		*which = 0;
 	}
 	return 0;
 }

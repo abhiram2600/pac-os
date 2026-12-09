@@ -589,6 +589,74 @@ ask_coregraphics_in_a_child(void)
 	(void)waitpid(child, &how, 0);
 }
 
+
+/*
+ * Submit a frame to the one framebuffer whose every slot is ours.
+ *
+ * `IOMobileFramebufferUserClient::swap_submit` checks the record is exactly
+ * `0x830` = 2096 bytes and tail-calls its *provider's* slot at `vptr+0x8e0`.
+ * The provider is whichever framebuffer was opened, and every probe so far
+ * opened `IOMobileFramebufferLegacy`, whose implementation is Apple's and
+ * wants a DCP this board does not have.
+ *
+ * But `IOMobileFramebufferShim` is itself an `IOMobileFramebuffer`, and
+ * userspace can open it -- the log already says
+ * `open: watchdogd opens IOMobileFramebufferShim (type 0)`. Opening the shim
+ * puts our own `swap_submit` on the other end of selector 5, where the record
+ * arrives in code we control and can report.
+ *
+ * The record is sent zeroed. Its layout is unknown and guessing fields would
+ * be worse than useless; the question this answers is whether a submission
+ * reaches our slot at all, which a zeroed record answers exactly as well as a
+ * correct one.
+ *
+ *   0x20       no IOMobileFramebufferShim in the registry
+ *   0x21       it would not open
+ *   0x22       it opened
+ *   0x23       selector 5 answered -- a frame reached our swap_submit
+ *   0x24 + n   selector 5 refused, n = the low nibble of the return
+ */
+static void
+ask_the_shim_to_take_a_frame(void)
+{
+	io_iterator_t found = IO_OBJECT_NULL;
+	CFMutableDictionaryRef wanted = IOServiceMatching("IOMobileFramebufferShim");
+
+	if (wanted == NULL ||
+	    IOServiceGetMatchingServices(kIOMainPortDefault, wanted, &found) != KERN_SUCCESS) {
+		say_on("IOResources", 0x20);
+		return;
+	}
+
+	io_service_t shim = IOIteratorNext(found);
+
+	IOObjectRelease(found);
+	if (shim == IO_OBJECT_NULL) {
+		say_on("IOResources", 0x20);
+		return;
+	}
+
+	io_connect_t connection = IO_OBJECT_NULL;
+
+	if (IOServiceOpen(shim, mach_task_self(), 0, &connection) != KERN_SUCCESS ||
+	    connection == IO_OBJECT_NULL) {
+		say_on("IOResources", 0x21);
+		IOObjectRelease(shim);
+		return;
+	}
+	IOObjectRelease(shim);
+	say_on("IOResources", 0x22);
+
+	static uint8_t record[2096];
+	const kern_return_t taken =
+		IOConnectCallStructMethod(connection, 5, record, sizeof(record),
+		                          NULL, NULL);
+
+	say_on("IOResources",
+	       taken == KERN_SUCCESS ? 0x23 : 0x24 + (unsigned)(taken & 0x7));
+	IOServiceClose(connection);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -597,6 +665,7 @@ main(int argc, char **argv)
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
 	ask_what_userspace_sees();
 	ask_the_framebuffer_to_begin_a_swap();
+	ask_the_shim_to_take_a_frame();
 	ask_coregraphics_in_a_child();
 	ask_in_a_child();
 	ask_metal_for_a_device();

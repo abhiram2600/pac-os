@@ -11764,3 +11764,60 @@ the Metal probe.
     0x12 + n   it answered, n displays
     0x1c       it refused
     0x1d/0x1e  CGMainDisplayID is non-zero / zero
+
+### Retraction: the CoreGraphics count measured the wrong thing
+
+The probe answered, and the answer looked damning:
+
+    18  = 0x12 + 0   CGGetActiveDisplayList: ZERO displays
+    30  = 0x1e       CGMainDisplayID is zero
+
+I was about to read that as "CoreDisplay cannot see our display". It does not
+say that, and the boot contains its own refutation: the whole boot logged
+**eight** property reads, all of them `MetalPluginName`, `IOClassNameOverride`
+and friends from the accelerator path. The CoreGraphics child read **no
+display properties at all**. It never looked at the registry.
+
+Which is exactly right, because `CGGetActiveDisplayList` in an ordinary
+process does not enumerate IOKit -- it asks the window server through CGS.
+There is no window server session for `watchdogd` to ask, so the answer is
+zero no matter what hardware exists. The probe measured the absence of a
+session, not the absence of a display.
+
+**Rule, and it is the third time a variant of it has cost a boot:** before
+reading a measurement as evidence about the kernel, check whether the thing
+measured talks to the kernel at all. `say_on` reporting through a filtered
+channel, the high-water-mark scanner, and now a framework call that answers
+from a different process entirely.
+
+### Submitting a frame to a framebuffer whose slots are all ours
+
+`IOMobileFramebufferUserClient::swap_submit` is short and says exactly what is
+needed:
+
+    cmp  w2, #0x830                  ; the record must be 2096 bytes exactly
+    ldr  x0, [x20, #0xd8]            ; the provider framebuffer
+    ldr  x8, [x16, #0x8e0]           ; its swap_submit
+    braa x16, x17                    ; movk 0x7dea -- tail call, (fb, rec, uc, 0)
+
+The provider is whichever framebuffer userspace opened. Every probe so far
+opened `IOMobileFramebufferLegacy`, whose `swap_submit` is Apple's and wants a
+DCP this board does not have -- which is why hand-building the record looked
+like the deep end.
+
+It is not, because the shim is itself an `IOMobileFramebuffer` and userspace
+can open it. The log has been saying so for boots:
+`open: watchdogd opens IOMobileFramebufferShim (type 0)`. Open the shim and
+the provider is an object whose every slot is ours.
+
+So slot 284 (`vptr+0x8e0`, div `0x7dea`,
+`IOMobileFramebufferShim::swap_submit(IOMFBSwapRec *, IOUserClient *,
+unsigned *)`) is now `stallion_shim_swap_submit`, which reports the first six
+words of the record and returns success. `watchdogd` opens the shim
+specifically and sends a zeroed 2096-byte record: the layout is unknown and
+guessing fields would be worse than useless, while the question -- does a
+submission reach our slot at all -- a zeroed record answers exactly as well as
+a correct one.
+
+This is the first time a frame will arrive in our own code on Apple's own
+presentation path.
