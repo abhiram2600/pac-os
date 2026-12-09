@@ -116,6 +116,7 @@ uint32_t stallion_connection_name (void *self, char *buffer, uint32_t size);
 const char *stallion_manager_name (void *self);
 uint32_t stallion_one_pipe (void *self);
 uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
+uint32_t stallion_shim_gate (void *self);
 extern "C" void stallion_ask_mapping (const char *when);
 static void stallion_mapping_thread (void *where, wait_result_t why);
 #include "StallionMetaClasses.h"
@@ -1514,7 +1515,7 @@ stallion_display_sample (void)
 								*gate = (uint64_t)
 									ptrauth_sign_unauthenticated (
 										ptrauth_strip (
-											(const void *)&stallion_one_pipe,
+											(const void *)&stallion_shim_gate,
 											ptrauth_key_asia),
 										ptrauth_key_asia,
 										ptrauth_blend_discriminator (gate,
@@ -3633,6 +3634,35 @@ stallion_ask_mapping (const char *when)
  * This fills the buffer with the same name the connection answers, so the
  * compare succeeds by construction.
  */
+/*
+ * The shim's pairing gate, with a one-shot line so the hang can be located.
+ *
+ * With a shim in the manager's list the mapping call stops dead: it prints
+ * `AED: match_display_to_shim starting` and nothing further, and the asking
+ * thread never returns -- while the rest of the boot carries on, so it is a
+ * block rather than a fault. The manager's own lock is not the cause:
+ * `service matched shim: 0, fFbTotalCount=1` prints at the end of
+ * `shim_service_match`, one line before the ask, so `+0x440` was released.
+ *
+ * Between the lock and our name function there are exactly two calls of ours:
+ * this gate at the shim's `+0x1028`, and the connection's `+0x1c0`. Logging
+ * once here splits that interval in half. The pipe counts use the plain
+ * `stallion_one_pipe`, which must stay silent because it is asked
+ * repeatedly.
+ */
+uint32_t
+stallion_shim_gate (void *self)
+{
+	static bool said = false;
+
+	(void)self;
+	if (!said) {
+		said = true;
+		stallion_log_text ("panel: the shim's pairing gate was asked");
+	}
+	return 1;
+}
+
 uint32_t
 stallion_shim_name (void *self, char *buffer, uint32_t size)
 {
@@ -3664,7 +3694,13 @@ stallion_one_pipe (void *self)
 const char *
 stallion_manager_name (void *self)
 {
+	static bool said = false;
+
 	(void)self;
+	if (!said) {
+		said = true;
+		stallion_log_text ("panel: the connection was asked for its name");
+	}
 	return "disp0";
 }
 

@@ -10900,3 +10900,40 @@ so replaying that record with our source substituted prints the real message
 immediately. Doing that revealed the error in one go -- `use of undeclared
 identifier 'stallion_mapping_thread'`, the same definition-order trap this file
 already has a rule about, now fixed with a forward declaration.
+
+## The thread survives, the call does not return, and the hang is now bracketed
+
+The kernel thread was the right context: **one boot, no panics, no watchdog
+reset**, and the rest of the boot carries on normally. So the three reboots
+really were the timer context, and that is fixed.
+
+What it found is a block, not a fault:
+
+    panel: the manager holds 1 shims; [0] 0xfffffff978620000 [1] 0 [2] 0
+    AED: get_displays_and_mapping_set starting
+    panel: the display manager was given one connection
+    HDMI debounce: setting display to zero pipes
+    AED: match_display_to_shim starting
+    (nothing more -- the thread never returns, the boot continues)
+
+With **zero** shims the same call printed Apple's entire
+`IOAVDisplayConnection Details` dump and answered. With **one** shim it stops
+immediately after `match_display_to_shim starting`. So the hang is in the
+shim-handling part, and it is a block: a fault would have panicked, and the
+board is otherwise healthy.
+
+The manager's lock is not the cause, which is worth having ruled out:
+`service matched shim: 0, fFbTotalCount=1` is printed at the *end* of
+`shim_service_match`, one line before the ask, so `+0x440` was released before
+the asking thread ever took it.
+
+Between that lock and our name function there are exactly two calls of ours --
+the shim's pairing gate at `+0x1028` and the connection's name at `+0x1c0` --
+so each now logs once, and the pair of lines brackets the hang to one of three
+intervals. The pipe counts keep using the silent `stallion_one_pipe`, because
+they are asked repeatedly and must not flood the log.
+
+This is the same approach that found the gate in the first place: when Apple's
+code goes quiet, put our own line on each side of the silence. It has been more
+productive than any amount of further disassembly, because it reports what
+actually executed rather than what should.
