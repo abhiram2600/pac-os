@@ -360,10 +360,28 @@ nothing else -- a service found by registry iteration, by path, or obtained
 earlier and opened later is invisible to it. That is why "WindowServer asks for
 only two things" and "the user client cannot present" can both be true.
 
-**In flight: patch `0036-say-what-a-process-opens`** hooks
-`is_io_service_open_extended`, where every route to a user client converges,
-and prints the class and opening process (same `watchmatch=<name>` gate, capped
-at 200). Turns "what does WindowServer talk to" into a list.
+**ANSWERED (patch 0036): WindowServer opens exactly two user clients, all
+boot, and neither is a framebuffer.**
+
+    open: WindowServer opens IOHIDSystem (type 0)
+    open: WindowServer opens AppleDisplayManager (type 0)
+
+Every route to a user client passes through `is_io_service_open_extended`, so
+this is the complete list -- there is no third lookup hiding in the match
+tracer's blind spot. WindowServer opens input and the display manager and
+nothing else.
+
+**So the problem is one link long:** the manager knows about a shim
+(`IOMFB drivers 1`), has our connection source at `+0x4d8`, and WindowServer
+holds a connection to it -- yet it is never asked for a display mapping (slot
+272 logs zero times in a full boot).
+
+**In flight: patch `0037-say-which-selector-a-process-calls`** hooks
+`is_io_connect_method` and prints process, selector, user-client class and
+argument shape before any handler runs. Three tracers now share
+`watchmatch=<name>` at three depths: dictionaries matched (0034), services
+opened (0036), selectors called (0037) -- between them a userspace display
+request has nowhere to hide.
 
 **Patch-writing rule:** never hand-write `@@ -a,b +c,d @@` -- the first version
 was refused with `corrupt patch at line 70`. Edit a copy of the real source and
