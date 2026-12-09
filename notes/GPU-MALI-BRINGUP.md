@@ -10172,3 +10172,32 @@ display manager will build and start a user client for an *arbitrary* process
 and report `IOMFB drivers 1` to it. The client is not special to WindowServer,
 and our shim at `+0xb0` is counted for anyone who asks. Whatever stops the
 display appearing, it is not that the manager refuses to deal with callers.
+
+## Forking was not enough; waiting for the child is just as fatal
+
+The fork went in and the result was identical: the child reached the open --
+`open: watchdogd opens AppleDisplayManager (type 0)` is in the log, after two
+`match` lines for the manager, so both the counting probe and the mapping probe
+ran -- and then **neither the child nor the parent reported anything**. Not
+even the parent's own "the child died" line.
+
+Which says what killed it. A parent blocked in `waitpid` for the fifteen
+seconds that open takes is exactly as killable as one blocked in the open
+itself, and launchd ends the whole process group together. The fork moved the
+blocking call into a child and then blocked the parent on the child, which
+preserves the only thing that mattered: that `watchdogd` must return promptly.
+
+So the parent does not wait. It reports `0xd3` -- a child is asking and this
+parent is not waiting -- returns, finishes the Metal probe, and exits cleanly,
+which is what launchd wants from `watchdogd`. The child is reparented and
+carries on, and its own `say_on` calls reach the log on their own account.
+
+What is given up is the parent's report of how the child ended, which is worth
+nothing if asking for it is what kills them both. The child's own lines are the
+evidence either way: `0x90` for the open, `0xa0` or `0xb0 + n` for selector 8,
+and the driver's own "the display manager was given one connection" from slot
+272, which is not gated on anything and will appear whoever triggers it.
+
+Worth stating as a rule, because it took two boots: **on this board, a long
+call inside a launchd job needs the job to return, not merely to delegate.**
+Forking is only half of it; the parent has to stop caring about the child.

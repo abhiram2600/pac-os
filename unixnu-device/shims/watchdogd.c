@@ -261,9 +261,8 @@ ask_for_a_display_mapping(void)
  * child that gets partway through leaves a trail; and if it dies, the parent
  * says so rather than the whole question going silent.
  *
- *   0xd0  the child exited normally
- *   0xd1  the child died on a signal
  *   0xd2  there was no child to ask in
+ *   0xd3  a child is asking, and this parent is not waiting for it
  */
 static void
 ask_in_a_child(void)
@@ -279,12 +278,26 @@ ask_in_a_child(void)
 		return;
 	}
 
-	int how = 0;
-
-	if (waitpid(child, &how, 0) != child) {
-		return;
-	}
-	say_on("IOResources", WIFSIGNALED(how) ? 0xd1 : 0xd0);
+	/*
+	 * And **not** waited for, which is the whole point of the second
+	 * attempt.
+	 *
+	 * Forking was not enough on its own: the child reached the open --
+	 * `open: watchdogd opens AppleDisplayManager (type 0)` is in the log --
+	 * and then neither it nor the parent reported anything, not even the
+	 * parent's own "the child died" line. A parent blocked in `waitpid`
+	 * for the fifteen seconds that open takes is just as killable as one
+	 * blocked in the open itself, and launchd ends the whole process group
+	 * together.
+	 *
+	 * So the parent does not wait. It says that the asking is in flight,
+	 * returns, finishes the Metal probe and exits cleanly, which is what
+	 * launchd wants from `watchdogd`; the child is reparented and carries
+	 * on, and its own `say_on` calls reach the log on their own account.
+	 * The cost is giving up the parent's report of how the child ended --
+	 * which is worth nothing if asking for it is what kills them both.
+	 */
+	say_on("IOResources", 0xd3);
 }
 
 static void
