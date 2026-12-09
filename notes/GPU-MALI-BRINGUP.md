@@ -11287,3 +11287,60 @@ objects share a table -- is a lookup once that works, and it is the single
 tooling gap behind most of the wrong turns in this stretch. The generator reads
 only the diversity bits precisely because the targets were unreadable, and that
 has been the limiting factor for several boots now.
+
+## The chained fixups decode, and every patched slot now has a name
+
+`scripts/vtable-slots.py` reads this collection's vtables properly. The entries
+are not pointers at all -- they are `dyld_chained_ptr_arm64e_auth_rebase`
+words:
+
+    bits  0-31   target, as an offset from the image base (0xfffffff007004000)
+    bits 32-47   the PAC diversity constant
+    bit     48   addrDiv
+    bits 49-50   the key
+    bits 51-61   the offset to the next fixup
+    bit     62   bind
+    bit     63   auth
+
+So the target is `base + (raw & 0xffffffff)`, and the diversity that
+`emit-class-addresses.py` has always read for re-signing is bits 32-47 of the
+same word. Verified against ground truth: slots 0, 1 and 2 of any OSObject
+subclass come out as its D1 destructor, its D0 destructor and
+`OSObject::release`.
+
+**One trap built into the tool on the first try, and worth keeping fixed.** It
+printed offsets from the vtable *symbol*, while every call site measures from
+the **vptr**, which points at `vtable + 0x10`. That is a two-slot shift, and it
+briefly looked as though every patch in this driver was two slots wrong. It
+prints `vptr+0x...` now, which is directly comparable with a `ldr x9, [x16,
+#0x888]`.
+
+With that right, every slot this driver patches checks out -- and the
+diversity constants match the ones read out of the call sites independently,
+which is a strong cross-check that both readings are correct:
+
+    connection  slot  40  vptr+0x140  div 0x243a  pure  -- capabilities
+    connection  slot  49  vptr+0x188  div 0xaff6  pure  -- getMonitorName
+    connection  slot  50  vptr+0x190  div 0xffd7  pure  -- max pipe count
+    connection  slot  51  vptr+0x198  div 0x59be  pure  -- current pipe count
+    connection  slot  56  vptr+0x1c0  div 0x7e4e  pure  -- the compared name
+    shim        slot 273  vptr+0x888  div 0x9857  UnifiedPipeline2::get_dcp_rolename(char*, unsigned)
+    shim        slot 517  vptr+0x1028 div 0x01d2  IOMobileFramebufferShim::isPlugged()
+    manager     slot 279  vptr+0x8b8  div 0x7f04  AppleDisplayManager::display_capabilities_get
+
+Two of those were only ever inferred and are now named. The shim's pairing gate
+is **`isPlugged()`** -- so `is_disp_matched_to_shim` skips any shim that says it
+is not plugged in, and answering 1 was exactly right. The 8-byte buffer is
+**`UnifiedPipeline2::get_dcp_rolename`** -- a DCP *role name*, which is why
+`Pipe Role: disp0` appeared in Apple's dump the moment we filled it.
+
+**And one patch was useless.** The manager's slot 56 is
+`IORegistryEntry::_RESERVEDIORegistryEntry11` -- a reserved placeholder nothing
+calls. This driver patched it for two boots on the theory that
+`disp_matches_shim` asked the *manager* for a name. It is removed. The
+connection's slot 56 is the real one, and that patch stays.
+
+So the slot arithmetic was never the problem, and the remaining puzzle --
+selector 14 reaching `display_capabilities_get` without entering our trampoline
+on the very slot that function occupies -- still points at a second
+`AppleDisplayManager` instance, which is now the only explanation left standing.

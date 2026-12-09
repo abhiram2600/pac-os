@@ -966,14 +966,29 @@ stallion_display_sample (void)
 												&mine[2 + slot], blend));
 								}
 
-								mine[2 + 0x1c0 / 8] = (uint64_t)
-									ptrauth_sign_unauthenticated (
-										ptrauth_strip (
-											(const void *)&stallion_manager_name,
-											ptrauth_key_asia),
-										ptrauth_key_asia,
-										ptrauth_blend_discriminator (
-											&mine[2 + 0x1c0 / 8], 0x7e4e));
+								/*
+								 * The manager's `+0x1c0` is NOT patched,
+								 * and the reason is now readable rather
+								 * than guessed.
+								 *
+								 * `scripts/vtable-slots.py` decodes this
+								 * collection's chained fixups, so a slot
+								 * names its method. The manager's slot 56
+								 * is
+								 * `IORegistryEntry::_RESERVEDIORegistryEntry11`
+								 * -- a reserved placeholder that nothing
+								 * calls. Patching it, which this driver
+								 * did for two boots on the theory that
+								 * `disp_matches_shim` asked the manager
+								 * for a name, was writing into a slot no
+								 * caller ever reads. Harmless, and
+								 * perfectly useless.
+								 *
+								 * The name really is asked of the
+								 * *connection*, whose slot 56 is a pure
+								 * virtual with diversity `0x7e4e` --
+								 * matching the call site exactly.
+								 */
 
 								*(const void **)made =
 									ptrauth_sign_unauthenticated (
