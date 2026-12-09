@@ -10613,3 +10613,45 @@ that could answer at all. So the measurement and the state were never aligned
 The next boot therefore wants both: the gate on WindowServer **and** the
 manager built, so that what WindowServer asks for can be read directly instead
 of inferred from Apple's own stray trace lines.
+
+## Apple named the missing piece: getMonitorName
+
+Calling the right function reached the pairing on the first try, and the log is
+the most informative one this project has produced:
+
+    AED: get_displays_and_mapping_set starting
+    AED: match_display_to_shim starting
+    pure: slot 41 was asked for
+    pure: slot 51 was asked for
+    pure: slot 50 was asked for
+    pure: slot 49 was asked for
+    Warning: getMonitorName() returned NULL for display index 0.
+    stallion: panic: Kernel data abort ... x0: 0
+
+Four things at once:
+
+- **`get_displays_and_mapping_set` was the right function.** `AED:
+  match_display_to_shim starting` appears, where `get_disp_mapping` never
+  produced it.
+- **The pairing asks our connection real questions** -- slots 41, 51, 50, 49 --
+  and the stub answered zero to each, which is our own instrumentation
+  reporting exactly what Apple wanted.
+- **Apple then named the missing thing in plain English.**
+  `getMonitorName()` returned NULL, and the caller warns and carries on to
+  dereference it.
+- **The call site identifies the slot exactly:**
+  `ldr x9, [x16, #0x188] ; movk x17, #0xaff6 ; blraa`, so `getMonitorName` is
+  the connection's `+0x188`, which is **slot 49** -- one of the very slots the
+  stub reported.
+
+So `+0x888` was never the name slot. That guess came from reading
+`disp_matches_shim` in isolation -- a function further down the same path that
+has never once been reached. Two boots were spent building a 300-slot table to
+reach an offset nothing asks for. The table itself was still worth building:
+the pure-slot stubbing it forced is what made slots 41/49/50/51 answer
+survivably rather than branch into heap garbage, and it is why Apple's warning
+printed at all instead of the board dying silently earlier.
+
+Slot 49 now answers a name, with `0xaff6` taken from the call site's own
+`movk`. The `+0x888` entry is left in place: harmless, and the pairing may yet
+reach it once the name stops being null.

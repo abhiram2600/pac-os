@@ -1075,6 +1075,49 @@ stallion_display_sample (void)
 								 * `disp_matches_shim` -- so this is read
 								 * off the instruction rather than guessed.
 								 */
+								/*
+								 * `getMonitorName`, which is the one the
+								 * pairing actually wants.
+								 *
+								 * Apple named it itself. With the pairing
+								 * finally reached, the log reads:
+								 *
+								 *   AED: match_display_to_shim starting
+								 *   pure: slot 41 was asked for
+								 *   pure: slot 51 / 50 / 49 was asked for
+								 *   Warning: getMonitorName() returned
+								 *       NULL for display index 0.
+								 *   panic: Kernel data abort ... x0: 0
+								 *
+								 * and the call site is
+								 * `ldr x9, [x16, #0x188] ; movk x17,
+								 * #0xaff6 ; blraa` -- so `getMonitorName`
+								 * is the connection's slot at `+0x188`,
+								 * which is slot 49, which is exactly one
+								 * of the pure slots our stub reported
+								 * being asked for. It returns a pointer,
+								 * the caller warns when it is null, and
+								 * then something dereferences the null
+								 * and takes the board down.
+								 *
+								 * So `+0x888` was never the name slot.
+								 * That guess came from reading
+								 * `disp_matches_shim` in isolation, which
+								 * is further down the same path and never
+								 * reached. The entry there is left in
+								 * place -- it is harmless and may yet be
+								 * wanted -- but this is the one that
+								 * matters.
+								 */
+								wide[2 + 0x188 / 8] = (uint64_t)
+									ptrauth_sign_unauthenticated (
+										ptrauth_strip (
+											(const void *)&stallion_manager_name,
+											ptrauth_key_asia),
+										ptrauth_key_asia,
+										ptrauth_blend_discriminator (
+											&wide[2 + 0x188 / 8], 0xaff6));
+
 								wide[2 + kNameSlot] = (uint64_t)
 									ptrauth_sign_unauthenticated (
 										ptrauth_strip (
