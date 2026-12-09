@@ -9822,3 +9822,45 @@ environment that forces logging to stderr -- and the system volume is sealed,
 so that is work for the seeding machinery (`scripts/seed-*.py`, which already
 adds files to the data volume for other reasons) rather than an edit to a
 plist.
+
+## Asking userspace what it can see, through the only channel it has
+
+Everything known about the display was measured from inside the kernel: the
+framebuffer is in the registry, casts to `IOMobileFramebuffer`, and the display
+manager has counted a shim. **None of that says whether an ordinary userspace
+process can see or open it.** Sandboxing and entitlements are a separate gate,
+and WindowServer never attempting a framebuffer open is equally consistent with
+"it knows it would be refused" and "it never looks".
+
+The shim can answer that, and it is already in the boot: this board runs our
+own `watchdogd`. Its stderr is no use -- the line it prints at the top of
+`main` has never appeared in a single boot log, which is worth knowing in
+itself -- but `say()` already reports findings by *opening a service with the
+finding as the connect type*, and patch 0036 now logs every open as
+`open: <who> opens <class> (type N)`. The channel that used to carry one of
+three values now carries a service name and an arbitrary number.
+
+So `ask_what_userspace_sees()` reports, all on `IOResources` so the number
+arrives even when the thing being asked about does not:
+
+    0x60 + n   n framebuffers visible to this process (n capped at 9)
+    0x6a       IOServiceGetMatchingServices failed for them outright
+    0x70       a framebuffer opened
+    0x71       a framebuffer was found and refused the open
+    0x80 + n   n AppleDisplayManagers visible
+
+`watchmatch` moves from `WindowServer` to `all` for this, since WindowServer's
+kernel side is exhausted and what is wanted now is the shim's own opens. Every
+tracer is capped, so the volume is bounded.
+
+The rebuild of a shim is its own procedure and the notes already warn about it,
+so, for the record: compile, `codesign -s - --force`, `make-addon.py --from`
+the existing addon replacing `libexecshim/watchdogd`, then
+`trust-append-module.py` with the new cdhash (`af4d8b38...`, 6 modules to 7),
+and check `gpu_addon_sha256` and `trust_cache_sha256` in `payload.json` rather
+than `payload_sha256`. Both matched what was built before the flash.
+
+This is the last measurement available at the IOKit boundary. If userspace can
+see and open the framebuffer, then WindowServer not trying is a decision made
+above IOKit. If it cannot, that is the first hard evidence of a permission
+gate, and a different kind of problem with a different kind of fix.
