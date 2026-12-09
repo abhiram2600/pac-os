@@ -55,7 +55,31 @@
  * wants one, and the earlier attempt reached for `allocClassWithName` instead
  * -- which runs the class's real constructor and killed three boots.
  */
+/*
+ * The constructor a stand-in runs, when the class's own cannot be run.
+ *
+ * `IOService::IOService(OSMetaClass const*)`, unslid. The shim's own
+ * `(this, metaclass)` constructor is not the trivial bookkeeping one this
+ * driver assumed every class had: it constructs the class's embedded members,
+ * one of which is an `IOMFB::UPPipeAP_H17GSCD`, whose construction calls
+ * `pipe_is_dispext()` and then
+ * `UnifiedPipeline2::read_edt_string(char const*, char*, unsigned int*)` --
+ * and that faults on this board, which has no embedded device tree for it to
+ * read. Three boots died there with `allocClassWithName` and three more with
+ * `build`, at the same `pc 0xfffffff00980dc4c` every time, which is what
+ * finally identified it.
+ *
+ * Running `IOService`'s constructor instead does everything the bookkeeping
+ * needs -- the retain count, and `OSMetaClass::instanceConstructed` so libkern
+ * counts the instance and `addInstance` does not fault during matching -- and
+ * touches none of the class's own members, which stay zero. For a stand-in
+ * that is exactly right.
+ */
+#define kIOServiceConstructor 0xfffffff007ab8664ULL
+
 IOService *build (const struct StallionClass &which, uint64_t **table);
+IOService *build_using (const struct StallionClass &which, uint64_t constructor,
+                        uint64_t **table);
 #include "StallionMetaClasses.h"
 
 extern "C" {
@@ -923,7 +947,9 @@ stallion_display_sample (void)
 						 * field has to be written by hand.
 						 */
 						uint64_t *shim_table = nullptr;
-						IOService *shim = build (kIOMobileFramebufferShim, &shim_table);
+						IOService *shim = build_using (kIOMobileFramebufferShim,
+						                               kIOServiceConstructor,
+						                               &shim_table);
 						OSObject *shimRaw = shim;
 
 						if (shimRaw == nullptr) {
@@ -2603,8 +2629,10 @@ prepare_at (uint64_t where, const char *name, uint64_t superClass, uint64_t meta
 	}
 }
 
+
 IOService *
-build (const struct StallionClass &which, uint64_t **table)
+build_using (const struct StallionClass &which, uint64_t constructor,
+             uint64_t **table)
 {
 	const uintptr_t slide = (uintptr_t)vm_kernel_slide;
 	const uint64_t *family = (const uint64_t *)(which.vtable + slide);
@@ -2710,7 +2738,7 @@ build (const struct StallionClass &which, uint64_t **table)
 
 	typedef void (*Construct) (void *, const void *);
 	Construct construct = (Construct)ptrauth_sign_unauthenticated (
-		(const void *)(which.constructor + slide), ptrauth_key_asia, 0);
+		(const void *)(constructor + slide), ptrauth_key_asia, 0);
 	construct (object, (const void *)(which.metaclass + slide));
 
 	*(const void **)object = ptrauth_sign_unauthenticated (
@@ -2719,6 +2747,12 @@ build (const struct StallionClass &which, uint64_t **table)
 
 	*table = ours;
 	return (IOService *)object;
+}
+
+IOService *
+build (const struct StallionClass &which, uint64_t **table)
+{
+	return build_using (which, which.constructor, table);
 }
 
 /*

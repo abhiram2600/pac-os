@@ -8886,3 +8886,43 @@ If the shim registers, the display manager's own notification does the rest --
 it increments the `IOMFB drivers` count at `+0x430` and stores the pointer at
 `+0xb0` itself, so neither field has to be written by hand and its bookkeeping
 stays consistent. `fbshim=1` is in `board.toml` for this boot.
+
+## The shim's constructor builds an IOMFB pipe that reads a device tree we do not have
+
+Building it panicked, three times in a row -- the board looped -- at the same
+address every previous attempt died at, which is what finally identified it:
+
+    stallion: panic: Kernel data abort. at pc 0xfffffff00980dc4c,
+              lr ...9808a2c
+
+Symbolized against this kernel:
+
+    0xfffffff00980dc4c  UnifiedPipeline2::read_edt_string(char const*, char*, unsigned int*) + 0x40
+    0xfffffff009808a2c  IOMFB::UPPipeAP_H17GSCD::pipe_is_dispext() + 0xd4
+
+So the earlier note was wrong in an important way, and the correction is the
+whole lesson: **`IOMobileFramebufferShim`'s `(this, metaclass)` constructor is
+not the trivial bookkeeping constructor this driver assumed every class had.**
+It constructs the class's embedded members, one of which is an
+`IOMFB::UPPipeAP_H17GSCD`, whose construction calls `pipe_is_dispext()` and
+then `read_edt_string()` -- which faults on a board with no embedded device
+tree to read. `allocClassWithName` and `build` die in exactly the same place
+for exactly the same reason, so "allocate versus build" was never the
+distinction that mattered.
+
+The fix is to run a *different* constructor.
+`IOService::IOService(OSMetaClass const*)` at `0xfffffff007ab8664` does
+everything the bookkeeping actually needs -- the retain count, and
+`OSMetaClass::instanceConstructed` so libkern counts the instance and
+`addInstance` does not fault during a matching pass -- and touches none of the
+class's own members, which stay zero. For a stand-in that is exactly right:
+the vtable is the shim's, so Apple's code calls the shim's methods, while the
+members it would have initialised are simply absent.
+
+`build` is now `build_using (which, constructor, table)` with `build` passing
+`which.constructor`, so every existing caller is unchanged and the shim passes
+`kIOServiceConstructor` instead.
+
+Worth keeping as a rule: **a class's `(this, metaclass)` constructor is only
+safe to run if the class has no members that touch hardware or firmware.** For
+anything in the IOMFB family, assume it does.
