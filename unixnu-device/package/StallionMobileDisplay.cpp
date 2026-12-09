@@ -3819,6 +3819,70 @@ stallion_mapping_thread (void *where, wait_result_t why)
 		}
 	}
 
+	/*
+	 * Two things the last boot's one line did not settle.
+	 *
+	 * That line was decisive as far as it went: our shim is the object the
+	 * manager holds (`0xfffffff55fbe0000` both sides), and slot 517 of its
+	 * table *is* our gate (`0xfffffff00c25bd88` both sides). So the
+	 * pairing stops somewhere in the six instructions
+	 * `is_disp_matched_to_shim` spends between taking the manager's lock
+	 * and calling that slot -- and there are only two candidates left.
+	 *
+	 * Is the lock free? `IOLockTryLock` answers without the risk of
+	 * joining whatever is holding it, which `IOLockLock` would.
+	 *
+	 * Does the call work? Apple reaches the gate by loading the object's
+	 * vptr, authenticating it against the object with blend `0xcda1`, and
+	 * branching through `vptr+0x1028` with blend `0x1d2`. Doing exactly
+	 * that ourselves either logs `the shim's pairing gate was asked` --
+	 * in which case the call is fine and the fault is the lock -- or
+	 * fails here, where it is visible, rather than inside Apple's code
+	 * where it is not.
+	 */
+	if (manager != nullptr && gShimObject != nullptr) {
+		IOLock *const held =
+			*(IOLock **)((uint8_t *)manager + 0x440);
+		char line[200];
+
+		if (held != nullptr) {
+			const bool got = IOLockTryLock (held) != 0;
+
+			snprintf (line, sizeof (line),
+			          "panel: the manager's lock at +0x440 is %p and it "
+			          "was %s", held, got ? "free" : "HELD BY SOMEONE ELSE");
+			stallion_log_text (line);
+			if (got) {
+				IOLockUnlock (held);
+			}
+		} else {
+			stallion_log_text ("panel: the manager has no lock at +0x440");
+		}
+
+		stallion_log_text ("panel: calling the shim's gate the way Apple "
+		                   "does");
+
+		/*
+		 * Reached by stripping rather than authenticating, deliberately.
+		 * A wrong signature would not hang, it would fault -- and a
+		 * fault inside Apple's code would have panicked this boot
+		 * instead of stalling it. So authentication is not the
+		 * suspect, and there is no reason to risk a panic to prove it.
+		 */
+		typedef uint32_t (*Asked) (void *);
+		void *const where = gShimObject;
+		const uint64_t *const vptr = (const uint64_t *)
+			ptrauth_strip (*(void **)where, ptrauth_key_asda);
+		Asked asked = (Asked)ptrauth_sign_unauthenticated (
+			ptrauth_strip ((const void *)vptr[0x1028 / 8],
+			               ptrauth_key_asia),
+			ptrauth_key_asia, 0);
+
+		snprintf (line, sizeof (line),
+		          "panel: the gate answered %u", asked (where));
+		stallion_log_text (line);
+	}
+
 	stallion_ask_mapping ("eight seconds after the shim");
 
 	/*

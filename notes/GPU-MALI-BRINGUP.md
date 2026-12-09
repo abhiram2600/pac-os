@@ -11546,3 +11546,33 @@ So this boot prints all three pointers side by side -- our shim, the
 manager's, the table it reaches through that pointer, what the word at
 `vptr+0x1028` strips to, and what our gate strips to. One line, and the
 ambiguity is gone either way.
+
+### The shim is ours and the slot is ours
+
+One line, and both halves of the last question are answered:
+
+    panel: our shim is 0xfffffff55fbe0000, the manager holds
+    0xfffffff55fbe0000, its table is 0xfffffff9e3909010, slot 517 strips to
+    0xfffffff00c25bd88 and our gate is 0xfffffff00c25bd88
+
+The object the manager holds is the object we built, and slot 517 of the table
+it reaches through that object *is* `stallion_shim_gate`. So the round-looking
+`0xfffffff...0000` was a red herring -- that is simply where a 35 KiB `kalloc`
+lands -- and every theory about a second shim or a short table copy is dead.
+
+Which leaves six instructions. `is_disp_matched_to_shim` takes the manager's
+lock, loads the shim pointer, unlocks, authenticates the vptr and branches
+through `vptr+0x1028`. Two candidates:
+
+- **The lock is held by someone else.** `IOLockTryLock` says so without the
+  risk of joining whoever holds it.
+- **The call itself does not work.** Reached by stripping rather than
+  authenticating, on purpose: a wrong signature would *fault*, and a fault
+  inside Apple's code would have panicked the boot rather than stalling one
+  thread. So authentication is not the suspect and there is no reason to risk
+  a panic to prove it.
+
+If the gate logs from our own call and the lock reports free, then the stall
+is not in those six instructions at all and `match_display_to_shim` is
+stopping before it ever calls down -- which would put the array it walks, and
+the `getCount` at `vptr+0x150`, back in the frame.
