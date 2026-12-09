@@ -1002,16 +1002,22 @@ answers. `display_capabilities_get` does almost nothing itself: it checks the
 reply is four bytes, loads the manager from `[client + 0xd8]`, and tail-calls
 the manager's slot `+0x8b8` (slot 279, discriminator `0x7f04`).
 
-**In flight: slot 279 is a trampoline** -- keep the original authenticated,
-call it, log its return and the four bytes written, return it unchanged.
-One-shot; an observation, not a behaviour change. If the original is missing it
-answers `kIOReturnNotReady` rather than faking success, which would be
-indistinguishable from what is being measured.
+**APPLE'S ANSWER IS SUCCESS.** The trampoline printed
+`Apple answered WindowServer 0, reply 00000001` -- **`0` is success, reply
+`1`** -- the first positive answer anything in this stack has produced.
 
-This is a different instrument: the five gaps so far came from Apple's
-complaints about *our* answers; this reads Apple's answer to *WindowServer's*
-question -- the only thing left that explains a compositor asking once and
-giving up.
+**But the one-shot caught the wrong caller.** That line is at 1353 and
+WindowServer's `call: ... selector 14` is at 1410, so slot 279 is asked more
+than once and something else asks first. The label was wrong too: it said
+"WindowServer" because that was the assumption, not because anything checked --
+**a label that asserts the thing being measured is worse than no label.**
+
+**In flight:** log the first **six** calls, each with `proc_selfname` so the
+caller names itself. Either outcome is informative:
+- WindowServer also answered `0`/`1` -> it is being told there *is* a display
+  and doing nothing, so the problem is not in the display manager;
+- answered differently from the earlier caller -> the two callers are treated
+  differently, and that difference is the thing to chase.
 
 (Fifth build lost to definition order: `Capabilities`/`gRealCapabilities` used
 far above their definitions; both forward-declared now. The compile-record
