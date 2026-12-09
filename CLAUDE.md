@@ -462,20 +462,33 @@ the record is trustworthy. So the old suspicion in these notes -- "a compositor
 that cannot stay up is the remaining explanation" -- is settled and **wrong**.
 It is alive and idle, and launches are no longer worth looking at.
 
-**In flight: patch 0040, the last uninstrumented route -- registry walking.**
-`IORegistryEntryGetChildIterator` and `IORegistryEntryCreateCFProperty` are
-neither a match, nor an open, nor a selector, so a process that finds or
-inspects its display by walking the tree appears in none of the four tracers.
-Two hooks print
+**THE IOKIT BOUNDARY IS EXHAUSTED.** Patch 0040 (registry walking + property
+reads, the last blind route) printed nothing; tracer verified in the booted
+kernel first. WindowServer's complete kernel conversation across a full boot:
 
-    poke: <who> walks the children in plane <plane> on <class> named <name>
-    poke: <who> reads property <name> on <class> named <name>
+    match IOHIDSystem / open IOHIDSystem / call selector 0 on IOHIDUserClient
+    match AppleDisplayManager / open AppleDisplayManager
+    no notification port, no interest, no registry walk, no property read
 
-If it prints a walk, it names what WindowServer inspects and what it expects to
-find -- the first thing in a while that could identify a missing *property*
-rather than a missing service. If it prints nothing, WindowServer touches the
-kernel five times a boot and the IOKit boundary is genuinely exhausted rather
-than assumed.
+**Five calls, then silence for three minutes.** Spawns once, stays up, waits.
+Closed not by assumption but by hooking each of the five routes in turn.
+
+**What that does NOT say:** the driver is not proven correct. The shim is a
+stand-in with zeroed members, the connection source answers with one fabricated
+connection, and the DPTX name matches four nubs when it should match one. It
+says only that **WindowServer never gets far enough to care** -- those things
+matter the moment it does.
+
+**Two candidate instruments, neither cheap:**
+1. *WindowServer's own diagnostics.* Its `os_log` goes to `logd` over mach and
+   never touches the kernel log, which is why none of it appears in any
+   capture. Getting it means stderr logging on its launchd job -- and the
+   system volume is sealed, so via the seeding machinery
+   (`scripts/seed-*.py`), not an edit.
+2. *Its thread states, from the kernel.* For the known pid, walk the task's
+   threads and print what each waits on -- names a mach port or continuation,
+   needs no userspace cooperation, but reaches into XNU internals from the
+   driver.
 
 A compositor waiting on a daemon that cannot launch explains every measurement
 so far without anything in the kernel being wrong. If nothing relevant is
