@@ -746,8 +746,35 @@ the question asked. So the wide table, the stubbed pure slots, the connection's
 name function and the manager's name slot were all built and "verified" against
 a call that could never exercise them.
 
-**In flight:** the mapping is asked **twice**, labelled "before the shim" (a
-control) and "after the shim" (the only state where pairing can work).
+The mapping is asked **twice**, labelled "before the shim" and "after the
+shim" -- and **both answered identically** (`displays 1, paired 0`), so the
+ordering fix was right but not the cause.
+
+**CORRECTION: `get_disp_mapping` does not pair anything -- wrong function.**
+`match_display_to_shim` prints `AED: %s starting` on entry and that line
+appears **nowhere** in a boot where `get_disp_mapping` ran twice (the facility
+works: `AED: display_capabilities_get starting` is in the same log). The two
+were conflated. `get_disp_mapping` collects connections (reads `+0x4d8`, calls
+slot 272, answers `displays 1`); the pairing is one level up in
+**`get_displays_and_mapping_set(OSArray**, OSArray**, int*,
+ADMDisplayMappingSet*)`** at `0xfffffff00912295c`, which calls
+`match_display_to_shim` -> `is_disp_matched_to_shim` -> `disp_matches_shim`.
+**In flight:** the call now goes there, with a zeroed 1 KB mapping-set struct
+(its sibling selector takes 611 bytes in).
+
+**CORRECTION, and it undermines an earlier conclusion: WindowServer DOES call
+the manager.** `AED: display_capabilities_get starting` is a *user-client*
+entry point reached via `externalMethod`, and nothing in this driver calls it --
+the only process holding a connection is WindowServer. So "WindowServer asks
+the manager for nothing" is wrong; it asks for at least
+`display_capabilities_get`. The selector tracer missed it because the gate was
+left on `watchdogd`, and the boots where the gate *was* on WindowServer predate
+the driver building a manager that could answer. **The measurement and the
+state were never aligned** -- the same failure as the ordering bug, one layer
+up.
+
+**Next boot wants BOTH: gate on WindowServer and the manager built**, so what
+it asks for is read directly rather than inferred from stray Apple traces.
 
 **RULE (fourth artefact of this kind): when a test depends on two things being
 true at once, log both and put the test after the later one.** All four have
