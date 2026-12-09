@@ -852,14 +852,46 @@ ask_the_log_about_windowserver(void)
 	 * is still standing in `-[CAWindowServer _init]`. A stack answers it
 	 * outright, and its log says how far startup got this time.
 	 */
+	/*
+	 * It moved twice more, and is now in MobileGestalt.
+	 *
+	 * Answering the colour remap call let the `AppleDisplay` constructor
+	 * run on another 196 bytes, and the stack now ends:
+	 *
+	 *   CA::WindowServer::AppleDisplay::AppleDisplay(...) + 2808
+	 *     MGGetFloat32Answer (libMobileGestalt) + 48
+	 *       ??? libMobileGestalt + 0x23d98
+	 *         ??? libMobileGestalt + 0x239e4
+	 *           ??? libMobileGestalt + 0x3ed40
+	 *
+	 * All 693 samples in the same leaf, and -- unlike every stall before
+	 * this -- there is **no syscall frame at the bottom**. It is not
+	 * waiting on the kernel or on XPC; it is spinning or deadlocked inside
+	 * libMobileGestalt itself, with no symbols to say where.
+	 *
+	 * So the question is which key it was asked for. MobileGestalt is
+	 * loud about questions it cannot answer, and the display constructor
+	 * asking for a `Float32` narrows it a long way. Its own messages will
+	 * name it, from whichever process emits them.
+	 *
+	 * The WindowServer tail is cut to twelve lines: the last capture's
+	 * thirty pushed earlier lines out of a pstore that is nearly full,
+	 * and the useful part is only ever the end.
+	 */
 	(void)write(2, "ws-log: has WindowServer moved\n", 31);
 	(void)system("/usr/bin/sample WindowServer 1 -file /dev/stdout 2>&1 | "
 	             "/usr/bin/head -45");
 
-	(void)write(2, "ws-log: what WindowServer has been saying now\n", 46);
+	(void)write(2, "ws-log: what WindowServer said last\n", 36);
 	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
 	             "--predicate 'process == \"WindowServer\"' 2>&1 | "
-	             "/usr/bin/tail -30");
+	             "/usr/bin/tail -12");
+
+	(void)write(2, "ws-log: what anyone said about MobileGestalt\n", 45);
+	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
+	             "--predicate 'eventMessage CONTAINS \"Gestalt\" OR "
+	             "subsystem == \"com.apple.mobilegestalt\"' 2>&1 | "
+	             "/usr/bin/tail -20");
 	_exit(0);
 }
 

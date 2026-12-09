@@ -12414,3 +12414,34 @@ DCP -- exactly like `is_j575d` did.
 Slot 313 now answers for itself: write a zero mode (identity, the honest
 answer for a panel nothing is remapping) and return success, with a one-shot
 log line so there is no doubt who was asked.
+
+### The colour remap answer landed, and the next wall is MobileGestalt
+
+The stack moved again. `AppleDisplay::AppleDisplay` ran on another 196 bytes
+-- `+2612` to `+2808` -- so slot 313 answered and the constructor carried on:
+
+    693 CA::WindowServer::AppleDisplay::AppleDisplay(...) + 2808
+      693 MGGetFloat32Answer  (in libMobileGestalt.dylib) + 48
+        693 ???  (libMobileGestalt + 0x23d98)
+          693 ???  (libMobileGestalt + 0x239e4)
+            693 ???  (libMobileGestalt + 0x3ed40)
+
+All 693 samples in the same leaf, and -- unlike every stall in this
+investigation so far -- **there is no syscall frame at the bottom**. The
+timesync stall ended in `mach_msg2_trap`; the colour remap stall ended in
+`mach_msg2_trap`. This one ends inside `libMobileGestalt` itself. It is not
+waiting on the kernel and not waiting on XPC: it is spinning or deadlocked in
+that library, with no symbols to say where.
+
+That is a different kind of problem and worth not confusing with the previous
+two. Both of those were "something we own answers a question"; this one is a
+userspace library failing on its own.
+
+The useful question is which key it was asked for. MobileGestalt is loud about
+questions it cannot answer, and a display constructor asking for a `Float32`
+narrows the field a long way. So the next boot keeps the stack, cuts the
+WindowServer tail to twelve lines -- the last capture's thirty pushed earlier
+lines out of a nearly-full pstore -- and adds everything anyone said about
+Gestalt.
+
+`swaps begun 1 ... done 1` throughout, still our own probe's swap.
