@@ -9697,3 +9697,41 @@ nothing.
 Worth adding to the rules in this file: **a tracer that can only move forwards
 will silently drop whatever was not ready when it passed.** Prefer "remember
 what has been reported" to "remember how far I got".
+
+## WindowServer spawns once and stays, and the last blind route is registry walking
+
+With one bit per pid the record is trustworthy, and it says:
+
+    fresh: ... runningboardd(111) WindowServer(112) diskarbitrationd(113) ...
+
+**`WindowServer(112)`, exactly once in the whole boot.** It is not being
+restarted -- it spawns, comes up, and stays. So the long-standing suspicion in
+this file that "a compositor that cannot stay up is the remaining explanation
+for a panel that is never painted" is now settled and wrong: it stays up
+perfectly well. It is alive and idle.
+
+That removes the last reason to look at launches at all. Taken with the four
+IOKit tracers, WindowServer: spawns once, opens two user clients, calls one
+selector, registers nothing, and waits.
+
+**The last uninstrumented route is the plainest one**, and it was easy to
+overlook precisely because it is not an API with "service" or "notification" in
+its name: walking the registry directly. `IORegistryEntryGetChildIterator` and
+`IORegistryEntryCreateCFProperty` are neither a match, nor an open, nor a
+selector -- a process that finds or inspects its display by walking the tree
+and reading properties appears in **none** of the four.
+
+Patch `0040-say-what-a-process-walks-and-reads` adds two hooks:
+
+    poke: <who> walks the children in plane <plane> on <class> named <name>
+    poke: <who> reads property <name> on <class> named <name>
+
+Both print the class and name of the node, so a traversal shows up as a path
+through the tree rather than a list of unrelated calls. Capped at 300.
+
+If this prints a walk, it tells us what WindowServer is looking at and what it
+expects to find on it -- which is the first thing in a while that could name a
+missing property rather than a missing service. If it prints nothing, then
+WindowServer touches the kernel five times in a boot and the search moves
+entirely into userspace, with the IOKit boundary genuinely exhausted rather
+than merely assumed.

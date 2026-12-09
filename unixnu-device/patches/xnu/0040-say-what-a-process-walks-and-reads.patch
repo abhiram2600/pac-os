@@ -1,0 +1,90 @@
+Say which registry nodes a process walks, and which properties it reads.
+
+The four tracers so far say WindowServer asks the kernel for almost nothing:
+two matching dictionaries all boot, two user clients, one selector (0 on
+IOHIDUserClient), no notification port, no interest. The watchdog's per-pid
+record shows it spawns exactly once and stays up, so it is alive and idle
+rather than crashing and being restarted.
+
+The one route left uninstrumented is the plainest one. Walking the registry
+directly -- `IORegistryEntryGetChildIterator` -- and reading properties off
+nodes -- `IORegistryEntryCreateCFProperty` -- is neither a match, nor an open,
+nor a selector, so a process that finds or inspects its display that way
+appears in none of the other four.
+
+Two hooks: the child iterator, with the plane it walks, and the property read,
+with the property name. Both print the class and name of the node, so a walk
+shows up as a path through the tree.
+
+Gated on the same `watchmatch=<name>` argument as the rest, capped at 300
+lines. `char wanted[32]` rather than MAXCOMLEN, which is not declared in this
+file.
+
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -3680,6 +3680,46 @@
+ }
+ 
+ /* Routine io_registry_entry_get_property */
++/*
++ * Which registry nodes a process walks, and which properties it reads.
++ *
++ * The four notification/open/selector tracers between them say WindowServer
++ * asks the kernel for almost nothing: two matching dictionaries, two user
++ * clients, one selector, no notification port, no interest. It spawns exactly
++ * once (pid 112, by the watchdog's per-pid record) and stays up, so it is
++ * alive and idle rather than crashing.
++ *
++ * The one route left uninstrumented is the plainest: walking the registry
++ * directly, and reading properties off nodes. `IORegistryEntryGetChildIterator`
++ * and `IORegistryEntryCreateCFProperty` are neither a match nor an open nor a
++ * selector, so a process that finds its display by walking the tree appears in
++ * none of the other tracers.
++ *
++ * Gated on `watchmatch=<name>` like the rest, with its own cap.
++ */
++static void
++stallion_say_poke(IORegistryEntry *entry, const char *what, const char *detail)
++{
++	static unsigned poked = 0;
++	char wanted[32] = {};
++	char who[32] = {};
++
++	if (poked >= 300 || entry == NULL ||
++	    !PE_parse_boot_argn("watchmatch", wanted, sizeof(wanted))) {
++		return;
++	}
++	proc_selfname(who, sizeof(who));
++	if (strncmp(wanted, "all", sizeof(wanted)) != 0 &&
++	    strncmp(wanted, who, sizeof(wanted)) != 0) {
++		return;
++	}
++	poked++;
++	printf("poke: %s %s %s on %s named %s\n", who, what,
++	    detail != NULL ? detail : "-",
++	    entry->getMetaClass()->getClassName(),
++	    entry->getName() != NULL ? entry->getName() : "-");
++}
++
+ kern_return_t
+ is_io_registry_entry_get_property_bytes(
+ 	io_object_t registry_entry,
+@@ -3698,6 +3738,8 @@
+ 	IOReturn            ret = kIOReturnSuccess;
+ 
+ 	CHECK( IORegistryEntry, registry_entry, entry );
++
++	stallion_say_poke(entry, "reads property", property_name);
+ 
+ #if CONFIG_MACF
+ 	if (0 != mac_iokit_check_get_property(kauth_cred_get(), entry, property_name)) {
+@@ -4223,6 +4265,8 @@
+ 	io_object_t *iterator )
+ {
+ 	CHECK( IORegistryEntry, registry_entry, entry );
++
++	stallion_say_poke(entry, "walks the children in plane", plane);
+ 
+ 	*iterator = IOUserIterator::withIterator(entry->getChildIterator(
+ 		    IORegistryEntry::getPlane( plane )));
