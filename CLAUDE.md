@@ -295,6 +295,77 @@ pipeline and reads an embedded device tree this board lacks. (So "the
 constructor is the obstacle" was only half right; `IOService`'s stand-in is
 still the right way to build it.)
 
+**THE DISPLAY WALL IS DOWN.** Clean boot, zero panics, full six minutes:
+
+    panel: the shim has all four of its recursive locks
+    AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
+    AppleDisplayManager newUserClient init. IOMFB drivers 1 Display Wall supported 1
+    panel: at 300 s the registry holds 1 matching IOMobileFramebufferShim
+    who: at 345 s WindowServer is up and loginwindow is up
+
+`IOMFB drivers 1` where every previous boot read 0; **`shim is null` appears
+zero times**; the shim is a real registered IOKit service. What it took, in
+order: the class entry (vtable ends at the first *unsigned* entry, because the
+class multiply inherits), `build_using` with `IOService`'s **`__TEXT_EXEC`**
+constructor `0xfffffff00c0f0664` instead of the class's own (whose
+`UnifiedPipeline2` base reads an EDT this board lacks), `registerService`
+**without** `start` (a publish notification fires on registration; `start` is
+what runs the IOMFB pipeline), and the four recursive locks below.
+
+**NEXT GATE: `service matched shim: 0`.**
+`AppleDisplayManager::disp_matches_shim(IOAVDisplayConnection const*,
+IOMobileFramebufferShim*)` calls a virtual at `+0x1c0` on the manager for a
+string, bails if null or empty, then calls a virtual on the **connection** --
+it compares a name from a *display connection* against the shim's. And
+`IOAVDisplayConnection` reads `0 matching` in every boot, so the test cannot
+succeed. It is buildable by the same method and tiny:
+
+    IOAVDisplayConnection  vtable 0xfffffff008505200  16 bytes  61 slots  blend 0xcda1
+
+`swaps begun 0` still, so nothing is on screen yet.
+
+**The shim IS in the prelinked collection** -- the earlier claim that it must
+arrive from a kext on disk was wrong (a hand search with the wrong mangled
+name length). It lives in `com.apple.iokit.IOMobileGraphicsFamily`, which is
+prelinked and loads:
+
+    vtable 0xfffffff0081c1cc8, metaclass 0xfffffff00cb5f9b0,
+    superClass 0xfffffff0081c1cc0, metaVtable 0xfffffff0081c2d78,
+    35784 bytes, 519 slots, blend 0xcda1
+
+The last three match the addresses the existing `prepare_at` already used.
+
+`emit-class-addresses.py` had refused it ("slot 519 is not signed like the
+others"): the class **multiply inherits**, so its primary vtable ends at 519
+and a *secondary* vtable follows immediately, first word an offset-to-top of
+`-0x90`. **A vtable ends at the first entry that is not a signed pointer**, not
+at the first zero -- the generator now does that, which is correct for every
+class.
+
+**The shim's constructor is the real obstacle, and it is now identified.**
+Building it panicked three times (board looped) at the same address every
+earlier attempt died at:
+
+    pc 0xfffffff00980dc4c = UnifiedPipeline2::read_edt_string(char const*, char*, unsigned int*) + 0x40
+    lr 0xfffffff009808a2c = IOMFB::UPPipeAP_H17GSCD::pipe_is_dispext() + 0xd4
+
+`IOMobileFramebufferShim`'s `(this, metaclass)` constructor is **not** the
+trivial bookkeeping constructor this driver assumed every class had: it
+constructs embedded members, one an `IOMFB::UPPipeAP_H17GSCD`, whose
+construction reads the embedded device tree and faults here. So
+`allocClassWithName` versus `build` was never the distinction -- both die in
+the same place.
+
+**Where it actually faults: `start`, not the constructor.** With the
+`__TEXT_EXEC` copy of `IOService::IOService(OSMetaClass const*)`
+(`0xfffffff00c0f0664`) the object builds cleanly -- `build_using`, `init` and
+`attach` all completed, each has its own failure line and none printed -- and
+the boot still died at `read_edt_string` from `pipe_is_dispext`. The only call
+left was `start`, so `IOMobileFramebufferShim::start` is what runs the IOMFB
+pipeline and reads an embedded device tree this board lacks. (So "the
+constructor is the obstacle" was only half right; `IOService`'s stand-in is
+still the right way to build it.)
+
 **THE DISPLAY MANAGER COUNTED THE SHIM.** Registering without starting worked
 (a publish notification fires on `registerService`, not on `start` -- the
 `dispmgr` and DPTX nubs are also registered and never started):
