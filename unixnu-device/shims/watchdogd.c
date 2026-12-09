@@ -398,6 +398,110 @@ ask_metal_for_a_device(void)
 	}
 }
 
+
+/*
+ * What a compositor would actually do with the framebuffer.
+ *
+ * The kernel side is finally complete: the display manager pairs our display
+ * to our shim (`count 0` where it was `-1` for weeks), the shim answers every
+ * question `shim_service_match` puts to it, and the shim's start gate reports
+ * success so `IOMobileFramebufferUserClient::externalMethod` will proceed past
+ * its first instruction. Nothing has ever exercised the result, because
+ * WindowServer opens the display manager, asks selector 14, and stops.
+ *
+ * So this asks the framebuffer directly. The selector numbers come from
+ * `IOMobileFramebufferUserClient`'s dispatch table at `0xfffffff00861e380`
+ * -- 101 entries of **40** bytes, not 24, which is worth writing down because
+ * a 24-byte stride decodes into plausible-looking nonsense:
+ *
+ *   4   swap_start            nothing in, 1 scalar out
+ *   5   swap_submit           2096 bytes in
+ *   8   get_display_size      nothing in, 2 scalars out
+ *   18  is_main_display       nothing in, 1 scalar out
+ *   52  swap_cancel           1 scalar in
+ *
+ * `swap_submit` wants a 2096-byte `IOMFBSwapRec` whose layout is not known
+ * here, so it is not attempted. `swap_start` is: it is the call that moves
+ * `swaps begun` off the zero it has read in every boot of this project, and
+ * it either returns an id or says why not. Whatever it returns is cancelled
+ * again, so nothing is left half-open.
+ *
+ *   0xe0       no IOMobileFramebuffer in the registry
+ *   0xe1       it would not open
+ *   0xe2       it opened
+ *   0xe3/0xe4  is_main_display answered / refused
+ *   0xe5/0xe6  get_display_size answered / refused
+ *   0xf0       and the size it gave was 1080 x 2424
+ *   0xe7       swap_start answered -- the swap path is alive
+ *   0xe8 + n   swap_start refused, n = the low nibble of the return
+ */
+static void
+ask_the_framebuffer_to_begin_a_swap(void)
+{
+	io_iterator_t found = IO_OBJECT_NULL;
+	CFMutableDictionaryRef wanted = IOServiceMatching("IOMobileFramebuffer");
+
+	if (wanted == NULL ||
+	    IOServiceGetMatchingServices(kIOMainPortDefault, wanted, &found) != KERN_SUCCESS) {
+		say_on("IOResources", 0xe0);
+		return;
+	}
+
+	io_service_t framebuffer = IOIteratorNext(found);
+
+	IOObjectRelease(found);
+	if (framebuffer == IO_OBJECT_NULL) {
+		say_on("IOResources", 0xe0);
+		return;
+	}
+
+	io_connect_t connection = IO_OBJECT_NULL;
+
+	if (IOServiceOpen(framebuffer, mach_task_self(), 0, &connection) != KERN_SUCCESS ||
+	    connection == IO_OBJECT_NULL) {
+		say_on("IOResources", 0xe1);
+		IOObjectRelease(framebuffer);
+		return;
+	}
+	IOObjectRelease(framebuffer);
+	say_on("IOResources", 0xe2);
+
+	uint64_t answer[2] = { 0, 0 };
+	uint32_t answers = 1;
+
+	say_on("IOResources",
+	       IOConnectCallScalarMethod(connection, 18, NULL, 0, answer, &answers)
+	       == KERN_SUCCESS ? 0xe3 : 0xe4);
+
+	answers = 2;
+	if (IOConnectCallScalarMethod(connection, 8, NULL, 0, answer, &answers)
+	    == KERN_SUCCESS) {
+		say_on("IOResources", 0xe5);
+		if (answer[0] == 1080 && answer[1] == 2424) {
+			say_on("IOResources", 0xf0);
+		}
+	} else {
+		say_on("IOResources", 0xe6);
+	}
+
+	answers = 1;
+	answer[0] = 0;
+
+	const kern_return_t begun =
+		IOConnectCallScalarMethod(connection, 4, NULL, 0, answer, &answers);
+
+	if (begun == KERN_SUCCESS) {
+		say_on("IOResources", 0xe7);
+
+		const uint64_t which = answer[0];
+
+		(void)IOConnectCallScalarMethod(connection, 52, &which, 1, NULL, NULL);
+	} else {
+		say_on("IOResources", 0xe8 + (unsigned)(begun & 0x7));
+	}
+	IOServiceClose(connection);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -405,6 +509,7 @@ main(int argc, char **argv)
 	(void)argv;
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
 	ask_what_userspace_sees();
+	ask_the_framebuffer_to_begin_a_swap();
 	ask_in_a_child();
 	ask_metal_for_a_device();
 	return 0;

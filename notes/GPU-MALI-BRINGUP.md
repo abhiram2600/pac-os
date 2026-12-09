@@ -11615,3 +11615,70 @@ Slot 485 (`vptr+0xf28`, div `0x51cb`) now answers zero too, which makes
 `shim_service_match` print its own failure line, clear `+0xa6`, reach the end
 and release the lock. The `said no` cap is raised to eight so the fifth call
 is visible rather than silently off the end of the counter.
+
+## The display is paired
+
+    panel: get_displays_and_mapping_set eight seconds after the shim answered
+    0, displays 1, paired 0, count 0
+
+`count` has read `-1` in every boot of this work. `-1` is what
+`match_display_to_shim` writes into the per-display array *before* it tries to
+match, and `0` is the shim index it writes when a display matches. So with the
+fifth stub in place -- `getPlatformExtDisplayLimits` -- the chain runs end to
+end for the first time: `get_displays_and_mapping_set` →
+`match_display_to_shim` → `is_disp_matched_to_shim` → the gate at `0x1028` →
+`disp_matches_shim`, and **our display is paired to our shim**. The call also
+*returns*, where every previous attempt after a shim existed blocked forever.
+
+(`paired 0` in that line is a different thing and not a failure: it is the
+second `OSArray**` out-parameter, which this path leaves null. The number that
+matters is `count`.)
+
+Five `said no` lines, as predicted: `is_j575d`, `is_dw_supported`,
+`is_external` twice, and `getPlatformExtDisplayLimits`.
+
+### What is left, and it is now entirely about swapping
+
+WindowServer still does exactly what it has always done: two matching
+requests, two opens (`IOHIDSystem`, `AppleDisplayManager`), one selector 14,
+and then nothing. It never asks for an `IOMobileFramebuffer`. Zero
+`interest:` lines, and the hooks cover `internal_io_service_add_notification`
+so every `_bin`/`_ool`/`_64` variant is seen -- WindowServer genuinely
+registers nothing.
+
+So the kernel side being ready is not going to be discovered by waiting for
+WindowServer. The next move is to do the compositor's job from our own
+userspace shim.
+
+### `IOMobileFramebufferUserClient`'s dispatch table
+
+At `0xfffffff00861e380`, **101 entries of 40 bytes each** -- not 24. Worth
+writing down because a 24-byte stride decodes into plausible-looking nonsense
+(`s_rotate_surface`, `s_default_fb_surface`, `s_swap_wait` all land on
+believable-looking rows, five selectors apart, and everything between is
+garbage). The stride was found by scanning the region for signed pointers that
+resolve into the class and taking the spacing: a uniform 40.
+
+The ones that matter:
+
+    4   swap_start               nothing in, 1 scalar out
+    5   swap_submit              2096 bytes in
+    6   swap_wait                3 scalars in
+    8   get_display_size         nothing in, 2 scalars out
+    18  is_main_display          nothing in, 1 scalar out
+    20  swap_signal              2 scalars in
+    52  swap_cancel              1 scalar in
+    83  displayed_fb_surface     1 scalar in, 1 scalar out
+    91  swap_get_current         nothing in, 1 scalar out
+
+`watchdogd` now opens the first `IOMobileFramebuffer` and calls
+`is_main_display`, `get_display_size` and `swap_start`, cancelling whatever
+`swap_start` returns so nothing is left half-open. `swap_submit` wants a
+2096-byte `IOMFBSwapRec` whose layout is not known here, so it is not
+attempted yet. `swap_start` is the call that moves `swaps begun` off the zero
+it has read in every boot of this project.
+
+Report codes: `0xe0` no framebuffer, `0xe1` would not open, `0xe2` opened,
+`0xe3`/`0xe4` is_main_display answered/refused, `0xe5`/`0xe6`
+get_display_size answered/refused, `0xf0` and the size was 1080x2424,
+`0xe7` swap_start answered, `0xe8 + n` it refused.
