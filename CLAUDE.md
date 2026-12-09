@@ -597,10 +597,23 @@ reduction is enabled", `AppleDisplayManagerUserClient init`, `start`, and
 probe that runs next never ran. The process was gone; the open took ~15 s of
 wall clock and this program *is* `watchdogd`, which launchd may kill.
 
-**In flight: the asking moved into a fork**, exactly as the Metal probe already
-does for the same reason. Parent reports `0xd0` child exited, `0xd1` child died
-on a signal, `0xd2` no child. The child's own `say_on` calls still reach the
-log, so partial progress leaves a trail.
+**Forking alone was NOT enough** -- identical result: the child reached the
+open (`open: watchdogd opens AppleDisplayManager (type 0)`, after two `match`
+lines so both probes ran) and then neither child nor parent reported anything,
+not even the parent's "child died" line. A parent blocked in `waitpid` for the
+~15 s the open takes is as killable as one blocked in the open, and launchd
+ends the whole process group.
+
+**In flight: the parent no longer waits.** It reports `0xd3` (a child is asking,
+not waiting for it), returns, finishes the Metal probe and exits cleanly --
+what launchd wants from `watchdogd`. The child is reparented and its own
+`say_on` calls reach the log independently. Evidence to look for: `0x90` for
+the open, `0xa0`/`0xb0+n` for selector 8, and the driver's ungated "the display
+manager was given one connection" from slot 272.
+
+**RULE (two boots to learn): on this board a long call inside a launchd job
+needs the job to RETURN, not merely to delegate.** Forking is half of it; the
+parent must stop caring about the child.
 
 **Already learned, and not small: the display manager builds and starts a user
 client for an ARBITRARY process and reports `IOMFB drivers 1` to it.** The
