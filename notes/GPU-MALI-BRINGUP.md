@@ -8664,3 +8664,33 @@ own write-combined mapping of those physical pages to read back through,
 because `gScanout` is not set up at that point either, and logs the console's
 width, height and row bytes alongside the three read-back words -- so if the
 band is not where it was expected, the geometry is right there in the line.
+
+## The console is found, and there is no r0x60
+
+Asking the platform expert worked -- the framebuffer is real and described:
+
+    gpu: painted 4121 instructions to 0x50000000: extract 0x208 of 0x82c8
+         after 1000000 us, fault 0, mmu 0xff0000, AS1 fault 0 at 0,
+         frame 0xfac00000 (1080x2424 row 4320) holds 00000000 ... -- nothing drawn
+
+1080 by 2424, 4320 bytes a row, at physical `0xfac00000`. Four bytes a pixel,
+ten and a half megabytes in total, of which the 256 KB this maps is the top
+sixty rows.
+
+And the stream stalled after **exactly one instruction**: `extract 0x208` from
+a submission starting at `0x200`. So the `MOVE48` of the framebuffer address
+retired, and the very next instruction did not -- with no fault, no MMU fault
+and no blocked reason, which is the same signature as the old MMU stall but
+with the MMU clean.
+
+The next instruction was `MOVE32 r0x60`, and **`r0x60` does not exist**. This
+register file is ninety-six registers, `r0x00` through `r0x5f`; the vendor's
+own streams never name anything above `r0x5a`, and `0x60` is the first one past
+the end. Sixteen consecutive registers from `0x40` are well inside the file and
+clear of the address pair at `0x50`/`0x51`, so the colour moves there.
+
+Worth keeping as a rule, because it cost a boot and will again: this hardware
+answers an out-of-range register by stopping the stream silently -- no fault
+bit, no fatal bit, no blocked reason, just an `extract` that stops one
+instruction short. An `extract` that advances by exactly one instruction and
+then stops means the instruction after it is malformed.

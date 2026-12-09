@@ -8140,10 +8140,28 @@ stallion_mali_try_mcu (void)
 							                    (kMove48 << 56) | (0x50ULL << 48) |
 							                    (frameAt & 0xffffffffffffULL));
 
+							/*
+							 * The colour goes in `r0x40..r0x4f`, not
+							 * `r0x60..r0x6f`, because there is no
+							 * `r0x60`.
+							 *
+							 * The first attempt stalled after exactly one
+							 * instruction: `extract 0x208 of 0x82c8`, so
+							 * the `MOVE48` of the framebuffer address
+							 * retired and the very next `MOVE32 r0x60`
+							 * did not, with no fault and no MMU fault.
+							 * This register file is ninety-six registers,
+							 * `r0x00` to `r0x5f` -- the vendor's own
+							 * streams never name anything above `r0x5a` --
+							 * and `0x60` is the first one past the end.
+							 * Sixteen consecutive registers starting at
+							 * `0x40` are well inside it, and clear of the
+							 * address pair at `0x50`/`0x51`.
+							 */
 							for (unsigned reg = 0; reg < 16; reg++) {
 								stallion_put_entry (&paint[at++],
 								                    (kMove32 << 56) |
-								                    ((0x60ULL + reg) << 48) |
+								                    ((0x40ULL + reg) << 48) |
 								                    kMagenta);
 							}
 
@@ -8151,7 +8169,7 @@ stallion_mali_try_mcu (void)
 								for (unsigned step = 0; step < 512; step++) {
 									stallion_put_entry (&paint[at++],
 									                    (kStoreMultiple << 56) |
-									                    (0x60ULL << 48) |
+									                    (0x40ULL << 48) |
 									                    (0x50ULL << 40) |
 									                    (0xffffULL << 16) |
 									                    (uint64_t)(step * 64));
