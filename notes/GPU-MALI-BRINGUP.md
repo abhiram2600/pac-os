@@ -12098,3 +12098,38 @@ system/com.apple.timesyncd`, and a listing of `/usr/libexec/timesyncd` and
 is missing, the repair is in the system root we already write into. If the job
 does not exist at all, disabling the service outright may make the send fail
 fast and let `WSInitialize` continue.
+
+### There is no `timesyncd`, and that was my guess, not the evidence
+
+    --- print system/com.apple.timesyncd
+    Bad request.
+    Could not find service "com.apple.timesyncd" in domain for system
+    --- the files
+    ls: LaunchDaemons has no timesync plist
+    ls: /usr/libexec/timesyncd: No such file or directory
+
+`launchctl list` shows exactly one live time-related job, `com.apple.timed` at
+pid 77, and nothing else. So the daemon WindowServer waits for is not called
+`timesyncd` on this system; that name was my extrapolation from the framework
+name, and it was wrong. The name WindowServer's own log gives is
+`com.apple.timesync.expositor`, and `-[TSXDaemonServiceClient
+getSyncEntityManagerProxy]` is the thing that connects to it.
+
+Something must register that name. An **unregistered** mach service makes a
+synchronous send fail immediately rather than block, and this send blocks
+forever -- so the name exists in the system domain and its provider never
+replies. That is a narrower and more useful statement than "the daemon is
+missing".
+
+This boot looks for the registration instead of guessing at daemon names: the
+system domain's own service list around any `timesync` entry, whichever plist
+under `LaunchDaemons`/`LaunchAgents` contains the string, and any binary on
+disk whose name starts with `timesync` or `gptp`.
+
+Once the provider has a name, two repairs become possible and the evidence
+will say which: if its plist is present and its executable is missing, the
+system root is something this project already writes into; if the service is
+registered by a job that cannot run on this board at all, removing the
+registration early -- from `watchdogd`'s main path, which runs at ~100 s,
+before WindowServer appears at ~114 -- would make the send fail fast and let
+`WSInitialize` continue past a display-clock manager this phone does not need.

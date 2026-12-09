@@ -800,15 +800,40 @@ ask_the_log_about_windowserver(void)
 	 * which WindowServer might survive. Which of those is true decides the
 	 * fix, so ask launchd directly.
 	 */
-	(void)write(2, "ws-log: what launchd knows about timesync\n", 42);
-	(void)system("/bin/launchctl list 2>&1 | "
-	             "/usr/bin/grep -i -e timesync -e gptp -e 'time' ; "
-	             "echo '--- print system/com.apple.timesyncd' ; "
-	             "/bin/launchctl print system/com.apple.timesyncd 2>&1 | "
-	             "/usr/bin/head -40 ; "
-	             "echo '--- the files' ; "
-	             "/bin/ls -l /usr/libexec/timesyncd "
-	             "/System/Library/LaunchDaemons/*timesync* 2>&1");
+	/*
+	 * There is no `com.apple.timesyncd` at all.
+	 *
+	 *     --- print system/com.apple.timesyncd
+	 *     Could not find service "com.apple.timesyncd" in domain for system
+	 *     ls: LaunchDaemons has no timesync plist
+	 *     ls: /usr/libexec/timesyncd: No such file
+	 *
+	 * `launchctl list` shows `com.apple.timed` running as pid 77, and
+	 * nothing else time-related is alive. So the daemon WindowServer is
+	 * waiting for is not called `timesyncd` on this system, and the guess
+	 * that it was cost nothing but should not be repeated.
+	 *
+	 * The name it actually waits on is `com.apple.timesync.expositor` --
+	 * WindowServer's own log names it, and `-[TSXDaemonServiceClient
+	 * getSyncEntityManagerProxy]` is what connects to it. Something must
+	 * register that name, because an unregistered mach service makes a
+	 * synchronous send fail immediately instead of blocking forever, and
+	 * it blocks forever.
+	 *
+	 * So find the registration rather than guessing at daemon names: the
+	 * system domain's own service list, and whichever plist on disk
+	 * contains the string.
+	 */
+	(void)write(2, "ws-log: who registers com.apple.timesync.expositor\n", 51);
+	(void)system("/bin/launchctl print system 2>&1 | "
+	             "/usr/bin/grep -i -B2 -A2 timesync ; "
+	             "echo '--- which plist names it' ; "
+	             "/usr/bin/grep -rl timesync.expositor "
+	             "/System/Library/LaunchDaemons /System/Library/LaunchAgents "
+	             "2>/dev/null | /usr/bin/head -5 ; "
+	             "echo '--- any binary with the name' ; "
+	             "/bin/ls -l /usr/libexec/timesync* /usr/sbin/timesync* "
+	             "/usr/libexec/gptp* 2>&1");
 	_exit(0);
 }
 
