@@ -11129,3 +11129,38 @@ can explain a compositor that asks once and gives up.
 `gRealCapabilities` used in the panel code hundreds of lines above their
 definitions. Both are forward-declared at the top now. The compile-record
 replay found it in one go, as it did last time.)
+
+## Apple's answer is success -- and the one-shot caught the wrong caller
+
+The trampoline printed:
+
+    panel: Apple answered WindowServer 0, reply 00000001
+
+**`0` is success and the reply is `1`** -- Apple's own code answers that there
+is something there. That is the first positive answer anything in this stack
+has produced.
+
+But the log line is at 1353 and WindowServer's `call: ... selector 14` is at
+1410, so **slot 279 is asked more than once and something else asked first**.
+The one answer recorded is not the one under investigation, and the line's
+wording was wrong on top of that: it said "WindowServer" because that was the
+assumption, not because anything checked. A label asserting the thing being
+measured is worse than no label.
+
+Both are fixed: it logs the first six calls, and each one calls
+`proc_selfname` so the caller names itself. Which makes the outcome
+interesting either way --
+
+- if WindowServer's own call is also answered `0` with reply `1`, then it is
+  being told there is a display and doing nothing with it, and the problem is
+  not in the display manager at all;
+- if its call is answered differently from the earlier one, then the two
+  callers are being treated differently, and *that* difference is the thing to
+  chase.
+
+Either way it is a fact about WindowServer's own call rather than a guess from
+someone else's.
+
+(A sixth build went to `proc_selfname` needing `<sys/proc.h>` -- found in one
+go by replaying the compile record, which is now the first thing to reach for
+rather than the last.)

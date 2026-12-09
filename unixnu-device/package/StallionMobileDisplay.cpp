@@ -47,6 +47,7 @@
 #include <libkern/c++/OSMetaClass.h>
 #include <ptrauth.h>
 #include <kern/thread.h>
+#include <sys/proc.h>
 
 #include "StallionClasses.h"
 
@@ -3793,7 +3794,26 @@ Capabilities gRealCapabilities;
 uint32_t
 stallion_capabilities_watch (void *manager, void *out)
 {
-	static bool said = false;
+	/*
+	 * Every call, up to a few, and the caller's name with it.
+	 *
+	 * The one-shot version caught the wrong caller. It printed
+	 * `Apple answered WindowServer 0, reply 00000001` at log line 1353,
+	 * and WindowServer's own `call: ... selector 14` is at 1410 -- so slot
+	 * 279 is asked more than once, something else asks first, and the one
+	 * answer recorded was not the one being investigated. The name was
+	 * wrong too: it said "WindowServer" because that was the assumption,
+	 * not because anything checked.
+	 *
+	 * So: a handful of calls, each with `proc_selfname` so the caller
+	 * identifies itself. The reply is four bytes by the handler's own
+	 * size check, and `0` with a reply of `1` is a *successful* answer --
+	 * which makes this the more interesting measurement, not the less:
+	 * if WindowServer is also told success and one, then it is being told
+	 * there is a display and still doing nothing, and the problem is
+	 * somewhere else entirely.
+	 */
+	static unsigned said = 0;
 
 	if (gRealCapabilities == nullptr) {
 		return 0xe00002bc;      // kIOReturnNotReady, and say so rather than lie
@@ -3801,14 +3821,16 @@ stallion_capabilities_watch (void *manager, void *out)
 
 	const uint32_t answered = gRealCapabilities (manager, out);
 
-	if (!said) {
-		said = true;
+	if (said < 6) {
+		char who[32] = {};
+		char line[220];
 
-		char line[200];
-
+		said++;
+		proc_selfname (who, sizeof (who));
 		snprintf (line, sizeof (line),
-		          "panel: Apple answered WindowServer %#x, reply %08x",
-		          answered, out != nullptr ? *(const uint32_t *)out : 0);
+		          "panel: capabilities asked by %s -- answered %#x, reply %08x",
+		          who[0] != 0 ? who : "?", answered,
+		          out != nullptr ? *(const uint32_t *)out : 0);
 		stallion_log_text (line);
 	}
 	return answered;
