@@ -1049,12 +1049,43 @@ names; or the user client's handler is not the function I disassembled. **The
 chain from selector 14 to a manager method is NOT yet traced**, however
 confidently earlier notes read.
 
-**NEXT, and it removes the guesswork permanently: decode this collection's
-chained fixups** so a vtable entry's target resolves to a symbol. Which slot
-holds which method, and whether two objects share a table, both become lookups.
-This is the single tooling gap behind most of the wrong turns in this stretch --
-the generator reads only the diversity bits precisely because targets were
-unreadable.
+**DONE -- `scripts/vtable-slots.py` decodes the chained fixups.** Entries are
+`dyld_chained_ptr_arm64e_auth_rebase`: target = `base + (raw & 0xffffffff)`
+(base `0xfffffff007004000`), diversity = bits 32-47, key = bits 49-50. Verified
+by slots 0/1/2 of any OSObject subclass coming out as D1, D0,
+`OSObject::release`.
+
+**Trap built into the tool and fixed: print offsets from the VPTR, not the
+vtable symbol.** The vptr points at `vtable + 0x10`, so a site doing
+`ldr x9, [x16, #0x888]` means slot `0x888/8`. Measuring from the symbol is a
+two-slot shift and briefly made every patch look wrong.
+
+**Every patched slot now checks out, with diversity matching the call sites
+independently:**
+
+    connection slot  40 vptr+0x140 div 0x243a pure -- capabilities
+    connection slot  49 vptr+0x188 div 0xaff6 pure -- getMonitorName
+    connection slot  50 vptr+0x190 div 0xffd7 pure -- max pipe count
+    connection slot  51 vptr+0x198 div 0x59be pure -- current pipe count
+    connection slot  56 vptr+0x1c0 div 0x7e4e pure -- the compared name
+    shim       slot 273 vptr+0x888 div 0x9857 UnifiedPipeline2::get_dcp_rolename(char*,unsigned)
+    shim       slot 517 vptr+0x1028 div 0x01d2 IOMobileFramebufferShim::isPlugged()
+    manager    slot 279 vptr+0x8b8 div 0x7f04 AppleDisplayManager::display_capabilities_get
+
+Two were only inferred before: the pairing gate is **`isPlugged()`** (so
+`is_disp_matched_to_shim` skips a shim that says it is unplugged -- answering 1
+was right), and the 8-byte buffer is **`get_dcp_rolename`** (which is why
+`Pipe Role: disp0` appeared).
+
+**One patch was useless and is removed:** the manager's slot 56 is
+`IORegistryEntry::_RESERVEDIORegistryEntry11`, a placeholder nothing calls --
+patched for two boots on the theory that `disp_matches_shim` asked the
+*manager* for a name. The connection's slot 56 is the real one and stays.
+
+**So slot arithmetic was never the problem**, and selector 14 reaching
+`display_capabilities_get` without entering our trampoline on that very slot
+leaves **a second `AppleDisplayManager` instance** as the only explanation
+standing.
 
 **Habit worth keeping: when two careful readings disagree, stop reading and
 make the code say which.**
