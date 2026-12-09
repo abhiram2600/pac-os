@@ -7559,3 +7559,54 @@ through a coprocessor stack that is neither optional nor portable.**
    stubbed symbol. Whether the DCP's dependencies behave as cheaply is unknown
    and the capture above shows how fast an unverified assumption gets expensive.
 
+
+## The instruction set, authoritatively, and a program that stores
+
+The capture was the wrong place to look for more instructions -- but it was the
+right place to **validate** the right place. Mesa's `panfrost` genxml describes
+this hardware exactly: `src/panfrost/genxml/v10.xml`, where v10 is Valhall CSF,
+arch 11.x, this part. Saved as `notes/mali-v10-genxml.xml`.
+
+Two entries in it confirm the capture to the bit, which is why the rest can be
+trusted rather than hoped at:
+
+- `MOVE48` is opcode 1 with the immediate in bits 0-47 and the destination
+  register in 48-55 -- so the working queue's `0x015a005ffff4d000` is exactly
+  `MOVE48 r0x5a, 0x5ffff4d000`.
+- `REQ_RESOURCE` is opcode 34 -- so its `0x2200000000000001` is precisely the
+  `REQ_RESOURCE [COMPUTE]: 1` that the same dump prints in words a few lines
+  later.
+
+Two independent sources agreeing on two instructions is worth more than either
+alone, and it retires the guesswork this file has been avoiding.
+
+The opcode table, from the enum: `NOP 0`, `MOVE48 1`, `MOVE32 2`, `WAIT 3`,
+`RUN_COMPUTE 4`, `RUN_TILING 5`, `RUN_IDVS 6`, `RUN_FRAGMENT 7`,
+`FINISH_TILING 9`, `ADD_IMMEDIATE32 16`, `LOAD_MULTIPLE 20`,
+`STORE_MULTIPLE 21`, `BRANCH 22`, `SET_SB_ENTRY 23`, `CALL 32`, `JUMP 33`,
+`REQ_RESOURCE 34`, `FLUSH_CACHE2 36`, `SYNC_ADD32 37`, `SYNC_SET32 38`,
+`SYNC_WAIT32 39`, `HEAP_SET 48`, `SYNC_ADD64 51`, `SYNC_SET64 52`. **`NOP` is
+zero**, which is now established from the specification, from the capture, and
+from the hardware having executed four of them.
+
+So the smallest observable program this GPU can be given, with every field from
+the XML:
+
+    MOVE48      r0x50, scratch        (1  << 56) | (0x50 << 48) | address
+    MOVE32      r0x51, 0xc0ffee11     (2  << 56) | (0x51 << 48) | value
+    SYNC_SET32  [r0x50] = r0x51       (38 << 56) | (0x50 << 40) | (0x51 << 32)
+
+`SYNC_SET32` writes the 32-bit value in its `data` register to the address in
+its `address` register, with `Scope System` as 0 so the write is visible outside
+the group. Three instructions at ring offset `0x400`, `insert` to `0x418`, and
+the scratch page read back afterwards.
+
+The scratch page is mapped **non-cacheable**, deliberately and for the reason
+this thread exists: a page the host and the coprocessor share through different
+cache attributes is what cost two weeks, and a page the GPU writes and we read
+is exactly that situation again.
+
+If the word comes back `c0ffee11`, this GPU is executing programs that affect
+memory -- the foundation under any future compositing -- rather than counting
+through zeroes.
+

@@ -7553,6 +7553,96 @@ stallion_mali_try_mcu (void)
 						stallion_log_text (again);
 					}
 
+					/*
+					 * And a program that does something, from Mesa's own
+					 * instruction definitions rather than a guess.
+					 *
+					 * `src/panfrost/genxml/v10.xml` -- v10 is this part,
+					 * Valhall CSF, arch 11.x -- defines the opcode enum
+					 * and every instruction's fields. Two of them confirm
+					 * the capture exactly, which is why the rest can be
+					 * trusted: `MOVE48` is opcode 1 with the immediate in
+					 * bits 0-47 and the destination register in 48-55, so
+					 * the working queue's `0x015a005ffff4d000` is
+					 * `MOVE48 r0x5a, 0x5ffff4d000`; and `REQ_RESOURCE` is
+					 * opcode 34, so its `0x2200000000000001` is the
+					 * `REQ_RESOURCE [COMPUTE]: 1` the same dump prints in
+					 * words.
+					 *
+					 *   MOVE48      op 1   imm[47:0]  dest[55:48]
+					 *   MOVE32      op 2   imm[31:0]  dest[55:48]
+					 *   SYNC_SET32  op 38  scope[2:1] data[39:32]
+					 *                      address[47:40] slot[51:48]
+					 *
+					 * `SYNC_SET32` writes the 32-bit value held in the
+					 * `data` register to the address held in the
+					 * `address` register, which is the smallest
+					 * observable thing this GPU can be asked to do. Scope
+					 * `System` is 0, so the write is visible outside the
+					 * group.
+					 *
+					 * The scratch page is mapped **non-cacheable**, like
+					 * the ring and the cursors: the whole reason this
+					 * queue took two weeks was a page the host and the
+					 * coprocessor shared through different cache
+					 * attributes, and a page written by the GPU and read
+					 * by us is exactly that again.
+					 */
+					uint64_t scratchPhysical = 0;
+					uint8_t *scratch = stallion_pages_new (1, &scratchPhysical);
+					const uint64_t scratchAt = 0x07200000ULL;
+
+					if (scratch == nullptr ||
+					    !stallion_mali_map (scratchAt, scratchPhysical,
+					                        kMaliPageBytes, sharedRW)) {
+						stallion_log_text ("gpu: no scratch page for the store test");
+					} else {
+						stallion_zero (scratch, kMaliPageBytes);
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						const uint64_t kMove48 = 1ULL, kMove32 = 2ULL, kSyncSet32 = 38ULL;
+						const uint64_t addrReg = 0x50, dataReg = 0x51;
+						uint64_t program[3];
+
+						program[0] = (kMove48 << 56) | (addrReg << 48) |
+						             (scratchAt & 0xffffffffffffULL);
+						program[1] = (kMove32 << 56) | (dataReg << 48) | 0xc0ffee11ULL;
+						program[2] = (kSyncSet32 << 56) | (addrReg << 40) | (dataReg << 32);
+
+						uint64_t *const slot = (uint64_t *)(ring + 0x400);
+						for (unsigned which = 0; which < 3; which++) {
+							stallion_put_entry (&slot[which], program[which]);
+						}
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						*(volatile uint32_t *)inserts = 0x418;
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						*(gMali + 0x80000 / 4) = 1;
+
+						unsigned spun = 0;
+						while (*(const volatile uint32_t *)extracts != 0x418 &&
+						       spun < 50000) {
+							IODelay (10);
+							spun++;
+						}
+
+						char wrote[240];
+						snprintf (wrote, sizeof (wrote),
+						          "gpu: the store program: extract %#x after %u us, "
+						          "fault %#x fatal %#x, scratch holds %08x -- %s",
+						          *(const volatile uint32_t *)extracts, spun * 10,
+						          replied[0x80 / 4], replied[0x84 / 4],
+						          *(const volatile uint32_t *)scratch,
+						          *(const volatile uint32_t *)scratch == 0xc0ffee11u ?
+						          "THE GPU WROTE TO MEMORY" : "it did not write");
+						stallion_log_text (wrote);
+					}
+
 					snprintf (group, sizeof (group),
 					          "gpu: eight nops: insert 0x40, extract %#x after %u us, "
 					          "program counter %#x, fault %#x fatal %#x -- %s",
