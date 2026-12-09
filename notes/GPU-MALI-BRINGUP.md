@@ -6904,3 +6904,57 @@ descriptors rather than assuming a stride was right. And the stream control
 entries are `{STREAM_FEATURES, STREAM_INPUT_VA, STREAM_OUTPUT_VA}`, twelve
 bytes each, which matches the `0x0c` stride this driver uses.
 
+
+## Two retractions, and the group had the same toggle bug
+
+The interrupt acknowledge works and is not the cause:
+
+    gpu: the firmware raised 0x1 and was acknowledged 1 times, CS_ACTIVE 0
+
+Kept, because it is a real part of the protocol the host owes the firmware.
+
+**Retraction: `mmu irq 0xff0000` is not bus errors.** This file has recorded
+that `MMU_IRQ_RAWSTAT` bits 16-31 are bus error per address space, and read
+`0xff0000` as eight address spaces in bus error. That is the pre-CSF layout. The
+reference's CSF handler is explicit:
+
+    const int num_as = 16;
+    const int pf_shift = 0;
+    const unsigned long as_bit_mask = (1UL << num_as) - 1;
+    u32 pf_bits = ((irq_stat >> pf_shift) & as_bit_mask);
+
+Sixteen address spaces, page-fault bits at shift 0, **and no bus-error handling
+in the CSF path at all.** The upper bits are not something the driver acts on,
+`AS0 fault 0 at 0` agrees, and the value is identical before anything is
+programmed and after everything is. A dead end closed without spending a boot.
+
+Then a bounded comparison worth more than any single guess: **every group
+register the reference ever writes**, enumerated straight out of the scheduler.
+Nineteen of them. This driver writes all but four: `CSG_ALLOW_NEURAL_LO/HI`
+(arch 14.8.4 and later, and the shared region is zeroed anyway),
+`CSG_ITER_TRACE_CONFIG`, `CSG_DVS_BUF_LO/HI` (only when a group has a
+deferred-vertex-shading buffer) -- and **`CSG_ACK_IRQ_MASK`**.
+
+That last one the reference sets to all ones, with the comment "Enable all
+interrupts for now", **immediately before writing the state**. It was tried here
+once and reverted because the bind broke. That experiment is now worthless: it
+ran while the state field was being toggled *and* while `CSG_IRQ_REQ` was never
+acknowledged. Both confounders are fixed, so it goes back in.
+
+And the enumeration found the real thing. The reference writes the group state
+as
+
+    group_write_mask(CSG_REQ, state, CSG_REQ_STATE_MASK);
+
+a **value through a mask** -- `CSG_REQ_STATE_MASK 0x7`,
+`CSG_REQ_STATE_TERMINATE 0x0`, `CSG_REQ_STATE_START 0x1`. This driver had
+
+    const uint32_t state = (answers[0] & 0x7u) == 1u ? 0u : 1u;
+
+**the toggle protocol again, in the group this time**, so a group already
+reading START would be asked to TERMINATE. The stream had the identical bug,
+found and fixed two boots ago; this is the other half, and it was still there.
+
+Both are now values, both written through their masks, with the interrupt mask
+set first as the reference does.
+

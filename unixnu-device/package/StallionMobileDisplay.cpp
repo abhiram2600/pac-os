@@ -6470,7 +6470,34 @@ stallion_mali_try_mcu (void)
 				asks[0x50 / 4] = 1;                        // CONFIG: address space 1
 				__asm__ volatile ("dsb sy" ::: "memory");
 
-				const uint32_t state = (answers[0] & 0x7u) == 1u ? 0u : 1u;
+				/*
+				 * The same correction as the stream's, in the group.
+				 *
+				 * `CSG_REQ`'s state is a value written through a mask --
+				 * `CSG_REQ_STATE_SHIFT 0`, `CSG_REQ_STATE_MASK 0x7`,
+				 * `CSG_REQ_STATE_TERMINATE 0x0`, `CSG_REQ_STATE_START
+				 * 0x1` -- and the reference writes it as
+				 *
+				 *   group_write_mask(CSG_REQ, state, CSG_REQ_STATE_MASK);
+				 *
+				 * This was `(answers[0] & 7) == 1 ? 0 : 1`, the toggle
+				 * protocol again, so a group already reading START would
+				 * be asked to **TERMINATE**. The stream had the identical
+				 * bug and it is fixed there; this is the other half.
+				 *
+				 * And `CSG_ACK_IRQ_MASK` immediately before it, which the
+				 * reference sets to all ones with the comment "Enable all
+				 * interrupts for now". It was tried once here and
+				 * reverted because the bind broke -- but that experiment
+				 * ran while the state field was being toggled *and* while
+				 * `CSG_IRQ_REQ` was never acknowledged, so it proved
+				 * nothing about this register. Both confounders are fixed
+				 * now, so it goes back in.
+				 */
+				asks[0x04 / 4] = 0xffffffffu;      // CSG_ACK_IRQ_MASK
+				__asm__ volatile ("dsb sy" ::: "memory");
+
+				const uint32_t state = 1u;         // CSG_REQ_STATE_START
 
 				asks[0] = (asks[0] & ~0x7u) | state;
 				__asm__ volatile ("dsb sy" ::: "memory");
