@@ -312,15 +312,35 @@ constructor `0xfffffff00c0f0664` instead of the class's own (whose
 **without** `start` (a publish notification fires on registration; `start` is
 what runs the IOMFB pipeline), and the four recursive locks below.
 
-**NEXT GATE: `service matched shim: 0`.**
-`AppleDisplayManager::disp_matches_shim(IOAVDisplayConnection const*,
-IOMobileFramebufferShim*)` calls a virtual at `+0x1c0` on the manager for a
-string, bails if null or empty, then calls a virtual on the **connection** --
-it compares a name from a *display connection* against the shim's. And
-`IOAVDisplayConnection` reads `0 matching` in every boot, so the test cannot
-succeed. It is buildable by the same method and tiny:
+**How the manager took it:** `AppleDisplayManager::shim_service_match(void*,
+IOService*)` takes its lock at `+0x440`, calls a virtual on the shim at vtable
+offset **`0xb88`** (slot 369) for a display index, and stores the pointer at
+`+0xb0 + index * 8`. Our stand-in answers zero, so index 0 lands at `+0xb0` --
+which is why `shim is null` is gone. The bookkeeping is all the manager's own.
 
-    IOAVDisplayConnection  vtable 0xfffffff008505200  16 bytes  61 slots  blend 0xcda1
+**TWO REMAINING GATES, and they are different:**
+1. `service matched shim: 0` --
+   `disp_matches_shim(IOAVDisplayConnection const*, IOMobileFramebufferShim*)`
+   compares a name from a *display connection* against the shim's, reached via
+   `is_disp_matched_to_shim(IOAVDisplayConnection const*, unsigned*)` and
+   `display_resources_request_status_get`. There is no connection to match.
+2. **WindowServer never opens our framebuffer** -- no `externalMethod` line in
+   the whole boot, `swaps begun 0`, despite `IOMFB drivers 1`. The framebuffer
+   itself is sound: active, retained 5, casts to IOMobileFramebuffer and
+   IOService, chain `IOMobileFramebufferLegacy -> IOMobileFramebufferService ->
+   IOMobileFramebuffer -> IOService -> IORegistryEntry -> OSObject`.
+
+**NEXT: the display connection.** `IOAVDisplayConnection` is **16 bytes**, 61
+slots (`vtable 0xfffffff008505200`) -- a vtable pointer and a retain count,
+nothing else -- so it is an **`OSObject`, not an `IOService`**. That matters
+twice: it cannot be `registerService`d, and the sampler's "0 matching
+IOAVDisplayConnection" could never have been non-zero, since `serviceMatching`
+only finds IOService subclasses (another measurement answering the wrong
+question). So it must arrive via `IOAVDisplayConnectionManager` (136 bytes, 274
+slots, already in `StallionClasses.h`); first establish whether *that* is an
+IOService, since 136 bytes is small for one. **And never pass `IOService`'s
+constructor to `build_using` for a 16-byte object** -- it would write past the
+allocation.
 
 `swaps begun 0` still, so nothing is on screen yet.
 
