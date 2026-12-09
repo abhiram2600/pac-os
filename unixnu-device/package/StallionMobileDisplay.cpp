@@ -4112,6 +4112,42 @@ stallion_mapping_thread (void *where, wait_result_t why)
 			          "registry holds %u IOTimeSyncClockManager",
 			          many, managers);
 			stallion_log_text (line);
+
+			/*
+			 * And what those children actually are.
+			 *
+			 * Two children were already attached before we asked
+			 * for matching again, and asking changed nothing -- so
+			 * matching has run for this provider and the clock
+			 * manager is either one of the two in a state the
+			 * registry will not return, or it was never among the
+			 * personalities considered.
+			 *
+			 * A service whose `start` returns false is detached, so
+			 * a clock manager that failed should not still be a
+			 * child; a clock manager that started but never called
+			 * `registerService` would be a child and would not be
+			 * returned by `getMatchingServices`. Those are
+			 * different problems with different repairs, and the
+			 * children's own names and states separate them.
+			 */
+			children = root->getChildIterator (gIOServicePlane);
+			if (children != nullptr) {
+				OSObject *each = nullptr;
+
+				while ((each = children->getNextObject ()) != nullptr) {
+					IOService *child = OSDynamicCast (IOService, each);
+					const OSMetaClass *what = each->getMetaClass ();
+
+					snprintf (line, sizeof (line),
+					          "clock:   a child calls itself %s and is %s",
+					          what != nullptr ? what->getClassName () : "nothing",
+					          child == nullptr ? "not an IOService" :
+					          child->isInactive () ? "inactive" : "active");
+					stallion_log_text (line);
+				}
+				children->release ();
+			}
 			root->release ();
 		}
 	}

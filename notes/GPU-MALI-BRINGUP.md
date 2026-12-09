@@ -12251,3 +12251,30 @@ existed. The driver now logs the root service's child count, calls
   that provider, and this is the fix;
 - no change means `start` is being reached and failing, and its five `os_log`
   formats are the next thing to read.
+
+### Matching already ran, and it changed nothing
+
+    clock: the root service at 0xfffffff2a20e1a60 is active with 2 children;
+           asking IOKit to match it again
+    clock: after matching it has 2 children and the registry holds
+           0 IOTimeSyncClockManager
+
+So the re-register theory is dead, and usefully so. The root service is active
+and **already had two children attached** before we asked -- matching has run
+for this provider -- and asking again produced no third child and no clock
+manager.
+
+That narrows it to two shapes, which have different repairs:
+
+- the clock manager **is** one of those two children, started, but never
+  called `registerService` -- in which case it exists and
+  `getMatchingServices` simply will not return it, and `clocksyncd`'s matcher
+  would be waiting for a publication that never comes;
+- the clock manager is **not** among them, and its personality was never
+  considered for this provider at all -- a prelink or personality problem,
+  which is the same ground as the display nubs.
+
+A service whose `start` returns false is detached, so "started and failed"
+would not leave a child behind. The children's own class names and
+active/inactive states separate all of this in one line each, and that is what
+the next boot prints.
