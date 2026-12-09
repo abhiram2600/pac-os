@@ -10570,3 +10570,46 @@ Worth keeping as a rule, since this is the fourth artefact of its kind in this
 file: **when a test depends on two things being true at once, log both and put
 the test after the later one.** Every one of the four has been an instrument
 pointed at the right question and the wrong moment.
+
+## Two corrections: the wrong function, and WindowServer does call the manager
+
+Both mapping calls answered identically -- `displays 1, paired 0`, before and
+after the shim -- so the ordering fix, while right, was not the cause either.
+Apple's own tracing says why, and it is a mistake in this file rather than a
+property of the system.
+
+**`get_disp_mapping` does not pair anything.** `match_display_to_shim` prints
+`AED: %s starting` on entry, and **that line appears nowhere** in a boot where
+`get_disp_mapping` was called twice. The facility works and would have shown
+it: `AED: display_capabilities_get starting` is in the same log.
+
+So the two functions were conflated. `get_disp_mapping` collects connections --
+it reads `+0x4d8`, calls slot 272, and has been answering `displays 1` since
+the first attempt. The pairing lives one level up, in
+`get_displays_and_mapping_set(OSArray**, OSArray**, int*,
+ADMDisplayMappingSet*)`, which is what calls `match_display_to_shim` ->
+`is_disp_matched_to_shim` -> `disp_matches_shim`. The call now goes there, with
+a zeroed kilobyte for the mapping-set structure -- the dispatch table sizes its
+sibling `display_resources_mapping_set` at 611 bytes in, so a kilobyte is
+comfortably larger, and zero is the only honest starting value for fields
+nobody has read.
+
+**And the better finding, which came free: WindowServer does call the manager.**
+
+    AED: display_capabilities_get starting
+
+That is a *user-client* entry point, reached through `externalMethod`, and
+nothing in this driver calls it. Something in userspace did -- and the only
+process holding a connection to the manager is WindowServer.
+
+Which retracts, or at least badly undermines, the conclusion recorded earlier
+that "WindowServer asks the manager for nothing". It asks for at least
+`display_capabilities_get`. The selector tracer did not see it because the gate
+was on `watchdogd` for the shim work and never moved back; and when the gate
+*was* on WindowServer, the earlier boots predate the driver building a manager
+that could answer at all. So the measurement and the state were never aligned
+-- the same failure as the mapping-before-the-shim ordering, one layer up.
+
+The next boot therefore wants both: the gate on WindowServer **and** the
+manager built, so that what WindowServer asks for can be read directly instead
+of inferred from Apple's own stray trace lines.

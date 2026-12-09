@@ -3327,20 +3327,52 @@ stallion_ask_mapping (const char *when)
 		return;
 	}
 
-	typedef uint32_t (*Mapping) (void *, OSArray **, OSArray **);
+	/*
+	 * `get_displays_and_mapping_set`, not `get_disp_mapping`.
+	 *
+	 * Those are different functions and this file had them confused.
+	 * `get_disp_mapping` collects the connections -- it is what reads
+	 * `+0x4d8` and calls slot 272, and it has been answering `displays 1`
+	 * since the first attempt. It does **not** pair anything.
+	 *
+	 * The pairing lives one level up, in
+	 * `get_displays_and_mapping_set(OSArray**, OSArray**, int*,
+	 * ADMDisplayMappingSet*)`, which calls `match_display_to_shim`, which
+	 * calls `is_disp_matched_to_shim`, which calls `disp_matches_shim`.
+	 * The proof that the lower function never gets there is Apple's own
+	 * trace: `match_display_to_shim` prints `AED: %s starting` on entry,
+	 * and that line appears **nowhere** in a boot where
+	 * `get_disp_mapping` was called twice. (`AED: display_capabilities_get
+	 * starting` does appear, so the facility works and the message would
+	 * have shown.)
+	 *
+	 * The fourth argument is a mapping-set structure. The user client's
+	 * dispatch table sizes its sibling `display_resources_mapping_set` at
+	 * 611 bytes in, so a zeroed kilobyte is comfortably larger than
+	 * whatever this reads, and zeroed is the only honest starting value
+	 * for a structure whose fields are unknown.
+	 */
+	typedef uint32_t (*Mapping) (void *, OSArray **, OSArray **, int *, void *);
 	Mapping mapping = (Mapping)ptrauth_sign_unauthenticated (
-		(const void *)(0xfffffff009120420ULL + (uintptr_t)vm_kernel_slide),
+		(const void *)(0xfffffff00912295cULL + (uintptr_t)vm_kernel_slide),
 		ptrauth_key_asia, 0);
 	OSArray *displays = nullptr;
 	OSArray *paired = nullptr;
-	const uint32_t answered = mapping (manager, &displays, &paired);
-	char line[220];
+	int count = 0;
+	uint8_t request[1024];
+
+	stallion_zero (request, sizeof (request));
+
+	const uint32_t answered = mapping (manager, &displays, &paired, &count,
+	                                   request);
+	char line[240];
 
 	snprintf (line, sizeof (line),
-	          "panel: get_disp_mapping %s answered %#x, displays %u, paired %u",
+	          "panel: get_displays_and_mapping_set %s answered %#x, "
+	          "displays %u, paired %u, count %d",
 	          when, answered,
 	          displays != nullptr ? displays->getCount () : 0,
-	          paired != nullptr ? paired->getCount () : 0);
+	          paired != nullptr ? paired->getCount () : 0, count);
 	stallion_log_text (line);
 }
 
