@@ -813,15 +813,32 @@ printed its own full description:
 display this driver invented** -- further into the stack than anything here has
 reached.
 
-**Next gap, named by Apple twice: pipes.** Both counts come from the
-connection, with their own discriminators in the instructions:
+**Pipes answered (slots 50/51 at `+0x190`/`+0x198`, discriminators `0xffd7`
+and `0x59be`)** -- Apple now says `Max Pipe Count: 1`, `Current Pipe Count: 1`,
+`1 total active pipes`. Ordering is right too (shim at 1011,
+`fFbTotalCount=1` at 1025, mapping call at 1046). Still `paired 0, count -1`,
+and the connection-name function **still** never called.
 
-    ldr x9, [x16, #0x190] ; movk x17, #0xffd7     max pipe count    (slot 50)
-    ldr x9, [x16, #0x198] ; movk x17, #0x59be     current pipe count (slot 51)
+Two Apple errors did NOT print, which narrows it: `The last object was not an
+IOAVDisplayConnection` and `Too many displays` are both absent -- the cast on
+our connection succeeds and the count is fine.
 
-Both appear in our stub's `pure: slot N was asked for` lines -- a cross-check
-that the disassembled offsets and the live calls agree. **In flight:** both
-answer 1.
+**FOUND, and it is silent: the shim's own slot `+0x1028` is a gate.**
+
+    ldr w8, [x0, #0x430] ; cbz w8, out     ; no shims -> nothing
+    ldr x23, [x25, x24, lsl #3]            ; shim i from the array at +0xb0
+    ldr x8, [x16, #0x1028] ; movk x16, #0x1d2 ; blraa
+    cbz w0, next_shim                      ; zero -> skip this shim
+    bl  disp_matches_shim                  ; only then
+
+A stand-in whose pure slots answer zero fails it with no log at all. **So every
+boot spent on the connection's name machinery aimed one step past where the
+pairing actually stopped.** Slot 517 is inside the shim's 519-entry table;
+**in flight:** it returns 1, `0x1d2` from the call site's own `movk`.
+
+**Note on method: a log line that never appears is a measurement**, provided
+something guarantees it would have appeared if the code ran. That absence is
+the only reason this gate was findable -- `cbz w0, next_shim` leaves no trace.
 
 **THE METHOD THAT IS WORKING:** let Apple's own logging say what is missing,
 find the call site by its format string, take the slot and discriminator from
