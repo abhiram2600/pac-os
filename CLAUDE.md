@@ -212,8 +212,37 @@ Honest limits: this is a store to a framebuffer, not a render -- no shaders, no
 tiler, no `RUN_*` has executed -- and it is the GPU writing the *bootloader's*
 scanout buffer, not macOS presenting a surface.
 
-The display wall (`AppleDisplayManager` waiting on an `IOMobileFramebufferShim`
-that needs the DCP started) is unchanged and is the other half of the problem.
+**The display side, from the same boot's log (all new, no experiment needed):**
+
+    kext: com.apple.iokit.IOMobileGraphicsFamily load answered 0
+    kext: com.apple.driver.AppleMobileDispT605X-DCP load answered 0
+    AppleDisplayManager: AppleDCPDPTXRemotePortUFP is not currently registered.
+    AppleDisplayManager newUserClient init. IOMFB drivers 0 Display Wall supported 1
+    AppleDisplayManager newUserClient: shim is null
+    who: at 345 s WindowServer is up and loginwindow is up
+    panel: at 330 s the pixels sum ... (unchanged) ... swaps begun 0
+
+**WindowServer and loginwindow are up and stay up** for the whole six-minute
+boot -- further than the Snapdragon port reaches. Both display kexts load, the
+display manager matches, WindowServer opens a user client on it. Then
+`IOMFB drivers 0`: it has nothing it recognises as a display, so WindowServer
+gets none and never asks our framebuffer for a swap.
+
+**In flight:** `AppleDCPDPTXRemotePortUFP is not currently registered` is the
+display manager volunteering a specific missing service (a DisplayPort
+transmitter remote port, impossible on this board). A lookup for it is a *class*
+match, and `enrol` already answers class matches by name -- that is how
+`IOMobileFramebuffer` is answered by the legacy class's parent. So the name now
+points at `AppleARMIODevice` and a second nub of that class stands below the
+platform under it, beside the `dispmgr` nub.
+
+**Where the shim actually comes from:** the only symbol in the whole collection
+mentioning it is `AppleDisplayManager::disp_matches_shim(IOAVDisplayConnection
+const*, IOMobileFramebufferShim*)`. No kext in the collection *defines*
+`IOMobileFramebufferShim`, and the vtable this driver uses sits at
+`0xfffffff00cb5f9b0`, far above the collection's `0xfffffff009...` kexts -- so
+its code arrives from a kext loaded off the filesystem at run time. That is why
+prelinking more roots never produced one.
 
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
