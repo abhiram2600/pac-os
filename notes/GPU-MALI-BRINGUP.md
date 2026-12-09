@@ -8014,3 +8014,41 @@ registers.** Nothing in the opcode table says so; it follows from the register
 width, and the capture's `MOVE48 r0x5a` was followed by no `MOVE32 r0x5b`
 precisely because a real driver knows that.
 
+
+## The scratch page was always mapped, and the position rule held
+
+Two things from the single-submission boot.
+
+**The scratch page is mapped, properly.** Walking `0x7200000` resolves all
+the way down:
+
+    level 0 slot   0 at 0xfb600000 -> 0xfb601403
+    level 1 slot   0 at 0xfb601000 -> 0xfb602403
+    level 2 slot  57 at 0xfb602000 -> 0xfb60c403
+    level 3 slot   0 at 0xfb60c000 -> 0x400000fb807457
+
+A level-3 leaf, present, read-write, no-execute, non-cacheable, pointing at
+`0xfb807000`. So an unmapped address was never why nothing was written, and
+that explanation is closed.
+
+**Consolidating into one submission did not escape the sequencing bug.**
+`extract 0x418 after 500000 us, fault 0, blocked 0` -- the six-instruction
+program at `0x418` never fetched, because it was the submission *after* the
+three-zeroes round that had just advanced `extract` to `0x418`. The rule
+that keeps holding across every boot is not about offsets or payloads:
+
+> every submission that is not the last one of the boot runs; every one
+> that is last does not.
+
+Which is why the program now goes in the **first** submission instead. Six
+instructions is `0x30` bytes, the ring is zeroed, so two NOPs pad it to the
+`0x40` this boot has submitted first a hundred and twenty-eight times out of
+a hundred and twenty-eight. Nothing else about that submission changes --
+only what the eight words at ring offset zero contain. The later rounds stay
+where they are and re-zero the scratch page first, so their line reports
+their own submission and not the first one's leftovers.
+
+If the stores land now, the encoding was right all along and the whole
+remaining problem is this driver's sequencing. If they do not, with
+`extract 0x40` reached and no fault, then the instructions really are being
+retired without writing, and that is a different hunt.

@@ -7151,6 +7151,68 @@ stallion_mali_try_mcu (void)
 						stallion_log_text (empty);
 					}
 
+					/*
+					 * The store program goes in the **first** submission,
+					 * not a later one.
+					 *
+					 * Every submission this driver has ever made that was
+					 * not the last one of the boot has run; every one that
+					 * was last has not, whatever it contained and whatever
+					 * offset it sat at. Consolidating both stores into a
+					 * single submission did not escape that -- it simply
+					 * became the last one, and `extract` stayed where the
+					 * round before it had left it, `fault 0`, `blocked 0`.
+					 * And the scratch page is genuinely mapped: walking
+					 * `0x7200000` resolves to a level-3 leaf
+					 * `0x400000fb807457` -- present, read-write,
+					 * no-execute -- so an unmapped address was never the
+					 * reason nothing was written.
+					 *
+					 * So the program moves to the one slot in the boot that
+					 * has worked a hundred and twenty-eight times out of a
+					 * hundred and twenty-eight: the first submission, at
+					 * ring offset zero, with `insert 0x40`. Six
+					 * instructions is `0x30` bytes and the ring is zeroed,
+					 * so the two NOPs that follow pad it to exactly the
+					 * `0x40` this boot has always submitted first. Nothing
+					 * else about the first submission changes -- only what
+					 * the eight words at offset zero happen to be.
+					 */
+					const uint64_t kMove48 = 1ULL, kMove32 = 2ULL;
+					const uint64_t kSyncSet32 = 38ULL, kStoreMultiple = 21ULL;
+					uint64_t scratchPhysical = 0;
+					uint8_t *scratch = stallion_pages_new (1, &scratchPhysical);
+					const uint64_t scratchAt = 0x07200000ULL;
+
+					if (scratch != nullptr &&
+					    stallion_mali_map (scratchAt, scratchPhysical,
+					                       kMaliPageBytes, sharedRW)) {
+						uint64_t both[6];
+
+						both[0] = (kMove48 << 56) | (0x50ULL << 48) |
+						          (scratchAt & 0xffffffffffffULL);
+						both[1] = (kMove32 << 56) | (0x54ULL << 48) | 0xc0ffee11ULL;
+						both[2] = (kSyncSet32 << 56) | (0x50ULL << 40) |
+						          (0x54ULL << 32);
+						both[3] = (kMove48 << 56) | (0x56ULL << 48) |
+						          ((scratchAt + 8) & 0xffffffffffffULL);
+						both[4] = (kMove32 << 56) | (0x5aULL << 48) | 0xfeedfaceULL;
+						both[5] = (kStoreMultiple << 56) | (0x5aULL << 48) |
+						          (0x56ULL << 40) | (1ULL << 16);
+
+						stallion_zero (scratch, kMaliPageBytes);
+
+						for (unsigned which = 0; which < 6; which++) {
+							stallion_put_entry ((uint64_t *)(ring +
+							                                 which * 8), both[which]);
+						}
+						__asm__ volatile ("dsb sy" ::: "memory");
+						stallion_log_text ("gpu: the first submission carries "
+						                   "both stores, at ring offset 0");
+					} else {
+						stallion_log_text ("gpu: no scratch page for the store test");
+					}
+
 					*(volatile uint32_t *)inserts = 0x40;
 					__asm__ volatile ("dsb sy" ::: "memory");
 
@@ -7280,6 +7342,33 @@ stallion_mali_try_mcu (void)
 
 						IODelay (10);
 						ran++;
+					}
+
+					if (scratch != nullptr) {
+						/*
+						 * The host's cache clean before reading, because a
+						 * write this GPU made may still be sitting in its
+						 * own L2.
+						 */
+						*(gMali + 0x24 / 4) = 0x20000;
+						*(gMali + 0x30 / 4) = 0x20304;
+						(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
+						*(gMali + 0x24 / 4) = 0x20000;
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						char first[240];
+						snprintf (first, sizeof (first),
+						          "gpu: the first submission's stores: extract %#x "
+						          "after %u us, fault %#x, blocked %#x, "
+						          "scratch %08x %08x -- %s",
+						          *(const volatile uint32_t *)extracts, ran * 10,
+						          replied[0x80 / 4], replied[0x60 / 4],
+						          ((const volatile uint32_t *)scratch)[0],
+						          ((const volatile uint32_t *)scratch)[2],
+						          ((const volatile uint32_t *)scratch)[0] == 0xc0ffee11u ||
+						          ((const volatile uint32_t *)scratch)[2] == 0xfeedfaceu ?
+						          "THE GPU WROTE TO MEMORY" : "no write yet");
+						stallion_log_text (first);
 					}
 
 					{
@@ -7588,26 +7677,16 @@ stallion_mali_try_mcu (void)
 					 * attributes, and a page written by the GPU and read
 					 * by us is exactly that again.
 					 */
-					uint64_t scratchPhysical = 0;
-					uint8_t *scratch = stallion_pages_new (1, &scratchPhysical);
-					const uint64_t scratchAt = 0x07200000ULL;
-
-					if (scratch == nullptr ||
-					    !stallion_mali_map (scratchAt, scratchPhysical,
-					                        kMaliPageBytes, sharedRW)) {
+					if (scratch == nullptr) {
 						stallion_log_text ("gpu: no scratch page for the store test");
 					} else {
+						/*
+						 * Zeroed again, so the line this block prints
+						 * reports its own submission and not the first
+						 * one's leftovers.
+						 */
 						stallion_zero (scratch, kMaliPageBytes);
 						__asm__ volatile ("dsb sy" ::: "memory");
-
-						const uint64_t kMove48 = 1ULL, kMove32 = 2ULL, kSyncSet32 = 38ULL;
-						const uint64_t addrReg = 0x50, dataReg = 0x51;
-						uint64_t program[3];
-
-						program[0] = (kMove48 << 56) | (addrReg << 48) |
-						             (scratchAt & 0xffffffffffffULL);
-						program[1] = (kMove32 << 56) | (dataReg << 48) | 0xc0ffee11ULL;
-						program[2] = (kSyncSet32 << 56) | (addrReg << 40) | (dataReg << 32);
 
 						/*
 						 * Three NOPs to the same place first, which
@@ -7754,7 +7833,6 @@ stallion_mali_try_mcu (void)
 						 * data in `r0x54`, and address in `r0x56`/`r0x57`
 						 * with data in `r0x5a`.
 						 */
-						const uint64_t kStoreMultiple = 21ULL;
 						uint64_t both[6];
 
 						both[0] = (kMove48 << 56) | (0x50ULL << 48) |
