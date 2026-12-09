@@ -8960,3 +8960,35 @@ fetch abort whose `pc` is exactly the address you meant to call is a
 Check the segment's `initprot` before branching anywhere.
 
 The define is now `0xfffffff00c0f0664`.
+
+## The object builds; it is `start` that reads the device tree
+
+With the executable `IOService` constructor the instruction fetch abort is gone
+and the boot is back to the original fault, three times:
+
+    panic: Kernel data abort. at pc 0xfffffff00980dc4c (read_edt_string)
+           lr ...009808a2c (pipe_is_dispext)
+
+That narrows it down to one call, by elimination rather than guesswork.
+`build_using` completed, `init` completed, `attach` completed -- none of them
+faulted, because each has its own failure line and none printed. The only call
+left between `attach` and the first log line was `start`. So
+`IOMobileFramebufferShim::start` is what runs the IOMFB pipeline, and the
+pipeline is what reads an embedded device tree this board does not have.
+
+Which means the previous conclusion -- that the *constructor* was the obstacle
+-- was only half right. The `(this, metaclass)` constructor may well be heavy
+too, but `IOService`'s stand-in got past it cleanly, and the thing that
+actually touches the EDT is `start`.
+
+**And it does not need to be started.** The display manager watches for this
+class with a *publish* notification, and a publish notification fires when a
+service **registers**, not when it starts. A registered, unstarted service is
+an ordinary thing in IOKit -- it is exactly what every nub this driver
+publishes already is, including the `dispmgr` and DPTX nubs that have both done
+their job without ever being started.
+
+So `start` is gone from the sequence: build, `init`, `attach`,
+`registerService`, and let the notification do the rest. If it fires, the
+manager increments its own `IOMFB drivers` count at `+0x430` and stores the
+pointer at `+0xb0`, and we never write either by hand.

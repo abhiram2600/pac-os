@@ -980,13 +980,41 @@ stallion_display_sample (void)
 						} else if (!shim->attach (gFramebufferService)) {
 							stallion_log_text ("panel: the framebuffer shim would not attach");
 							shim->release ();
-						} else if (!shim->start (gFramebufferService)) {
-							stallion_log_text ("panel: the framebuffer shim would not start");
-							shim->detach (gFramebufferService);
-							shim->release ();
 						} else {
+							/*
+							 * Registered, but **not started**.
+							 *
+							 * `IOService`'s constructor got the object
+							 * built -- no fault in `build_using`, no
+							 * fault in `init`, no fault in `attach` --
+							 * and the boot still died at
+							 * `read_edt_string` from `pipe_is_dispext`,
+							 * the same place as before. The only call
+							 * left between `attach` and the first log
+							 * line was `start`, so that is where it is:
+							 * `IOMobileFramebufferShim::start` runs the
+							 * IOMFB pipeline, and the pipeline reads an
+							 * embedded device tree this board does not
+							 * have.
+							 *
+							 * It does not need to be started. The
+							 * display manager watches for this class
+							 * with a *publish* notification, and a
+							 * publish notification fires when a service
+							 * registers, not when it starts. So register
+							 * it and let the notification do the rest:
+							 * if it fires, the manager increments its own
+							 * `IOMFB drivers` count at `+0x430` and
+							 * stores the pointer at `+0xb0`.
+							 *
+							 * A registered, unstarted service is a real
+							 * thing in IOKit -- it is what every nub
+							 * this driver publishes already is.
+							 */
 							shim->registerService ();
-							stallion_log_text ("panel: the framebuffer shim started and registered");
+							stallion_log_text ("panel: the framebuffer shim is "
+							                   "registered, and deliberately "
+							                   "not started");
 						}
 						}
 					}
