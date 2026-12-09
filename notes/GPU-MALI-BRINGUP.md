@@ -10125,3 +10125,50 @@ honestly:
   `display_resources_mapping_get`; the numbers were inferred from argument
   shapes, not from the handler pointers, and the call is the thing that settles
   it.
+
+## The open succeeded and the asker did not survive it
+
+The call was made and the result is inconclusive, which is worth separating
+from "it failed".
+
+What the log shows, in order:
+
+    open: watchdogd opens IOResources (type 98/112/129)   the earlier probe, fine
+    match: watchdogd asked for every match for provider AppleDisplayManager
+    open: watchdogd opens AppleDisplayManager (type 0)
+    AppleDisplayManager: AppleDisplayManager newUserClient(0)
+    AppleDisplayManager: found AppleDCPDPTXRemotePortUFP: disp0,t605x / dispmgr /
+                              AppleDCPDPTXRemotePortUFP / gpu
+    ADM: AED Flash reduction is enabled
+    AppleDisplayManagerUserClient init
+    AppleDisplayManagerUserClient start
+    AppleDisplayManager newUserClient init. IOMFB drivers 1 Display Wall supported 1
+
+So the **open completed** -- the manager built the client, started it, and
+reported one IOMFB driver, for *our shim's* connection rather than
+WindowServer's. And then nothing of ours: no `0x90`, no `0x91`, and the Metal
+probe that runs immediately afterwards never ran either. The process was gone.
+
+That is the same hazard the Metal probe already guards against, and the comment
+beside it says why: *"a watchdogd that fails to start is a panic, and the
+question is not worth that"*. This program **is** `watchdogd`; a long blocking
+call inside it is a process launchd may kill, and the open took something like
+fifteen seconds of wall clock judging by the `who:` ticks either side of it.
+Whatever ended it took every answer with it, including the ones already earned.
+
+So the asking moves into a fork, exactly as the Metal probe does, and the
+parent reports what became of the child:
+
+    0xd0  the child exited normally
+    0xd1  the child died on a signal
+    0xd2  there was no child to ask in
+
+The child's own `say_on` calls still reach the log directly, so a child that
+gets partway leaves a trail, and a child that dies is reported instead of the
+whole question going silent.
+
+**One thing already learned from the failed attempt, and it is not small:** the
+display manager will build and start a user client for an *arbitrary* process
+and report `IOMFB drivers 1` to it. The client is not special to WindowServer,
+and our shim at `+0xb0` is counted for anyone who asks. Whatever stops the
+display appearing, it is not that the manager refuses to deal with callers.

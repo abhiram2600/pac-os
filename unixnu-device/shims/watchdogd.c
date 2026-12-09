@@ -239,6 +239,54 @@ ask_for_a_display_mapping(void)
 	IOServiceClose(connection);
 }
 
+/*
+ * The display-manager question asked in a child, because the first attempt did
+ * not survive it.
+ *
+ * That attempt opened the manager -- `open: watchdogd opens
+ * AppleDisplayManager (type 0)` is in the log, and the manager's own lines
+ * follow it: the DPTX enumeration, "AED Flash reduction is enabled",
+ * `AppleDisplayManagerUserClient start`, `newUserClient init. IOMFB drivers 1`.
+ * So the open *completed*. But nothing of ours printed afterwards: no 0x90, no
+ * 0x91, and the Metal probe that runs next never ran either. The process was
+ * gone.
+ *
+ * Which is the same hazard the Metal probe already guards against, for the
+ * same reason and with the same remedy. This program is `watchdogd`: a long
+ * blocking call in it is a process launchd may kill, and whatever killed the
+ * first attempt took every answer with it, including the ones already earned.
+ *
+ * So the asking happens in a fork and the parent reports what became of the
+ * child. The child's own `say_on` calls still reach the log directly, so a
+ * child that gets partway through leaves a trail; and if it dies, the parent
+ * says so rather than the whole question going silent.
+ *
+ *   0xd0  the child exited normally
+ *   0xd1  the child died on a signal
+ *   0xd2  there was no child to ask in
+ */
+static void
+ask_in_a_child(void)
+{
+	const pid_t child = fork();
+
+	if (child == 0) {
+		ask_for_a_display_mapping();
+		_exit(0);
+	}
+	if (child < 0) {
+		say_on("IOResources", 0xd2);
+		return;
+	}
+
+	int how = 0;
+
+	if (waitpid(child, &how, 0) != child) {
+		return;
+	}
+	say_on("IOResources", WIFSIGNALED(how) ? 0xd1 : 0xd0);
+}
+
 static void
 say(unsigned type)
 {
@@ -324,7 +372,7 @@ main(int argc, char **argv)
 	(void)argv;
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
 	ask_what_userspace_sees();
-	ask_for_a_display_mapping();
+	ask_in_a_child();
 	ask_metal_for_a_device();
 	return 0;
 }
