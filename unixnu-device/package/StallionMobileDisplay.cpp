@@ -7098,6 +7098,41 @@ stallion_mali_try_mcu (void)
 					unsigned ran = 0;
 					unsigned acknowledged = 0;
 
+					/*
+					 * And the idle-hysteresis event, which the firmware
+					 * has been holding unanswered.
+					 *
+					 * `GLB_ACK` reads `0x400070e`. The low bits are our
+					 * own acknowledged configuration -- progress timer,
+					 * allocation enable, power-off timer, ping, config
+					 * update, idle enable -- and the fatal bit at 27 is
+					 * **clear**, with `GLB_FATAL_STATUS` zero, so the
+					 * firmware is healthy. But bit 26 is set, and bit 26
+					 * is `GLB_ACK_IDLE_EVENT_SHIFT (26)`: the firmware
+					 * reporting that the GPU has gone idle.
+					 *
+					 * The host's duty is in the reference's interrupt
+					 * handler, and it is not a toggle -- it mirrors the
+					 * acknowledge back into the request:
+					 *
+					 *   if ((glb_req ^ glb_ack) & GLB_REQ_IDLE_EVENT_MASK)
+					 *       global_write_mask(GLB_REQ, glb_ack,
+					 *                         GLB_REQ_IDLE_EVENT_MASK);
+					 *
+					 * under its own "Handle IDLE Hysteresis notification
+					 * event". Here it has never been written, so
+					 * `req ^ ack` has stayed non-zero in that bit from
+					 * the moment idle reporting was enabled, and the
+					 * firmware has had an outstanding idle notification
+					 * for the whole submission window.
+					 *
+					 * This is the global twin of the `CSG_IRQ_ACK` gap
+					 * found two boots ago: both are the host failing to
+					 * answer the firmware, and both were invisible
+					 * because the words were never read.
+					 */
+					unsigned idled = 0;
+
 					while (*(const volatile uint32_t *)extracts != 0x40 && ran < 50000) {
 						const uint32_t raised = answers[0x0c / 4];
 
@@ -7106,8 +7141,35 @@ stallion_mali_try_mcu (void)
 							__asm__ volatile ("dsb sy" ::: "memory");
 							acknowledged++;
 						}
+
+						{
+							volatile uint32_t *const want =
+								(volatile uint32_t *)(gShared + 0x2000);
+							const volatile uint32_t *const got =
+								(const volatile uint32_t *)(gShared + 0x6000);
+							const uint32_t idle = got[0] & (1u << 26);
+
+							if ((want[0] & (1u << 26)) != idle) {
+								want[0] = (want[0] & ~(1u << 26)) | idle;
+								__asm__ volatile ("dsb sy" ::: "memory");
+								*(gMali + 0x80000 / 4) = 1;
+								idled++;
+							}
+						}
+
 						IODelay (10);
 						ran++;
+					}
+
+					{
+						char woke[200];
+						snprintf (woke, sizeof (woke),
+						          "gpu: the idle event was answered %u times, "
+						          "GLB_ACK now %#x, CS_ACTIVE %#x",
+						          idled,
+						          *(const volatile uint32_t *)(gShared + 0x6000),
+						          *(const volatile uint32_t *)(extracts + 8));
+						stallion_log_text (woke);
 					}
 
 					char served[200];

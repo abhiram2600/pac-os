@@ -7088,3 +7088,49 @@ event happened much earlier -- and the status value names it. If it is clear,
 the firmware is healthy and silent, and the next place to look is the firmware
 image itself rather than the interface.
 
+
+## No fatal, but the firmware has been waiting on an idle event
+
+The error channel came back clean, which is worth as much as a hit:
+
+    gpu: GLB_ACK 0x400070e, fatal status 0, info 0000000000000000
+
+**Bit 27 is clear and `GLB_FATAL_STATUS` is zero**, so the firmware is not in an
+unrecoverable state and the ten boots of interface work were not chasing a
+corpse. That whole hypothesis is refuted cleanly.
+
+But reading the word in full paid for itself anyway. `0x400070e` decodes as our
+own acknowledged configuration -- progress timer (1), allocation enable (2),
+power-off timer (3), ping (8), config update (9), idle enable (10) -- **plus bit
+26**, which is `GLB_ACK_IDLE_EVENT_SHIFT (26)`: the firmware reporting that the
+GPU has gone idle.
+
+The host's duty for that is in the reference's interrupt handler, and it is
+**not** the toggle protocol -- it mirrors the acknowledge straight back into the
+request:
+
+    /* Handle IDLE Hysteresis notification event */
+    if ((glb_req ^ glb_ack) & GLB_REQ_IDLE_EVENT_MASK)
+        global_write_mask(GLB_REQ, glb_ack, GLB_REQ_IDLE_EVENT_MASK);
+
+This driver has never written it. So from the moment idle reporting was enabled
+-- which this project only did a few boots ago -- `req ^ ack` has stayed
+non-zero in bit 26 and the firmware has had an **outstanding idle notification
+for the whole submission window**.
+
+This is the exact twin of the `CSG_IRQ_ACK` gap found two boots ago. Both are
+the host failing to answer something the firmware said, both were invisible
+because the word was never read, and both were found by reading a register
+rather than by changing one. The pattern is now unambiguous: **this interface
+has a host side, and most of what has gone wrong here is the half we were not
+writing.**
+
+So the submission loop now mirrors bit 26 whenever it differs, rings the
+doorbell after doing so, and reports how many times it answered along with the
+resulting `GLB_ACK` and `CS_ACTIVE`.
+
+A caution for the next reader: enabling `GLB_REQ_IDLE_ENABLE` without
+implementing the event response made the firmware strictly *worse* served than
+leaving it disabled. Enabling a notification obliges the host to answer it, and
+this file now has two examples of the same mistake.
+
