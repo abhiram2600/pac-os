@@ -1,0 +1,68 @@
+Say which service a process registers an interest in.
+
+This is the gap the other three tracers left, and it matters because of what
+they found: WindowServer opens exactly two user clients all boot (0036), calls
+exactly one selector, to HID (0037), and asks the display manager for nothing.
+
+Patch 0034 hooks *matching* notifications -- "tell me when a service of this
+class appears". An interest notification is the other kind entirely -- "tell me
+when something happens to this service I already hold" -- and goes through
+`internal_io_service_add_interest_notification`, which none of the three
+touches. A compositor that has opened the display manager and is waiting to be
+told a display exists would use precisely that, and would appear in none of the
+other tracers.
+
+Hooking the internal routine rather than the two MIG entry points covers both
+`is_io_service_add_interest_notification` and its `_64` variant with one site.
+
+Gated on the same `watchmatch=<name>` argument as the rest, capped at 200
+lines. `char wanted[32]` rather than MAXCOMLEN, which is not declared in this
+file.
+
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -3185,7 +3185,43 @@
+ 	IOReturn                            err;
+ 
+ 	CHECK( IOService, _service, service );
++
++	/*
++	 * Which service a process registers an interest in, and what interest.
++	 *
++	 * This is the gap the other three tracers left. Patch 0034 hooks
++	 * *matching* notifications -- "tell me when a service of this class
++	 * appears" -- and this is the other kind entirely: "tell me when
++	 * something happens to this service I already have". A compositor
++	 * waiting for a display to be announced on a service it has already
++	 * opened would use exactly this and show up in none of the others,
++	 * which is consistent with what the logs say: WindowServer opens the
++	 * display manager and then asks it for nothing at all.
++	 *
++	 * Both `is_io_service_add_interest_notification` and its `_64` variant
++	 * come through here, so one hook covers both.
++	 *
++	 * Gated on `watchmatch=<name>` like the rest, with its own cap.
++	 */
++	{
++		static unsigned interested = 0;
++		char wanted[32] = {};
++		char who[32] = {};
+ 
++		if (interested < 200 &&
++		    PE_parse_boot_argn("watchmatch", wanted, sizeof(wanted))) {
++			proc_selfname(who, sizeof(who));
++			if (strncmp(wanted, "all", sizeof(wanted)) == 0 ||
++			    strncmp(wanted, who, sizeof(wanted)) == 0) {
++				interested++;
++				printf("interest: %s wants %s on %s named %s\n", who,
++				    type_of_interest,
++				    service->getMetaClass()->getClassName(),
++				    service->getName() ? service->getName() : "-");
++			}
++		}
++	}
++
+ 	err = kIOReturnNoResources;
+ 	if ((sym = OSSymbol::withCString( type_of_interest ))) {
+ 		do {

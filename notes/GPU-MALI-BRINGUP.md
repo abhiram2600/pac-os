@@ -9503,3 +9503,47 @@ fix is to enrol the name against a metaclass **nothing else uses**, so exactly
 one service answers -- and `ADM: AED Flash reduction is enabled` and
 `AppleDisplayManagerUserClient init` right afterwards show the manager is doing
 real work with whatever it found, which makes getting it right worth doing.
+
+## The fourth tracer: interest notifications, which the other three cannot see
+
+There are two completely different kinds of IOKit notification and the tracers
+so far only covered one.
+
+Patch 0034 hooks **matching** notifications -- "tell me when a service of this
+class appears". An **interest** notification is the other kind -- "tell me when
+something happens to this service I already hold" -- and it goes through
+`internal_io_service_add_interest_notification`, which none of 0034, 0036 or
+0037 touches.
+
+That is exactly the shape of what the logs describe. WindowServer opens the
+display manager's user client and then asks it for nothing: no selector, no
+notification port. A compositor that has opened the manager and is waiting to
+be *told* a display exists would register an interest on that service and then
+sit still -- and would appear in none of the three tracers, which is
+indistinguishable from doing nothing at all.
+
+Patch `0038-say-what-a-process-takes-an-interest-in` prints the process, the
+interest type, and the class and name of the service. Hooking the internal
+routine rather than the two MIG entry points covers both
+`is_io_service_add_interest_notification` and its `_64` variant with one site.
+
+So the four tracers now cover, on the same `watchmatch=<name>` gate:
+
+    0034  which matching dictionaries a process looks up or watches
+    0036  which services it opens a user client on
+    0037  which selectors it calls, and which notification ports it sets
+    0038  which services it registers an interest in, and what interest
+
+If WindowServer is waiting on the kernel at all, it is now visible. And if
+0038 prints nothing either, that is itself a strong result: it would mean
+WindowServer is not waiting on the kernel, and the thing holding up the display
+is in userspace -- which is a different search entirely, and one worth not
+starting until the kernel side is actually ruled out.
+
+**The DPTX stand-in stays coarse for now, deliberately.** Narrowing it needs a
+class that is an IOService *and* used by nothing else; the two obvious
+candidates in the generated header, `IOAVVideoColorElement` (112 bytes) and
+`IOAVVideoTimingElement` (176 bytes), are both far too small to be IOServices
+-- `AppleARMIODevice` is 264 -- so they cannot be attached or registered at
+all. Since the four-way match is false but not the blocker, it is recorded
+rather than papered over.
