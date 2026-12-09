@@ -7280,3 +7280,41 @@ The capture has now produced five corrections -- allocated endpoints are
 meaningless, the tiler wants seven, the doorbell is one, the queue priority is
 eight, the slot priority is thirteen -- and it cost one `adb` command.
 
+
+## The declined region is faithful, and the group had no identity
+
+Priority 13 and the 64 KB ring applied cleanly -- `the stream holds base
+0000000007000000 size 0x10000 ... config 0x108 req 0x1501` -- and `CS_ACTIVE` is
+still 0.
+
+**The "1 declined" region is correct, verified rather than assumed.** Every boot
+has logged `7 regions mapped, 1 declined` and nobody had looked at which. It is
+the **protected-mode** entry, skipped on flag bit 5, with a comment claiming the
+reference skips it too when there is no protected memory allocator. That comment
+is right:
+
+    if (protected_mode && kbdev->csf.pma_dev == NULL) {
+        dev_warn("Protected memory allocator not found, Firmware protected
+                  mode entry will not be supported");
+        return 0;
+    }
+
+So the decline is faithful and that is not the gap. Worth having checked: an
+inherited comment has been wrong three times in this file.
+
+**And one real omission, from the group enumeration's own leftovers.**
+`CSG_ITER_TRACE_CONFIG` at `0x54` was dismissed as "only tracing" when the group
+registers were listed. It is not: the reference writes it in `program_csg_slot`
+with `group->group_uid`, under the comment "Register group UID with firmware",
+unconditionally for every group it programs. The name is about the *iterator*;
+the value is an **identity**. This driver has never written it, so the only group
+it creates has had no identifier, and zero is the one value a firmware might
+reasonably read as unset. Now 1.
+
+That makes three times the enumeration leftovers have mattered after being
+waved away -- `CSG_ACK_IRQ_MASK`, `GLB_ACK_IRQ_MASK`, and now this. The rule
+earned here: **when an enumeration leaves a remainder, check each item against
+the source rather than judging it by its name.** Only
+`CSG_ALLOW_NEURAL_LO/HI` (arch 14.8.4 and later) and `CSG_DVS_BUF` (only when a
+group has a deferred-vertex-shading buffer) are genuinely out of scope now.
+

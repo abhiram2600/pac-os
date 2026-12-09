@@ -6511,6 +6511,23 @@ stallion_mali_try_mcu (void)
 				                            (13u << 28));
 				asks[0x38 / 4] = 0;                        // EP_REQ high
 
+				/*
+				 * The group's own identifier, which the reference always
+				 * writes and this driver never has.
+				 *
+				 * `CSG_ITER_TRACE_CONFIG` at `0x54` gets `group->group_uid`
+				 * in `program_csg_slot`, under the comment "Register group
+				 * UID with firmware". It was listed as not applying when
+				 * the group registers were enumerated, on the grounds that
+				 * it sounded like tracing -- but the name is about the
+				 * iterator, the value is an identity, and the reference
+				 * writes it unconditionally for every group it programs.
+				 *
+				 * One is as good a unique identifier as any for the only
+				 * group this driver creates, and zero is the one value a
+				 * firmware might read as "unset".
+				 */
+				asks[0x54 / 4] = 1;                        // CSG_ITER_TRACE_CONFIG, the group's UID
 				asks[0x40 / 4] = (uint32_t)suspendAt;      // SUSPEND_BUF
 				asks[0x44 / 4] = (uint32_t)(suspendAt >> 32);
 				asks[0x48 / 4] = (uint32_t)guardedAt;      // PROTM_SUSPEND_BUF
