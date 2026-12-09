@@ -11465,3 +11465,54 @@ are `manager+0xa2 & 1` -- `is_dw_supported`, display-wall capability. We answer
 see whether answering "no display wall" makes it ask for the mapping instead.
 Telling a phone's compositor that it is display-wall capable is at best odd,
 and it is the only answer we have given it all boot.
+
+### The deadlock, named at last: `is_j575d` on a shim that never started
+
+The start gate was not the blocker -- it was never even asked. With slot 288
+answering success, the eight-second ask still stopped dead at
+`AED: match_display_to_shim starting`, and `the shim was asked whether it had
+finished starting` never printed. But the boot *did* show the ask reaching a
+manager that now holds a real shim (`holds 1 shims; [0] 0xfffffff536bb0000`),
+which was enough to read the path properly.
+
+Three disassemblies settle it:
+
+- `AppleDisplayManager::is_disp_matched_to_shim` takes `IOLockLock(this +
+  0x440)` **once per iteration** of the shim list, before it ever calls the
+  shim's gate at `vptr+0x1028`. That is the last thing before the gate, and
+  the gate has never logged.
+- `manager+0x440` is allocated in `AppleDisplayManager::init` by
+  `IOLockAlloc` -- a plain mutex, **not** recursive. (Resolved through the
+  branch island at `0xfffffff0091283c4` to the import at
+  `0xfffffff00804ac78`.)
+- `AppleDisplayManager::shim_service_match` takes that same lock on entry,
+  files the shim, prints `service matched shim: 0, fFbTotalCount=1`, and only
+  *then* begins asking the shim questions -- releasing the lock at the very
+  end of the function.
+
+And `service matched shim: 0` is the **last** `AppleDisplayManager:` line in
+the boot. The function never finishes. Its first question is slot 501,
+`UnifiedPipeline2::is_j575d`:
+
+    mov  w8, #0x8410
+    add  x8, x0, x8
+    ldr  x0, [x8]          ; a DCP endpoint -- zero on our shim
+    bl   0xfffffff00982cbe8
+
+It loads `*(this + 0x8410)` and calls through it. On a framebuffer that has
+started that is a live endpoint; on ours it is zero. So `shim_service_match`
+hangs there holding `+0x440`, and every `get_displays_and_mapping_set` that
+follows blocks in `is_disp_matched_to_shim`, one call short of our gate.
+
+That is one cause for three separate things written down as mysteries: the
+mapping ask blocking for good, `paired 0` never moving, and
+`display_capabilities_get` reporting from `manager+0xa1..0xa4` that
+`shim_service_match` never got around to filling.
+
+**The fix now flashed:** three more slots answer a plain `0` --
+`is_j575d` (`vptr+0xfa8`, div `0x6674`), `is_dw_supported` (`vptr+0xf60`, div
+`0x447a`) and `is_external` (`vptr+0xf30`, div `0x8244`). `is_external`
+answering no also skips both `getPlatformExtDisplayLimits` branches, so
+nothing else in `shim_service_match` reads through the shim at all. If this is
+right, that function returns, the lock is released, and the mapping ask
+finally reaches `disp_matches_shim`.

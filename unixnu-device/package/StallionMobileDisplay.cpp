@@ -119,6 +119,7 @@ uint32_t stallion_one_pipe (void *self);
 uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 uint32_t stallion_shim_gate (void *self);
 uint32_t stallion_shim_started (void *self);
+uint32_t stallion_shim_no (void *self);
 void *stallion_connection_capabilities (void *self);
 uint32_t stallion_capabilities_watch (void *manager, void *out);
 /*
@@ -1663,10 +1664,74 @@ stallion_display_sample (void)
 										ptrauth_blend_discriminator (started,
 										                             0x2f5f));
 								__asm__ volatile ("dsb sy" ::: "memory");
+
+								/*
+								 * And the three questions
+								 * `shim_service_match` asks a shim the
+								 * moment it is published, each of which
+								 * reads through a pointer our shim does
+								 * not have.
+								 *
+								 * `AppleDisplayManager::shim_service_match`
+								 * takes the manager's `IOLock` at `+0x440`
+								 * on entry, files the shim, prints
+								 * `service matched shim: 0`, and only then
+								 * starts asking: `UnifiedPipeline2::
+								 * is_j575d` at `vptr+0xfa8`,
+								 * `is_dw_supported` at `vptr+0xf60`, and
+								 * `is_external` at `vptr+0xf30`. The first
+								 * of those loads `*(this + 0x8410)` -- a
+								 * DCP endpoint on a started framebuffer,
+								 * zero on ours -- and calls through it.
+								 *
+								 * That is where the boot's shim matching
+								 * stops, and it explains the deadlock that
+								 * three readings have now chased: the lock
+								 * at `+0x440` is a plain `IOLockAlloc`
+								 * mutex, `is_disp_matched_to_shim` takes
+								 * it per iteration, and `shim_service_match`
+								 * never got far enough to release it. So
+								 * every `get_displays_and_mapping_set`
+								 * after the shim appears blocks forever at
+								 * `match_display_to_shim`, one call short
+								 * of the gate at `0x1028`, which is
+								 * exactly what the logs have always shown.
+								 *
+								 * `is_external` answering no also skips
+								 * both `getPlatformExtDisplayLimits`
+								 * branches, so nothing further in that
+								 * function reads through the shim.
+								 */
+								static const struct {
+									unsigned where;
+									unsigned diversity;
+								} plain[] = {
+									{ 0xfa8, 0x6674 },      // is_j575d
+									{ 0xf60, 0x447a },      // is_dw_supported
+									{ 0xf30, 0x8244 },      // is_external
+								};
+
+								for (unsigned i = 0;
+								     i < sizeof (plain) / sizeof (plain[0]);
+								     i++) {
+									uint64_t *const slot =
+										&shim_table[2 + plain[i].where / 8];
+
+									*slot = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)&stallion_shim_no,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												slot, plain[i].diversity));
+								}
+								__asm__ volatile ("dsb sy" ::: "memory");
 								stallion_log_text ("panel: the shim now answers "
 								                   "its pairing gate at 0x1028, "
-								                   "its name at 0x888 and its "
-								                   "start gate at 0x900");
+								                   "its name at 0x888, its start "
+								                   "gate at 0x900 and a plain no "
+								                   "to 0xfa8, 0xf60 and 0xf30");
 
 								thread_t asking = THREAD_NULL;
 
@@ -4083,6 +4148,31 @@ stallion_shim_started (void *self)
 		said = true;
 		stallion_log_text ("panel: the shim was asked whether it had "
 		                   "finished starting, and said yes");
+	}
+	return 0;
+}
+
+/*
+ * No, to whatever was asked.
+ *
+ * Shared by the three questions `shim_service_match` puts to a freshly
+ * published shim. Each of them would otherwise read through a DCP endpoint a
+ * shim only has once it has started, and ours never starts.
+ */
+uint32_t
+stallion_shim_no (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 4) {
+		char line[96];
+
+		said++;
+		snprintf (line, sizeof (line),
+		          "panel: the shim was asked something and said no (%u)",
+		          said);
+		stallion_log_text (line);
 	}
 	return 0;
 }
