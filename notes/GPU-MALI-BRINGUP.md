@@ -7416,3 +7416,44 @@ Keep: when a comparison against an external reference is exhausted and the
 symptom persists, **diff the system against itself** -- the region that works
 against the region that does not.
 
+
+## Consolidating: sustained and repeated execution
+
+One submission running proves less than it looks. It does not show that the
+stream keeps running after its ring drains, nor that a consumed ring can be
+refilled -- and every real use of this queue depends on both.
+
+So this boot submits twice more without rebinding anything: `insert` to `0x200`,
+wait for `extract`, then `insert` to `0x400` and wait again. Sixty-four
+instructions each time.
+
+The ring is sixteen pages of zeroes, so any offset is a valid program, and that
+rests on something the capture now confirms rather than on the third-party note
+this project used to lean on. The working queue's dump prints only four non-zero
+words below its `extract 0x40`:
+
+    at:...a1000 cmd:0x2200000000000001
+    at:...a1008 cmd:0x1c00000100000000
+    at:...a1010 cmd:0x023e000000000000
+    at:...a1018 cmd:0x023f000000000000
+
+`0x20` through `0x38` are absent from the dump because they are zero -- and
+`extract` is `0x40`, so the hardware executed them. **A real queue on this phone
+executed four zeroes as instructions.** NOP is a 64-bit zero, confirmed from a
+working system rather than asserted.
+
+The same four words are worth keeping for later. Reading the top byte as an
+opcode and the next as a register, `0x02` with `0x3e` and `0x3f` is a 32-bit
+move into two high registers, and the word past `extract` --
+`0x015a005ffff4d000` -- is `0x01` moving the 48-bit address `0x5ffff4d000` into
+register `0x5a`. So `0x01` is a 48-bit move and `0x02` a 32-bit one. That is the
+beginning of a real instruction set, taken from hardware, and it is what any
+future attempt to make the GPU do something with a side effect should be built
+from.
+
+Deliberately not attempted yet: a store. The ISA is only partly read, a wrong
+encoding is a fault rather than a crash now that `CS_FAULT` is live and visible,
+but guessing an opcode is exactly the habit that cost this project twenty boots
+on the submission path. **Two more NOP rounds first, because they are free and
+they answer whether the queue is reusable.**
+

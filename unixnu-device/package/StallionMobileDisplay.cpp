@@ -7500,6 +7500,59 @@ stallion_mali_try_mcu (void)
 					          *(const volatile uint32_t *)(extracts + 8));
 					stallion_log_text (seen);
 
+					/*
+					 * And again, further, to prove it was not a one-shot.
+					 *
+					 * The first submission ran: `CS_ACTIVE 1`, `extract`
+					 * caught up to `insert 0x40`. Two things that single
+					 * result does not establish are whether the stream
+					 * keeps running after it drains, and whether a ring
+					 * that has already been consumed can be refilled --
+					 * both of which any real use of this queue depends
+					 * on, and both of which are one store and one wait
+					 * away.
+					 *
+					 * The ring is sixteen pages of zeroes, so any insert
+					 * offset is a valid program: NOP really is a 64-bit
+					 * zero, which the capture of a working queue confirms
+					 * -- below its `extract 0x40` only four words are
+					 * non-zero, so the other four it executed were
+					 * zeroes.
+					 *
+					 * `0x200` is sixty-four instructions, then `0x400` is
+					 * sixty-four more without rebinding anything.
+					 */
+					for (unsigned round = 0; round < 2; round++) {
+						const uint32_t upto = round == 0 ? 0x200u : 0x400u;
+
+						*(volatile uint32_t *)inserts = upto;
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						*(gMali + 0x80000 / 4) = 1;
+
+						unsigned more = 0;
+						while (*(const volatile uint32_t *)extracts != upto &&
+						       more < 50000) {
+							IODelay (10);
+							more++;
+						}
+
+						char again[220];
+						snprintf (again, sizeof (again),
+						          "gpu: %u more nops to %#x: extract %#x after %u us, "
+						          "command pointer %#x, fault %#x -- %s",
+						          upto == 0x200u ? 64u : 64u, upto,
+						          *(const volatile uint32_t *)extracts, more * 10,
+						          replied[0x40 / 4], replied[0x80 / 4],
+						          *(const volatile uint32_t *)extracts == upto ?
+						          "it ran them" : "it stopped");
+						stallion_log_text (again);
+					}
+
 					snprintf (group, sizeof (group),
 					          "gpu: eight nops: insert 0x40, extract %#x after %u us, "
 					          "program counter %#x, fault %#x fatal %#x -- %s",
