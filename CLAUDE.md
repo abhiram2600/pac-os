@@ -271,13 +271,31 @@ and a *secondary* vtable follows immediately, first word an offset-to-top of
 at the first zero -- the generator now does that, which is correct for every
 class.
 
-**NEXT / in flight:** with an entry in `StallionClasses.h` the shim is **built,
-not allocated**. `allocClassWithName` killed three boots because it runs the
-class's real constructor; `build` runs only `(this, metaclass)`, the way every
-other Apple class here is created. (`build` is defined far below the panel code
-that needs it -- that is why the old code used `allocClassWithName`; it is
-forward-declared now.) `fbshim=1` is in `board.toml`. If it registers, the
-display manager's notification fills `+0x430` and `+0xb0` itself.
+**The shim's constructor is the real obstacle, and it is now identified.**
+Building it panicked three times (board looped) at the same address every
+earlier attempt died at:
+
+    pc 0xfffffff00980dc4c = UnifiedPipeline2::read_edt_string(char const*, char*, unsigned int*) + 0x40
+    lr 0xfffffff009808a2c = IOMFB::UPPipeAP_H17GSCD::pipe_is_dispext() + 0xd4
+
+`IOMobileFramebufferShim`'s `(this, metaclass)` constructor is **not** the
+trivial bookkeeping constructor this driver assumed every class had: it
+constructs embedded members, one an `IOMFB::UPPipeAP_H17GSCD`, whose
+construction reads the embedded device tree and faults here. So
+`allocClassWithName` versus `build` was never the distinction -- both die in
+the same place.
+
+**Fix in flight:** run `IOService::IOService(OSMetaClass const*)`
+(`0xfffffff007ab8664`) instead. It does the retain count and
+`OSMetaClass::instanceConstructed` (so libkern counts the instance and
+`addInstance` does not fault while matching) and touches none of the class's
+members, which stay zero. The vtable is still the shim's, so Apple's code calls
+the shim's methods. `build` is now `build_using(which, constructor, table)`;
+`build` passes `which.constructor` so existing callers are unchanged.
+
+**Rule:** a class's `(this, metaclass)` constructor is only safe to run if the
+class has no members that touch hardware or firmware. For anything in the IOMFB
+family, assume it does.
 
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
