@@ -134,6 +134,21 @@ so that wait never ended. This is one explanation for two recorded mysteries:
 being able to open an `IOMobileFramebuffer`. Slot 288 (div `0x2f5f`) now
 answers `0`, and the mapping ask is re-enabled in `stallion_mapping_thread`.
 
+**THE DISPLAY IS PAIRED.** `get_displays_and_mapping_set` returns with a shim
+present -- it blocked forever in every previous attempt -- and `count` reads
+`0` where it has read `-1` for weeks. `-1` is what `match_display_to_shim`
+writes before it tries; `0` is the shim index it writes on a match. The whole
+chain runs: mapping → match → `is_disp_matched_to_shim` → the gate at `0x1028`
+→ `disp_matches_shim`. (`paired 0` in that line is the second `OSArray**`
+out-parameter, which this path leaves null; the number that matters is
+`count`.)
+
+**`IOMobileFramebufferUserClient`'s dispatch table is at `0xfffffff00861e380`,
+101 entries of 40 bytes -- NOT 24.** A 24-byte stride decodes into
+plausible-looking nonsense. `4` swap_start, `5` swap_submit (2096 bytes in),
+`6` swap_wait, `8` get_display_size, `18` is_main_display, `20` swap_signal,
+`52` swap_cancel, `83` displayed_fb_surface, `91` swap_get_current.
+
 **Open, and the next thing to look at:** WindowServer makes only **two**
 matching requests and **two** opens in an entire boot (`IOHIDSystem`,
 `AppleDisplayManager`) and never asks for an `IOMobileFramebuffer`. Zero
