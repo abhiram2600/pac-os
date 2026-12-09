@@ -11576,3 +11576,42 @@ If the gate logs from our own call and the lock reports free, then the stall
 is not in those six instructions at all and `match_display_to_shim` is
 stopping before it ever calls down -- which would put the array it walks, and
 the `getCount` at `vptr+0x150`, back in the frame.
+
+### Both probes answered, and `is_external` was answering the wrong way
+
+    panel: the manager's lock at +0x440 is 0xfffffff759d997c0 and it was
+    HELD BY SOMEONE ELSE
+    panel: calling the shim's gate the way Apple does
+    panel: the shim's pairing gate was asked
+    panel: the gate answered 1
+
+So the gate is fine -- it answers `1` when we call it exactly as Apple does,
+and the line it has never printed in any boot is simply a line it was never
+reached to print. The stall is `IOLockLock(manager + 0x440)` in
+`is_disp_matched_to_shim`, and the holder is `shim_service_match`, still
+inside the function three stubs were supposed to have freed.
+
+Reading `shim_service_match` again shows the mistake, and it was mine: the two
+`is_external` branches test the answer in **opposite** directions.
+
+    e580: ldrb w8,[x19,#0xa8]; tbnz w8,#0 -> e648
+    e588: call vptr+0xf30            ; is_external
+    e5a8: cbz  w0 -> e648            ; skips when the answer is ZERO
+    ...
+    e648: ldrb w8,[x19,#0xa9]; tbnz w8,#0 -> e6f8
+    e650: call vptr+0xf30            ; is_external
+    e670: tbnz w0,#0 -> e6f8         ; skips when the answer is ONE
+    e674: call vptr+0xf28            ; getPlatformExtDisplayLimits
+
+Whichever way `is_external` answers, one of the two blocks calls down into
+`getPlatformExtDisplayLimits`. The note from the previous boot claimed
+answering no "skips both branches, so nothing further in that function reads
+through the shim" -- that was wrong, and the four `said no` lines were the
+evidence sitting in plain sight: `is_j575d`, `is_dw_supported`, and
+`is_external` **twice**, the second of which falls straight into the call that
+hangs.
+
+Slot 485 (`vptr+0xf28`, div `0x51cb`) now answers zero too, which makes
+`shim_service_match` print its own failure line, clear `+0xa6`, reach the end
+and release the lock. The `said no` cap is raised to eight so the fifth call
+is visible rather than silently off the end of the counter.

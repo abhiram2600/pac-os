@@ -1701,10 +1701,21 @@ stallion_display_sample (void)
 								 * of the gate at `0x1028`, which is
 								 * exactly what the logs have always shown.
 								 *
-								 * `is_external` answering no also skips
-								 * both `getPlatformExtDisplayLimits`
-								 * branches, so nothing further in that
-								 * function reads through the shim.
+								 * `getPlatformExtDisplayLimits` is on
+								 * the list because the two `is_external`
+								 * branches test it in *opposite*
+								 * directions: the first skips when the
+								 * answer is zero (`cbz w0`), the second
+								 * skips when it is one (`tbnz w0, #0`).
+								 * So whichever way `is_external` answers,
+								 * one of the two blocks calls down into
+								 * `getPlatformExtDisplayLimits` -- which
+								 * is where the boot after the first three
+								 * stubs actually stopped, still holding
+								 * the lock. Answering zero makes
+								 * `shim_service_match` print its own
+								 * failure line, clear `+0xa6`, fall to
+								 * the end and unlock.
 								 */
 								static const struct {
 									unsigned where;
@@ -1713,6 +1724,7 @@ stallion_display_sample (void)
 									{ 0xfa8, 0x6674 },      // is_j575d
 									{ 0xf60, 0x447a },      // is_dw_supported
 									{ 0xf30, 0x8244 },      // is_external
+									{ 0xf28, 0x51cb },      // getPlatformExtDisplayLimits
 								};
 
 								for (unsigned i = 0;
@@ -1737,7 +1749,7 @@ stallion_display_sample (void)
 								                   "its pairing gate at 0x1028, "
 								                   "its name at 0x888, its start "
 								                   "gate at 0x900 and a plain no "
-								                   "to 0xfa8, 0xf60 and 0xf30");
+								                   "to 0xfa8, 0xf60, 0xf30 and 0xf28");
 
 								thread_t asking = THREAD_NULL;
 
@@ -4277,7 +4289,7 @@ stallion_shim_no (void *self)
 	static unsigned said = 0;
 
 	(void)self;
-	if (said < 4) {
+	if (said < 8) {
 		char line[96];
 
 		said++;
