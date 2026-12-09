@@ -401,26 +401,34 @@ satisfied the lookup but hands the manager `gpu` as a display transmitter.
 service answers. (`ADM: AED Flash reduction is enabled` follows, so the manager
 is doing real work with what it found.)
 
-**In flight: patch 0038, interest notifications** -- the gap the other three
-left. There are two kinds of IOKit notification: 0034 hooks **matching** ones
-("tell me when a service of this class appears"); an **interest** notification
-("tell me when something happens to this service I already hold") goes through
-`internal_io_service_add_interest_notification`, which none of them touch. A
-compositor that has opened the manager and waits to be *told* a display exists
-would register an interest and sit still -- indistinguishable, to the other
-three, from doing nothing. Hooking the internal routine covers both MIG entry
-points at once.
+**THE KERNEL SIDE IS RULED OUT.** Patch 0038 (interest notifications -- the
+other kind of IOKit notification, hooked at
+`internal_io_service_add_interest_notification`, covering both MIG entry
+points) printed nothing, and the instrument was verified first: all four tracer
+format strings are present in the booted kernel by raw byte search. (`strings`
+refuses this file -- "malformed object, unknown load command 12" -- and would
+report zero for all four; always raw-search the Mach-O.)
 
-**Four tracers, all on `watchmatch=<name>`:**
+WindowServer's complete kernel conversation, all boot:
+- two matching dictionaries: `IOHIDSystem`, `AppleDisplayManager`
+- opens exactly those two user clients
+- calls exactly one selector: `0` on `IOHIDUserClient`
+- sets **no** notification port, registers **no** interest
 
-    0034  which matching dictionaries a process looks up or watches
-    0036  which services it opens a user client on
-    0037  which selectors it calls, and which notification ports it sets
-    0038  which services it registers an interest in, and what interest
+**It is not waiting on the kernel** -- it has everything it asked for and stops
+anyway. The blocker is in userspace, above the IOKit boundary. Four patches
+were worth it to establish that rather than assume it.
 
-**If 0038 also prints nothing, that is a strong result:** WindowServer is not
-waiting on the kernel, and the blocker is in userspace -- a different search,
-worth not starting until the kernel side is ruled out.
+**Lead:** nine occurrences of
+`_process_matches_constraint: error: Requirement not satisfied: Constraint not matched`
+through the boot, with **no process name**. That is a launch constraint refused
+repeatedly -- what a service failing to start over and over looks like -- and a
+compositor waiting on a daemon that cannot launch looks exactly like this: up,
+idle, asking the kernel for nothing. The next instrument has to supply the
+name.
+
+**Four tracers, all on `watchmatch=<name>`:** 0034 dictionaries, 0036 opens,
+0037 selectors + notification ports, 0038 interests.
 
 **The DPTX stand-in stays coarse deliberately.** Narrowing needs a class that
 is an IOService *and* used by nothing else; `IOAVVideoColorElement` (112 bytes)
