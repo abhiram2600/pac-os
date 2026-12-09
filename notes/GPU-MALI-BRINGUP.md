@@ -9942,3 +9942,34 @@ than staying silent, which is the worse failure of the two.
 Both are now right, and the audit that caught it is the method to keep: list
 every routine that could answer the question, then check each one for the hook
 rather than checking that the patch applied.
+
+## A shared cap spent on the wrong processes
+
+The whole-dictionary property hook worked -- three hundred `poke:` lines, the
+cap exactly -- and **not one of them is WindowServer's**:
+
+    80  diskarbitrationd
+    70  init_featureflags
+    70  coreservicesd
+    21  auearlyboot
+    21  aidearlyboot
+    18  applekeystored
+
+`watchmatch=all` was set to catch the shim's opens, and it did. It also meant
+the property tracer's cap -- a **single counter shared by every process** --
+was spent entirely during early boot, before WindowServer exists at 135
+seconds. So this boot says nothing whatever about what WindowServer reads.
+
+That is my artifact, not a result, and it is the third of its kind in this
+file: a measurement that produced a great deal of output about the wrong thing.
+The pattern across all three is the same -- the instrument was configured for
+the previous question and left that way for the next one.
+
+`watchmatch` goes back to `WindowServer`, which gives all three hundred poke
+slots to the one process whose property reads are the question. The shim's
+answer is already in hand and does not need the broad gate again.
+
+Worth noting for whoever sets a cap next: **a cap shared across processes is
+only safe with a gate narrow enough that one process can reach it.** With
+`all`, every cap in these five patches belongs to whoever boots first, and the
+interesting process is always last.
