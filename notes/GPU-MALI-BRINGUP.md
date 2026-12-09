@@ -9907,3 +9907,38 @@ That matters now more than it did, because with permissions ruled out the
 remaining explanation is that WindowServer looks at our framebuffer and does
 not recognise it as a display -- and recognising a display is exactly a
 question of properties.
+
+## Hooking the property route that actually matters
+
+Auditing the first version of patch 0040 against the source, routine by
+routine, rather than trusting that it covered what it claimed:
+
+    is_io_registry_entry_get_property_bytes        hooked
+    is_io_registry_entry_get_property              hooked
+    is_io_registry_entry_get_property_recursively  hooked
+    is_io_registry_entry_get_property_bin_buf      hooked
+    is_io_registry_entry_get_properties_bin_buf    NOT hooked  <- the whole dictionary
+    is_io_registry_entry_get_properties            no hook needed (returns kIOReturnUnsupported)
+    is_io_registry_entry_get_properties_bin        no hook needed (tail-calls the _bin_buf form)
+    is_io_registry_entry_get_property_bin          no hook needed (tail-calls the _bin_buf form)
+
+The one that was missing is the one that matters:
+`IORegistryEntryCreateCFProperties` fetches a node's **whole dictionary** and
+is what most code actually calls, and it goes through
+`get_properties_bin_buf`.
+
+It was missed for a reason worth recording, because it is invisible on
+inspection: that routine spells the macro **`CHECK(IORegistryEntry, ...)` with
+no spaces inside the parentheses**, where every other routine in the file
+writes `CHECK( IORegistryEntry, ... )`. An edit keyed on the spaced form skips
+precisely that one and reports success.
+
+Two near-identical names made it worse: `get_property_bin_buf` reads **one**
+property by name and `get_properties_bin_buf` reads **all** of them. The first
+fix hooked the singular and labelled it "reads EVERY property", which would
+have put a confidently wrong line in the log -- the instrument lying rather
+than staying silent, which is the worse failure of the two.
+
+Both are now right, and the audit that caught it is the method to keep: list
+every routine that could answer the question, then check each one for the hook
+rather than checking that the patch applied.

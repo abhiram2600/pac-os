@@ -1,24 +1,45 @@
-Say which registry nodes a process walks, and which properties it reads.
+Say what a process walks and reads in the registry -- every property route.
 
-The four tracers so far say WindowServer asks the kernel for almost nothing:
-two matching dictionaries all boot, two user clients, one selector (0 on
-IOHIDUserClient), no notification port, no interest. The watchdog's per-pid
-record shows it spawns exactly once and stays up, so it is alive and idle
-rather than crashing and being restarted.
+Supersedes the first version, which hooked only
+`is_io_registry_entry_get_property_bytes` and therefore supported a conclusion
+it had not earned: "WindowServer reads no properties". That routine is one of
+five. `IORegistryEntryCreateCFProperties`, which fetches a node's whole
+dictionary at once and is what most code actually calls, goes through
+`is_io_registry_entry_get_properties` and was invisible.
 
-The one route left uninstrumented is the plainest one. Walking the registry
-directly -- `IORegistryEntryGetChildIterator` -- and reading properties off
-nodes -- `IORegistryEntryCreateCFProperty` -- is neither a match, nor an open,
-nor a selector, so a process that finds or inspects its display that way
-appears in none of the other four.
+This matters now that the shim has ruled permissions out: an ordinary userspace
+process on this board can see two IOMobileFramebuffers, open one, and see the
+display manager. So WindowServer could too, and does not -- which leaves
+"it looks at the framebuffer and does not recognise it as a display" as the
+remaining explanation, and recognising a display is exactly a question of
+properties.
 
-Two hooks: the child iterator, with the plane it walks, and the property read,
-with the property name. Both print the class and name of the node, so a walk
-shows up as a path through the tree.
+Every live property route is hooked now, plus the child iterator:
+
+    is_io_registry_entry_get_property              one property, by name
+    is_io_registry_entry_get_property_bytes        one property, by name
+    is_io_registry_entry_get_property_recursively  one property, by name
+    is_io_registry_entry_get_property_bin_buf      one property, by name
+    is_io_registry_entry_get_properties_bin_buf    THE WHOLE DICTIONARY
+    is_io_registry_entry_get_child_iterator        a walk, with the plane
+
+`is_io_registry_entry_get_properties` needs no hook: it returns
+kIOReturnUnsupported and does nothing. `is_io_registry_entry_get_properties_bin`
+needs none either -- it tail-calls the `_bin_buf` form, which is hooked. Note
+the near-identical pair `get_property_bin_buf` (one, by name) and
+`get_properties_bin_buf` (all of them): the first version of this edit hooked
+the singular and labelled it "every property", which would have been a
+mislabelled log line reporting the wrong thing.
 
 Gated on the same `watchmatch=<name>` argument as the rest, capped at 300
-lines. `char wanted[32]` rather than MAXCOMLEN, which is not declared in this
-file.
+lines.
+
+One more trap worth the line: `is_io_registry_entry_get_properties_bin_buf`
+spells the macro `CHECK(IORegistryEntry, ...)` with no spaces inside the
+parentheses, where every other routine in this file writes
+`CHECK( IORegistryEntry, ... )`. A patch keyed on the spaced form silently
+skips exactly the route that reads a node's whole dictionary -- the one that
+matters most here.
 
 diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 --- a/iokit/Kernel/IOUserClient.cpp
@@ -70,16 +91,52 @@ diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
  kern_return_t
  is_io_registry_entry_get_property_bytes(
  	io_object_t registry_entry,
-@@ -3698,6 +3738,8 @@
- 	IOReturn            ret = kIOReturnSuccess;
+@@ -3699,6 +3739,8 @@
+ 
+ 	CHECK( IORegistryEntry, registry_entry, entry );
+ 
++	stallion_say_poke(entry, "reads property", property_name);
++
+ #if CONFIG_MACF
+ 	if (0 != mac_iokit_check_get_property(kauth_cred_get(), entry, property_name)) {
+ 		return kIOReturnNotPermitted;
+@@ -3767,6 +3809,8 @@
+ 
+ 	CHECK( IORegistryEntry, registry_entry, entry );
+ 
++	stallion_say_poke(entry, "reads one property", property_name);
++
+ #if CONFIG_MACF
+ 	if (0 != mac_iokit_check_get_property(kauth_cred_get(), entry, property_name)) {
+ 		return kIOReturnNotPermitted;
+@@ -3813,6 +3857,8 @@
+ 	OSObject *          obj;
  
  	CHECK( IORegistryEntry, registry_entry, entry );
 +
-+	stallion_say_poke(entry, "reads property", property_name);
++	stallion_say_poke(entry, "reads property recursively", property_name);
  
  #if CONFIG_MACF
  	if (0 != mac_iokit_check_get_property(kauth_cred_get(), entry, property_name)) {
-@@ -4223,6 +4265,8 @@
+@@ -3907,6 +3953,8 @@
+ 
+ 	CHECK(IORegistryEntry, registry_entry, entry);
+ 
++	stallion_say_poke(entry, "reads EVERY property", NULL);
++
+ #if CONFIG_MACF
+ 	GetPropertiesEditorRef ref;
+ 	if (mac_iokit_check_filter_properties(kauth_cred_get(), entry)) {
+@@ -4003,6 +4051,8 @@
+ 	const OSSymbol *    sym;
+ 
+ 	CHECK( IORegistryEntry, registry_entry, entry );
++
++	stallion_say_poke(entry, "reads one property (bin)", property_name);
+ 
+ #if CONFIG_MACF
+ 	if (0 != mac_iokit_check_get_property(kauth_cred_get(), entry, property_name)) {
+@@ -4223,6 +4273,8 @@
  	io_object_t *iterator )
  {
  	CHECK( IORegistryEntry, registry_entry, entry );
