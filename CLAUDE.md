@@ -694,10 +694,23 @@ sides -- the first look at that string.
 **`0x9857`** for the connection's `+0x888`. Signing with anything else faults
 on the branch.
 
+**First boot with the wide table panicked 3x: `__cxa_pure_virtual @
+OSRuntime.cpp:103`**, right after "given one connection". Cause was in my own
+wide-table code: it *faithfully copied* the 62 real slots, and
+`IOAVDisplayConnection` is an **abstract interface** whose entries are mostly
+`___cxa_pure_virtual`. `build` has always stubbed those (authenticate, compare
+against `___cxa_pure_virtual`, substitute a zero-answering stub); the hand-made
+table did not. Now fixed, keeping each slot's own diversity.
+
+**The panic is evidence the table is now correct.** With the old 62-slot
+allocation those same calls read *past the end* into heap garbage and did not
+panic -- the pairing asks the connection several questions before asking for a
+name. So the earlier `answered 0, displays 1, paired 0` came from a chain
+already reading out of bounds, and that clean `paired 0` was less trustworthy
+than it looked. Second time in two steps that fixing the vtable length exposed
+something it had been masking.
+
 **Look for:** `the manager wants the name "..."`;
-`get_disp_mapping answered 0, displays 1, paired 1`; and any sign of
-WindowServer doing something new, since a paired display is the first thing the
-manager could actually report to it.
 
 **Note: the hooks build log keeps only 35 lines**, and ten shadow warnings push
 the real error off the top -- a compile failure in `StallionMobileDisplay.cpp`
