@@ -8640,3 +8640,27 @@ The log line reports `extract`, the fault registers, and the first words of the
 framebuffer read back through the console's own mapping, so the result is
 evidence either way: if the console redraws over the band, the read-back still
 says whether the GPU's stores landed.
+
+## The store reproduces; the paint test was asking the wrong object for the screen
+
+The one-submission store ran again, unchanged, in a fresh boot:
+
+    gpu: the whole program in one go: extract 0x110 of 0x110 after 30 us,
+         fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0,
+         scratch c0ffee11 feedface
+
+So execution and memory writes are repeatable, not a one-off.
+
+The paint test did not run at all: `gpu: no framebuffer to paint`. That is this
+driver's own fault and nothing to do with the GPU -- `gVideo` is filled by the
+display driver's start, which happens *after* the GPU bring-up, so
+`v_baseAddr` was still zero. The framebuffer exists; we asked the wrong object
+for it, at the wrong time.
+
+`getConsoleInfo` answers at any point and the platform expert is reachable
+statically, so the paint block now calls
+`IOService::getPlatform()->getConsoleInfo(&console)` itself. It also makes its
+own write-combined mapping of those physical pages to read back through,
+because `gScanout` is not set up at that point either, and logs the console's
+width, height and row bytes alongside the three read-back words -- so if the
+band is not where it was expected, the geometry is right there in the line.

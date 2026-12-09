@@ -8084,12 +8084,47 @@ stallion_mali_try_mcu (void)
 						 * sixty-four kilobyte ring, placed at `0x200` so
 						 * it cannot disturb anything above.
 						 */
-						const uint64_t frame = (uint64_t)gVideo.v_baseAddr & ~3ULL;
+						/*
+						 * The console's own description, asked for here
+						 * rather than read out of `gVideo`.
+						 *
+						 * `gVideo` is filled by the display driver's
+						 * start, and this runs first: the last boot
+						 * printed "no framebuffer to paint" because
+						 * `v_baseAddr` was still zero, not because there
+						 * is no framebuffer. `getConsoleInfo` answers at
+						 * any point, and the platform expert is reachable
+						 * statically.
+						 */
+						PE_Video console;
+
+						stallion_zero (&console, sizeof (console));
+						(void)IOService::getPlatform ()->getConsoleInfo (&console);
+
+						const uint64_t frame = (uint64_t)console.v_baseAddr & ~3ULL;
 						const uint64_t frameBytes = 0x40000ULL;
 						const uint64_t frameAt = 0x50000000ULL;
 
+						/*
+						 * And our own mapping of those pages to read back
+						 * through, because `gScanout` is not set up yet
+						 * either. Write-combined, like the console's.
+						 */
+						IOMemoryDescriptor *frameMemory =
+							frame == 0 ? nullptr :
+							IOMemoryDescriptor::withPhysicalAddress (
+								frame, frameBytes, kIODirectionInOut);
+						IOMemoryMap *frameMap =
+							frameMemory == nullptr ? nullptr :
+							frameMemory->createMappingInTask (
+								kernel_task, 0,
+								kIOMapAnywhere | kIOMapWriteCombineCache);
+						const volatile uint32_t *const shown =
+							frameMap == nullptr ? nullptr :
+							(const volatile uint32_t *)frameMap->getVirtualAddress ();
+
 						if (frame == 0) {
-							stallion_log_text ("gpu: no framebuffer to paint");
+							stallion_log_text ("gpu: the console has no framebuffer");
 						} else if (!stallion_mali_map (frameAt, frame, frameBytes,
 						                               sharedRW)) {
 							stallion_log_text ("gpu: the framebuffer would not map");
@@ -8154,21 +8189,22 @@ stallion_mali_try_mcu (void)
 							*(gMali + 0x24 / 4) = 0x20000;
 							__asm__ volatile ("dsb sy" ::: "memory");
 
-							const volatile uint32_t *const shown =
-								(const volatile uint32_t *)gScanout;
-							char painted[320];
+							char painted[380];
 
 							snprintf (painted, sizeof (painted),
 							          "gpu: painted %u instructions to %#x: extract "
 							          "%#x of %#x after %u us, fault %#x, mmu %#x, "
-							          "AS1 fault %#x at %#llx, frame %#llx holds "
-							          "%08x %08x %08x -- %s",
+							          "AS1 fault %#x at %#llx, frame %#llx "
+							          "(%lux%lu row %lu) holds %08x %08x %08x -- %s",
 							          at, (unsigned)frameAt,
 							          *(const volatile uint32_t *)extracts, upto,
 							          drawn * 10, replied[0x80 / 4],
 							          *(gMali + 0x2000 / 4), *(gMali + 0x245c / 4),
 							          (unsigned long long)stallion_mali_read64 (0x2460),
 							          (unsigned long long)frame,
+							          (unsigned long)console.v_width,
+							          (unsigned long)console.v_height,
+							          (unsigned long)console.v_rowBytes,
 							          shown == nullptr ? 0 : shown[0],
 							          shown == nullptr ? 0 : shown[1],
 							          shown == nullptr ? 0 : shown[16384],
