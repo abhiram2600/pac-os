@@ -710,7 +710,29 @@ already reading out of bounds, and that clean `paired 0` was less trustworthy
 than it looked. Second time in two steps that fixing the vtable length exposed
 something it had been masking.
 
-**Look for:** `the manager wants the name "..."`;
+**Clean boot with pure slots stubbed, still `displays 1, paired 0` -- and our
+connection-name function was NEVER CALLED.** `disp_matches_shim` reaches the
+connection only after the **manager's** own string passes two tests (`cbz x0`
+null, `ldrb`+`cbz` empty). So the manager's string fails them, and the
+connection was never the problem: its wide table, stubbed pure slots and name
+function are all correct and simply unreached.
+
+**CORRECTION: `+0x1c0` is slot 56, not 54.** A vptr points at the *first
+virtual slot*, so a byte offset from it divides by eight directly;
+`(0x1c0-0x10)/8` is the arithmetic for an offset from the vtable *symbol* --
+a different thing, and it would have put our function two slots off.
+
+**Tooling limit worth knowing: "what does this vtable slot point at" cannot be
+answered statically here.** Entries are in the chained-fixup form, so their low
+bits are offsets, not addresses, and targets resolve to nothing. The generator
+only ever reads the *diversity* bits, which is why it never noticed.
+
+**In flight:** the manager was made by `allocClassWithName`, so its vptr points
+at Apple's shared (unwritable) table. It now gets a **private copy of its own
+291-slot table** with slot 56 answering `"disp0"`, everything else unchanged.
+The connection copies whatever the manager answers, so both sides agree by
+construction and the string's value is irrelevant. `0x7e4e` is again the call
+site's own `movk` discriminator.
 
 **Note: the hooks build log keeps only 35 lines**, and ten shadow warnings push
 the real error off the top -- a compile failure in `StallionMobileDisplay.cpp`
