@@ -376,18 +376,33 @@ nothing else.
 holds a connection to it -- yet it is never asked for a display mapping (slot
 272 logs zero times in a full boot).
 
-**Patch 0037 (selector tracer), in flight.** The single-hook version printed
-**nothing at all** in a clean boot -- a hole in the instrument, not an answer:
-`is_io_connect_method` is one of several MIG entry points. It now hooks every
-connect route carrying a selector or notification type:
-`is_io_connect_method`, `_var_output`, `_async_method` (selector) and
-`set_notification_port`, `_64`, `get_notification_semaphore`
-(notification_type). The legacy scalar/structure forms name it `index`, and the
-notification routes carry a type -- any of which is an ordinary way for a
-compositor to wait for a display.
+**ANSWERED (patch 0037): WindowServer asks the display manager for nothing.**
+Its entire kernel-side conversation for a whole boot:
 
-Three tracers now share `watchmatch=<name>` at three depths: dictionaries
-matched (0034), services opened (0036), selectors called (0037).
+    match: WindowServer asked for every match for provider IOHIDSystem -- asked
+    open:  WindowServer opens IOHIDSystem (type 0)
+    call:  WindowServer calls selector 0 on IOHIDUserClient
+    match: WindowServer asked for one match for provider AppleDisplayManager -- found
+    open:  WindowServer opens AppleDisplayManager (type 0)
+
+...then nothing for three minutes. One selector call all boot, to HID. It opens
+the manager's user client (which inits and starts -- Apple's own lines say so),
+and never calls a method, sets a notification port, or asks it anything. Every
+route is instrumented now (0034 dictionaries, 0036 opens, 0037 selectors +
+notification ports), so this is not a blind spot. **The problem is not "asks
+and is told none" -- it never asks**, and whatever it waits for first is not an
+IOKit thing.
+
+**The DPTX stand-in answers too broadly** -- the manager finds four:
+`disp0,t605x`, `dispmgr`, `AppleDCPDPTXRemotePortUFP`, `gpu`. Pointing the name
+at `AppleARMIODevice`'s metaclass makes *every* nub of that class answer. It
+satisfied the lookup but hands the manager `gpu` as a display transmitter.
+**Fix: enrol the name against a metaclass nothing else uses**, so exactly one
+service answers. (`ADM: AED Flash reduction is enabled` follows, so the manager
+is doing real work with what it found.)
+
+**Tracer patches: 0034 (dictionaries), 0036 (opens), 0037 (selectors and
+notification ports), all gated on `watchmatch=<name>`.**
 
 **Two build traps, both cost builds:**
 - The helper must be **forward-declared after the includes**:
