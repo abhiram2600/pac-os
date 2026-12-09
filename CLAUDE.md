@@ -629,13 +629,36 @@ process doing the same thing does not return either. The earlier reading
 evidence; the thread states that would separate them are exactly what the
 driver cannot reach.
 
-**In flight: call the chain from the DRIVER instead**, where nothing can be
-killed. `AppleDisplayManager::get_disp_mapping(OSArray**, OSArray**)` at
-`0xfffffff009120420` + slide, on the instance the driver built, signed with
-`ptrauth_key_asia` and **discriminator 0** (how this kernel signs a plain
-function pointer; a type discriminator faults on the branch). One log line
-gives the return code, the display count and the pairing count, and slot 272's
-own message says whether it was reached. No user client, no launchd, no fork.
+**THE CHAIN WORKS -- one display out of Apple's display stack.** Calling
+`get_disp_mapping` from the driver (no process to be killed) worked first time:
+
+    panel: the display manager was given one connection
+    panel: get_disp_mapping answered 0, displays 1, paired 0
+
+**Slot 272 ran** -- the manager read `+0x4d8`, called our vtable entry, took
+our connection. Everything assembled over the last several boots is exercised
+and correct. **`get_disp_mapping` answered 0 (success) with one display** --
+the first time anything in this project has got a display *out* of Apple's
+stack.
+
+**`paired 0` is the remaining gap, and it is a name comparison.**
+`disp_matches_shim` decodes cleanly:
+
+    virtual +0x1c0 on the manager -> a C string; null or empty -> no match
+    virtual +0x888 -> fn(object, buf, 8) fills an 8-byte buffer
+    string-compare the two; equal -> matched
+
+Our stand-ins answer zero, so the compare fails. **Next: find what the
+manager's `+0x1c0` returns** (slot `(0x1c0-0x10)/8 = 54` of
+`AppleDisplayManager`; the driver holds the instance, one log line), then
+answer `+0x888` with our own function writing that name -- the same technique
+already working in slot 272.
+
+**Caution before writing to either table:** `+0x888` is slot 271, but
+`IOAVDisplayConnection`'s generated entry says **61 slots**. So either the
+object asked is the **shim** (519 slots, 271 inside), or the connection's
+vtable is longer than the generator reported -- the multiple-inheritance early
+stop that already caught us once. Settle which before editing.
 
 **Note: the hooks build log keeps only 35 lines**, and ten shadow warnings push
 the real error off the top -- a compile failure in `StallionMobileDisplay.cpp`
