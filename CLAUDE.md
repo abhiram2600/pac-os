@@ -588,14 +588,25 @@ runs, which would look like the handler failing). Reports:
 `watchmatch=watchdogd` -- where the calls now come from, and narrow enough that
 the shared caps belong to the right process.
 
-**How to read the result (written before the boot):**
-- slot 272 logs + selector 8 succeeds -> the whole chain works; only
-  WindowServer's asking is missing.
-- selector 8 fails -> the fault is in our half, now reachable in one call.
-- slot 272 silent but call succeeds -> the mapping path does not go through
-  `+0x4d8`, and the disassembled chain is wrong somewhere.
-- `0xb0+n` meaning bad argument -> selector 8 is not the mapping get, and the
-  inferred numbering is wrong.
+**RESULT: inconclusive, not a failure -- the open succeeded and the asker did
+not survive it.** The log shows `open: watchdogd opens AppleDisplayManager
+(type 0)`, then the manager's own lines: the DPTX enumeration, "AED Flash
+reduction is enabled", `AppleDisplayManagerUserClient init`, `start`, and
+`newUserClient init. IOMFB drivers 1 Display Wall supported 1`. So the open
+**completed**. Then nothing of ours -- no `0x90`, no `0x91`, and the Metal
+probe that runs next never ran. The process was gone; the open took ~15 s of
+wall clock and this program *is* `watchdogd`, which launchd may kill.
+
+**In flight: the asking moved into a fork**, exactly as the Metal probe already
+does for the same reason. Parent reports `0xd0` child exited, `0xd1` child died
+on a signal, `0xd2` no child. The child's own `say_on` calls still reach the
+log, so partial progress leaves a trail.
+
+**Already learned, and not small: the display manager builds and starts a user
+client for an ARBITRARY process and reports `IOMFB drivers 1` to it.** The
+client is not special to WindowServer, and our shim at `+0xb0` is counted for
+anyone who asks. Whatever stops the display appearing, it is not the manager
+refusing callers.
 
 **RULE: a shared cap is only safe with a gate narrow enough that one process
 can reach it.** With `all`, every cap belongs to whoever boots first and the
