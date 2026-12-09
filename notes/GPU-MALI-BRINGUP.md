@@ -9459,3 +9459,47 @@ exactly the same place. Two of the three failed builds here were that, not the
 code: the symptom is a fix that provably cannot work, failing identically. The
 tell was `grep -c` on the patch file showing the new helper present but its
 declaration absent. Use `;` between a `diff` and whatever consumes it.
+
+## WindowServer opens the display manager and then asks it for nothing
+
+The full tracer answers completely, and the answer is short. WindowServer's
+entire kernel-side conversation for the whole boot:
+
+    match: WindowServer asked for every match for provider IOHIDSystem -- asked
+    open:  WindowServer opens IOHIDSystem (type 0)
+    call:  WindowServer calls selector 0 on IOHIDUserClient
+    match: WindowServer asked for one match for provider AppleDisplayManager -- found
+    open:  WindowServer opens AppleDisplayManager (type 0)
+
+and then nothing, for three more minutes. One selector call in the entire
+boot, and it is to HID. It opens the display manager's user client -- which
+initialises and starts, Apple's own lines say so -- and never calls a single
+method on it, never sets a notification port on it, never asks it anything.
+Every one of those routes is now instrumented, so this is not a blind spot.
+
+So the sequence is not "WindowServer asks for a display and is told none" --
+it is "WindowServer never asks". Whatever it is waiting for before it would
+ask, it is not waiting for it through IOKit.
+
+**And the DPTX stand-in is answering too broadly.** Apple's manager now finds
+four of them:
+
+    AppleDisplayManager: found AppleDCPDPTXRemotePortUFP: disp0,t605x
+    AppleDisplayManager: found AppleDCPDPTXRemotePortUFP: dispmgr
+    AppleDisplayManager: found AppleDCPDPTXRemotePortUFP: AppleDCPDPTXRemotePortUFP
+    AppleDisplayManager: found AppleDCPDPTXRemotePortUFP: gpu
+
+That is the cost of the `enrol` trick being coarse. Pointing the name
+`AppleDCPDPTXRemotePortUFP` at `AppleARMIODevice`'s metaclass makes **every**
+nub of that class answer a match for it -- the framebuffer's provider, the
+display-manager nub, the GPU nub, and the one actually meant for it. The
+manager is iterating all four and taking them for DisplayPort transmitter
+ports.
+
+It satisfied the lookup, which is why that complaint disappeared, but it is not
+harmless: a manager being handed `gpu` as a display transmitter is being told
+something false, and anything it then reads from those nubs is nonsense. The
+fix is to enrol the name against a metaclass **nothing else uses**, so exactly
+one service answers -- and `ADM: AED Flash reduction is enabled` and
+`AppleDisplayManagerUserClient init` right afterwards show the manager is doing
+real work with whatever it found, which makes getting it right worth doing.
