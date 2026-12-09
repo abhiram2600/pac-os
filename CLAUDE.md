@@ -996,6 +996,27 @@ if Apple wants something specific it will say so as it has everything else.
 about the bad answer, let it specify the good one -- `getMonitorName`, both
 pipe counts, the capabilities pointer, and now the capability fields.
 
+**Accepted (`maxWidth: 1080` in Apple's dump) and WindowServer still asks once
+and stops.** So the question is no longer what *we* answer but what *Apple*
+answers. `display_capabilities_get` does almost nothing itself: it checks the
+reply is four bytes, loads the manager from `[client + 0xd8]`, and tail-calls
+the manager's slot `+0x8b8` (slot 279, discriminator `0x7f04`).
+
+**In flight: slot 279 is a trampoline** -- keep the original authenticated,
+call it, log its return and the four bytes written, return it unchanged.
+One-shot; an observation, not a behaviour change. If the original is missing it
+answers `kIOReturnNotReady` rather than faking success, which would be
+indistinguishable from what is being measured.
+
+This is a different instrument: the five gaps so far came from Apple's
+complaints about *our* answers; this reads Apple's answer to *WindowServer's*
+question -- the only thing left that explains a compositor asking once and
+giving up.
+
+(Fifth build lost to definition order: `Capabilities`/`gRealCapabilities` used
+far above their definitions; both forward-declared now. The compile-record
+replay found it in one go.)
+
 Also noted: `HDMI debounce: setting display to zero pipes` -- something resets
 the pipe counts after we answer, so those slots may need to keep answering.
 
