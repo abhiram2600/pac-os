@@ -887,8 +887,27 @@ one.** The manager learned of the shim 16 log lines after we asked it. The
 earlier ordering fix moved the call after `registerService` and stopped there,
 satisfied.
 
-**In flight:** the mapping is asked from the **watchdog** (4 s and 12 s ticks),
-where nothing races.
+**The watchdog fixed the timing and broke the board.** The late tick saw what
+nothing else ever had -- `the manager holds 1 shims; [0] 0xfffffff36bea0000` --
+then `get_displays_and_mapping_set starting`, `given one connection`,
+`HDMI debounce: setting display to zero pipes`, `match_display_to_shim
+starting`, **and never returned**. Three reboots, no panic text: a watchdog
+reset. The feeder is a **timer callback** and this path takes the manager's
+recursive lock at `+0x440` and allocates.
+
+**In flight: a kernel thread** started when the shim registers -- sleeps 8 s,
+asks, sleeps 20 s, asks again, where blocking is ordinary. Also noted:
+`HDMI debounce: setting display to zero pipes` means something resets the pipe
+counts after we answer, so those slots may need to keep answering.
+
+**TOOLING: how to see a real compile error in this file.**
+`build-stallion-hooks.py` keeps only the **last 35 lines** of compiler output,
+and 11 pre-existing `-Wshadow` warnings push the error off the top -- three
+builds were lost guessing. Replay the compile record directly:
+`build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json`
+holds the exact arguments; substitute our source and run it. That printed
+`use of undeclared identifier 'stallion_mapping_thread'` at once -- the
+definition-order trap again, fixed with a forward declaration.
 
 **RULE (three wasted measurements, same shape): for anything IOKit *schedules*
 rather than performs, "after the call" is not "after the effect".** Read the
