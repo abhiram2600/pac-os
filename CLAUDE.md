@@ -344,10 +344,30 @@ array will be filled.
 would log if it did, and it logs zero times. WindowServer makes only two
 registry requests all boot (`IOHIDSystem`, `AppleDisplayManager`).
 
-**NEXT:** point `scripts/dump-dispatch.py` at
-`AppleDisplayManagerUserClient` -- it prints a user client's
-`IOExternalMethodDispatch` table -- and work out what WindowServer needs to see
-before it asks.
+**The manager's user client cannot present a frame.** Its whole protocol is
+arrangement: `display_wall_enumerate/validate_config/enable/disable/status`,
+`display_resources_mapping_get/set`,
+`display_resources_allocation_get/_getV2/_set`,
+`display_resources_validate_allocation_set/_ex`, `display_capabilities_get`,
+`display_reconfig_complete`, `display_rearrange`. So WindowServer uses the
+manager to *learn about and arrange* displays and gets its drawing surface
+elsewhere.
+
+**The match tracer has a blind spot:** it hooks only
+`internal_io_service_get_matching_service(s)` and
+`internal_io_service_add_notification`, so it sees matching dictionaries and
+nothing else -- a service found by registry iteration, by path, or obtained
+earlier and opened later is invisible to it. That is why "WindowServer asks for
+only two things" and "the user client cannot present" can both be true.
+
+**In flight: patch `0036-say-what-a-process-opens`** hooks
+`is_io_service_open_extended`, where every route to a user client converges,
+and prints the class and opening process (same `watchmatch=<name>` gate, capped
+at 200). Turns "what does WindowServer talk to" into a list.
+
+**Patch-writing rule:** never hand-write `@@ -a,b +c,d @@` -- the first version
+was refused with `corrupt patch at line 70`. Edit a copy of the real source and
+take `diff -u`.
 
 **Definition order has now cost four builds.** This file is one very long
 function; anything new the panel code calls (`build`, `build_using`,
