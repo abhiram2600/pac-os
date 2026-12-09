@@ -8548,3 +8548,58 @@ That also retracts the "fourteen words at offset 0 wedge the stream" finding.
 That boot had the MMU refusing every fetch of `CS_BASE`; the submission's size
 had nothing to do with it. Two conclusions in this file came from that artefact
 and both are withdrawn.
+
+## THE GPU EXECUTES AND WRITES MEMORY
+
+    gpu: the whole program in one go: extract 0x110 of 0x110 after 20 us,
+         fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0,
+         scratch c0ffee11 feedface
+    gpu: after the staircase and a cache clean, extract 0x110,
+         scratch c0ffee11 feedface -- THE GPU WROTE TO MEMORY
+
+Ten instructions, one submission, twenty microseconds, no fault anywhere, and
+**both words in the scratch page hold what the program put there**:
+`SYNC_SET32` wrote `0xc0ffee11` and `STORE_MULTIPLE` wrote `0xfeedface`, eight
+bytes apart, through a register pair the program loaded itself. This is the
+first time anything in this project has made the GPU do work and seen the
+result.
+
+The two causes, both named by measurement and both real:
+
+1. **No `AS_COMMAND`.** The MMU cached address space 1's level-1 entry as
+   invalid and this driver never told it to look again, so every fetch of
+   `CS_BASE` took a translation fault -- `AS1 fault 0x7c0002c1 at 0x40000000`,
+   exactly the ring. kbase issues an AS command on every page-table change;
+   this file had none. `stallion_mali_as_flush` now does LOCKADDR over the
+   whole space, `FLUSH_MEM`, a wait on `AS_STATUS`, then `UNLOCK` and
+   `MMU_IRQ_CLEAR`, because a faulted space stays stalled until the host
+   clears it.
+2. **One instruction per submission.** The staircase was the right instrument
+   for finding the wall and the wrong one for running a program: a store reads
+   its address out of a register a `MOVE48` set earlier, and a group the
+   firmware may suspend and resume between submissions does not have to keep
+   registers. Everything in one submission, and it ran.
+
+What this makes true, now with evidence rather than inference:
+
+- The command-stream processor fetches from `CS_BASE` in the group's address
+  space, executes Valhall CSF instructions, and commits stores that the host
+  can read after a cache clean.
+- The instruction encodings taken from Mesa's `v10.xml` are correct as written
+  -- `MOVE48` (immediate 47:0, dest 55:48), `MOVE32`, `SYNC_SET32` (data 39:32,
+  address 47:40), `STORE_MULTIPLE` (offset 15:0, mask 31:16, address 47:40,
+  base 55:48).
+- The vendor's four-word preamble is harmless and is kept, though nothing yet
+  proves it is required.
+- Every earlier "it ran them" was indeed the firmware draining a ring; this one
+  is not, because memory changed.
+
+`CS_STATUS_CMD_PTR` still reads zero at rest. The vendor's dump shows it
+non-zero on an idle drained queue, so that difference is unexplained -- but it
+is no longer load-bearing for anything, because the stores are the proof.
+
+**Next: something on the screen.** The GPU now runs programs we write. The open
+question stops being "does it execute" and becomes which instructions build a
+presentation path -- and the display wall (`AppleDisplayManager` waiting on an
+`IOMobileFramebufferShim` that needs the DCP) is unchanged and still the other
+half of the problem.
