@@ -798,9 +798,35 @@ asks for. (The table still earned its keep: the pure-slot stubbing it forced is
 why slots 41/49/50/51 answered survivably instead of branching into heap
 garbage, and why Apple's warning printed at all.)
 
-**In flight:** slot 49 answers a name, `0xaff6` from the call site's own
-`movk`. The `+0x888` entry stays -- harmless, and may be reached once the name
-is non-null.
+**IT WORKED: Apple accepts our display and describes it.** Slot 49 answers a
+name (`0xaff6` from the call site's `movk`), no panics, and the display stack
+printed its own full description:
+
+    Monitor Name: disp0
+    Max Pipe Count: 0 / Current Pipe Count: 0
+    Connection details: 1 displays, 0 total active pipes
+    Profiling 1 displays
+    Profiled display 0 at index 0: disp0 (PID:0x0)
+    get_displays_and_mapping_set ... answered 0, displays 1, paired 0, count -1
+
+**`Profiled display 0 at index 0: disp0` is Apple's display manager profiling a
+display this driver invented** -- further into the stack than anything here has
+reached.
+
+**Next gap, named by Apple twice: pipes.** Both counts come from the
+connection, with their own discriminators in the instructions:
+
+    ldr x9, [x16, #0x190] ; movk x17, #0xffd7     max pipe count    (slot 50)
+    ldr x9, [x16, #0x198] ; movk x17, #0x59be     current pipe count (slot 51)
+
+Both appear in our stub's `pure: slot N was asked for` lines -- a cross-check
+that the disassembled offsets and the live calls agree. **In flight:** both
+answer 1.
+
+**THE METHOD THAT IS WORKING:** let Apple's own logging say what is missing,
+find the call site by its format string, take the slot and discriminator from
+the instructions, answer that one slot. Four gaps closed this way (connection
+source, `getMonitorName`, two pipe counts), each making the next visible.
 
 **Also still pending:** gate on WindowServer *with* the manager built, to read
 what it asks for directly (`display_capabilities_get` was seen via a stray
