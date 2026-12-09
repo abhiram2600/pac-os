@@ -8694,3 +8694,48 @@ answers an out-of-range register by stopping the stream silently -- no fault
 bit, no fatal bit, no blocked reason, just an `extract` that stops one
 instruction short. An `extract` that advances by exactly one instruction and
 then stops means the instruction after it is malformed.
+
+## THE GPU DREW ON THE SCREEN
+
+    gpu: painted 4121 instructions to 0x50000000: extract 0x82c8 of 0x82c8
+         after 1140 us, fault 0, mmu 0xff0000, AS1 fault 0 at 0,
+         frame 0xfac00000 (1080x2424 row 4320) holds ffff00ff ffff00ff ffff00ff
+         -- THE GPU DREW ON THE SCREEN
+
+**On the phone's panel: a magenta band across the top, about sixty rows deep,
+drawn by the Mali G715 from a command stream this driver wrote.**
+
+Every one of the 4121 instructions retired, in 1140 microseconds, with no
+fault, no MMU fault and nothing blocked. The three read-back words are the
+first pixel, the second pixel, and the pixel 64 KB in -- all `0xffff00ff`. That
+last one matters on its own: 64 KB is past the first `STORE_MULTIPLE` block's
+reach, so it can only have been written after `ADD_IMMEDIATE64` advanced the
+address register. The arithmetic ran too, not just the stores.
+
+What this establishes, with the screen as the witness:
+
+- The command-stream processor fetches, executes and commits -- `MOVE48`,
+  `MOVE32`, `STORE_MULTIPLE` with a sixteen-register mask and a signed byte
+  offset, and `ADD_IMMEDIATE64` -- at four thousand instructions per
+  millisecond or so.
+- It writes through its own address space into arbitrary physical memory we
+  map for it, including the live scanout buffer the panel is reading.
+- The Mesa `v10.xml` encodings are correct as written, now across five
+  instructions rather than two.
+
+The whole chain that had to be right at once, for the record: the clocks (NOCD
+mux at CMU_G3D), page tables and firmware below 4 GB in `gpu@fb600000` as
+Device memory, the non-cacheable attribute on every page the host and firmware
+share, `CSG_REQ`/`CS_REQ` written as values rather than toggled, the group's
+endpoints and suspend buffers, the ring outside the MCU zone with `CS_BASE` as a
+client address, **`AS_COMMAND FLUSH_MEM` after every late mapping**, dependent
+instructions in one submission, and registers inside `r0x00`-`r0x5f`.
+
+Two things remain honest about this: it is a store to a framebuffer, not a
+render -- no shaders, no tiler, no `RUN_*` instruction has executed. And it is
+the GPU writing the *bootloader's* scanout buffer, not macOS presenting a
+surface. The display wall is untouched: `AppleDisplayManager` still waits on an
+`IOMobileFramebufferShim` that needs the DCP started.
+
+But the GPU is no longer a black box. It runs programs we write, and we can see
+the result without a log.
