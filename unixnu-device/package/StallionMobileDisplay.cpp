@@ -6710,16 +6710,52 @@ stallion_mali_try_mcu (void)
 				 * instruction set really is a 64-bit zero, so the ring
 				 * does hold eight valid instructions.
 				 */
-				const uint64_t fetchable = (kAttrCached << 2) | kEntryReadWrite;
+				/*
+				 * Non-cacheable, like the shared mailbox, because these
+				 * are the other pages the host and the coprocessor both
+				 * touch.
+				 *
+				 * The firmware's own regions take their attribute from
+				 * the image's cache-mode flags, and the region loader in
+				 * this file says why in its own comment: "Mapped
+				 * cacheable on a system where the GPU does not snoop us,
+				 * we and the coprocessor would simply not see each
+				 * other's writes." The shared interface at `0x04000000`
+				 * is mapped with `kAttrNonCacheable` for exactly that
+				 * reason -- its entry reads `0x...457`, attribute index
+				 * **5** -- and it demonstrably works: this driver reads
+				 * `GLB_VERSION`, `CSG_ACK` and `CSG_IRQ_REQ` written by
+				 * the firmware through it.
+				 *
+				 * The ring and the two cursor pages have been mapped with
+				 * `kAttrCached`, index **0**, their entries reading
+				 * `0x443` and `0x4c3`. That is the mistake the comment
+				 * warns about, applied to the three pages whose whole
+				 * purpose is host-to-firmware handoff: we write `insert`
+				 * and the firmware may never see it; the firmware writes
+				 * `extract` and `CS_ACTIVE` and we may never see those.
+				 *
+				 * It fits the one thing that has never moved. A firmware
+				 * reading `insert` as zero has an empty ring, and an
+				 * empty ring is exactly what it has behaved like --
+				 * including when the ring really was empty, which is why
+				 * that test could not tell the two apart.
+				 *
+				 * The suspend buffers keep their attribute: the firmware
+				 * writes them and nothing here reads them.
+				 */
+				const uint64_t coherent = kAttrNonCacheable << 2;
+				const uint64_t fetchable = coherent | kEntryReadWrite;
+				const uint64_t sharedRW = coherent | kEntryReadWrite | kEntryNoExecute;
 
 				if (ring == nullptr || inserts == nullptr || extracts == nullptr) {
 					stallion_log_text ("gpu: no memory for the queue");
 				} else if (!stallion_mali_map (ringAt, ringPhysical, 16 * kMaliPageBytes,
 				                               fetchable) ||
 				           !stallion_mali_map (insertAt, insertPhysical,
-				                               kMaliPageBytes, writable) ||
+				                               kMaliPageBytes, sharedRW) ||
 				           !stallion_mali_map (extractAt, extractPhysical,
-				                               kMaliPageBytes, writable)) {
+				                               kMaliPageBytes, sharedRW)) {
 					stallion_log_text ("gpu: the queue's pages would not map");
 				} else {
 					volatile uint32_t *const stream =

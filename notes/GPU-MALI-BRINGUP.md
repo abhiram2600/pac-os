@@ -7318,3 +7318,45 @@ the source rather than judging it by its name.** Only
 `CSG_ALLOW_NEURAL_LO/HI` (arch 14.8.4 and later) and `CSG_DVS_BUF` (only when a
 group has a deferred-vertex-shading buffer) are genuinely out of scope now.
 
+
+## The ring and cursors were mapped cacheable, which this file warned against
+
+The group's identity changed nothing. But comparing page-table entries in our
+own log against each other turned up the clearest candidate in this whole
+thread.
+
+The firmware's own regions take their attribute from the image's cache-mode
+flags, and the loader in this file explains the stake in its own words:
+
+> This matters most for the one region it applies to: the shared mailbox.
+> Mapped cacheable on a system where the GPU does not snoop us, we and the
+> coprocessor would simply not see each other's writes.
+
+So the shared interface at `0x04000000` is mapped `kAttrNonCacheable` --
+**attribute index 5**, its leaf reading `0x...457` -- and it demonstrably works:
+every `GLB_VERSION`, `CSG_ACK` and `CSG_IRQ_REQ` this driver has ever read was
+written by the firmware through that region.
+
+**The ring and the two cursor pages were mapped `kAttrCached` -- index 0, leaves
+reading `0x443` and `0x4c3`.** That is precisely the mistake the comment warns
+about, applied to the three pages whose entire purpose is handoff between host
+and coprocessor. We write `insert`; the firmware may never see it. The firmware
+writes `extract` and `CS_ACTIVE`; we may never see those.
+
+And it fits the one observation that has never moved in twenty boots. **A
+firmware that reads `insert` as zero has an empty ring, and an empty ring is
+exactly what it has behaved like** -- which is also why the empty-ring test
+could not distinguish the two cases. That test was built to separate
+"activation blocked" from "contents refused", and a stale `insert` makes both
+arms of it look identical.
+
+Now mapped non-cacheable, matching the shared mailbox: `kAttrNonCacheable << 2`
+for all three, with the ring keeping execute permission and the cursors keeping
+`kEntryNoExecute`. The suspend buffers deliberately keep their attribute -- the
+firmware writes them and nothing here reads them, so there is no handoff to get
+wrong.
+
+This was findable at any point from this file's own comment and the entry values
+printed in every boot log. It took twenty boots to compare two numbers that were
+side by side on screen.
+
