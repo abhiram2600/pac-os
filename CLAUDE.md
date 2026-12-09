@@ -179,21 +179,22 @@ while the vendor's idle drained queue reads `0x5ffffa1040`.
 **The store is repeatable** -- a second boot gave `scratch c0ffee11 feedface`
 again, 30 us, no fault.
 
-**In flight: GPU-drawn pixels.** First attempt printed "no framebuffer to
-paint": `gVideo` is filled by the *display driver's* start, which runs after GPU
-bring-up, so `v_baseAddr` was still zero. The paint block now calls
-`IOService::getPlatform()->getConsoleInfo(&console)` itself and makes its own
-write-combined mapping of those physical pages for read-back (`gScanout` is not
-up yet either), logging width/height/rowBytes with the read-back words. The GPU
-needs the same pages in its own address space, mapped and then **flushed**. The
-program is unrolled: `MOVE48 r0x50 = frame`, sixteen `MOVE32` of magenta into
-`r0x60..r0x6f`, then 8 blocks of 512 `STORE_MULTIPLE` (mask `0xffff` = 16
-registers = 64 bytes, signed 16-bit byte offset in bits 0-15 reaching `32704`)
-with `ADD_IMMEDIATE64 r0x50 += 0x8000` between blocks. `ADD_IMM64` is opcode 17,
-immediate[31:0], source[47:40], dest[55:48]. 4121 instructions, 33 KB of the
-64 KB ring, placed at ring `0x200`; paints 256 KB, about sixty rows -- a magenta
-band across the top. The log reads the framebuffer back through the console's
-mapping, so it is evidence even if the console redraws over it.
+**In flight: GPU-drawn pixels.** The console is found and real:
+`frame 0xfac00000 (1080x2424 row 4320)` -- 4 bytes/pixel, 10.5 MB, of which the
+256 KB mapped is the top sixty rows. (`gVideo` is filled by the *display
+driver's* start, which runs after GPU bring-up, so the paint block calls
+`IOService::getPlatform()->getConsoleInfo()` itself and makes its own
+write-combined mapping for read-back.)
+
+**The register file ends at `r0x5f`.** 96 registers, `r0x00`-`r0x5f`; the
+vendor's streams never name above `r0x5a`. Using `r0x60` stalled the stream
+after exactly one instruction (`extract 0x208` of `0x82c8`) with no fault, no
+fatal and no blocked reason. Colour registers moved to `r0x40..r0x4f`, clear of
+the address pair at `r0x50`/`r0x51`.
+
+**Rule worth keeping:** this hardware answers a malformed instruction by
+stopping silently -- an `extract` that advances by exactly one instruction and
+then stops means the *next* instruction is bad.
 
 The display wall (`AppleDisplayManager` waiting on an `IOMobileFramebufferShim`
 that needs the DCP started) is unchanged and is the other half of the problem.
