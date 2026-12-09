@@ -7724,3 +7724,50 @@ both results printed.** The alternative -- changing the contents and the offset
 and the timing at once and reading a single number afterwards -- is how the last
 three boots each produced an ambiguous answer.
 
+
+## The mechanism is sound and the instructions ran
+
+The controlled pair did its job in one boot:
+
+    gpu: three zeroes to 0x418: extract 0x418 after 10 us -- the mechanism is sound
+    gpu: the store program: extract 0x430 after 10 us, fault 0 fatal 0,
+         scratch holds 00000000 -- it did not write
+
+**Both halves answered.** Three zeroes at the disputed offset ran in ten
+microseconds, so the submission path, the offset, the doorbell and the wait are
+all fine. And then the three real instructions **also ran** -- `extract` reached
+`0x430`, in ten microseconds, with no fault and no fatal.
+
+So the hardware accepted `MOVE48`, `MOVE32` and `SYNC_SET32`, executed them, and
+the scratch word stayed zero. That is a much narrower problem than anything this
+thread has had before, and it splits cleanly:
+
+1. the write never happened -- `SYNC_SET32` does not mean what the field names
+   suggest, or its scoreboard and signalling semantics require more setup; or
+2. it happened and is in the GPU's own cache, where a host read of a
+   non-cacheable page will never see it.
+
+Both are addressed in the next boot, separately, so neither answer depends on the
+other.
+
+**For the cache half**, `FLUSH_CACHE2` -- opcode 36, `L2 Flush Mode` in bits 0-3
+and `LSC Flush Mode` in 4-7, where `CS Flush Mode` is `None 0`, `Clean 1`,
+`Clean and invalidate 3`. Appended after each store with both modes set to clean
+and invalidate.
+
+**For the instruction half**, `STORE_MULTIPLE` -- opcode 21, `Offset` in bits
+0-15, a register `Mask` in 16-31, the address register in 40-47 and the first
+register of the set in 48-55. A mask of one stores exactly one register, and it
+carries none of the scoreboard or signalling semantics a sync instruction does.
+It is the plainer instrument and should have been the first choice.
+
+The two write to different words of the same page -- `0xc0ffee11` at offset 0
+from the sync, `0xfeedface` at offset 8 from the store -- so each result stands
+on its own and one boot cannot produce an ambiguous answer.
+
+Worth noting what has already been established beyond doubt: **this GPU fetches
+and retires instructions from a ring this driver fills, at ten microseconds a
+submission, repeatably, with faults reported when they happen and nothing
+reported when they do not.** Whether a store lands is now a question about one
+instruction's encoding, not about the machine.
+

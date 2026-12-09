@@ -7657,124 +7657,102 @@ stallion_mali_try_mcu (void)
 						          "the mechanism is sound" : "the submission did not take");
 						stallion_log_text (plain);
 
-						/* Now the real program, after the zeroes it just ran. */
-						uint64_t *const slot = (uint64_t *)(ring + 0x418);
-						for (unsigned which = 0; which < 3; which++) {
-							stallion_put_entry (&slot[which], program[which]);
-						}
-						__asm__ volatile ("dsb sy" ::: "memory");
-
 						/*
-						 * The group woken first, because it has had time
-						 * to fall asleep.
+						 * Two stores and a flush, which separate a wrong
+						 * instruction from an invisible write.
 						 *
-						 * The two NOP rounds ran twenty and ten
-						 * microseconds apart and both executed. This
-						 * program is submitted after allocating a page,
-						 * mapping it and zeroing it -- far longer than the
-						 * eight hundred microsecond idle and power-off
-						 * timers this driver sets. The first attempt moved
-						 * `extract` not at all and raised **no fault**,
-						 * which is a stream that never fetched rather than
-						 * one that refused an instruction, and a suspended
-						 * group is the obvious way to get that.
+						 * The three instructions **ran**: `extract`
+						 * reached `0x430` in ten microseconds with no
+						 * fault, after three zeroes at the same offset
+						 * reached `0x418` and proved the mechanism. So the
+						 * hardware accepted `SYNC_SET32` and the scratch
+						 * word stayed zero, which leaves two causes
+						 * needing different fixes: the write never
+						 * happened, or it happened and is sitting in the
+						 * GPU's own cache where this driver cannot see
+						 * it.
 						 *
-						 * A stream doorbell does not resume a group the
-						 * firmware has put away; the group's own state has
-						 * to be requested again. So: read `CSG_ACK`, write
-						 * `CSG_REQ` state START through its mask, ring the
-						 * group's doorbell, and wait for the acknowledge
-						 * before touching the stream at all. Both values
-						 * are logged either way -- if the group was still
-						 * running this costs one register write and says
-						 * so.
+						 * `FLUSH_CACHE2` is opcode 36 with `L2 Flush
+						 * Mode` in bits 0-3 and `LSC Flush Mode` in 4-7,
+						 * and `CS Flush Mode` is `None 0`, `Clean 1`,
+						 * `Clean and invalidate 3`. Appending one after
+						 * the store answers the cache half.
+						 *
+						 * And `STORE_MULTIPLE`, opcode 21, is a plainer
+						 * instrument than `SYNC_SET32`: `Offset` in bits
+						 * 0-15, a register `Mask` in 16-31, the address
+						 * register in 40-47 and the first register of the
+						 * set in 48-55. A mask of one stores exactly one
+						 * register, with none of the scoreboard or
+						 * signalling semantics a sync carries. It answers
+						 * the other half.
+						 *
+						 * Written to two different words of the same page
+						 * so each result stands alone.
 						 */
-						char awake[200];
-						const uint32_t before = answers[0];
+						const uint64_t kStoreMultiple = 21ULL, kFlush = 36ULL;
+						const uint64_t flush = (kFlush << 56) | (3ULL << 4) | 3ULL;
 
-						asks[0] = (asks[0] & ~0x7u) | 1u;      // CSG_REQ_STATE_START
-						__asm__ volatile ("dsb sy" ::: "memory");
-						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
-						__asm__ volatile ("dsb sy" ::: "memory");
-						*(gMali + 0x80000 / 4) = 1;
+						uint64_t first[4];
+						first[0] = (kMove48 << 56) | (addrReg << 48) |
+						           (scratchAt & 0xffffffffffffULL);
+						first[1] = (kMove32 << 56) | (dataReg << 48) | 0xc0ffee11ULL;
+						first[2] = (kSyncSet32 << 56) | (addrReg << 40) | (dataReg << 32);
+						first[3] = flush;
 
-						unsigned roused = 0;
-						while ((answers[0] & 0x7u) != 1u && roused < 50000) {
-							IODelay (10);
-							roused++;
+						uint64_t second[4];
+						second[0] = (kMove48 << 56) | (0x52ULL << 48) |
+						            ((scratchAt + 8) & 0xffffffffffffULL);
+						second[1] = (kMove32 << 56) | (0x53ULL << 48) | 0xfeedfaceULL;
+						second[2] = (kStoreMultiple << 56) | (0x53ULL << 48) |
+						            (0x52ULL << 40) | (1ULL << 16);
+						second[3] = flush;
+
+						static const struct { const char *what; uint64_t at; } kRounds[2] = {
+							{ "SYNC_SET32 and a flush", 0x430 },
+							{ "STORE_MULTIPLE and a flush", 0x450 },
+						};
+
+						for (unsigned round = 0; round < 2; round++) {
+							const uint64_t *const what = round == 0 ? first : second;
+							uint64_t *const where = (uint64_t *)(ring + kRounds[round].at);
+
+							for (unsigned which = 0; which < 4; which++) {
+								stallion_put_entry (&where[which], what[which]);
+							}
+							__asm__ volatile ("dsb sy" ::: "memory");
+
+							const uint32_t upto = (uint32_t)(kRounds[round].at + 0x20);
+
+							*(volatile uint32_t *)inserts = upto;
+							__asm__ volatile ("dsb sy" ::: "memory");
+							asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+							__asm__ volatile ("dsb sy" ::: "memory");
+							doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+							__asm__ volatile ("dsb sy" ::: "memory");
+							*(gMali + 0x80000 / 4) = 1;
+
+							unsigned spun = 0;
+							while (*(const volatile uint32_t *)extracts != upto &&
+							       spun < 50000) {
+								IODelay (10);
+								spun++;
+							}
+
+							char wrote[240];
+							snprintf (wrote, sizeof (wrote),
+							          "gpu: %s: extract %#x after %u us, fault %#x, "
+							          "scratch %08x %08x -- %s",
+							          kRounds[round].what,
+							          *(const volatile uint32_t *)extracts, spun * 10,
+							          replied[0x80 / 4],
+							          ((const volatile uint32_t *)scratch)[0],
+							          ((const volatile uint32_t *)scratch)[2],
+							          ((const volatile uint32_t *)scratch)[0] == 0xc0ffee11u ||
+							          ((const volatile uint32_t *)scratch)[2] == 0xfeedfaceu ?
+							          "THE GPU WROTE TO MEMORY" : "no write yet");
+							stallion_log_text (wrote);
 						}
-
-						snprintf (awake, sizeof (awake),
-						          "gpu: the group answered %#x before the store and %#x "
-						          "after %u us",
-						          before, answers[0], roused * 10);
-						stallion_log_text (awake);
-
-						*(volatile uint32_t *)inserts = 0x430;
-						__asm__ volatile ("dsb sy" ::: "memory");
-
-						asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
-						__asm__ volatile ("dsb sy" ::: "memory");
-						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
-						__asm__ volatile ("dsb sy" ::: "memory");
-						*(gMali + 0x80000 / 4) = 1;
-
-						unsigned spun = 0;
-						while (*(const volatile uint32_t *)extracts != 0x430 &&
-						       spun < 50000) {
-							IODelay (10);
-							spun++;
-						}
-
-						/*
-						 * And why it is not progressing, which the stream
-						 * says itself.
-						 *
-						 * The group is awake -- `CSG_ACK 0x20000001`
-						 * before and after, state already 1, nought
-						 * microseconds -- so the suspension theory is
-						 * refuted and the difference really is the ring's
-						 * contents. A stream that fetched a bad
-						 * instruction raises `CS_FAULT`, and that is
-						 * zero, so it has fetched these and **stalled**.
-						 *
-						 * There is a register for exactly this question.
-						 * `CS_STATUS_BLOCKED_REASON` at `0x60` of the
-						 * output page takes `UNBLOCKED 0`, `WAIT 1`,
-						 * `PROGRESS_WAIT 2`, `SYNC_WAIT 3`,
-						 * `DEFERRED 4`, `RESOURCE 5`, `FLUSH 6` -- and
-						 * `RESOURCE` would mean it wants an endpoint it
-						 * has not been given, `SYNC_WAIT` that it is
-						 * waiting on a sync object, which for a
-						 * `SYNC_SET32` with a zero wait mask would mean
-						 * the mask does not mean what it looks like.
-						 *
-						 * Alongside it: `CS_STATUS_CMD_PTR` at `0x40`,
-						 * which says **which instruction** it stopped on
-						 * and so whether the stall is at the first move or
-						 * the store; `CS_STATUS_WAIT` at `0x48`;
-						 * `CS_STATUS_REQ_RESOURCE` at `0x4c`; and
-						 * `CS_STATUS_SCOREBOARDS` at `0x5c`.
-						 */
-						char why[240];
-						snprintf (why, sizeof (why),
-						          "gpu: the stream stopped at %08x%08x, wait %#x, "
-						          "resources %#x, scoreboards %#x, blocked %#x",
-						          replied[0x44 / 4], replied[0x40 / 4],
-						          replied[0x48 / 4], replied[0x4c / 4],
-						          replied[0x5c / 4], replied[0x60 / 4]);
-						stallion_log_text (why);
-
-						char wrote[240];
-						snprintf (wrote, sizeof (wrote),
-						          "gpu: the store program: extract %#x after %u us, "
-						          "fault %#x fatal %#x, scratch holds %08x -- %s",
-						          *(const volatile uint32_t *)extracts, spun * 10,
-						          replied[0x80 / 4], replied[0x84 / 4],
-						          *(const volatile uint32_t *)scratch,
-						          *(const volatile uint32_t *)scratch == 0xc0ffee11u ?
-						          "THE GPU WROTE TO MEMORY" : "it did not write");
-						stallion_log_text (wrote);
 					}
 
 					snprintf (group, sizeof (group),
