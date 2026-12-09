@@ -112,7 +112,16 @@ shim: 0` -- the last `AppleDisplayManager:` line of every boot -- and then calls
 `*(shim + 0x8410)` and calls through it. That is zero on a shim we register and
 never start. `is_disp_matched_to_shim` takes the same lock per iteration, one
 call short of our gate at `0x1028`, so every mapping ask after the shim appears
-blocks forever. Slots `0xfa8`, `0xf60` and `0xf30` now answer zero.
+blocks forever. **Four** slots now answer zero -- `0xfa8` (`is_j575d`),
+`0xf60` (`is_dw_supported`), `0xf30` (`is_external`) and `0xf28`
+(`getPlatformExtDisplayLimits`). The fourth is needed because the two
+`is_external` branches test the answer in opposite directions, so whichever way
+it answers, one block calls down into `getPlatformExtDisplayLimits`.
+
+Proved by direct probe, not inference: `IOLockTryLock` reported the lock
+`HELD BY SOMEONE ELSE`, and calling the shim's gate from our own thread the way
+Apple does answered `1` -- so the gate was always fine and was simply never
+reached.
 
 **Still true, but it was never asked: the shim's start gate.**
 `IOMobileFramebufferUserClient::externalMethod` loads its provider from
