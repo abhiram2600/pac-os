@@ -227,18 +227,40 @@ feeder (void *, wait_result_t)
 		 * range that is empty almost every time.
 		 */
 		{
-			static int highest = 0;
+			/*
+			 * A bitmap, not a high-water mark.
+			 *
+			 * The first version of this walked pids above the highest
+			 * one it had named before, and it quietly lost
+			 * processes: a pid whose `proc_name` is still empty
+			 * because the process is mid-exec gets skipped, and once
+			 * any *higher* pid is named the low one is never looked
+			 * at again. The proof it was wrong is that **WindowServer
+			 * never appeared in a single `fresh:` line** in a boot
+			 * where `who:` reported it up from 135 seconds -- so the
+			 * instrument would have supported the conclusion
+			 * "WindowServer never spawns", which is false.
+			 *
+			 * One bit per pid is exact, costs 250 bytes, and cannot
+			 * lose anything: every pid is looked at every tick until
+			 * it has a name and has been reported once.
+			 */
+			static uint8_t reported[2048 / 8];
 			char line[220];
 			size_t used = 0;
 			unsigned fresh = 0;
 
-			for (int pid = highest + 1; pid < 2000; pid++) {
+			for (int pid = 1; pid < 2048; pid++) {
 				char name[32] = {};
 
+				if ((reported[pid / 8] & (1u << (pid % 8))) != 0) {
+					continue;
+				}
 				proc_name (pid, name, sizeof (name));
 				if (name[0] == 0) {
 					continue;
 				}
+				reported[pid / 8] |= (uint8_t)(1u << (pid % 8));
 				if (used == 0) {
 					used = scnprintf (line, sizeof (line), "fresh:");
 				}
@@ -249,7 +271,6 @@ feeder (void *, wait_result_t)
 				used += scnprintf (line + used, sizeof (line) - used,
 				                   " %s(%d)", name, pid);
 				fresh++;
-				highest = pid;
 			}
 			if (fresh != 0) {
 				stallion_log_text (line);

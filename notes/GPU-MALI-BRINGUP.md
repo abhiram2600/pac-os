@@ -9656,3 +9656,44 @@ cost of six boots: **on this board, instrument from the driver rather than from
 XNU's exec or syscall paths.** The four IOKit tracers work because
 `IOUserClient.cpp` is not one of those paths; `kern_exec.c` and
 `systemcalls.c` both are.
+
+## The fresh-process tracer worked, and then caught itself being wrong
+
+Clean boot, no panics, and it named the whole userspace as it came up -- about
+two hundred processes across twenty-four `fresh:` lines. What keeps relaunching
+is plain:
+
+    digest-service   eleven times
+    bluetoothd       seven times (97, 176, 194, 258, 268, 286, 298)
+    distnoted, bind_unix_socket, bash, cupsd -- repeatedly
+
+Eleven `digest-service` launches against nine
+`_process_matches_constraint` refusals is close enough to be worth noting,
+and neither it nor `bluetoothd` has anything to do with the display. So the
+launch-constraint lead is probably a dead end rather than the answer -- which
+is useful, because it was the only lead left and it can now be set aside.
+
+**But the instrument was wrong, and it proved itself wrong.** `WindowServer`
+appears in **no** `fresh:` line in a boot where `who:` reports it up from 135
+seconds. It cannot both be running and never have been spawned, so the tracer
+was losing processes.
+
+The bug is in the high-water mark. It scanned pids above the highest it had
+*named* before; a pid whose `proc_name` is still empty because the process is
+mid-exec gets skipped, and once any higher pid is named, that low pid is never
+looked at again. Every process caught mid-exec at a tick boundary vanishes from
+the record permanently.
+
+Had `WindowServer` not been independently known to be running, this would have
+produced the confident and false conclusion "WindowServer never spawns" -- the
+same class of mistake as the `extract`-means-execution reading, and caught the
+same way: by a second measurement contradicting the first.
+
+Fixed with one bit per pid -- 256 bytes, exact, and incapable of losing
+anything: every pid is examined every tick until it has a name and has been
+reported once. The cost is a `proc_name` call per pid per tick, which is
+nothing.
+
+Worth adding to the rules in this file: **a tracer that can only move forwards
+will silently drop whatever was not ready when it passed.** Prefer "remember
+what has been reported" to "remember how far I got".
