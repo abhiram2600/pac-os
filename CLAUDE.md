@@ -972,9 +972,29 @@ kept (the caller does not own it; fields are read after return). **null is a
 refusal; zeroed fields are a display that claims nothing** -- different inputs,
 and only the second lets Apple proceed far enough to say what it wanted.
 
-Apple prints all three words, so the next log says what the fields are and what
-a real display would have put there -- the pattern this stretch runs on: answer
-badly, read what Apple says about the bad answer, let it specify the good one.
+**Accepted, and Apple named the fields.** The zeroed block gave
+`Display Capabilities: Present` (was `Not available`) and `Pipe Role: disp0` --
+and WindowServer still asked only `display_capabilities_get` and stopped. The
+dump prints the struct field by field:
+
+    --- getDisplayCapabilities ---
+      maxWidth              [x20]
+      maxHeight             [x20+4]
+      maxTotalPixelRate     [x20+8]
+      maxActivePixelRate    [x20+12]
+
+All zero -- not an empty answer but a positive claim that the display can show
+**nothing**, which gives a compositor no reason to continue.
+
+**In flight:** filled with the panel's own numbers --
+`maxWidth 1080`, `maxHeight 2424` (the console says
+`frame 0xfac00000 (1080x2424 row 4320)`), and both pixel rates as
+width x height x 60. **The rates are a plausible figure, not a measured one**;
+if Apple wants something specific it will say so as it has everything else.
+
+**Fifth gap closed by the same loop:** answer badly, read what Apple prints
+about the bad answer, let it specify the good one -- `getMonitorName`, both
+pipe counts, the capabilities pointer, and now the capability fields.
 
 Also noted: `HDMI debounce: setting display to zero pipes` -- something resets
 the pipe counts after we answer, so those slots may need to keep answering.
