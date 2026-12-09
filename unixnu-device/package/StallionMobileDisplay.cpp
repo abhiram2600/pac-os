@@ -7970,6 +7970,84 @@ stallion_mali_try_mcu (void)
 							stallion_log_text (line);
 						}
 
+						/*
+						 * And then the whole program in **one**
+						 * submission, which is what a real queue does.
+						 *
+						 * One instruction per submission was the right
+						 * instrument for finding the wall, but it is a
+						 * poor vehicle for a program whose instructions
+						 * depend on each other: the registers a `MOVE48`
+						 * sets have to still be there when the store two
+						 * instructions later reads them, and a group the
+						 * firmware may suspend and resume between
+						 * submissions is not obliged to keep them.
+						 *
+						 * That also retracts the "fourteen words at
+						 * offset 0 wedge the stream" result. That boot had
+						 * the MMU refusing every fetch of `CS_BASE`; the
+						 * submission's size had nothing to do with it.
+						 *
+						 * So: the vendor's preamble and both stores, ten
+						 * instructions at `0xc0`, submitted to `0x110` in
+						 * one go, with no fault outstanding and the
+						 * address space flushed.
+						 */
+						uint64_t whole[10];
+
+						for (unsigned which = 0; which < 4; which++) {
+							whole[which] = kSteps[which];
+						}
+						whole[4] = kSteps[4];
+						whole[5] = kSteps[5];
+						whole[6] = kSteps[6];
+						whole[7] = kSteps[7];
+						whole[8] = kSteps[8];
+						whole[9] = kSteps[9];
+
+						stallion_zero (scratch, kMaliPageBytes);
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						for (unsigned which = 0; which < 10; which++) {
+							stallion_put_entry ((uint64_t *)(ring + 0xc0 +
+							                                 which * 8),
+							                    whole[which]);
+						}
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						*(volatile uint32_t *)inserts = 0x110;
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						*(gMali + 0x80000 / 4) = 1;
+						*(gMali + 0x90000 / 4) = 1;
+
+						unsigned once = 0;
+
+						while (*(const volatile uint32_t *)extracts != 0x110 &&
+						       once < 50000) {
+							IODelay (10);
+							once++;
+						}
+
+						char all[320];
+						snprintf (all, sizeof (all),
+						          "gpu: the whole program in one go: extract %#x "
+						          "of 0x110 after %u us, cmd ptr %#x, resource %#x, "
+						          "fault %#x, blocked %#x, mmu %#x, "
+						          "AS1 fault %#x at %#llx, scratch %08x %08x",
+						          *(const volatile uint32_t *)extracts, once * 10,
+						          replied[0x40 / 4], replied[0x4c / 4],
+						          replied[0x80 / 4], replied[0x60 / 4],
+						          *(gMali + 0x2000 / 4), *(gMali + 0x245c / 4),
+						          (unsigned long long)stallion_mali_read64 (0x2460),
+						          ((const volatile uint32_t *)scratch)[0],
+						          ((const volatile uint32_t *)scratch)[2]);
+						stallion_log_text (all);
+
 						*(gMali + 0x24 / 4) = 0x20000;
 						*(gMali + 0x30 / 4) = 0x23304;
 						(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);

@@ -8514,3 +8514,37 @@ Every address this driver mapped late has been invisible to the GPU.
 (Build note: the helper first went in above `stallion_mali_read64` and
 `stallion_mali_write64` and failed to compile for two undeclared identifiers.
 It lives below them now. Cost a build, not a boot.)
+
+## The fault is gone. The fetch path works. Execution is still unproven
+
+The address-space flush did exactly what it should:
+
+    gpu: address space 1 flushed in 10 us, status 0, fault 0 at 0, mmu irq now 0xff0000
+    gpu: step 0 REQ_RESOURCE at 0x40: extract 0x48 of 0x48 after 60 us,
+         mmu 0xff0000, AS1 fault 0 at 0 -- accepted
+
+`MMU_IRQ_RAWSTAT` is back to `0xff0000` with bit 1 clear, AS1's fault registers
+are zero, and the queue drains again with the ring at `0x40000000` -- where
+before the flush it faulted on every single round. So the missing `AS_COMMAND`
+was real, and the fetch path is fixed.
+
+What is *not* fixed: `cmd ptr 0` on every round, and the impossible
+`SYNC_WAIT32` still retires in twenty microseconds.
+
+That last one deserves a caveat rather than another conclusion, because the
+instrument is wrong for the job. One instruction per submission is a fine way
+to find a wall, but a poor vehicle for a program whose instructions depend on
+each other: `SYNC_WAIT32` reads its address out of `r0x50`, which a `MOVE48`
+eight submissions earlier put there, and a group the firmware may suspend and
+resume between submissions is under no obligation to preserve registers. A wait
+on a stale or zeroed address register is not an unsatisfiable wait.
+
+So the next step puts the whole thing in **one** submission, the way a real
+queue does: the vendor's four-word preamble and both stores, ten instructions
+at ring `0xc0`, submitted to `0x110`, with the scratch page zeroed immediately
+before and the address space flushed and fault-free.
+
+That also retracts the "fourteen words at offset 0 wedge the stream" finding.
+That boot had the MMU refusing every fetch of `CS_BASE`; the submission's size
+had nothing to do with it. Two conclusions in this file came from that artefact
+and both are withdrawn.
