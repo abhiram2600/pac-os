@@ -7615,6 +7615,52 @@ stallion_mali_try_mcu (void)
 						}
 						__asm__ volatile ("dsb sy" ::: "memory");
 
+						/*
+						 * The group woken first, because it has had time
+						 * to fall asleep.
+						 *
+						 * The two NOP rounds ran twenty and ten
+						 * microseconds apart and both executed. This
+						 * program is submitted after allocating a page,
+						 * mapping it and zeroing it -- far longer than the
+						 * eight hundred microsecond idle and power-off
+						 * timers this driver sets. The first attempt moved
+						 * `extract` not at all and raised **no fault**,
+						 * which is a stream that never fetched rather than
+						 * one that refused an instruction, and a suspended
+						 * group is the obvious way to get that.
+						 *
+						 * A stream doorbell does not resume a group the
+						 * firmware has put away; the group's own state has
+						 * to be requested again. So: read `CSG_ACK`, write
+						 * `CSG_REQ` state START through its mask, ring the
+						 * group's doorbell, and wait for the acknowledge
+						 * before touching the stream at all. Both values
+						 * are logged either way -- if the group was still
+						 * running this costs one register write and says
+						 * so.
+						 */
+						char awake[200];
+						const uint32_t before = answers[0];
+
+						asks[0] = (asks[0] & ~0x7u) | 1u;      // CSG_REQ_STATE_START
+						__asm__ volatile ("dsb sy" ::: "memory");
+						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						*(gMali + 0x80000 / 4) = 1;
+
+						unsigned roused = 0;
+						while ((answers[0] & 0x7u) != 1u && roused < 50000) {
+							IODelay (10);
+							roused++;
+						}
+
+						snprintf (awake, sizeof (awake),
+						          "gpu: the group answered %#x before the store and %#x "
+						          "after %u us",
+						          before, answers[0], roused * 10);
+						stallion_log_text (awake);
+
 						*(volatile uint32_t *)inserts = 0x418;
 						__asm__ volatile ("dsb sy" ::: "memory");
 

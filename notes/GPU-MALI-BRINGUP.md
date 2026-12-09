@@ -7610,3 +7610,36 @@ If the word comes back `c0ffee11`, this GPU is executing programs that affect
 memory -- the foundation under any future compositing -- rather than counting
 through zeroes.
 
+
+## The store program did not fetch, which is not the same as refusing
+
+    gpu: 64 more nops to 0x200: extract 0x200 after 20 us, fault 0 -- it ran them
+    gpu: 64 more nops to 0x400: extract 0x400 after 10 us, fault 0 -- it ran them
+    gpu: the store program: extract 0x400 after 500000 us, fault 0 fatal 0,
+         scratch holds 00000000 -- it did not write
+
+**`extract` did not move at all, and `CS_FAULT` and `CS_FATAL` are both zero.**
+That distinction matters and is worth not blurring: a stream that fetched a bad
+instruction raises a fault, and a stream that never fetched raises nothing. This
+is the second kind. **So nothing here yet says the encoding is wrong** -- the
+hardware has not looked at it.
+
+The difference between this submission and the two that worked is time, not
+content. The NOP rounds ran twenty and ten microseconds after one another. This
+one comes after allocating a page, mapping it into the GPU's tables and zeroing
+it -- comfortably longer than the eight hundred microsecond idle and power-off
+timers this driver now sets deliberately. A group the firmware has put away does
+not come back because a *stream* doorbell rang; the group's own state has to be
+requested again.
+
+So this boot reads `CSG_ACK` before the store, writes `CSG_REQ` state START
+through its mask, rings the group doorbell, waits for the acknowledge, and logs
+both values. If the group had gone to sleep, the before-and-after will say so
+plainly. If it was awake all along, the cost is one register write and the
+theory dies cheaply -- and then the encoding genuinely is the next suspect.
+
+Worth recording as a general property of this driver now that submissions are
+spread out in time: **anything submitted more than a millisecond after the last
+work must wake the group first.** The two NOP rounds only worked because they
+were fast enough not to notice.
+
