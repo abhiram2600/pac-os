@@ -504,19 +504,39 @@ the top of `main` has never appeared in a boot log. So the channel is `say()`:
 report a finding by *opening a service with the finding as the connect type*,
 which patch 0036 logs as `open: <who> opens <class> (type N)`.
 
-**In flight: the shim asks what userspace can see of the display.** Everything
-known so far was measured inside the kernel; whether an ordinary process can
-*see or open* the framebuffer is a separate gate (sandbox/entitlements), and
-WindowServer not attempting an open is equally consistent with "knows it would
-be refused" and "never looks". `ask_what_userspace_sees()` reports on
-`IOResources`:
+**ANSWERED: userspace CAN see and open the framebuffer -- there is no
+permission gate.** The shim reported, as connect types on `IOResources`:
 
-    0x60+n  n framebuffers visible   0x6a  matching call failed
-    0x70    a framebuffer opened     0x71  found but refused
-    0x80+n  n AppleDisplayManagers visible
+    type 98  = 0x62  two IOMobileFramebuffers visible (Legacy + Shim)
+    type 112 = 0x70  one of them OPENED successfully
+    type 129 = 0x81  one AppleDisplayManager visible
+    (no 0x71, so nothing refused the open)
 
-`watchmatch` is now **`all`** (WindowServer's side is exhausted; the shim's own
-opens are what matter). All tracers are capped.
+It also opened `IOMobileFramebufferLegacy`, `IOMobileFramebufferShim` and
+`IOSurfaceRoot` directly, and `StallionAccelerator (type 83 = 0x53)` means the
+Metal probe still gets a device and then dies on a signal.
+
+**So WindowServer could see and open exactly what the shim did, and does not.
+Its not-trying is a decision above IOKit, not a refusal from below.** That
+leaves "it looks at our framebuffer and does not recognise it as a display" --
+which is a question of **properties**.
+
+**CORRECTION to the earlier "reads no properties" claim:** patch 0040 v1 hooked
+only `get_property_bytes`, one of several routes, so that conclusion was never
+earned. Audited routine by routine and fixed:
+
+    get_property / _bytes / _recursively / _bin_buf   hooked (one property)
+    get_properties_bin_buf                            hooked -- THE WHOLE DICTIONARY
+    get_properties (dead), get_properties_bin, get_property_bin (tail-call)  no hook needed
+
+**Two traps recorded:** `get_properties_bin_buf` spells the macro
+`CHECK(IORegistryEntry, ...)` **without spaces** where every other routine uses
+spaces, so an edit keyed on the spaced form silently skips it; and
+`get_property_bin_buf` (one) vs `get_properties_bin_buf` (all) differ by one
+letter -- v1 hooked the singular and *labelled it "reads EVERY property"*,
+which would have been the instrument lying rather than staying silent.
+**Method: list every routine that could answer the question and check each for
+the hook, rather than checking that the patch applied.**
 
 **Shim rebuild procedure (notes warn about it; it cost four boots once):**
 compile → `codesign -s - --force` → `make-addon.py --from` the existing addon
