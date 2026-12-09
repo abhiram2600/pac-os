@@ -11821,3 +11821,38 @@ a correct one.
 
 This is the first time a frame will arrive in our own code on Apple's own
 presentation path.
+
+## A FRAME WAS SUBMITTED TO US
+
+    open: watchdogd opens IOResources (type 34)   -- 0x22, the shim opened
+    open: watchdogd opens IOResources (type 35)   -- 0x23, selector 5 answered
+    panel: A FRAME WAS SUBMITTED TO US (1) -- 00000000 00000000 00000000
+           00000000 00000000 00000000
+
+The whole presentation path is now ours: userspace →
+`IOMobileFramebufferUserClient::externalMethod` (past the start gate) →
+selector 5 → the provider's `vptr+0x8e0` → `stallion_shim_swap_submit`. The
+words are zero because the record we sent was zero, which is the expected and
+uninteresting part; the interesting part is that Apple's dispatcher accepted a
+2096-byte submission and routed it into our function.
+
+Everything the kernel owes a compositor now works: pairing, the mapping call,
+display size, a swap that begins and completes, and a submission that lands in
+our code.
+
+### The next thing that has never been looked at: what selector 8 *said*
+
+Selector 8 answering `kIOReturnSuccess` has been treated as the end of that
+question for several boots. It is not the end of it. A mapping of all zeroes is
+a *successful* answer meaning "no displays" -- and that would put
+WindowServer's silence exactly where it sits: it opens the display manager,
+asks what displays exist, is told nothing, and never goes looking for a
+framebuffer. Which is precisely the shape of every boot.
+
+So `watchdogd` now counts the non-zero 32-bit words in the 705 bytes selector 8
+returns and reports the count, capped at fifteen (`0x40 + n`). Zero is the
+damning answer. Anything else means the mapping has content and WindowServer's
+silence is not the manager's fault.
+
+This is the same mistake as the CoreGraphics count, caught one step earlier:
+a call returning success is not the same as a call returning an answer.

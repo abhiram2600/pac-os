@@ -227,6 +227,33 @@ ask_for_a_display_mapping(void)
 
 	if (asked == KERN_SUCCESS) {
 		say_on("IOResources", 0xa0);
+
+		/*
+		 * And what it actually said, which has never been looked at.
+		 *
+		 * Selector 8 answering success has been treated as the end of
+		 * the question for several boots. It is not: a mapping of all
+		 * zeroes is a successful answer meaning "no displays", and that
+		 * would place WindowServer's silence exactly where it is -- it
+		 * asks the manager what displays exist, is told nothing, and
+		 * never goes looking for a framebuffer.
+		 *
+		 * Reported as the number of non-zero 32-bit words in the 705
+		 * bytes, capped at fifteen. Zero is the damning answer; anything
+		 * else means the mapping has content and WindowServer's silence
+		 * is not the manager's fault.
+		 */
+		unsigned filled = 0;
+
+		for (size_t at = 0; at + 4 <= 705; at += 4) {
+			uint32_t word = 0;
+
+			memcpy(&word, out + at, sizeof(word));
+			if (word != 0) {
+				filled++;
+			}
+		}
+		say_on("IOResources", 0x40 + (filled > 15 ? 15 : filled));
 	} else {
 		say_on("IOResources", 0xb0 + (unsigned)(asked & 0xf));
 	}
