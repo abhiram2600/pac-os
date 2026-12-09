@@ -6435,7 +6435,38 @@ stallion_mali_try_mcu (void)
 				asks[0x24 / 4] = (uint32_t)(cores >> 32);
 				asks[0x28 / 4] = (uint32_t)cores;          // ALLOW_FRAGMENT
 				asks[0x2c / 4] = (uint32_t)(cores >> 32);
-				asks[0x30 / 4] = 1;                        // ALLOW_OTHER, the tiler
+				/*
+				 * No tiler, because this driver cannot back one.
+				 *
+				 * Enumerating every **stream** register the reference
+				 * writes -- the third pass of the comparison that found
+				 * the group's missing mask, its toggled state and the
+				 * global mask -- leaves exactly one pair untouched here:
+				 * `CS_TILER_HEAP_START` at `0x20`/`0x24` and
+				 * `CS_TILER_HEAP_END` at `0x28`/`0x2c`.
+				 *
+				 * Meanwhile this group has been promising a tiler --
+				 * `CSG_ALLOW_OTHER` set to 1 and the tiler field of
+				 * `CSG_EP_REQ` set to 1 -- with no heap behind it. A
+				 * stream that claims a tiler endpoint and hands the
+				 * firmware a null heap range is inconsistent, and
+				 * refusing to start it is a reasonable thing for a
+				 * firmware to do silently.
+				 *
+				 * A real Mali tiler heap is a chunked structure with its
+				 * own descriptors, which is a substantial piece of work
+				 * and pointless for a ring of eight NOPs: nothing in it
+				 * tiles anything. So the cheap and honest experiment is
+				 * to stop promising one -- no allowance, no endpoint,
+				 * and the heap registers written as zero deliberately
+				 * rather than left as whatever the region held.
+				 *
+				 * If the stream then activates, the tiler promise was the
+				 * blocker and a heap is the next piece of real work. If
+				 * it does not, the stream register set is exhausted and
+				 * every register the reference writes is written.
+				 */
+				asks[0x30 / 4] = 0;                        // ALLOW_OTHER, no tiler
 
 				unsigned many = 0;
 				for (unsigned bit = 0; bit < 64; bit++) {
@@ -6443,7 +6474,7 @@ stallion_mali_try_mcu (void)
 						many++;
 					}
 				}
-				asks[0x34 / 4] = (uint32_t)(many | (many << 8) | (1u << 16));
+				asks[0x34 / 4] = (uint32_t)(many | (many << 8));   // no tiler endpoint
 				asks[0x38 / 4] = 0;                        // EP_REQ high
 
 				asks[0x40 / 4] = (uint32_t)suspendAt;      // SUSPEND_BUF
@@ -6651,6 +6682,10 @@ stallion_mali_try_mcu (void)
 					stream[0x10 / 4] = (uint32_t)ringAt;     // CS_BASE
 					stream[0x14 / 4] = (uint32_t)(ringAt >> 32);
 					stream[0x18 / 4] = 4 * kMaliPageBytes;   // CS_SIZE
+					stream[0x20 / 4] = 0;                    // CS_TILER_HEAP_START
+					stream[0x24 / 4] = 0;
+					stream[0x28 / 4] = 0;                    // CS_TILER_HEAP_END
+					stream[0x2c / 4] = 0;
 					stream[0x30 / 4] = (uint32_t)insertAt;   // CS_USER_INPUT
 					stream[0x34 / 4] = (uint32_t)(insertAt >> 32);
 					stream[0x38 / 4] = (uint32_t)extractAt;  // CS_USER_OUTPUT

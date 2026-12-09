@@ -7001,3 +7001,46 @@ and look at the remainder -- has now found three real defects in two passes
 boots of single-field guessing found none. And a `/* */` inside a block comment
 is an error under `-Werror` here; it cost a build, not a boot.
 
+
+## The stream enumeration leaves one pair: the tiler heap
+
+`GLB_ACK_IRQ_MASK` went in without regression -- timers answer `0x40a` in
+twenty microseconds, cores stay ready, group and queue both bind -- and
+`CS_ACTIVE` is still 0. Correct, kept, not the cause.
+
+Third pass of the enumeration, on the **stream** block this time. Every `CS_`
+register the reference writes:
+
+    CS_ACK_IRQ_MASK  CS_BASE_LO/HI  CS_CONFIG  CS_REQ  CS_SIZE
+    CS_USER_INPUT_LO/HI  CS_USER_OUTPUT_LO/HI
+    CS_TILER_HEAP_START_LO/HI  CS_TILER_HEAP_END_LO/HI
+
+This driver writes all of them **except the tiler heap pair** --
+`CS_TILER_HEAP_START` at `0x20`/`0x24` and `CS_TILER_HEAP_END` at
+`0x28`/`0x2c`. Every other offset was checked against the header at the same
+time and none overlap: `CS_CONFIG 0x04`, `CS_ACK_IRQ_MASK 0x0c`,
+`CS_BASE_LO 0x10`, `CS_SIZE 0x18`, `CS_USER_INPUT_LO 0x30`,
+`CS_USER_OUTPUT_LO 0x38`.
+
+And this group has been **promising a tiler with no heap behind it**:
+`CSG_ALLOW_OTHER` set to 1 and the tiler field of `CSG_EP_REQ` set to 1, while
+the stream's heap range stayed whatever the zeroed region left it. A stream
+claiming a tiler endpoint and handing the firmware a null heap is inconsistent,
+and declining to start it is a reasonable thing for a firmware to do without
+raising a fault -- which is exactly the behaviour five boots have been looking
+at.
+
+A real Mali tiler heap is a chunked structure with its own descriptors and
+growth path: substantial work, and pointless for a ring of eight NOPs, since
+nothing in it tiles anything. So the cheap and honest experiment is to stop
+promising one -- `CSG_ALLOW_OTHER` to 0, the tiler field of `CSG_EP_REQ` to 0,
+and the two heap registers written as zero deliberately rather than left
+unwritten.
+
+Either result is worth the boot. If the stream activates, the tiler promise was
+the blocker, and building a real heap becomes the next piece of actual work
+rather than a guess. If it does not, **the stream register set is exhausted**:
+every register the reference writes in all three blocks will be written, with
+every value semantics checked against the header, and the problem is somewhere
+other than the interface.
+
