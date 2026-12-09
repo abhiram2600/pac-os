@@ -124,6 +124,7 @@ uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 uint32_t stallion_shim_gate (void *self);
 uint32_t stallion_shim_started (void *self);
 uint32_t stallion_shim_no (void *self);
+uint32_t stallion_shim_color_remap (void *self, uint32_t *mode);
 uint32_t stallion_shim_swap_submit (void *self, void *record,
                                     void *client, uint32_t *which);
 void *stallion_connection_capabilities (void *self);
@@ -1776,6 +1777,45 @@ stallion_display_sample (void)
 								 * in hand, and the first thing to do with
 								 * it is say what is in it.
 								 */
+								/*
+								 * And the call WindowServer is now
+								 * standing in.
+								 *
+								 * With the clock manager published,
+								 * `-[CAWindowServer _init]` returns and
+								 * the main thread reaches
+								 * `_detectDisplays` ->
+								 * `create_display_of_type` ->
+								 * `AppleInternalDisplay::open` ->
+								 * `AppleDisplay::AppleDisplay` ->
+								 * `kern_GetColorRemapMode` -> selector 57
+								 * -> the provider's `vptr+0x9c8`, which is
+								 * `IOMobileFramebufferAP::
+								 * get_color_remap_mode
+								 * (DisplayColorRemapMode *)`, slot 313,
+								 * diversity `0x8273`.
+								 *
+								 * Inherited, so on our shim it is Apple's
+								 * and reaches for a DCP. Answering it
+								 * ourselves is the same move that cleared
+								 * `is_j575d` and the rest: write a zero
+								 * mode and return success.
+								 */
+								{
+									uint64_t *const remap =
+										&shim_table[2 + 0x9c8 / 8];
+
+									*remap = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_shim_color_remap,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												remap, 0x8273));
+								}
+
 								{
 									uint64_t *const submit =
 										&shim_table[2 + 0x8e0 / 8];
@@ -4657,6 +4697,29 @@ stallion_shim_swap_submit (void *self, void *record, void *client,
 	}
 	if (which != nullptr) {
 		*which = 0;
+	}
+	return 0;
+}
+
+/*
+ * A colour remap mode, answered without a display controller.
+ *
+ * `DisplayColorRemapMode` is a small out-parameter; zero is the identity
+ * mode, which is the honest answer for a panel nothing is remapping.
+ */
+uint32_t
+stallion_shim_color_remap (void *self, uint32_t *mode)
+{
+	static bool said = false;
+
+	(void)self;
+	if (!said) {
+		said = true;
+		stallion_log_text ("panel: WINDOWSERVER ASKED US FOR THE COLOUR "
+		                   "REMAP MODE");
+	}
+	if (mode != nullptr) {
+		*mode = 0;
 	}
 	return 0;
 }

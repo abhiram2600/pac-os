@@ -12357,3 +12357,60 @@ The one question that matters now is whether WindowServer's main thread is
 still standing in `-[CAWindowServer _init]`. A stack answers it outright, so
 the child samples WindowServer again and tails its log. The capture is pointed
 back at WindowServer for the first time since the clock work began.
+
+## THE TIMESYNC WALL IS DOWN AND WINDOWSERVER IS OPENING OUR DISPLAY
+
+One `registerService` on the clock manager changed the whole shape of the
+boot. WindowServer's log, which has ended at the timesync connection in every
+capture:
+
+    [xpc:connection] activating connection: name=com.apple.timesync.expositor
+    [SkyLight:EventLogBinary] ev '... WindowServer starting (pid=120)'
+    (TimeSync) Updating entities. Current entry count: 0, New entry count: 0,
+        New UUID list: <empty list>
+    [coreanimation:DisplayExternalSync] Started observing SSAM devices
+    (IOMobileFramebuffer) getDisplayListNumber: 1
+    (IOMobileFramebuffer) iomfb_populate_all_display_infos_block_invoke:
+        Spawn separate thread and wait for all FBs to be enumerated
+    (IOMobileFramebuffer) iomfb_populate_all_display_infos_block_invoke:
+        pthread_dependency_wait_np expect: 1 current: 0
+
+`Started observing SSAM devices` is the line that never came --
+`-[CAWindowServerDisplayExternalSyncManager _init]` **returns** now. And
+`getDisplayListNumber: 1` is macOS counting our display.
+
+The stack has moved with it:
+
+    683 Thread_888: ws_main_thread
+      ... WSInitialize
+        +[CAWindowServer serverWithOptions:]
+          shared_server_init
+            -[CAWindowServer _detectDisplays]
+              CA::WindowServer::create_display_of_type(IOMFBDisplayType, ...)
+                CA::WindowServer::AppleInternalDisplay::open(unsigned long)
+                  CA::WindowServer::AppleDisplay::AppleDisplay(...)
+                    kern_GetColorRemapMode (IOMobileFramebuffer)
+                      IOConnectCallScalarMethod -> io_connect_method
+                        mach_msg2_trap
+
+So WindowServer is past `_init`, into `_detectDisplays`, and **constructing an
+`AppleDisplay` for our panel**. It is blocked in a kernel call now -- which
+means it is blocked in our code, which is a far better place to be.
+
+`kern_GetColorRemapMode` is selector 57, `get_color_remap_mode`, and
+`s_get_color_remap_mode` calls the provider's `vptr+0x9c8`:
+
+    ldr  x16, [x0]            ; the provider's vptr
+    mov  x17, #0x9c8
+    ldr  x8, [x16]
+    movk x16, #0x8273
+    blraa x8, x16
+
+which `vtable-slots.py` names slot 313,
+`IOMobileFramebufferAP::get_color_remap_mode(DisplayColorRemapMode *)`,
+diversity `0x8273`. Inherited, so on our shim it is Apple's and reaches for a
+DCP -- exactly like `is_j575d` did.
+
+Slot 313 now answers for itself: write a zero mode (identity, the honest
+answer for a panel nothing is remapping) and return success, with a one-shot
+log line so there is no doubt who was asked.
