@@ -7930,3 +7930,42 @@ instruments rather than as fixes, and each one closed a line of enquiry for
 good. The expensive boots in this project have always been the ones that changed
 behaviour without printing the thing being changed.
 
+
+## Four theories dead, and the one experiment that separates the last two
+
+Removing the clean from between the rounds changed nothing: the first round ran,
+the second did not.
+
+So the tally of refuted explanations, each killed by the driver printing the
+state the theory was about, each costing one boot:
+
+1. **the group was asleep** -- `0x20000001` before and after, nought microseconds;
+2. **a doorbell toggle was lost** -- both pairs matched within ten microseconds;
+3. **an idle notification was unanswered** -- `idle req 0 ack 0`, none was raised;
+4. **the cache clean between rounds** -- removed, second round still failed.
+
+What remains is a plain, stable fact: **the first round always runs and the
+second always fails.** And every experiment so far has changed the payload and
+the position *together*, so neither axis has ever been tested alone. That is the
+flaw in the last four boots, not the theories themselves.
+
+Swapping the rounds tests both in one boot. `STORE_MULTIPLE` goes first at
+`0x418`, `SYNC_SET32` second at `0x430`:
+
+- if the first runs and the second fails again, **the payload is irrelevant and
+  the iteration is the cause** -- and `SYNC_SET32` will have run twice at
+  `0x418` and failed twice at `0x430`, which is as clean a demonstration as this
+  can get;
+- if the first fails, **`STORE_MULTIPLE` itself is the problem**, and the second
+  round then says whether position matters at all.
+
+Either answer eliminates one axis completely, which none of the previous four
+boots managed because each moved two things at once.
+
+Keeping the general lesson where it will be seen: **when a symptom survives four
+targeted fixes, stop proposing causes and find the experiment that halves the
+search space.** The four theories were all reasonable and all testable, and
+testing them was not wasted -- but the fact that the failure was always the
+second submission was visible from the first of those boots, and swapping two
+array entries would have been the cheapest next move at any point since.
+

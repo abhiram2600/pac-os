@@ -7729,13 +7729,48 @@ stallion_mali_try_mcu (void)
 						second[2] = (kStoreMultiple << 56) | (0x53ULL << 48) |
 						            (0x52ULL << 40) | (1ULL << 16);
 
+						/*
+						 * Swapped, which separates position from content.
+						 *
+						 * Four theories are now dead, each killed by the
+						 * driver printing the state it was about: the
+						 * group sleeping (`0x20000001` before and after),
+						 * lost doorbells (both pairs matched in ten
+						 * microseconds), unanswered idle notifications
+						 * (`idle req 0 ack 0`), and the cache clean
+						 * between rounds (removed; the second round still
+						 * failed).
+						 *
+						 * What is left is that **the second round always
+						 * fails and the first always runs**, and every
+						 * experiment so far changed the payload and the
+						 * position together -- so either axis could be
+						 * the cause and neither has been tested alone.
+						 *
+						 * Swapping the two rounds tests both at once.
+						 * `STORE_MULTIPLE` now goes first, at `0x418`,
+						 * and `SYNC_SET32` second, at `0x430`:
+						 *
+						 *   if the first runs and the second fails again,
+						 *   the payload is irrelevant and the iteration is
+						 *   the cause -- `SYNC_SET32` having already run
+						 *   twice at `0x418` and failed twice at `0x430`;
+						 *
+						 *   if the first fails, `STORE_MULTIPLE` itself is
+						 *   bad, and `SYNC_SET32` second tells us whether
+						 *   the position matters at all.
+						 *
+						 * Either answer eliminates one axis completely,
+						 * which no previous boot in this sequence has
+						 * managed.
+						 */
 						static const struct { const char *what; uint64_t at; } kRounds[2] = {
-							{ "SYNC_SET32", 0x418 },
-							{ "STORE_MULTIPLE", 0x430 },
+							{ "STORE_MULTIPLE first", 0x418 },
+							{ "SYNC_SET32 second", 0x430 },
 						};
 
 						for (unsigned round = 0; round < 2; round++) {
-							const uint64_t *const what = round == 0 ? first : second;
+							const uint64_t *const what = round == 0 ? second : first;
 							uint64_t *const where = (uint64_t *)(ring + kRounds[round].at);
 
 							for (unsigned which = 0; which < 3; which++) {
