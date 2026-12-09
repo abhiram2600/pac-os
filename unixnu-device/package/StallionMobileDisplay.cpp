@@ -7205,44 +7205,24 @@ stallion_mali_try_mcu (void)
 					if (scratch != nullptr &&
 					    stallion_mali_map (scratchAt, scratchPhysical,
 					                       kMaliPageBytes, sharedRW)) {
-						static const uint64_t kPreamble[4] = {
-							0x2200000000000001ULL,
-							0x1c00000100000000ULL,
-							0x023e000000000000ULL,
-							0x023f000000000000ULL,
-						};
-						uint64_t both[6];
-
-						both[0] = (kMove48 << 56) | (0x50ULL << 48) |
-						          (scratchAt & 0xffffffffffffULL);
-						both[1] = (kMove32 << 56) | (0x54ULL << 48) | 0xc0ffee11ULL;
-						both[2] = (kSyncSet32 << 56) | (0x50ULL << 40) |
-						          (0x54ULL << 32);
-						both[3] = (kMove48 << 56) | (0x56ULL << 48) |
-						          ((scratchAt + 8) & 0xffffffffffffULL);
-						both[4] = (kMove32 << 56) | (0x5aULL << 48) | 0xfeedfaceULL;
-						both[5] = (kStoreMultiple << 56) | (0x5aULL << 48) |
-						          (0x56ULL << 40) | (1ULL << 16);
-
+						/*
+						 * The ring head is left **zero** here, and each
+						 * instruction is submitted one at a time below.
+						 * Two changes went in together last time -- the
+						 * ring head gaining content, and the scratch page
+						 * being mapped before the first submission -- and
+						 * with `extract 0` for the whole boot there is no
+						 * telling which did it. A zeroed head here makes
+						 * the first submission the control for both.
+						 */
 						stallion_zero (scratch, kMaliPageBytes);
-
-						for (unsigned which = 0; which < 4; which++) {
-							stallion_put_entry ((uint64_t *)(ring + which * 8),
-							                    kPreamble[which]);
-						}
-						for (unsigned which = 0; which < 6; which++) {
-							stallion_put_entry ((uint64_t *)(ring + 0x40 +
-							                                 which * 8),
-							                    both[which]);
-						}
 						__asm__ volatile ("dsb sy" ::: "memory");
-						stallion_log_text ("gpu: the ring head copies the vendor's, "
-						                   "with both stores at 0x40");
+						stallion_log_text ("gpu: scratch mapped, ring head left zero");
 					} else {
 						stallion_log_text ("gpu: no scratch page for the store test");
 					}
 
-					*(volatile uint32_t *)inserts = 0x70;
+					*(volatile uint32_t *)inserts = 0x40;
 					__asm__ volatile ("dsb sy" ::: "memory");
 
 					char before[220];
@@ -7345,7 +7325,7 @@ stallion_mali_try_mcu (void)
 					 */
 					unsigned idled = 0;
 
-					while (*(const volatile uint32_t *)extracts != 0x70 && ran < 50000) {
+					while (*(const volatile uint32_t *)extracts != 0x40 && ran < 50000) {
 						const uint32_t raised = answers[0x0c / 4];
 
 						if (raised != asks[0x0c / 4]) {
@@ -7640,301 +7620,120 @@ stallion_mali_try_mcu (void)
 					 * `0x200` is sixty-four instructions, then `0x400` is
 					 * sixty-four more without rebinding anything.
 					 */
-					for (unsigned round = 0; round < 2; round++) {
-						const uint32_t upto = round == 0 ? 0x200u : 0x400u;
-
-						*(volatile uint32_t *)inserts = upto;
-						__asm__ volatile ("dsb sy" ::: "memory");
-
-						asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
-						__asm__ volatile ("dsb sy" ::: "memory");
-						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
-						__asm__ volatile ("dsb sy" ::: "memory");
-						*(gMali + 0x80000 / 4) = 1;
-
-						unsigned more = 0;
-						while (*(const volatile uint32_t *)extracts != upto &&
-						       more < 50000) {
-							IODelay (10);
-							more++;
-						}
-
-						char again[220];
-						snprintf (again, sizeof (again),
-						          "gpu: %u more nops to %#x: extract %#x after %u us, "
-						          "command pointer %#x, fault %#x -- %s",
-						          upto == 0x200u ? 64u : 64u, upto,
-						          *(const volatile uint32_t *)extracts, more * 10,
-						          replied[0x40 / 4], replied[0x80 / 4],
-						          *(const volatile uint32_t *)extracts == upto ?
-						          "it ran them" : "it stopped");
-						stallion_log_text (again);
-					}
-
 					/*
-					 * And a program that does something, from Mesa's own
-					 * instruction definitions rather than a guess.
+					 * One instruction per submission, in order, so the
+					 * log names the exact word that stops the stream.
 					 *
-					 * `src/panfrost/genxml/v10.xml` -- v10 is this part,
-					 * Valhall CSF, arch 11.x -- defines the opcode enum
-					 * and every instruction's fields. Two of them confirm
-					 * the capture exactly, which is why the rest can be
-					 * trusted: `MOVE48` is opcode 1 with the immediate in
-					 * bits 0-47 and the destination register in 48-55, so
-					 * the working queue's `0x015a005ffff4d000` is
-					 * `MOVE48 r0x5a, 0x5ffff4d000`; and `REQ_RESOURCE` is
-					 * opcode 34, so its `0x2200000000000001` is the
-					 * `REQ_RESOURCE [COMPUTE]: 1` the same dump prints in
-					 * words.
+					 * Everything else has been guesswork. The facts are
+					 * that a ring of zeroes retires a hundred and
+					 * twenty-eight instructions in microseconds, and that
+					 * a ring with real instructions in it gives `extract
+					 * 0` for a whole boot with `CS_STATUS_CMD_PTR 0`,
+					 * `CS_STATUS_REQ_RESOURCE 0`, no fault, no fatal and
+					 * no blocked reason -- a stream that never fetched a
+					 * word. Copying the vendor's queue head verbatim did
+					 * not change that.
 					 *
-					 *   MOVE48      op 1   imm[47:0]  dest[55:48]
-					 *   MOVE32      op 2   imm[31:0]  dest[55:48]
-					 *   SYNC_SET32  op 38  scope[2:1] data[39:32]
-					 *                      address[47:40] slot[51:48]
+					 * So each instruction goes in on its own, at the next
+					 * eight bytes, with its own doorbell and its own
+					 * hundred-millisecond wait. Every round that advances
+					 * `extract` by exactly eight bytes is an instruction
+					 * this hardware accepts from this driver; the first
+					 * round that does not is the answer, and the rounds
+					 * after it say whether the stream recovers or is
+					 * wedged for good.
 					 *
-					 * `SYNC_SET32` writes the 32-bit value held in the
-					 * `data` register to the address held in the
-					 * `address` register, which is the smallest
-					 * observable thing this GPU can be asked to do. Scope
-					 * `System` is 0, so the write is visible outside the
-					 * group.
-					 *
-					 * The scratch page is mapped **non-cacheable**, like
-					 * the ring and the cursors: the whole reason this
-					 * queue took two weeks was a page the host and the
-					 * coprocessor shared through different cache
-					 * attributes, and a page written by the GPU and read
-					 * by us is exactly that again.
+					 * The order is the vendor's preamble first, then the
+					 * sync store, then the multiple store, then a NOP as
+					 * a tail sanity check.
 					 */
-					if (scratch == nullptr) {
-						stallion_log_text ("gpu: no scratch page for the store test");
-					} else {
-						/*
-						 * Zeroed again, so the line this block prints
-						 * reports its own submission and not the first
-						 * one's leftovers.
-						 */
-						stallion_zero (scratch, kMaliPageBytes);
-						__asm__ volatile ("dsb sy" ::: "memory");
+					{
+						const uint64_t kSteps[11] = {
+							0x2200000000000001ULL,                 /* REQ_RESOURCE [COMPUTE] */
+							0x1c00000100000000ULL,                 /* opcode 28, as captured */
+							0x023e000000000000ULL,                 /* MOVE32 r0x3e, 0 */
+							0x023f000000000000ULL,                 /* MOVE32 r0x3f, 0 */
+							(kMove48 << 56) | (0x50ULL << 48) |
+								(scratchAt & 0xffffffffffffULL),
+							(kMove32 << 56) | (0x54ULL << 48) | 0xc0ffee11ULL,
+							(kSyncSet32 << 56) | (0x50ULL << 40) | (0x54ULL << 32),
+							(kMove48 << 56) | (0x56ULL << 48) |
+								((scratchAt + 8) & 0xffffffffffffULL),
+							(kMove32 << 56) | (0x5aULL << 48) | 0xfeedfaceULL,
+							(kStoreMultiple << 56) | (0x5aULL << 48) |
+								(0x56ULL << 40) | (1ULL << 16),
+							0ULL,                                  /* NOP */
+						};
+						static const char *const kWhat[11] = {
+							"REQ_RESOURCE [COMPUTE]", "opcode 28",
+							"MOVE32 r0x3e, 0", "MOVE32 r0x3f, 0",
+							"MOVE48 r0x50, scratch", "MOVE32 r0x54, 0xc0ffee11",
+							"SYNC_SET32", "MOVE48 r0x56, scratch+8",
+							"MOVE32 r0x5a, 0xfeedface", "STORE_MULTIPLE",
+							"a plain NOP",
+						};
 
-						/*
-						 * Three NOPs to the same place first, which
-						 * separates the mechanism from the contents.
-						 *
-						 * The stream reports itself **UNBLOCKED** with a
-						 * command pointer of zero, no wait, no resource
-						 * request and no scoreboard -- which is not a
-						 * stalled stream, it is a stream with nothing to
-						 * do. That is what a firmware looks like when it
-						 * sees `insert` equal to `extract`, and it leaves
-						 * two possibilities that need opposite fixes:
-						 * either the submission did not take (so the
-						 * firmware never saw `0x418`), or it took and the
-						 * three instructions are rejected so quietly that
-						 * nothing advances and nothing faults.
-						 *
-						 * Three zeroes to `0x418` answers it. The ring is
-						 * already zero there, so this submits a program
-						 * the hardware has executed a hundred and
-						 * twenty-eight of this boot, at the same offset,
-						 * by the same code. If `extract` reaches `0x418`
-						 * the mechanism is sound and the contents are the
-						 * problem; if it does not, the contents are
-						 * irrelevant and the submission is.
-						 */
-						*(volatile uint32_t *)inserts = 0x418;
-						__asm__ volatile ("dsb sy" ::: "memory");
-						asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
-						__asm__ volatile ("dsb sy" ::: "memory");
-						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
-						__asm__ volatile ("dsb sy" ::: "memory");
-						*(gMali + 0x80000 / 4) = 1;
+						for (unsigned step = 0; step < 11; step++) {
+							const uint32_t at = 0x40u + step * 8u;
+							const uint32_t upto = at + 8u;
 
-						unsigned blank = 0;
-						while (*(const volatile uint32_t *)extracts != 0x418 &&
-						       blank < 50000) {
-							IODelay (10);
-							blank++;
+							stallion_put_entry ((uint64_t *)(ring + at),
+							                    kSteps[step]);
+							__asm__ volatile ("dsb sy" ::: "memory");
+
+							*(volatile uint32_t *)inserts = upto;
+							__asm__ volatile ("dsb sy" ::: "memory");
+
+							asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+							__asm__ volatile ("dsb sy" ::: "memory");
+							doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+							__asm__ volatile ("dsb sy" ::: "memory");
+							*(gMali + 0x80000 / 4) = 1;
+
+							unsigned held = 0;
+							while (*(const volatile uint32_t *)extracts != upto &&
+							       held < 10000) {
+								IODelay (10);
+								held++;
+							}
+
+							char line[260];
+							snprintf (line, sizeof (line),
+							          "gpu: step %u %s at %#x: extract %#x of %#x "
+							          "after %u us, cmd ptr %#x, resource %#x, "
+							          "fault %#x, blocked %#x, scratch %08x %08x -- %s",
+							          step, kWhat[step], at,
+							          *(const volatile uint32_t *)extracts, upto,
+							          held * 10, replied[0x40 / 4], replied[0x4c / 4],
+							          replied[0x80 / 4], replied[0x60 / 4],
+							          ((const volatile uint32_t *)scratch)[0],
+							          ((const volatile uint32_t *)scratch)[2],
+							          *(const volatile uint32_t *)extracts == upto ?
+							          "accepted" : "STOPPED HERE");
+							stallion_log_text (line);
 						}
 
-						char plain[220];
-						snprintf (plain, sizeof (plain),
-						          "gpu: three zeroes to 0x418: extract %#x after %u us -- %s",
-						          *(const volatile uint32_t *)extracts, blank * 10,
-						          *(const volatile uint32_t *)extracts == 0x418 ?
-						          "the mechanism is sound" : "the submission did not take");
-						stallion_log_text (plain);
-
-						/*
-						 * Two stores and a flush, which separate a wrong
-						 * instruction from an invisible write.
-						 *
-						 * The three instructions **ran**: `extract`
-						 * reached `0x430` in ten microseconds with no
-						 * fault, after three zeroes at the same offset
-						 * reached `0x418` and proved the mechanism. So the
-						 * hardware accepted `SYNC_SET32` and the scratch
-						 * word stayed zero, which leaves two causes
-						 * needing different fixes: the write never
-						 * happened, or it happened and is sitting in the
-						 * GPU's own cache where this driver cannot see
-						 * it.
-						 *
-						 * `FLUSH_CACHE2` is opcode 36 with `L2 Flush
-						 * Mode` in bits 0-3 and `LSC Flush Mode` in 4-7,
-						 * and `CS Flush Mode` is `None 0`, `Clean 1`,
-						 * `Clean and invalidate 3`. Appending one after
-						 * the store answers the cache half.
-						 *
-						 * And `STORE_MULTIPLE`, opcode 21, is a plainer
-						 * instrument than `SYNC_SET32`: `Offset` in bits
-						 * 0-15, a register `Mask` in 16-31, the address
-						 * register in 40-47 and the first register of the
-						 * set in 48-55. A mask of one stores exactly one
-						 * register, with none of the scoreboard or
-						 * signalling semantics a sync carries. It answers
-						 * the other half.
-						 *
-						 * Written to two different words of the same page
-						 * so each result stands alone.
-						 */
-						/*
-						 * No `FLUSH_CACHE2` in the ring, because it wedges
-						 * the stream.
-						 *
-						 * With a flush appended, **neither** round moved
-						 * `extract` past the three zeroes -- `0x418` after
-						 * five hundred milliseconds, twice -- where the
-						 * boot before, without a flush, the same three
-						 * instructions retired in ten microseconds. The
-						 * flush is the only new thing, its `Wait Mask`
-						 * (bits 16-31) and `Latest Flush ID` (40-47) were
-						 * both left zero, and the blocked-reason enum has
-						 * a `FLUSH 6` state. A flush waiting on an
-						 * identifier that will never arrive is exactly how
-						 * a stream stops without faulting.
-						 *
-						 * The cache question does not need an instruction
-						 * anyway: this driver already cleans the GPU's
-						 * cache from the host, with `GPU_COMMAND 0x20304`
-						 * and a wait on the clean-caches-completed
-						 * interrupt, and uses it before reading the
-						 * firmware's own memory. Doing it there costs
-						 * nothing and cannot wedge anything.
-						 */
-						/*
-						 * One submission, correct register pairs, both
-						 * stores.
-						 *
-						 * Two results came out of swapping the rounds, and
-						 * they are independent.
-						 *
-						 * **The position is the cause, not the payload.**
-						 * `STORE_MULTIPLE` first at `0x418` ran in nought
-						 * microseconds; `SYNC_SET32` second at `0x430` did
-						 * not fetch -- the exact reverse of the previous
-						 * boot. So both instructions execute, the second
-						 * submission in this loop never does, and the four
-						 * theories about why were all looking in the wrong
-						 * place. That is a bug in this driver's
-						 * sequencing, not in the hardware or the encoding,
-						 * and it is sidestepped here rather than chased:
-						 * **everything goes in one submission**, at the
-						 * offset that has always worked.
-						 *
-						 * **And the stores had a real encoding bug.**
-						 * A 48-bit immediate does not fit a 32-bit
-						 * register: `MOVE48 r0x50` writes the pair
-						 * `r0x50` and `r0x51`. Both programs then put
-						 * their data in the very next register --
-						 * `MOVE32 r0x51` after `MOVE48 r0x50`, and
-						 * `MOVE32 r0x53` after `MOVE48 r0x52` -- so the
-						 * data overwrote the high half of the address
-						 * every time, and both stores went to a wild
-						 * address built from `0xc0ffee11` or
-						 * `0xfeedface` shifted into the top. That is why
-						 * neither wrote and neither faulted in a way this
-						 * driver noticed: the address was nonsense, not
-						 * the instruction.
-						 *
-						 * So the data registers move well clear of the
-						 * address pairs: address in `r0x50`/`r0x51` with
-						 * data in `r0x54`, and address in `r0x56`/`r0x57`
-						 * with data in `r0x5a`.
-						 */
-						uint64_t both[6];
-
-						both[0] = (kMove48 << 56) | (0x50ULL << 48) |
-						          (scratchAt & 0xffffffffffffULL);
-						both[1] = (kMove32 << 56) | (0x54ULL << 48) | 0xc0ffee11ULL;
-						both[2] = (kSyncSet32 << 56) | (0x50ULL << 40) | (0x54ULL << 32);
-						both[3] = (kMove48 << 56) | (0x56ULL << 48) |
-						          ((scratchAt + 8) & 0xffffffffffffULL);
-						both[4] = (kMove32 << 56) | (0x5aULL << 48) | 0xfeedfaceULL;
-						both[5] = (kStoreMultiple << 56) | (0x5aULL << 48) |
-						          (0x56ULL << 40) | (1ULL << 16);
-
-						uint64_t *const where = (uint64_t *)(ring + 0x418);
-
-						for (unsigned which = 0; which < 6; which++) {
-							stallion_put_entry (&where[which], both[which]);
-						}
+						*(gMali + 0x24 / 4) = 0x20000;
+						*(gMali + 0x30 / 4) = 0x20304;
+						(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
+						*(gMali + 0x24 / 4) = 0x20000;
 						__asm__ volatile ("dsb sy" ::: "memory");
 
-						*(volatile uint32_t *)inserts = 0x448;
-						__asm__ volatile ("dsb sy" ::: "memory");
-
-						const uint32_t wantGroup = (answers[0x08 / 4] ^ 1u) & 1u;
-
-						asks[0x08 / 4] = wantGroup;
-						__asm__ volatile ("dsb sy" ::: "memory");
-
-						const uint32_t wantGlobal = (rung[0x08 / 4] ^ 1u) & 1u;
-
-						doorbells[0x08 / 4] = wantGlobal;
-						__asm__ volatile ("dsb sy" ::: "memory");
-						*(gMali + 0x80000 / 4) = 1;
-
-						unsigned spun = 0;
-						while (*(const volatile uint32_t *)extracts != 0x448 &&
-						       spun < 50000) {
-							IODelay (10);
-							spun++;
-						}
-
-						char wrote[240];
-						snprintf (wrote, sizeof (wrote),
-						          "gpu: both stores in one go: extract %#x after %u us, "
-						          "fault %#x, blocked %#x, scratch %08x %08x -- %s",
-						          *(const volatile uint32_t *)extracts, spun * 10,
-						          replied[0x80 / 4], replied[0x60 / 4],
+						char after[220];
+						snprintf (after, sizeof (after),
+						          "gpu: after the staircase and a cache clean, "
+						          "extract %#x, scratch %08x %08x -- %s",
+						          *(const volatile uint32_t *)extracts,
 						          ((const volatile uint32_t *)scratch)[0],
 						          ((const volatile uint32_t *)scratch)[2],
 						          ((const volatile uint32_t *)scratch)[0] == 0xc0ffee11u ||
 						          ((const volatile uint32_t *)scratch)[2] == 0xfeedfaceu ?
 						          "THE GPU WROTE TO MEMORY" : "no write yet");
-						stallion_log_text (wrote);
-
-						stallion_mali_walk (scratchAt);
-
-						*(gMali + 0x24 / 4) = 0x20000;   // GPU_IRQ_CLEAR
-						*(gMali + 0x30 / 4) = 0x20304;   // clean and invalidate
-						(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
-						*(gMali + 0x24 / 4) = 0x20000;
-						__asm__ volatile ("dsb sy" ::: "memory");
-
-						char after[200];
-						snprintf (after, sizeof (after),
-						          "gpu: after the cache clean, extract %#x, "
-						          "scratch %08x %08x",
-						          *(const volatile uint32_t *)extracts,
-						          ((const volatile uint32_t *)scratch)[0],
-						          ((const volatile uint32_t *)scratch)[2]);
 						stallion_log_text (after);
 					}
 
 					snprintf (group, sizeof (group),
-					          "gpu: the vendor-shaped head: insert 0x70, extract %#x after %u us, "
+					          "gpu: eight nops at a zeroed head: insert 0x40, extract %#x after %u us, "
 					          "program counter %#x, fault %#x fatal %#x -- %s",
 					          *(const volatile uint32_t *)extracts, ran * 10,
 					          replied[0x40 / 4], replied[0x80 / 4], replied[0x84 / 4],

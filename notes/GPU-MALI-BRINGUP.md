@@ -8102,3 +8102,42 @@ by field and are correct: `MOVE48` immediate[47:0] dest[55:48], `MOVE32`
 immediate[31:0] dest[55:48], `SYNC_SET32` data[39:32] address[47:40]
 slot[51:48], `STORE_MULTIPLE` offset[15:0] mask[31:16] address[47:40]
 base[55:48].
+
+## Copying the vendor's ring head did not help, so each instruction now goes in alone
+
+The vendor-shaped head -- `REQ_RESOURCE [COMPUTE]`, opcode 28, `MOVE32 r0x3e,
+0`, `MOVE32 r0x3f, 0`, real work at `0x40`, submitted to `0x70` -- gave the
+same nothing:
+
+    gpu: the vendor-shaped head: insert 0x70, extract 0 after 500000 us, fault 0 fatal 0
+
+And the stream's own status says it never fetched a word, not that it choked on
+one: `CS_STATUS_CMD_PTR 0`, `CS_STATUS_REQ_RESOURCE 0`, `CS_ACK 1`, no fault, no
+fatal, no blocked reason. So `REQ_RESOURCE` is not the missing piece, and the
+head's shape is not the rule either.
+
+There is also a confound to own: the last two boots changed **two** things at
+once -- the ring head gained content, and the scratch page started being mapped
+before the first submission instead of after it. With `extract 0` from the very
+first submission, nothing in those logs says which one did it. That is exactly
+the mistake this file keeps recording.
+
+So the guessing stops. The ring head goes back to zero as a control, and then
+**one instruction per submission**, in order, each at the next eight bytes with
+its own doorbell and its own hundred-millisecond wait:
+
+    0  REQ_RESOURCE [COMPUTE]        6  SYNC_SET32
+    1  opcode 28, as captured        7  MOVE48 r0x56, scratch+8
+    2  MOVE32 r0x3e, 0               8  MOVE32 r0x5a, 0xfeedface
+    3  MOVE32 r0x3f, 0               9  STORE_MULTIPLE
+    4  MOVE48 r0x50, scratch        10  a plain NOP
+    5  MOVE32 r0x54, 0xc0ffee11
+
+Each round prints `extract` against what was asked, `CS_STATUS_CMD_PTR`,
+`CS_STATUS_REQ_RESOURCE`, `CS_FAULT`, `CS_STATUS_BLOCKED_REASON` and both
+scratch words. Every round that advances `extract` by eight is an instruction
+this hardware accepts from this driver. The first that does not is the answer,
+and the rounds after it say whether the stream recovers or is wedged for good.
+The control matters as much as the staircase: if the eight NOPs at a zeroed
+head run *after* the scratch mapping, the mapping is innocent and the confound
+is closed.
