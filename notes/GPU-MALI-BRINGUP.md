@@ -9864,3 +9864,46 @@ This is the last measurement available at the IOKit boundary. If userspace can
 see and open the framebuffer, then WindowServer not trying is a decision made
 above IOKit. If it cannot, that is the first hard evidence of a permission
 gate, and a different kind of problem with a different kind of fix.
+
+## Userspace can see the framebuffer and open it, so WindowServer is choosing not to
+
+The shim's findings, decoded from the connect types:
+
+    open: watchdogd opens IOMobileFramebufferLegacy (type 0)
+    open: watchdogd opens IOMobileFramebufferShim (type 0)
+    open: watchdogd opens IOResources (type 98)    0x62 -- two framebuffers visible
+    open: watchdogd opens IOResources (type 112)   0x70 -- one of them OPENED
+    open: watchdogd opens IOResources (type 129)   0x81 -- one display manager visible
+    open: watchdogd opens IOSurfaceRoot (type 0)
+
+No `0x71`, so nothing refused the open. An ordinary userspace process on this
+board can:
+
+- **see two `IOMobileFramebuffer`s** -- our `IOMobileFramebufferLegacy` and the
+  `IOMobileFramebufferShim`, both of which answer the class match;
+- **open a framebuffer user client successfully**;
+- **see the display manager.**
+
+So there is **no permission gate**. WindowServer could see and open exactly
+what the shim just saw and opened, and does not. Its not-trying is a decision
+made above IOKit, not a refusal from below -- which closes the last alternative
+explanation and is the cleanest result of this stretch.
+
+(Also confirmed in passing: `StallionAccelerator (type 83)` is `0x53` -- the
+Metal probe's child got a device and then died on a signal, the same answer as
+before, so Metal still reaches a device and falls over after. And the shim's
+probe opened the framebuffer *shim* as a user client too, which nothing had
+tried.)
+
+**One honest correction to the earlier "no property read" conclusion.** Patch
+0040 hooks `is_io_registry_entry_get_property_bytes`, and that is **not the
+only** way to read properties. `IORegistryEntryCreateCFProperties` -- which
+fetches the whole dictionary at once and is what most code actually calls --
+goes through `is_io_registry_entry_get_properties`, a different MIG routine
+that is not hooked. So "WindowServer reads no properties" is not established;
+what is established is that it reads none *through that one routine*.
+
+That matters now more than it did, because with permissions ruled out the
+remaining explanation is that WindowServer looks at our framebuffer and does
+not recognise it as a display -- and recognising a display is exactly a
+question of properties.
