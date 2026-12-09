@@ -7499,3 +7499,63 @@ guessed -- `0x01` a 48-bit move, `0x02` a 32-bit move, registers in the second
 byte. A store is the next opcode to identify, and the honest way to get it is
 more capture from the vendor driver rather than guesswork.
 
+
+## The ring dump is not reproducible, and the strategic position
+
+Four attempts to capture more command words from `active_groups` -- single app
+launches, six rounds of restart-and-poll, and three hundred reads under
+sustained swipe input -- produced **zero** `cmd:` lines. The one capture that
+did contain them was conditional on state this driver cannot reliably provoke
+from outside: the dump prints ring contents only when a queue's `CMD_PTR region`
+is still resident, and groups come and go in milliseconds.
+
+So the instruction set this project knows from hardware is exactly five words,
+and that is all it is going to know from this source. Recorded so nobody spends
+another hour fishing:
+
+    0x2200000000000001    0x1c00000100000000
+    0x023e000000000000    0x023f000000000000
+    0x015a005ffff4d000
+
+`0x01` is a 48-bit move and `0x02` a 32-bit one, register in the second byte.
+No store is among them. There is no local Mesa or PanVK checkout to read the
+rest from.
+
+### Where this project stands
+
+**The GPU works.** Firmware boots and schedules, a group and a stream bind, the
+host powers the cache and cores, every interrupt and event is answered, and the
+coprocessor executes command streams from a reusable ring with no faults --
+sustained across three submissions in one boot. That took the whole thread and
+the cause of the final silence was two bits in a page-table entry.
+
+**The display does not, and the reason is structural rather than a bug.**
+WindowServer asks for exactly one service by name, `AppleDisplayManager`, and now
+finds it. That manager waits for `IOMobileFramebufferShim` or
+`IOAVDisplayConnectionManager`. The shim's constructor runs Apple's IOMFB
+UnifiedPipeline, which dereferences a global that is only set when the display
+coprocessor kext **starts** -- and nothing on this board matches it, because it
+expects Apple's display pipe hardware. The connection manager's metaclass cannot
+allocate at all. Both branches end in the same place.
+
+That is consistent with ForSheng reaching `WindowServer exec` and never
+`Display on`, on entirely different hardware, and it is the honest answer to
+"why is there no picture": **macOS's own compositor reaches this panel only
+through a coprocessor stack that is neither optional nor portable.**
+
+### The three ways forward, as they actually stand
+
+1. **Our own presentation path.** The driver already owns the framebuffer and
+   the panel. Anything drawn by us is visible without WindowServer's
+   cooperation. This is the only route to pixels that does not depend on Apple's
+   pipeline, and the GPU now executing command streams is its foundation -- but
+   it needs an instruction set, which needs Mesa's PanVK definitions.
+2. **The DCP globals.** Making the shim's constructor survive means populating
+   the kext's own singletons by hand. The slot it dereferences is a chained
+   fixup in the image, so its runtime value cannot be read statically, and
+   faking the object means knowing its layout. Possible, deep, and nothing
+   suggests it stops at one object.
+3. **More of Apple's stack prelinked.** `AppleDisplayManager` came in for one
+   stubbed symbol. Whether the DCP's dependencies behave as cheaply is unknown
+   and the capture above shows how fast an unverified assumption gets expensive.
+
