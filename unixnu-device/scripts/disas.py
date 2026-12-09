@@ -26,6 +26,22 @@ length = int(sys.argv[3], 0) if len(sys.argv) > 3 else 0x200
 places = [struct.unpack_from('<QQQQ', data, off + 24)
           for kind, off, _ in commands(data, 0) if kind == 0x19]
 
+# Which of a segment's addresses are code.
+#
+# This collection lists the same kernel symbol twice: once with an address in
+# __PRELINK_TEXT, which is read-only data at initprot 0x1, and once with the
+# real rebased address in __TEXT_EXEC at initprot 0x5. A first-match-wins
+# lookup takes the __PRELINK_TEXT one, and disassembling that gives nonsense
+# or, as here, no file offset at all. Calling it is worse: a kernel
+# instruction fetch abort at exactly the address branched to, which cost three
+# boots before it was understood.
+executable = [struct.unpack_from('<QQQQ', data, off + 24)
+              for kind, off, _ in commands(data, 0)
+              if kind == 0x19 and struct.unpack_from('<ii', data, off + 56)[1] == 5]
+
+def is_code(a):
+    return any(s <= a < s + l for s, l, _, _ in executable)
+
 def file_offset(a):
     for s, l, o, _ in places:
         if s <= a < s + l:
@@ -42,8 +58,11 @@ for at in roots:
                 na, _, _, _, v = struct.unpack_from('<IBBHQ', data, sy + i * 16)
                 s = st + na
                 name = data[s:data.index(b'\0', s)].decode(errors='replace')
-                byname.setdefault(name, v)
-                byaddr.setdefault(v, name)
+                # An executable address always wins over one that is not.
+                if name not in byname or (is_code(v) and not is_code(byname[name])):
+                    byname[name] = v
+                if is_code(v):
+                    byaddr.setdefault(v, name)
 
 if wanted not in byname:
     sys.exit("no symbol " + wanted)

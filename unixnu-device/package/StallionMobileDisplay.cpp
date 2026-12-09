@@ -982,6 +982,43 @@ stallion_display_sample (void)
 							shim->release ();
 						} else {
 							/*
+							 * The locks its own constructor would have
+							 * made.
+							 *
+							 * Registering worked and the display manager
+							 * answered -- `service matched shim: 0,
+							 * fFbTotalCount=1`, so the notification
+							 * fired and the count at `+0x430` is one.
+							 * Then the board died in
+							 * `IORecursiveLockLock`, called from
+							 * `IOMobileFramebufferAP::hdcp_client_will_stop`
+							 * at `+0x24`:
+							 *
+							 *   ldr x0, [x0, #0x5048]
+							 *   bl  IORecursiveLockLock
+							 *
+							 * A null lock, because skipping the real
+							 * constructor means every member is zero.
+							 * That is the price of the stand-in, and it
+							 * is paid one member at a time: each one the
+							 * code actually touches has to be put there
+							 * by hand.
+							 *
+							 * Two are known. `+0x5048` is the one
+							 * `hdcp_client_will_stop` reads, and
+							 * `+0x7ec0` is where
+							 * `IOMobileFramebufferAP`'s own constructor
+							 * stores a lock. Both are inside the
+							 * object's 35784 bytes.
+							 */
+							*(IORecursiveLock **)((uint8_t *)shim + 0x5048) =
+								IORecursiveLockAlloc ();
+							*(IORecursiveLock **)((uint8_t *)shim + 0x7ec0) =
+								IORecursiveLockAlloc ();
+							__asm__ volatile ("dsb sy" ::: "memory");
+							stallion_log_text ("panel: the shim's two known locks are made");
+
+							/*
 							 * Registered, but **not started**.
 							 *
 							 * `IOService`'s constructor got the object

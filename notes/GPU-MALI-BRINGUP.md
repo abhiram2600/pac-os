@@ -8992,3 +8992,50 @@ So `start` is gone from the sequence: build, `init`, `attach`,
 `registerService`, and let the notification do the rest. If it fires, the
 manager increments its own `IOMFB drivers` count at `+0x430` and stores the
 pointer at `+0xb0`, and we never write either by hand.
+
+## The display manager saw the shim: fFbTotalCount=1
+
+Registering without starting worked, and Apple's own code said so:
+
+    panel: the framebuffer shim is registered, and deliberately not started
+    AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
+
+**The notification fired and the count is one.** That is the field at
+`AppleDisplayManager + 0x430` -- the `IOMFB drivers %u` that has read zero in
+every boot of this project -- and the display manager incremented it itself
+from its own notification handler. Nothing was poked.
+
+`service matched shim: 0` is the other half of the same line and is the next
+thing to understand: the manager found the service and its own match test
+returned zero. `AppleDisplayManager::disp_matches_shim(IOAVDisplayConnection
+const*, IOMobileFramebufferShim*)` is the function, and it is the one symbol in
+the whole collection that names the shim.
+
+Then the board died, three times:
+
+    panic: Kernel data abort. at pc 0xfffffff00c0e20fc, lr ...00abf3fc8
+    0xfffffff00c0e20fc  IORecursiveLockLock + 0x18
+    0xfffffff00abf3fc8  IOMobileFramebufferAP::hdcp_client_will_stop(
+                            IOMobileFramebufferUserClient*) + 0x24
+
+and the two instructions before that `lr` say everything:
+
+    ldr x0, [x0, #0x5048]
+    bl  IORecursiveLockLock
+
+A null lock. This is the price of the stand-in, and it is explicit: skipping
+the real constructor means **every member is zero**, so each one the code
+actually touches has to be put there by hand. Two are known now -- `+0x5048`,
+which `hdcp_client_will_stop` reads, and `+0x7ec0`, where
+`IOMobileFramebufferAP`'s own constructor stores a lock -- and both are inside
+the object's 35784 bytes. Both are now real `IORecursiveLock`s.
+
+Also learned about the class itself: its constructor's first act is to call
+`UnifiedPipeline2::UnifiedPipeline2(OSMetaClass const*)`, so the shim derives
+from `UnifiedPipeline2` *and* from the `IOMobileFramebufferAP` chain -- which
+is what the secondary vtable at slot 519 was telling us all along.
+
+And `disas.py` had the duplicate-symbol bug too: it resolved
+`hdcp_client_will_stop` to the `__PRELINK_TEXT` copy and died with no file
+offset. It now prefers an address in a segment whose `initprot` is `0x5`, which
+makes every future disassembly of a kernel symbol correct by default.
