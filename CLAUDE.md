@@ -727,12 +727,31 @@ answered statically here.** Entries are in the chained-fixup form, so their low
 bits are offsets, not addresses, and targets resolve to nothing. The generator
 only ever reads the *diversity* bits, which is why it never noticed.
 
-**In flight:** the manager was made by `allocClassWithName`, so its vptr points
-at Apple's shared (unwritable) table. It now gets a **private copy of its own
-291-slot table** with slot 56 answering `"disp0"`, everything else unchanged.
-The connection copies whatever the manager answers, so both sides agree by
-construction and the string's value is irrelevant. `0x7e4e` is again the call
-site's own `movk` discriminator.
+The manager now gets a **private copy of its own 291-slot table** with slot 56
+answering `"disp0"` (it was made by `allocClassWithName`, so its vptr pointed
+at Apple's shared, unwritable table). `0x7e4e` is the call site's own `movk`
+discriminator. That went in cleanly -- and changed nothing.
+
+**MY ORDERING BUG, and it invalidated the last three boots.** The mapping was
+called from the **manager's start path**, which runs *before* the shim
+registers:
+
+    get_disp_mapping answered 0, displays 1, paired 0            line 968
+    the framebuffer shim is registered ...                       line 972
+    AppleDisplayManager: service matched shim: 0, fFbTotalCount=1 line 973
+
+With an empty shim list, `match_display_to_shim` had nothing to pair against,
+`disp_matches_shim` was never reached, and `paired 0` was the correct answer to
+the question asked. So the wide table, the stubbed pure slots, the connection's
+name function and the manager's name slot were all built and "verified" against
+a call that could never exercise them.
+
+**In flight:** the mapping is asked **twice**, labelled "before the shim" (a
+control) and "after the shim" (the only state where pairing can work).
+
+**RULE (fourth artefact of this kind): when a test depends on two things being
+true at once, log both and put the test after the later one.** All four have
+been an instrument aimed at the right question and the wrong moment.
 
 **Note: the hooks build log keeps only 35 lines**, and ten shadow warnings push
 the real error off the top -- a compile failure in `StallionMobileDisplay.cpp`
