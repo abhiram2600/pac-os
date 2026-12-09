@@ -104,7 +104,17 @@ never saw WindowServer's selector 14 because the user client calls
 `display_capabilities_get` with a direct `bl`, not through the vtable -- and
 that call only reports display-wall capability, so it decides nothing.
 
-**Settled: the wall is the shim's start gate.**
+**Settled: shim matching hangs in `is_j575d`, holding the manager's lock.**
+`AppleDisplayManager::shim_service_match` takes the manager's `+0x440` mutex
+(a plain `IOLockAlloc`, not recursive), files the shim, prints `service matched
+shim: 0` -- the last `AppleDisplayManager:` line of every boot -- and then calls
+`UnifiedPipeline2::is_j575d` (`vptr+0xfa8`), which loads a DCP endpoint from
+`*(shim + 0x8410)` and calls through it. That is zero on a shim we register and
+never start. `is_disp_matched_to_shim` takes the same lock per iteration, one
+call short of our gate at `0x1028`, so every mapping ask after the shim appears
+blocks forever. Slots `0xfa8`, `0xf60` and `0xf30` now answer zero.
+
+**Still true, but it was never asked: the shim's start gate.**
 `IOMobileFramebufferUserClient::externalMethod` loads its provider from
 `+0xd8` and calls that object's `vptr+0x900`
 (`IOMobileFramebufferShim::wait_for_start_complete`), returning immediately if
