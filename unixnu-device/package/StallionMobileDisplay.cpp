@@ -7119,6 +7119,44 @@ stallion_mali_try_mcu (void)
 					stallion_log_text (served);
 
 					/*
+					 * And the firmware's own error channel, never read.
+					 *
+					 * Every register the reference writes is now written
+					 * in all three blocks, with each value's semantics
+					 * checked against the header, and the firmware still
+					 * will not activate a stream. So stop asking what we
+					 * told it and ask what it is telling us.
+					 *
+					 * `GLB_ACK` has a **fatal** bit -- `GLB_ACK_FATAL_SHIFT
+					 * 27` -- and when it is set the reference reads
+					 * `GLB_FATAL_STATUS` from the global output block at
+					 * `0x10` and `GLB_FATAL_INFO` at `0x20`/`0x24`, under
+					 * the message "MCU encountered unrecoverable error".
+					 * None of those three has ever been read here.
+					 *
+					 * A firmware in that state fits every observation at
+					 * once: it answers pings because the interface
+					 * handler still runs, it acknowledges state requests
+					 * because acknowledging is bookkeeping, it raises no
+					 * MMU fault because it never issues a translation,
+					 * and it starts nothing. That is exactly the shape of
+					 * the last ten boots.
+					 */
+					{
+						const volatile uint32_t *const global =
+							(const volatile uint32_t *)(gShared + 0x6000);
+						const uint32_t ack = global[0];
+
+						snprintf (served, sizeof (served),
+						          "gpu: GLB_ACK %#x%s, fatal status %#x, info %08x%08x",
+						          ack,
+						          (ack & (1u << 27)) != 0 ? " -- FATAL" : "",
+						          global[0x10 / 4],
+						          global[0x24 / 4], global[0x20 / 4]);
+						stallion_log_text (served);
+					}
+
+					/*
 					 * And what the firmware thinks, which is the thing
 					 * not yet asked.
 					 *

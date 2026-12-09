@@ -7044,3 +7044,47 @@ every register the reference writes in all three blocks will be written, with
 every value semantics checked against the header, and the problem is somewhere
 other than the interface.
 
+
+## The interface is exhausted, so read the firmware's own error channel
+
+Dropping the tiler promise changed nothing -- group binds in twenty
+microseconds, `CS_ACTIVE 0` with an empty ring, `extract 0`. So the tiler was
+not the blocker, and **the register comparison is complete**: every register the
+reference writes in the global, group and stream blocks is now written here,
+with each value's semantics checked against the header rather than assumed.
+
+Two more states checked and found correct while looking, both cheap:
+
+- **`MCU_STATUS` is right.** `MCU_STATUS_VALUE_DISABLED 0x0`,
+  `ENABLED 0x1`, `HALT 0x2`, `FATAL 0x3`, masked to two bits. Every boot reads
+  `mcu 0x1`, which is `ENABLED` -- so the coprocessor is neither halted nor in
+  its own fatal state, and this driver's "(enabled)" label was accurate.
+- the `GLB_IDLE` path exists in the reference's interrupt handler, but it is
+  about the host letting the firmware sleep, not about the firmware waiting for
+  permission to run.
+
+Which brings the question round: stop asking what we told the firmware and ask
+what it is telling us. **`GLB_ACK` has a fatal bit at 27**, and when it is set
+the reference reads `GLB_FATAL_STATUS` from the global output block at `0x10`
+and `GLB_FATAL_INFO` at `0x20`/`0x24`, logging "MCU encountered unrecoverable
+error" with a decoded reason. **None of those three words has ever been read in
+this project.**
+
+A firmware holding a global fatal fits every observation at once, which nothing
+else has managed:
+
+- it answers pings in ten microseconds, because the interface handler still runs;
+- it acknowledges `CSG_REQ` and `CS_REQ` state changes, because acknowledging is
+  bookkeeping;
+- it raises no MMU fault, because it never issues a translation;
+- it sets `CS_ACTIVE` to zero for an empty ring and a full one alike;
+- and it does this identically whether cores are up or down, the cache on or
+  off, the tiler promised or not.
+
+So this boot reads `GLB_ACK` in full, flags bit 27 explicitly, and prints
+`GLB_FATAL_STATUS` and the sixty-four bits of `GLB_FATAL_INFO`. If the bit is
+set, ten boots of interface archaeology were looking at a symptom and the real
+event happened much earlier -- and the status value names it. If it is clear,
+the firmware is healthy and silent, and the next place to look is the firmware
+image itself rather than the interface.
+
