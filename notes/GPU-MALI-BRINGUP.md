@@ -9085,3 +9085,49 @@ Two method notes worth keeping:
 - **Scan ranges must come from one segment.** The first attempt took a
   file-offset range spanning segment boundaries, so most of what it decoded was
   not the code it claimed to be.
+
+## THE DISPLAY WALL IS DOWN: IOMFB drivers 1, and no "shim is null"
+
+With all four locks in place the board boots **clean** -- zero panics, the full
+six minutes -- and Apple's display manager says what this project has been
+trying to make it say since the display work began:
+
+    panel: the shim has all four of its recursive locks
+    AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
+    AppleDisplayManager newUserClient init. IOMFB drivers 1 Display Wall supported 1
+    panel: at 300 s the registry holds 1 matching IOMobileFramebufferShim
+    who: at 345 s WindowServer is up and loginwindow is up
+
+- **`IOMFB drivers 1`**, where every previous boot of this project read 0.
+- **`shim is null` appears zero times**, where it appeared in every previous
+  boot.
+- **`1 matching IOMobileFramebufferShim`** in the registry: it is a real
+  registered IOKit service, not a pointer we wrote somewhere.
+- WindowServer and loginwindow up throughout, no panic, no reboot loop.
+
+The wall recorded in `CLAUDE.md` -- "`AppleDisplayManager::start` registers
+notifications for `IOMobileFramebufferShim` or `IOAVDisplayConnectionManager`
+and waits" -- is no longer where this stops. What it took, in order: the class
+entry (once the generator learned a vtable ends at the first unsigned entry),
+`build_using` with `IOService`'s `__TEXT_EXEC` constructor instead of the
+class's own, `registerService` **without** `start`, and the four recursive
+locks the kext reads.
+
+`swaps begun 0` still, so nothing is on the screen yet, and the next gate is
+the other half of the same log line: `service matched shim: 0`.
+
+`AppleDisplayManager::disp_matches_shim(IOAVDisplayConnection const*,
+IOMobileFramebufferShim*)` reads, in order: a virtual at `+0x1c0` on the
+manager returning a string, bail if null, bail if its first byte is zero, then
+a virtual on the **connection** -- so it compares a name from a *display
+connection* against one from the shim. And `IOAVDisplayConnection` has read
+`0 matching` in every boot: there is no connection for it to match against,
+so the test cannot succeed.
+
+That class is buildable by the same method, and it is small:
+
+    IOAVDisplayConnection  vtable 0xfffffff008505200  16 bytes  61 slots  blend 0xcda1
+
+Sixteen bytes and sixty-one slots, against the shim's 35784 and 519 -- so
+whatever its constructor does, there is very little of it. That is the next
+step.
