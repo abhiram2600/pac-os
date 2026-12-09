@@ -9620,3 +9620,39 @@ display-related service is being refused at exec, that explains every
 measurement taken so far without needing anything in the kernel to be wrong.
 And if nothing relevant is refused, that is worth knowing too, because it
 points the search at a service that launches and then fails quietly.
+
+## The exec path cannot be patched on this board, so the question moves outside it
+
+`0039-say-which-image-failed-to-exec` panicked three times:
+
+    panic: PAC failure from kernel with IB key while returning
+           at pc 0xfffffff00c081830, lr 0xb000
+           at pc 0xfffffff00bb53814, lr 0x0
+
+That is the **same signature** as `0035-trace-a-named-process-s-system-calls`,
+which was disabled for exactly this and is still in-tree unused. Two patches
+now, in two different files -- `bsd/dev/arm/systemcalls.c` and
+`bsd/kern/kern_exec.c` -- say the same thing: **adding code to the exec and
+syscall paths on this board does not work**, whatever care is taken with boot
+arguments and statics. 0039 is removed from `series` and kept beside 0035 as a
+record rather than deleted.
+
+So the same answer gets taken from outside the kernel's hot paths, in our own
+driver, where everything else in this project already lives.
+
+A pid is handed out once and only upwards, so anything with a pid above the
+highest seen on the previous tick was spawned in between. The watchdog now
+scans that range each tick and names what it finds:
+
+    fresh: <name>(<pid>) ...
+
+A service that is refused and retried appears there over and over, which is
+exactly the thing worth knowing, and the scan is of a range that is empty
+almost every time. It needs no XNU patch, no boot argument, and cannot panic
+anything.
+
+This is worth stating as a rule, because it has now been learned twice at the
+cost of six boots: **on this board, instrument from the driver rather than from
+XNU's exec or syscall paths.** The four IOKit tracers work because
+`IOUserClient.cpp` is not one of those paths; `kern_exec.c` and
+`systemcalls.c` both are.

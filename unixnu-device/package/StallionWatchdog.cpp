@@ -204,6 +204,58 @@ feeder (void *, wait_result_t)
 			}
 		}
 
+		/*
+		 * Every process that is new since the last tick, by name.
+		 *
+		 * The kernel side of the display is ruled out -- WindowServer
+		 * asks it for nothing -- and the one lead left is AMFI refusing
+		 * launch constraints nine times a boot without naming anybody.
+		 * The XNU patch that would have named them
+		 * (0039-say-which-image-failed-to-exec, at `bad_notrans` in
+		 * `exec_activate_image`) panicked this board three times with
+		 * `PAC failure from kernel with IB key while returning` -- the
+		 * same signature as 0035, the syscall tracer, which was disabled
+		 * for exactly this. Two patches now, in two different files, say
+		 * that adding code to the exec and syscall paths on this board
+		 * does not work.
+		 *
+		 * This gets the same answer from outside. A pid is only ever
+		 * handed out once and upwards, so anything with a pid above the
+		 * highest seen last tick was spawned in between. A service that
+		 * keeps being refused and retried appears here over and over,
+		 * which is the thing worth knowing, and it costs a scan of a
+		 * range that is empty almost every time.
+		 */
+		{
+			static int highest = 0;
+			char line[220];
+			size_t used = 0;
+			unsigned fresh = 0;
+
+			for (int pid = highest + 1; pid < 2000; pid++) {
+				char name[32] = {};
+
+				proc_name (pid, name, sizeof (name));
+				if (name[0] == 0) {
+					continue;
+				}
+				if (used == 0) {
+					used = scnprintf (line, sizeof (line), "fresh:");
+				}
+				if (used + strlen (name) + 10 >= sizeof (line)) {
+					stallion_log_text (line);
+					used = scnprintf (line, sizeof (line), "fresh:");
+				}
+				used += scnprintf (line + used, sizeof (line) - used,
+				                   " %s(%d)", name, pid);
+				fresh++;
+				highest = pid;
+			}
+			if (fresh != 0) {
+				stallion_log_text (line);
+			}
+		}
+
 		if (fed == 8 || fed == 40) {
 			char line[200];
 			size_t used = 0;
