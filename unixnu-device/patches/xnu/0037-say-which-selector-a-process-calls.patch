@@ -1,59 +1,143 @@
-Say which selector a process calls on a user client.
+Say which selector a process calls on a user client, by every route.
 
-WindowServer opens exactly two user clients on this board -- IOHIDSystem and
-AppleDisplayManager, confirmed by patch 0036 -- and never opens a framebuffer.
-So it is waiting on the display manager. But the manager is never asked for a
-display mapping either: the driver's own slot 272, which fills the connection
-array, logs zero times in a full boot.
+Replaces the single-hook version. WindowServer opens exactly two user clients
+on this board -- IOHIDSystem and AppleDisplayManager (patch 0036) -- and never
+opens a framebuffer, so it is waiting on the display manager. But the manager
+is never asked for a display mapping either: the driver's own slot 272, which
+fills the connection array, logs zero times in a full boot.
 
-What WindowServer *does* ask the manager for is invisible from the driver side,
-because every handler is Apple's. `is_io_connect_method` is the narrowest place
-that sees all of them, with the selector and the argument shape, before any
-handler runs.
+Hooking `is_io_connect_method` alone then printed nothing at all, which proved
+nothing: a process using any other entry point is invisible to it. So the
+tracer becomes one helper called from every connect route that carries a
+selector or a notification type -- the async variant, the legacy forms that
+name it `index`, and the notification-port routes, any of which is a perfectly
+ordinary way for WindowServer to wait for a display to arrive.
 
-Gated on the same `watchmatch=<name>` argument as the other two tracers, capped
-at 300 lines. `char wanted[32]` rather than MAXCOMLEN, which is not declared in
+The helper is forward-declared after the includes rather than defined beside
+the routes it was written for: one `CHECK( IOUserClient, connection, client )`
+site -- `is_io_connect_get_notification_semaphore` -- sits a thousand lines
+earlier in the file than the rest, so a definition placed near those fails with
+"use of undeclared identifier 'stallion_say_call'". A declaration at the top is
+order-proof.
+
+Gated on the same `watchmatch=<name>` argument as the other tracers, capped at
+300 lines. `char wanted[32]` rather than MAXCOMLEN, which is not declared in
 this file.
 
 diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 --- a/iokit/Kernel/IOUserClient.cpp
 +++ b/iokit/Kernel/IOUserClient.cpp
-@@ -5149,7 +5149,39 @@
+@@ -137,6 +137,15 @@
+ extern "C" {
+ #include <mach/mach_traps.h>
+ #include <vm/vm_map_xnu.h>
++
++/*
++ * Forward-declared because one of the connect routes that uses it appears
++ * earlier in this file than the others, and a definition placed beside those
++ * failed to compile with "use of undeclared identifier 'stallion_say_call'".
++ */
++class IOUserClient;
++static void stallion_say_call(IOUserClient *client, uint32_t selector,
++    const char *how);
+ } /* extern "C" */
+ 
+ struct IOMachPortHashList;
+@@ -3298,6 +3307,38 @@
+ }
+ 
+ /* Routine io_connect_get_semaphore */
++/*
++ * Which selector a process calls on a user client, by every route.
++ *
++ * `is_io_connect_method` alone was not enough: WindowServer makes no
++ * synchronous IOConnectCallMethod call at all on this board, so the single
++ * hook printed nothing and proved nothing. The other entry points -- the async
++ * variant, the legacy forms that name the selector `index`, and the
++ * notification routes that carry a type -- are each invisible to it.
++ *
++ * Gated on `watchmatch=<name>` like the other tracers, with its own cap.
++ */
++static void
++stallion_say_call(IOUserClient *client, uint32_t selector, const char *how)
++{
++	static unsigned called = 0;
++	char wanted[32] = {};
++	char who[32] = {};
++
++	if (called >= 300 || client == NULL ||
++	    !PE_parse_boot_argn("watchmatch", wanted, sizeof(wanted))) {
++		return;
++	}
++	proc_selfname(who, sizeof(who));
++	if (strncmp(wanted, "all", sizeof(wanted)) != 0 &&
++	    strncmp(wanted, who, sizeof(wanted)) != 0) {
++		return;
++	}
++	called++;
++	printf("call: %s %s %u on %s\n", who, how, selector,
++	    client->getMetaClass()->getClassName());
++}
++
+ kern_return_t
+ is_io_connect_get_notification_semaphore(
+ 	io_connect_t connection,
+@@ -3307,6 +3348,9 @@
+ 	IOReturn ret;
+ 	CHECK( IOUserClient, connection, client );
+ 
++	stallion_say_call(client, notification_type,
++	    "sets a notification port of type");
++
+ 	IOStatisticsClientCall();
+ 	client->ipcEnter(kIPCLockWrite);
+ 	ret = client->getNotificationSemaphore((UInt32) notification_type,
+@@ -4669,6 +4713,9 @@
+ 	kern_return_t ret;
+ 	CHECK( IOUserClient, connection, client );
+ 
++	stallion_say_call(client, notification_type,
++	    "sets a notification port of type");
++
+ 	IOStatisticsClientCall();
+ 
+ 	client->ipcEnter(kIPCLockWrite);
+@@ -4690,6 +4737,9 @@
+ 	kern_return_t ret;
+ 	CHECK( IOUserClient, connection, client );
+ 
++	stallion_say_call(client, notification_type,
++	    "sets a notification port of type");
++
+ 	IOStatisticsClientCall();
+ 
+ 	client->ipcEnter(kIPCLockWrite);
+@@ -5042,6 +5092,9 @@
  )
  {
  	CHECK( IOUserClient, connection, client );
 +
-+	/*
-+	 * Which selector, on which user client, by whom.
-+	 *
-+	 * WindowServer opens exactly two user clients on this board --
-+	 * IOHIDSystem and AppleDisplayManager -- and then the display manager
-+	 * is never asked for a display mapping, which is the one thing that
-+	 * would make it report a display. What it *is* asked for is invisible
-+	 * from the driver side, because the handlers are Apple's. This is the
-+	 * narrowest place that sees every one of them.
-+	 *
-+	 * Gated on `watchmatch=<name>` like the other two tracers, with its own
-+	 * cap.
-+	 */
-+	{
-+		static unsigned called = 0;
-+		char wanted[32] = {};
-+		char who[32] = {};
++	stallion_say_call(client, selector,
++	    "calls selector");
  
-+		if (called < 300 &&
-+		    PE_parse_boot_argn("watchmatch", wanted, sizeof(wanted))) {
-+			proc_selfname(who, sizeof(who));
-+			if (strncmp(wanted, "all", sizeof(wanted)) == 0 ||
-+			    strncmp(wanted, who, sizeof(wanted)) == 0) {
-+				called++;
-+				printf("call: %s selector %u on %s (%u scalars, %u bytes in)\n",
-+				    who, selector,
-+				    client->getMetaClass()->getClassName(),
-+				    scalar_inputCnt, inband_inputCnt);
-+			}
-+		}
-+	}
+ 	IOExternalMethodArguments args;
+ 	IOReturn ret;
+@@ -5149,6 +5202,9 @@
+ )
+ {
+ 	CHECK( IOUserClient, connection, client );
++
++	stallion_say_call(client, selector,
++	    "calls selector");
+ 
+ 	IOExternalMethodArguments args;
+ 	IOReturn ret;
+@@ -5256,6 +5312,9 @@
+ {
+ 	CHECK( IOUserClient, connection, client );
+ 
++	stallion_say_call(client, selector,
++	    "calls selector");
 +
  	IOExternalMethodArguments args;
  	IOReturn ret;

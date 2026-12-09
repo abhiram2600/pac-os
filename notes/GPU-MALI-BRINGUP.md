@@ -9420,3 +9420,42 @@ Three tracers now share that one boot argument and sit at three different
 depths: which dictionaries a process matches on (0034), which services it opens
 (0036), and which selectors it calls (0037). Between them there is nowhere for
 a userspace-to-kernel display request to hide.
+
+## One hook was not enough, and a shell `&&` hid three builds of it
+
+The single-hook version of the selector tracer printed **nothing at all** --
+no `call:` lines in a clean full boot. That is not an answer, it is a hole in
+the instrument: `is_io_connect_method` is one of several MIG entry points, and
+a process that uses any of the others is invisible to it.
+
+The tracer is now one helper called from every connect route that carries a
+selector or a notification type:
+
+    is_io_connect_method                      selector
+    is_io_connect_method_var_output           selector
+    is_io_connect_async_method                selector
+    is_io_connect_set_notification_port       notification_type
+    is_io_connect_set_notification_port_64    notification_type
+    is_io_connect_get_notification_semaphore  notification_type
+
+The legacy scalar/structure forms name the selector `index` rather than
+`selector`, and the notification routes carry a type instead -- and any of
+those three is a perfectly ordinary way for a compositor to wait for a display
+to arrive, which is exactly what WindowServer appears to be doing.
+
+Two process notes, both of which cost builds:
+
+**The helper has to be declared at the top.**
+`is_io_connect_get_notification_semaphore` sits more than a thousand lines
+earlier in this file than the connect methods, so a definition placed beside
+those fails with "use of undeclared identifier 'stallion_say_call'; did you
+mean 'stallion_say_match'". A forward declaration after the includes is
+order-proof.
+
+**`diff -u a b > c && python3 ...` silently does nothing.** `diff` exits 1 when
+the files differ, so the `&&` never fires and the patch file keeps its previous
+contents -- while the build happily rebuilds the *old* patch and fails in
+exactly the same place. Two of the three failed builds here were that, not the
+code: the symptom is a fix that provably cannot work, failing identically. The
+tell was `grep -c` on the patch file showing the new helper present but its
+declaration absent. Use `;` between a `diff` and whatever consumes it.
