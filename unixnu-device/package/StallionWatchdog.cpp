@@ -321,33 +321,25 @@ feeder (void *, wait_result_t)
 		 */
 
 		/*
-		 * The display mapping, asked late, because registration is not
-		 * delivery.
+		 * The display mapping is NOT asked from here.
 		 *
-		 * The driver asked twice -- once before the shim registered and
-		 * once "after" -- and both times the manager's own field said
-		 * `the manager holds 0 shims; [0] 0 [1] 0 [2] 0`, so
-		 * `is_disp_matched_to_shim` returned at its first instruction
-		 * and every slot patched on the shim was irrelevant.
+		 * It was, at the four- and twelve-second ticks, and it took the
+		 * board down three times with no panic text -- a watchdog reset.
+		 * The late call did reach the right state first:
 		 *
-		 * The log shows why, to the line:
+		 *   panel: the manager holds 1 shims; [0] 0xfffffff36bea0000
+		 *   AED: get_displays_and_mapping_set starting
+		 *   panel: the display manager was given one connection
+		 *   HDMI debounce: setting display to zero pipes
+		 *   AED: match_display_to_shim starting
+		 *   (and then nothing -- it never returned)
 		 *
-		 *   1012  panel: the framebuffer shim is registered
-		 *   1013  panel: the manager holds 0 shims
-		 *   1029  AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
-		 *
-		 * `registerService` does not deliver a matching notification --
-		 * it schedules one. The manager learned about the shim sixteen
-		 * log lines after we had already asked it whether it had any.
-		 * "After the shim" was still before the notification.
-		 *
-		 * So it is asked from here instead, seconds later, where nothing
-		 * is racing anything.
+		 * so the *timing* was finally right and the *context* was wrong.
+		 * This feeder is a timer callback; the manager takes a recursive
+		 * lock at its `+0x440` and allocates, neither of which belongs
+		 * in one. It is asked from a kernel thread instead, started by
+		 * the display driver.
 		 */
-		if (fed == 4 || fed == 12) {
-			stallion_ask_mapping (fed == 4 ? "seconds later" :
-			                      "a minute later");
-		}
 
 		if (fed == 8 || fed == 40) {
 			char line[200];

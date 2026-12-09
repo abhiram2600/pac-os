@@ -46,6 +46,8 @@
 #include <IOKit/IOCatalogue.h>
 #include <libkern/c++/OSMetaClass.h>
 #include <ptrauth.h>
+#include <kern/thread.h>
+
 #include "StallionClasses.h"
 
 /*
@@ -115,6 +117,7 @@ const char *stallion_manager_name (void *self);
 uint32_t stallion_one_pipe (void *self);
 uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 extern "C" void stallion_ask_mapping (const char *when);
+static void stallion_mapping_thread (void *where, wait_result_t why);
 #include "StallionMetaClasses.h"
 
 extern "C" {
@@ -1532,6 +1535,17 @@ stallion_display_sample (void)
 								stallion_log_text ("panel: the shim now answers "
 								                   "its pairing gate at 0x1028 "
 								                   "and its name at 0x888");
+
+								thread_t asking = THREAD_NULL;
+
+								if (kernel_thread_start (
+										stallion_mapping_thread, nullptr,
+										&asking) == KERN_SUCCESS) {
+									thread_deallocate (asking);
+									stallion_log_text ("panel: a thread will ask "
+									                   "for the mapping once the "
+									                   "notification lands");
+								}
 							}
 
 							/*
@@ -3456,6 +3470,40 @@ IOService *gDisplayManager;
  *
  * So it is asked twice now, and the label says which is which.
  */
+/*
+ * A thread to ask from, because the asking needs an ordinary context.
+ *
+ * The timing problem is solved -- a watchdog tick seconds after boot sees
+ * `the manager holds 1 shims` where the driver's own start path always saw
+ * zero. The context was the new problem: asked from the watchdog's timer
+ * callback the call never returned and the board reset three times with no
+ * panic text, which is what a deadlock in a timer looks like. The manager
+ * takes a recursive lock at its `+0x440` on this path and allocates, and
+ * neither belongs where that feeder runs.
+ *
+ * A kernel thread sleeps until the notification has certainly been delivered
+ * and then asks, in a context where blocking is ordinary.
+ */
+static void
+stallion_mapping_thread (void *where, wait_result_t why)
+{
+	(void)where;
+	(void)why;
+
+	IOSleep (8000);
+	stallion_ask_mapping ("from a thread");
+	IOSleep (20000);
+	stallion_ask_mapping ("later still");
+
+	/*
+	 * Ended by terminating this thread rather than returning: a
+	 * continuation started by `kernel_thread_start` has nowhere to return
+	 * to. `thread_terminate` takes the thread as an argument and
+	 * `current_thread` names it.
+	 */
+	(void)thread_terminate (current_thread ());
+}
+
 extern "C" void
 stallion_ask_mapping (const char *when)
 {

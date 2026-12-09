@@ -10864,3 +10864,39 @@ thread is worth stating: **for anything IOKit schedules rather than performs,
 read the state you depend on, immediately before depending on it, which is
 exactly what the shim-count line now does and what should have been there from
 the first attempt.
+
+## Right timing, wrong context -- and a way to read compile errors at last
+
+Asking from the watchdog fixed the timing and broke the board. The late tick
+did see the state nothing else ever had:
+
+    panel: the manager holds 1 shims; [0] 0xfffffff36bea0000 [1] 0 [2] 0
+    AED: get_displays_and_mapping_set starting
+    panel: the display manager was given one connection
+    HDMI debounce: setting display to zero pipes
+    AED: match_display_to_shim starting
+    (and then nothing -- it never returned)
+
+Three reboots, no panic text, which is what a watchdog reset looks like. The
+feeder is a **timer callback**, and this path takes the manager's recursive
+lock at `+0x440` and allocates -- neither belongs there. So the timing problem
+is solved and the context is the new problem, which is at least a different
+problem.
+
+The asking moves to a kernel thread started when the shim registers: it sleeps
+eight seconds, asks, sleeps twenty more and asks again, in a context where
+blocking is ordinary. `HDMI debounce: setting display to zero pipes` is also
+worth remembering -- something resets the pipe counts after we answer them, so
+the two counts may need to keep answering rather than answer once.
+
+**And a tooling note that will save a lot of time.** Three builds in this
+stretch were spent guessing at compile errors, because
+`build-stallion-hooks.py` keeps only the last thirty-five lines of compiler
+output and eleven pre-existing `-Wshadow` warnings in this file push the error
+off the top. The fix is to run the compiler directly with the same flags: the
+script takes them from
+`build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json`,
+so replaying that record with our source substituted prints the real message
+immediately. Doing that revealed the error in one go -- `use of undeclared
+identifier 'stallion_mapping_thread'`, the same definition-order trap this file
+already has a rule about, now fixed with a forward declaration.
