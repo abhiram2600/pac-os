@@ -179,22 +179,38 @@ while the vendor's idle drained queue reads `0x5ffffa1040`.
 **The store is repeatable** -- a second boot gave `scratch c0ffee11 feedface`
 again, 30 us, no fault.
 
-**In flight: GPU-drawn pixels.** The console is found and real:
-`frame 0xfac00000 (1080x2424 row 4320)` -- 4 bytes/pixel, 10.5 MB, of which the
-256 KB mapped is the top sixty rows. (`gVideo` is filled by the *display
-driver's* start, which runs after GPU bring-up, so the paint block calls
-`IOService::getPlatform()->getConsoleInfo()` itself and makes its own
-write-combined mapping for read-back.)
+**THE GPU DREW ON THE SCREEN.** A magenta band across the top of the panel,
+about sixty rows, drawn by the Mali G715 from a command stream this driver
+wrote:
 
-**The register file ends at `r0x5f`.** 96 registers, `r0x00`-`r0x5f`; the
-vendor's streams never name above `r0x5a`. Using `r0x60` stalled the stream
-after exactly one instruction (`extract 0x208` of `0x82c8`) with no fault, no
-fatal and no blocked reason. Colour registers moved to `r0x40..r0x4f`, clear of
-the address pair at `r0x50`/`r0x51`.
+    gpu: painted 4121 instructions to 0x50000000: extract 0x82c8 of 0x82c8
+         after 1140 us, fault 0, mmu 0xff0000, AS1 fault 0 at 0,
+         frame 0xfac00000 (1080x2424 row 4320) holds ffff00ff ffff00ff ffff00ff
 
-**Rule worth keeping:** this hardware answers a malformed instruction by
-stopping silently -- an `extract` that advances by exactly one instruction and
-then stops means the *next* instruction is bad.
+All 4121 instructions retired in 1140 us, no fault anywhere. The read-back
+words are pixel 0, pixel 1 and the pixel 64 KB in -- that last one is past the
+first `STORE_MULTIPLE` block's reach, so `ADD_IMMEDIATE64` ran too.
+
+Panel: **1080x2424, row 4320, physical `0xfac00000`**, 4 bytes/pixel, 10.5 MB.
+`gVideo` is filled by the display driver's start (after GPU bring-up), so the
+paint block calls `IOService::getPlatform()->getConsoleInfo()` itself and makes
+its own write-combined mapping for read-back.
+
+Program shape that works: `MOVE48 r0x50 = frame`, 16x `MOVE32 r0x40..r0x4f` =
+colour, then 8 blocks of 512 `STORE_MULTIPLE` (base `r0x40`, mask `0xffff` = 16
+registers = 64 bytes, signed 16-bit byte offset in bits 0-15 up to `32704`) with
+`ADD_IMMEDIATE64 r0x50 += 0x8000` between blocks (opcode 17, immediate[31:0],
+source[47:40], dest[55:48]). 33 KB of the 64 KB ring, at ring `0x200`.
+
+**The register file ends at `r0x5f`** (96 registers; the vendor never names
+above `r0x5a`). `r0x60` stalled the stream after exactly one instruction with no
+fault bit set. **Rule:** this hardware answers a malformed instruction by
+stopping silently -- an `extract` that advances one instruction then stops means
+the *next* instruction is bad.
+
+Honest limits: this is a store to a framebuffer, not a render -- no shaders, no
+tiler, no `RUN_*` has executed -- and it is the GPU writing the *bootloader's*
+scanout buffer, not macOS presenting a surface.
 
 The display wall (`AppleDisplayManager` waiting on an `IOMobileFramebufferShim`
 that needs the DCP started) is unchanged and is the other half of the problem.
