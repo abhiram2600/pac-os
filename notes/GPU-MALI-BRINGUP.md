@@ -10315,3 +10315,55 @@ only because the hooks build log keeps **35 lines**, and ten shadow warnings
 push the actual error off the top of it -- so a compile failure in this file
 has to be diagnosed by reading the code rather than the log. That is the second
 time that has cost a cycle.
+
+## THE CHAIN WORKS: one display, zero pairings
+
+Calling it from the driver, with no process to be killed, worked first time:
+
+    panel: the display manager was given one connection
+    panel: get_disp_mapping answered 0, displays 1, paired 0
+
+Both halves matter.
+
+**Slot 272 was reached and our function ran.** The display manager read
+`+0x4d8`, called through the vtable entry we wrote, and took the connection we
+built. Everything assembled over the last several boots -- the
+`IOAVDisplayConnectionManager` stand-in, our own function in its slot, the
+16-byte `OSObject` connection -- is exercised and correct.
+
+**`get_disp_mapping` answered 0 -- success -- with one display.** The manager
+produced a display mapping containing our display. That is the first time
+anything in this project has got a display *out* of Apple's display stack.
+
+**And `paired 0`.** The display was not matched to the shim, which is
+`disp_matches_shim` returning false, and that function decodes cleanly:
+
+    ldr x16, [x0] ; virtual at +0x1c0 on the manager -> a C string in x0
+    cbz x0, false                      ; null string -> no match
+    ldrb w8, [x0] ; cbz w8, false      ; empty string -> no match
+    str xzr, [sp]                      ; an 8-byte buffer on the stack
+    ldr x16, [x19] ; virtual at +0x888 -> fn(object, buf, 8) fills it
+    bl  0xfffffff009128564             ; a string compare of the two
+    cmp w0, #0 ; cset w0, eq           ; equal -> matched
+
+So the pairing is a **name comparison**: a string the manager supplies from its
+own slot `+0x1c0` against an eight-byte name a virtual at `+0x888` writes into
+a buffer. Ours answers zero -- the stand-ins' pure slots all do -- so the
+compare fails and nothing pairs.
+
+That is a far better problem than any of the previous ones. It is one string,
+in one buffer, with both sides of the comparison at known vtable offsets, and
+the technique for answering a slot with our own function is already working in
+slot 272.
+
+The first thing to find out is what the manager's `+0x1c0` actually returns,
+because that is the target the name has to match. It is slot
+`(0x1c0 - 0x10) / 8 = 54` of `AppleDisplayManager`, the driver holds the
+instance, and calling it costs one log line.
+
+(One caution recorded before acting on it: `+0x888` is slot 271, and
+`IOAVDisplayConnection`'s generated entry says 61 slots. Either the object
+being asked is the **shim** -- 519 slots, where 271 is comfortably inside --
+or the connection's vtable is longer than the generator reported, which would
+be the multiple-inheritance early stop that already caught us once with the
+shim. Worth settling before writing into either table.)
