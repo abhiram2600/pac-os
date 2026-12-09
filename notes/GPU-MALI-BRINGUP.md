@@ -9735,3 +9735,52 @@ missing property rather than a missing service. If it prints nothing, then
 WindowServer touches the kernel five times in a boot and the search moves
 entirely into userspace, with the IOKit boundary genuinely exhausted rather
 than merely assumed.
+
+## The IOKit boundary is exhausted: five calls in a boot, then silence
+
+Patch 0040 printed nothing, and the tracer was confirmed present in the booted
+kernel by raw byte search before the boot started. So WindowServer does not
+walk the registry and does not read properties either.
+
+The complete account of what WindowServer asks the kernel for, across a full
+six-minute boot, with every route instrumented:
+
+    match:    IOHIDSystem (every match)        0034
+    open:     IOHIDSystem                      0036
+    call:     selector 0 on IOHIDUserClient    0037
+    match:    AppleDisplayManager (one match)  0034
+    open:     AppleDisplayManager              0036
+    -- no notification port                    0037
+    -- no interest                             0038
+    -- no registry walk, no property read      0040
+
+Five calls, then nothing for three minutes. It spawns once, stays up, and waits.
+
+**That closes the kernel side as an explanation.** Not by assumption or by
+absence of evidence, but because each of the five ways a process can reach
+IOKit was hooked one at a time and each came back either empty or with a
+complete, short list. The display is not blocked on anything this driver or
+this kernel does.
+
+It is worth being precise about what that does *not* say. It does not say the
+driver is correct -- the shim is a stand-in with zeroed members, the connection
+source answers with one fabricated connection, and the DPTX name matches four
+nubs when it should match one. It says only that **WindowServer never gets far
+enough to care about any of that.** Those things will matter the moment it does.
+
+The two candidate instruments from here, neither cheap:
+
+1. **WindowServer's own diagnostics.** Its `os_log` output goes to `logd` over
+   mach and never touches the kernel's log, which is why none of it is in any
+   of these captures. Getting it would mean arranging for stderr logging on its
+   launchd job -- and the system volume is sealed, so that means the seeding
+   machinery (`scripts/seed-*.py`) rather than an edit.
+2. **Its thread states, from the kernel.** For the known pid, walk the task's
+   threads and print what each is waiting on. That names a mach port or a
+   continuation rather than a service, which is a different kind of answer and
+   does not need userspace cooperation -- but it reaches into XNU internals
+   from the driver, and the rule this file already learned is that the driver
+   is the safe place to instrument from while XNU's hot paths are not.
+
+Either way, the question has moved out of IOKit for good, and that is the
+result of this stretch of work.
