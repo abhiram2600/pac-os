@@ -613,10 +613,34 @@ main process exits, launchd reaps the rest of its process group**, and an
 orphaned child is still in that group. The parent finishing promptly, which was
 the whole point, is what killed it.
 
-**In flight: `setsid()` in the child**, giving it a session the job's teardown
-cannot reach. Fourth version of these few lines; the three failures were
-genuinely different (blocking in the parent, blocking on the child, torn down
-with the job), each identified from what the log *stopped* printing.
+**`setsid()` did not save it either.** The child's open completed in full
+(`newUserClient(0)`, `init`, `start`, `IOMFB drivers 1`) and it never printed
+again -- not `0x90` (the very next statement after the open returns) nor
+`0x91` (what a failed open would print). Four strategies, each fixing a real
+and different problem: in-process, forked, forked without waiting, forked into
+its own session.
+
+**REFRAMING, and it matters more than the probe: WindowServer shows the
+IDENTICAL signature.** The open tracer logs the *attempt*, before the work. So
+"WindowServer opens the manager then asks nothing" is equally consistent with
+**WindowServer never returning from that open** -- and a completely different
+process doing the same thing does not return either. The earlier reading
+("alive and idle, having decided not to ask") and this one fit the same
+evidence; the thread states that would separate them are exactly what the
+driver cannot reach.
+
+**In flight: call the chain from the DRIVER instead**, where nothing can be
+killed. `AppleDisplayManager::get_disp_mapping(OSArray**, OSArray**)` at
+`0xfffffff009120420` + slide, on the instance the driver built, signed with
+`ptrauth_key_asia` and **discriminator 0** (how this kernel signs a plain
+function pointer; a type discriminator faults on the branch). One log line
+gives the return code, the display count and the pairing count, and slot 272's
+own message says whether it was reached. No user client, no launchd, no fork.
+
+**Note: the hooks build log keeps only 35 lines**, and ten shadow warnings push
+the real error off the top -- a compile failure in `StallionMobileDisplay.cpp`
+must be diagnosed by reading the code, not the log. (Cost a build twice; this
+time `slide` was not in scope, so `(uintptr_t)vm_kernel_slide` is used.)
 
 **Already answered in passing, across three boots:** the display manager builds
 and starts a user client for `watchdogd` -- an arbitrary, unprivileged,
