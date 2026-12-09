@@ -124,6 +124,23 @@ rebinding, so the stream survives its ring draining and a consumed ring can be
 refilled. `CS_STATUS_CMD_PTR` reads 0 throughout, which is correct -- it points
 at the *current* command and a drained stream has none; `extract` is the measure.
 
+**Open: no GPU store has landed yet, and there is a sequencing bug.** Both
+`SYNC_SET32` and `STORE_MULTIPLE` retire without faulting and without writing.
+Two causes closed by measurement: the register-pair bug (`MOVE48 r0x50` writes
+`r0x50` *and* `r0x51`, so data in `r0x51`/`r0x53` clobbered the address's high
+half -- data registers now `r0x54` and `r0x5a`), and an unmapped address
+(walking `0x7200000` reaches a level-3 leaf `0x400000fb807457`, present, RW,
+NX). The rule that keeps holding over every boot:
+
+> every submission that is not the last one of the boot runs; every one that
+> is last does not.
+
+Consolidating both stores into one submission did not escape it -- it just
+became the last one. So the program now rides the **first** submission, at ring
+offset 0, padded with two NOPs to the `0x40` that has worked 128/128 times.
+Four theories about the sequencing already refuted: group asleep, lost doorbell
+toggle, unanswered idle notifications, cache clean between rounds.
+
 **The cause of two weeks of silence was the page-table cache attribute on three
 pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
 `0x443`/`0x4c3`) while the firmware's shared mailbox uses `kAttrNonCacheable`
