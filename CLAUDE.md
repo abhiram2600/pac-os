@@ -141,14 +141,20 @@ in every dump in every boot, and `CS_STATUS_REQ_RESOURCE` was never set by a
 retired `REQ_RESOURCE`. The page-table cache-attribute fix does stand: it moved
 us from "the firmware ignores the queue" to "the firmware drains the queue".
 
-**The cause, from the reference: we ring the wrong doorbell.**
-`DOORBELL(n) = DOORBELL_0 + n * 65536`, and doorbell 0 is
-`CSF_KERNEL_DOORBELL_NR` -- the MCU's. A queue's own doorbell lives in
-`CS_CONFIG` bits 8-15; ours says 1 (`config 0x108` in every dump), so the
-hardware listens at `0x90000` while we have only ever written `0x80000`. The
-MCU gets poked, sees `insert` move and retires the ring; the command-stream
-processor is never told. Now both doorbells are rung. If this is it, the
-staircase must change character: `SYNC_WAIT32` hangs and the stores land.
+**Tried and not the cause (both fixes kept, both real):**
+- *The user doorbell.* `DOORBELL(n) = DOORBELL_0 + n * 65536`, doorbell 0 is
+  `CSF_KERNEL_DOORBELL_NR` (the MCU's), and a queue's own doorbell comes from
+  `CS_CONFIG` bits 8-15 -- ours says 1, so the hardware listens at `0x90000`
+  and we only ever rang `0x80000`. Now both are rung. No change.
+
+**The live suspect: the ring was inside the firmware's own window.** kbase keeps
+two mappings per queue -- `queue->base_addr` -> `CS_BASE`, from a *client*
+region (the vendor's live queues read `0x5fffe01000` and friends), and
+`queue->user_io_gpu_va` -> `CS_USER_INPUT`, from
+`kbase_csf_mcu_shared_add_queue`, inside `KBASE_REG_ZONE_MCU_SHARED`
+(`0x04000000`-`0x08000000`). This driver put **both** in the MCU zone. The ring
+now sits at `0x40000000`, outside it; the cursors stay where the reference puts
+them.
 
 **The host cache clean was wrong, and is fixed.**
 `GPU_COMMAND` is `opcode | (payload << 8)`; for FLUSH_CACHES (opcode 4) the
