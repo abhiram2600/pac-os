@@ -858,9 +858,24 @@ call.** `AppleDisplayManager::disp_matches_shim` reads like a method, and
 assuming `x0` is `this` is what inverted it. A member would have had `this`
 plus two args in three registers, not two.
 
-**In flight:** the connection answers `+0x1c0` with a name (slot 56, `0x7e4e`)
-and the shim answers `+0x888` by filling the buffer with the same name (slot
-273, `0x9857`).
+The connection answers `+0x1c0` (slot 56, `0x7e4e`) and the shim answers
+`+0x888` (slot 273, `0x9857`) -- **and the answer is still `paired 0`**, with
+the shim's name function never logged either.
+
+The loop body rules out the obvious causes: `match_display_to_shim` does
+`getObject(index)` (array slot `+0x218`), then `safeMetaCast` to
+`IOAVDisplayConnection`, then `is_disp_matched_to_shim`. The cast's error
+string is absent from every boot, so the cast succeeds and the call happens.
+Inside, the first thing is `ldr w8, [x0, #0x430] ; cbz w8, out`.
+
+**STOPPING THE INFERENCE.** Three boots have been spent guessing which
+conditional fails, and twice the guess was wrong about which object was which.
+**In flight:** the driver logs the manager's own fields right before asking --
+`panel: the manager holds %u shims; [0] %p [1] %p [2] %p` (`+0x430` is the
+count the gate tests, `+0xb0` the array it walks). If the count is zero at that
+moment, every slot patched on the shim and connection is irrelevant because the
+loop never starts, and the earlier `fFbTotalCount=1` came from a different
+moment or instance.
 
 **THE METHOD THAT IS WORKING:** let Apple's own logging say what is missing,
 find the call site by its format string, take the slot and discriminator from
