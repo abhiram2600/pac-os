@@ -7887,3 +7887,46 @@ interrupt, and now the stream's idle bits -- three separate registers, the same
 oversight, each one found only after it had cost boots. Anything this driver
 enables in a request word needs its answer written at the same time, not later.
 
+
+## No idle notification either, and the pattern is the cache clean between rounds
+
+    gpu: SYNC_SET32:     extract 0x430 after 0 us,      idle req 0 ack 0
+    gpu: STORE_MULTIPLE: extract 0x430 after 500000 us, idle req 0 ack 0
+
+**`idle req 0 ack 0`.** The firmware never raised an idle notification, so there
+was nothing to answer and that theory is refuted -- the third in a row, after the
+group sleeping and the lost doorbells. All three were measured rather than
+argued, and each cost one boot to kill. That is the right price.
+
+What survives is sharper than any of them, and it is a pattern in **position**:
+
+- a submission at `0x418` has run **twice**;
+- a submission at `0x430` has now failed **three times** -- once with a flush
+  appended, once with `SYNC_SET32`, once with `STORE_MULTIPLE`.
+
+Three different payloads, one offset. So it is not an instruction and not an
+encoding.
+
+And the thing `0x430` actually has in common is not the offset: it is always the
+**second iteration of this loop**, and the only thing standing between the
+iterations is a host-side `GPU_COMMAND 0x20304` -- clean and invalidate. The
+five-submission boot that worked had no clean between its rounds.
+
+Invalidating the GPU's level 2 cache underneath a live command stream is not
+obviously a safe thing to do: the firmware reads its own interface, its ring and
+its cursors through that cache. And nothing here needs it, because the ring, the
+cursors and the scratch page are **all mapped non-cacheable** -- which was the
+fix that made the GPU run in the first place. Adding a clean afterwards was
+belt-and-braces that undid the belt.
+
+So the clean moves to after both rounds, where it can disturb nothing, with the
+scratch word read once more there in case a write really is sitting in the GPU's
+cache.
+
+Worth recording as a method note: **three plausible theories died in three
+boots, each because the driver printed the state the theory was about.** The
+doorbell pairs, the idle bits and the group acknowledge were all added as
+instruments rather than as fixes, and each one closed a line of enquiry for
+good. The expensive boots in this project have always been the ones that changed
+behaviour without printing the thing being changed.
+

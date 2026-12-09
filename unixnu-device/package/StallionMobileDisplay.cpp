@@ -7854,17 +7854,43 @@ stallion_mali_try_mcu (void)
 							}
 
 							/*
-							 * The host's own cache clean before looking,
-							 * and the stream's blocked reason with it so a
-							 * wedge cannot be mistaken for a missing write
-							 * again.
+							 * No cache clean between the rounds.
+							 *
+							 * `idle req 0 ack 0` -- the firmware never
+							 * raised an idle notification, so there was
+							 * nothing to answer and that theory is refuted
+							 * too, alongside the doorbells and the group
+							 * sleeping.
+							 *
+							 * What survives is a pattern in **position**,
+							 * and it is sharper than any of them: a
+							 * submission at `0x418` has run twice, and a
+							 * submission at `0x430` has now failed three
+							 * times -- with a flush, with `SYNC_SET32`,
+							 * and with `STORE_MULTIPLE`. Three different
+							 * payloads, one offset.
+							 *
+							 * The thing `0x430` has in common is not the
+							 * offset: it is always the **second iteration
+							 * of this loop**, and the only thing between
+							 * the iterations is a host-side
+							 * `GPU_COMMAND 0x20304`, clean and
+							 * invalidate. The five-submission boot that
+							 * worked had no clean between its rounds.
+							 *
+							 * Invalidating the GPU's level 2 cache
+							 * underneath a live command stream is not
+							 * obviously safe -- the firmware reads its own
+							 * interface and the ring through that cache --
+							 * and nothing here needs it anyway: the ring,
+							 * the cursors and the scratch page are all
+							 * mapped non-cacheable now, which is the whole
+							 * point of that fix.
+							 *
+							 * So the clean moves after both rounds, where
+							 * it can disturb nothing, and the scratch word
+							 * is read again there.
 							 */
-							*(gMali + 0x24 / 4) = 0x20000;   // GPU_IRQ_CLEAR
-							*(gMali + 0x30 / 4) = 0x20304;   // clean and invalidate
-							(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
-							*(gMali + 0x24 / 4) = 0x20000;
-							__asm__ volatile ("dsb sy" ::: "memory");
-
 							char wrote[240];
 							snprintf (wrote, sizeof (wrote),
 							          "gpu: %s: extract %#x after %u us, fault %#x, "
@@ -7884,6 +7910,25 @@ stallion_mali_try_mcu (void)
 							          "THE GPU WROTE TO MEMORY" : "no write yet");
 							stallion_log_text (wrote);
 						}
+
+						/*
+						 * And once, afterwards, in case a write is sitting
+						 * in the GPU's cache after all.
+						 */
+						*(gMali + 0x24 / 4) = 0x20000;   // GPU_IRQ_CLEAR
+						*(gMali + 0x30 / 4) = 0x20304;   // clean and invalidate
+						(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
+						*(gMali + 0x24 / 4) = 0x20000;
+						__asm__ volatile ("dsb sy" ::: "memory");
+
+						char after[200];
+						snprintf (after, sizeof (after),
+						          "gpu: after the cache clean, extract %#x, "
+						          "scratch %08x %08x",
+						          *(const volatile uint32_t *)extracts,
+						          ((const volatile uint32_t *)scratch)[0],
+						          ((const volatile uint32_t *)scratch)[2]);
+						stallion_log_text (after);
 					}
 
 					snprintf (group, sizeof (group),
