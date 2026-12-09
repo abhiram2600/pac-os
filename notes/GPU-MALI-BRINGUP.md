@@ -7969,3 +7969,48 @@ testing them was not wasted -- but the fact that the failure was always the
 second submission was visible from the first of those boots, and swapping two
 array entries would have been the cheapest next move at any point since.
 
+
+## Position, not payload -- and a register-pair bug in both stores
+
+The swap answered both questions at once, which is what it was for:
+
+    gpu: STORE_MULTIPLE first: extract 0x430 after 0 us,      scratch 0 0
+    gpu: SYNC_SET32 second:    extract 0x430 after 500000 us,  scratch 0 0
+
+**Exactly the reverse of the previous boot.** `STORE_MULTIPLE` ran when it was
+first; `SYNC_SET32` did not run when it was second, having run twice when it was
+first. So:
+
+- **both instructions execute**, and neither is malformed enough to be rejected;
+- **the second submission in this loop never fetches**, whatever is in it;
+- and that is a bug in this driver's sequencing, not in the hardware, the
+  encoding, the doorbells, the idle bits, the group's power state or the cache.
+
+It is sidestepped rather than chased: everything now goes in **one submission**,
+at `0x418`, the offset that has worked every single time.
+
+**And the stores had a genuine encoding bug, which the swap also exposed.** With
+`STORE_MULTIPLE` running first, its scratch word was still zero -- so it is not
+the position that stopped it writing. A 48-bit immediate does not fit a 32-bit
+register: `MOVE48 r0x50` writes the **pair** `r0x50` and `r0x51`. Both programs
+then loaded their data into the very next register --
+
+    MOVE48 r0x50, address      then  MOVE32 r0x51, 0xc0ffee11
+    MOVE48 r0x52, address + 8  then  MOVE32 r0x53, 0xfeedface
+
+-- so the data overwrote the high half of the address each time, and both stores
+addressed a wild location built from the data value shifted into the top. **The
+address was nonsense, not the instruction**, which is why nothing was written
+and nothing was reported.
+
+Fixed by moving the data registers clear of the address pairs: address in
+`r0x50`/`r0x51` with data in `r0x54`, address in `r0x56`/`r0x57` with data in
+`r0x5a`. Both stores go in the same six-instruction program, and the scratch
+page is walked afterwards so an unmapped address cannot be mistaken for a
+failed store.
+
+The lesson is narrow and worth keeping: **a 48-bit move consumes two
+registers.** Nothing in the opcode table says so; it follows from the register
+width, and the capture's `MOVE48 r0x5a` was followed by no `MOVE32 r0x5b`
+precisely because a real driver knows that.
+

@@ -7714,242 +7714,102 @@ stallion_mali_try_mcu (void)
 						 * firmware's own memory. Doing it there costs
 						 * nothing and cannot wedge anything.
 						 */
-						const uint64_t kStoreMultiple = 21ULL;
-
-						uint64_t first[3];
-						first[0] = (kMove48 << 56) | (addrReg << 48) |
-						           (scratchAt & 0xffffffffffffULL);
-						first[1] = (kMove32 << 56) | (dataReg << 48) | 0xc0ffee11ULL;
-						first[2] = (kSyncSet32 << 56) | (addrReg << 40) | (dataReg << 32);
-
-						uint64_t second[3];
-						second[0] = (kMove48 << 56) | (0x52ULL << 48) |
-						            ((scratchAt + 8) & 0xffffffffffffULL);
-						second[1] = (kMove32 << 56) | (0x53ULL << 48) | 0xfeedfaceULL;
-						second[2] = (kStoreMultiple << 56) | (0x53ULL << 48) |
-						            (0x52ULL << 40) | (1ULL << 16);
-
 						/*
-						 * Swapped, which separates position from content.
+						 * One submission, correct register pairs, both
+						 * stores.
 						 *
-						 * Four theories are now dead, each killed by the
-						 * driver printing the state it was about: the
-						 * group sleeping (`0x20000001` before and after),
-						 * lost doorbells (both pairs matched in ten
-						 * microseconds), unanswered idle notifications
-						 * (`idle req 0 ack 0`), and the cache clean
-						 * between rounds (removed; the second round still
-						 * failed).
+						 * Two results came out of swapping the rounds, and
+						 * they are independent.
 						 *
-						 * What is left is that **the second round always
-						 * fails and the first always runs**, and every
-						 * experiment so far changed the payload and the
-						 * position together -- so either axis could be
-						 * the cause and neither has been tested alone.
+						 * **The position is the cause, not the payload.**
+						 * `STORE_MULTIPLE` first at `0x418` ran in nought
+						 * microseconds; `SYNC_SET32` second at `0x430` did
+						 * not fetch -- the exact reverse of the previous
+						 * boot. So both instructions execute, the second
+						 * submission in this loop never does, and the four
+						 * theories about why were all looking in the wrong
+						 * place. That is a bug in this driver's
+						 * sequencing, not in the hardware or the encoding,
+						 * and it is sidestepped here rather than chased:
+						 * **everything goes in one submission**, at the
+						 * offset that has always worked.
 						 *
-						 * Swapping the two rounds tests both at once.
-						 * `STORE_MULTIPLE` now goes first, at `0x418`,
-						 * and `SYNC_SET32` second, at `0x430`:
+						 * **And the stores had a real encoding bug.**
+						 * A 48-bit immediate does not fit a 32-bit
+						 * register: `MOVE48 r0x50` writes the pair
+						 * `r0x50` and `r0x51`. Both programs then put
+						 * their data in the very next register --
+						 * `MOVE32 r0x51` after `MOVE48 r0x50`, and
+						 * `MOVE32 r0x53` after `MOVE48 r0x52` -- so the
+						 * data overwrote the high half of the address
+						 * every time, and both stores went to a wild
+						 * address built from `0xc0ffee11` or
+						 * `0xfeedface` shifted into the top. That is why
+						 * neither wrote and neither faulted in a way this
+						 * driver noticed: the address was nonsense, not
+						 * the instruction.
 						 *
-						 *   if the first runs and the second fails again,
-						 *   the payload is irrelevant and the iteration is
-						 *   the cause -- `SYNC_SET32` having already run
-						 *   twice at `0x418` and failed twice at `0x430`;
-						 *
-						 *   if the first fails, `STORE_MULTIPLE` itself is
-						 *   bad, and `SYNC_SET32` second tells us whether
-						 *   the position matters at all.
-						 *
-						 * Either answer eliminates one axis completely,
-						 * which no previous boot in this sequence has
-						 * managed.
+						 * So the data registers move well clear of the
+						 * address pairs: address in `r0x50`/`r0x51` with
+						 * data in `r0x54`, and address in `r0x56`/`r0x57`
+						 * with data in `r0x5a`.
 						 */
-						static const struct { const char *what; uint64_t at; } kRounds[2] = {
-							{ "STORE_MULTIPLE first", 0x418 },
-							{ "SYNC_SET32 second", 0x430 },
-						};
+						const uint64_t kStoreMultiple = 21ULL;
+						uint64_t both[6];
 
-						for (unsigned round = 0; round < 2; round++) {
-							const uint64_t *const what = round == 0 ? second : first;
-							uint64_t *const where = (uint64_t *)(ring + kRounds[round].at);
+						both[0] = (kMove48 << 56) | (0x50ULL << 48) |
+						          (scratchAt & 0xffffffffffffULL);
+						both[1] = (kMove32 << 56) | (0x54ULL << 48) | 0xc0ffee11ULL;
+						both[2] = (kSyncSet32 << 56) | (0x50ULL << 40) | (0x54ULL << 32);
+						both[3] = (kMove48 << 56) | (0x56ULL << 48) |
+						          ((scratchAt + 8) & 0xffffffffffffULL);
+						both[4] = (kMove32 << 56) | (0x5aULL << 48) | 0xfeedfaceULL;
+						both[5] = (kStoreMultiple << 56) | (0x5aULL << 48) |
+						          (0x56ULL << 40) | (1ULL << 16);
 
-							for (unsigned which = 0; which < 3; which++) {
-								stallion_put_entry (&where[which], what[which]);
-							}
-							__asm__ volatile ("dsb sy" ::: "memory");
+						uint64_t *const where = (uint64_t *)(ring + 0x418);
 
-							const uint32_t upto = (uint32_t)(kRounds[round].at + 0x18);
+						for (unsigned which = 0; which < 6; which++) {
+							stallion_put_entry (&where[which], both[which]);
+						}
+						__asm__ volatile ("dsb sy" ::: "memory");
 
-							/*
-							 * Each doorbell waited out before the next,
-							 * because a toggle computed from a stale
-							 * acknowledge is no toggle at all.
-							 *
-							 * The failure is always the **last**
-							 * submission of a sequence, and the sequence
-							 * has been getting longer: three succeeded
-							 * then one failed, then four, then five. That
-							 * is not a property of any instruction -- the
-							 * same `SYNC_SET32` ran in ten microseconds
-							 * this boot and never fetched the last -- it
-							 * is a property of how fast they follow one
-							 * another.
-							 *
-							 * Both doorbells here are request/acknowledge
-							 * pairs toggled as `req = ack ^ 1`. If the
-							 * firmware has not yet written the
-							 * acknowledge when the next submission reads
-							 * it, the new request equals the old one,
-							 * there is no edge, and the firmware never
-							 * looks. This file already recorded that
-							 * hazard once -- "two cancelled each other"
-							 * -- and then went on submitting back to back
-							 * anyway.
-							 *
-							 * So: ring, then wait for each acknowledge to
-							 * catch its request before doing anything
-							 * else, and report both pairs with the result
-							 * so a lost toggle is visible rather than
-							 * inferred.
-							 */
-							*(volatile uint32_t *)inserts = upto;
-							__asm__ volatile ("dsb sy" ::: "memory");
+						*(volatile uint32_t *)inserts = 0x448;
+						__asm__ volatile ("dsb sy" ::: "memory");
 
-							const uint32_t wantGroup = (answers[0x08 / 4] ^ 1u) & 1u;
+						const uint32_t wantGroup = (answers[0x08 / 4] ^ 1u) & 1u;
 
-							asks[0x08 / 4] = wantGroup;
-							__asm__ volatile ("dsb sy" ::: "memory");
+						asks[0x08 / 4] = wantGroup;
+						__asm__ volatile ("dsb sy" ::: "memory");
 
-							const uint32_t wantGlobal = (rung[0x08 / 4] ^ 1u) & 1u;
+						const uint32_t wantGlobal = (rung[0x08 / 4] ^ 1u) & 1u;
 
-							doorbells[0x08 / 4] = wantGlobal;
-							__asm__ volatile ("dsb sy" ::: "memory");
-							*(gMali + 0x80000 / 4) = 1;
+						doorbells[0x08 / 4] = wantGlobal;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						*(gMali + 0x80000 / 4) = 1;
 
-							unsigned heard = 0;
-							while (((answers[0x08 / 4] & 1u) != wantGroup ||
-							        (rung[0x08 / 4] & 1u) != wantGlobal) &&
-							       heard < 20000) {
-								IODelay (10);
-								heard++;
-							}
-
-							unsigned spun = 0;
-							while (*(const volatile uint32_t *)extracts != upto &&
-							       spun < 50000) {
-								IODelay (10);
-								spun++;
-							}
-
-							/*
-							 * The stream's idle notifications answered,
-							 * which is the same mistake as the global one.
-							 *
-							 * The doorbells are **not** being lost: both
-							 * pairs now read matched -- `1/1 0/0` and
-							 * `0/0 1/1`, acknowledged in ten microseconds
-							 * -- and the last submission still did not
-							 * fetch. So the toggle theory is refuted and
-							 * the firmware is acknowledging the bell and
-							 * declining to look.
-							 *
-							 * `CS_REQ` is written here with three idle
-							 * notifications enabled -- `IDLE_SYNC_WAIT`
-							 * bit 8, `IDLE_EMPTY` bit 10,
-							 * `IDLE_SHARED_SB_DEC` bit 12 -- because the
-							 * reference enables them. Every submission
-							 * drains the ring, which is exactly what
-							 * `IDLE_EMPTY` reports, and **nothing here has
-							 * ever answered it.** The firmware mirrors the
-							 * notification into `CS_ACK` and waits for the
-							 * host to match it in `CS_REQ`, the same
-							 * request/acknowledge discipline as
-							 * `GLB_ACK_IDLE_EVENT` and `CSG_IRQ_REQ`, both
-							 * of which were missing here and both of which
-							 * are now answered.
-							 *
-							 * That fits the shape of the failure better
-							 * than anything else: submissions succeed
-							 * while unanswered notifications accumulate,
-							 * and the stream stops once it is waiting on
-							 * the host. Five in a row worked this boot;
-							 * the sixth did not.
-							 *
-							 * So mirror those three bits from `CS_ACK`
-							 * into `CS_REQ` after each round, and print
-							 * both so the state is visible rather than
-							 * assumed.
-							 */
-							const uint32_t idleBits = (1u << 8) | (1u << 10) | (1u << 12);
-							const uint32_t raisedIdle = replied[0] & idleBits;
-
-							if ((stream[0] & idleBits) != raisedIdle) {
-								stream[0] = (stream[0] & ~idleBits) | raisedIdle;
-								__asm__ volatile ("dsb sy" ::: "memory");
-							}
-
-							/*
-							 * No cache clean between the rounds.
-							 *
-							 * `idle req 0 ack 0` -- the firmware never
-							 * raised an idle notification, so there was
-							 * nothing to answer and that theory is refuted
-							 * too, alongside the doorbells and the group
-							 * sleeping.
-							 *
-							 * What survives is a pattern in **position**,
-							 * and it is sharper than any of them: a
-							 * submission at `0x418` has run twice, and a
-							 * submission at `0x430` has now failed three
-							 * times -- with a flush, with `SYNC_SET32`,
-							 * and with `STORE_MULTIPLE`. Three different
-							 * payloads, one offset.
-							 *
-							 * The thing `0x430` has in common is not the
-							 * offset: it is always the **second iteration
-							 * of this loop**, and the only thing between
-							 * the iterations is a host-side
-							 * `GPU_COMMAND 0x20304`, clean and
-							 * invalidate. The five-submission boot that
-							 * worked had no clean between its rounds.
-							 *
-							 * Invalidating the GPU's level 2 cache
-							 * underneath a live command stream is not
-							 * obviously safe -- the firmware reads its own
-							 * interface and the ring through that cache --
-							 * and nothing here needs it anyway: the ring,
-							 * the cursors and the scratch page are all
-							 * mapped non-cacheable now, which is the whole
-							 * point of that fix.
-							 *
-							 * So the clean moves after both rounds, where
-							 * it can disturb nothing, and the scratch word
-							 * is read again there.
-							 */
-							char wrote[240];
-							snprintf (wrote, sizeof (wrote),
-							          "gpu: %s: extract %#x after %u us, fault %#x, "
-							          "blocked %#x, doorbells %u/%u %u/%u in %u us, "
-							          "idle req %#x ack %#x, scratch %08x %08x -- %s",
-							          kRounds[round].what,
-							          *(const volatile uint32_t *)extracts, spun * 10,
-							          replied[0x80 / 4], replied[0x60 / 4],
-							          asks[0x08 / 4] & 1u, answers[0x08 / 4] & 1u,
-							          doorbells[0x08 / 4] & 1u, rung[0x08 / 4] & 1u,
-							          heard * 10,
-							          stream[0] & idleBits, replied[0] & idleBits,
-							          ((const volatile uint32_t *)scratch)[0],
-							          ((const volatile uint32_t *)scratch)[2],
-							          ((const volatile uint32_t *)scratch)[0] == 0xc0ffee11u ||
-							          ((const volatile uint32_t *)scratch)[2] == 0xfeedfaceu ?
-							          "THE GPU WROTE TO MEMORY" : "no write yet");
-							stallion_log_text (wrote);
+						unsigned spun = 0;
+						while (*(const volatile uint32_t *)extracts != 0x448 &&
+						       spun < 50000) {
+							IODelay (10);
+							spun++;
 						}
 
-						/*
-						 * And once, afterwards, in case a write is sitting
-						 * in the GPU's cache after all.
-						 */
+						char wrote[240];
+						snprintf (wrote, sizeof (wrote),
+						          "gpu: both stores in one go: extract %#x after %u us, "
+						          "fault %#x, blocked %#x, scratch %08x %08x -- %s",
+						          *(const volatile uint32_t *)extracts, spun * 10,
+						          replied[0x80 / 4], replied[0x60 / 4],
+						          ((const volatile uint32_t *)scratch)[0],
+						          ((const volatile uint32_t *)scratch)[2],
+						          ((const volatile uint32_t *)scratch)[0] == 0xc0ffee11u ||
+						          ((const volatile uint32_t *)scratch)[2] == 0xfeedfaceu ?
+						          "THE GPU WROTE TO MEMORY" : "no write yet");
+						stallion_log_text (wrote);
+
+						stallion_mali_walk (scratchAt);
+
 						*(gMali + 0x24 / 4) = 0x20000;   // GPU_IRQ_CLEAR
 						*(gMali + 0x30 / 4) = 0x20304;   // clean and invalidate
 						(void)stallion_await (gMali, 0x20, 0x20000, 0x20000);
