@@ -112,18 +112,51 @@ request answered in 10-20 us (ping, core allocation, config update, timers);
 a command stream group bound with 7 cores; a queue bound with a ring buffer and
 both cursors; doorbell chain works at every level; no fault anywhere.
 
-**Open: the queue accepts work and never starts it.** `extract` stays 0,
-program counter 0, nothing faults, `cores ready 0 of 0x1110055`, level 2 cache
-ready at 40 us and 0 by the end.
+**Open: the firmware will not activate a command stream.** `CS_ACTIVE 0`,
+`extract 0`, program counter 0, no fault -- **and `CS_ACTIVE` stays 0 with an
+empty ring**, which closed the NOP-encoding question (it never mattered).
 
-`GLB_PWROFF_TIMER` *was* being written wrong -- `1u << 31` is a timeout of zero
-with the source set to the GPU counter, where `SYSTEM_TIMESTAMP` is `0x0` and a
-zero timeout means (in the reference's own comment) that the **host** takes over
-shader-core power. It is now the reference's 800 us default with bit 31 clear,
-plus `GLB_PWROFF_TIMER_CONFIG` at `0x88`. **The firmware acknowledged the new
-value and nothing changed** -- cores still 0. So the field was wrong and fixing
-it is not the cause; cores reading 0 may simply be normal until the firmware has
-work it will run. Not evidence either way any more.
+**The host side of the interface is now complete and verified.** The method that
+worked, after many boots of single-field guessing found nothing: **enumerate
+every register the reference writes in a block, diff against ours, examine the
+remainder.** Three passes (group, global, stream) plus the global-request list
+found five real defects:
+
+1. `CS_REQ`'s state field was **toggled**; it is a value (`START 0x1`) written
+   through `CS_REQ_STATE_MASK 0x7`. A running stream was being told to stop.
+2. `CSG_REQ`'s state had the **identical** bug (`TERMINATE 0x0`).
+3. `CSG_ACK_IRQ_MASK` was never written (reference: all ones). An earlier note
+   claiming it "broke the bind" was from a boot confounded by 1 and 4 -- it does
+   not.
+4. `CSG_IRQ_ACK` was never written. `CSG_IRQ_REQ` (group **output** `0x0c`) has
+   read 1 in every dump ever taken here, misread as a status field for weeks.
+5. `GLB_ACK_IRQ_MASK` was never written -- every global acknowledge interrupt
+   masked for the project's whole history.
+
+Plus the **host power duties** the firmware never performs on this part:
+`SHADER_PWRON 0x180` / `TILER_PWRON 0x190` at bring-up (all seven cores ready in
+180 us, first ever) and re-powering L2 before submitting. *A real
+`GLB_PWROFF_TIMER` duration hands core power to the firmware, which then does
+not exercise it -- so the host must.*
+
+And the **`GLB_ACK_IDLE_EVENT`** (bit 26) duty: the host **mirrors the ack into
+`GLB_REQ`** (not a toggle). Enabling `GLB_REQ_IDLE_ENABLE` without this left the
+firmware worse served than leaving it off -- **enabling a notification obliges
+the host to answer it.**
+
+Verified correct, do not re-examine: firmware healthy (`GLB_ACK` bit 27 clear,
+`GLB_FATAL_STATUS` 0); `MCU_STATUS 0x1` = `ENABLED` (`HALT` is `0x2`, `FATAL`
+`0x3`); doorbell 0 is right for kernel submission; `CS_SIZE` is bytes;
+`CS_INSERT` is a 64-bit ring offset at input `0x0`; ring/insert/extract all
+resolve to level 3 leaves with the ring executable (`ENTRY_NX_BIT` is bit 54)
+and cursors not; host pages uncached; `mmu irq 0xff0000` is **not** bus errors
+(CSF decodes only the low 16 bits as page faults and has no bus-error path).
+
+**The one remaining identified gap: `CS_TILER_HEAP_START`/`END` (stream
+`0x20`-`0x2c`) are written as zero.** The reference always points them at a real
+chunked tiler heap with its own descriptor. We removed the tiler *promise*
+(`CSG_ALLOW_OTHER` 0, `CSG_EP_REQ` tiler field 0) and it changed nothing, so the
+next real work is building a minimal heap rather than zeroing the registers.
 
 `fwlog` is wired correctly now (16 KB at `0x5000000`, cursors at `0x5100000`)
 and has still never produced a byte.
