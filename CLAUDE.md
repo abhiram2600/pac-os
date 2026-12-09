@@ -908,11 +908,30 @@ Details` dump and answered. A fault would have panicked.
 prints at the *end* of `shim_service_match`, one line before the ask, so
 `+0x440` was released first.
 
-**In flight:** between that lock and our name function there are exactly two
-calls of ours -- the shim's gate at `+0x1028` and the connection's name at
-`+0x1c0` -- so each logs **once** now, bracketing the hang to one of three
-intervals. (The pipe counts keep the silent `stallion_one_pipe`; they are asked
-repeatedly.)
+**The brackets worked.** In the **0-shim** run the connection's name slot *is*
+asked (`panel: the connection was asked for its name`), proving our connection
+is reachable and its vtable patch live. In the **1-shim** run neither our gate
+(`+0x1028`) nor the name appears -- so **the block is before the gate, inside
+Apple's code**, between `getObject`, `safeMetaCast` and that call. The
+manager's lock is definitively not it.
+
+**STOP POKING -- the harness was unnatural.** Nothing in a working system has
+the kernel asking itself for a display mapping: `get_disp_mapping` and
+`get_displays_and_mapping_set` serve a *user client*, and WindowServer calls
+one (it was seen calling `display_capabilities_get` that way). Calling them
+from a kernel thread with no user client, reply port or caller state tests
+whether Apple's code tolerates that, not whether the display works -- and it
+does not.
+
+**Everything the pairing needs is in place and individually verified:**
+connection source at `+0x4d8`, slot 272 answering, the connection's name at
+`+0x1c0` (proved by its own log line), both pipe counts, the shim's gate at
+`+0x1028`.
+
+**In flight: the experiment never actually run** -- leave it alone, gate the
+tracers on **WindowServer**, and see what it does with a manager that finally
+has something to offer. The thread stays (only ordinary context for slow work)
+and just reports the shim count at 8 s.
 
 Also noted: `HDMI debounce: setting display to zero pipes` -- something resets
 the pipe counts after we answer, so those slots may need to keep answering.
