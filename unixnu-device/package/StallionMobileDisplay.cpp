@@ -7609,7 +7609,56 @@ stallion_mali_try_mcu (void)
 						program[1] = (kMove32 << 56) | (dataReg << 48) | 0xc0ffee11ULL;
 						program[2] = (kSyncSet32 << 56) | (addrReg << 40) | (dataReg << 32);
 
-						uint64_t *const slot = (uint64_t *)(ring + 0x400);
+						/*
+						 * Three NOPs to the same place first, which
+						 * separates the mechanism from the contents.
+						 *
+						 * The stream reports itself **UNBLOCKED** with a
+						 * command pointer of zero, no wait, no resource
+						 * request and no scoreboard -- which is not a
+						 * stalled stream, it is a stream with nothing to
+						 * do. That is what a firmware looks like when it
+						 * sees `insert` equal to `extract`, and it leaves
+						 * two possibilities that need opposite fixes:
+						 * either the submission did not take (so the
+						 * firmware never saw `0x418`), or it took and the
+						 * three instructions are rejected so quietly that
+						 * nothing advances and nothing faults.
+						 *
+						 * Three zeroes to `0x418` answers it. The ring is
+						 * already zero there, so this submits a program
+						 * the hardware has executed a hundred and
+						 * twenty-eight of this boot, at the same offset,
+						 * by the same code. If `extract` reaches `0x418`
+						 * the mechanism is sound and the contents are the
+						 * problem; if it does not, the contents are
+						 * irrelevant and the submission is.
+						 */
+						*(volatile uint32_t *)inserts = 0x418;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						doorbells[0x08 / 4] = (rung[0x08 / 4] ^ 1u) & 1u;
+						__asm__ volatile ("dsb sy" ::: "memory");
+						*(gMali + 0x80000 / 4) = 1;
+
+						unsigned blank = 0;
+						while (*(const volatile uint32_t *)extracts != 0x418 &&
+						       blank < 50000) {
+							IODelay (10);
+							blank++;
+						}
+
+						char plain[220];
+						snprintf (plain, sizeof (plain),
+						          "gpu: three zeroes to 0x418: extract %#x after %u us -- %s",
+						          *(const volatile uint32_t *)extracts, blank * 10,
+						          *(const volatile uint32_t *)extracts == 0x418 ?
+						          "the mechanism is sound" : "the submission did not take");
+						stallion_log_text (plain);
+
+						/* Now the real program, after the zeroes it just ran. */
+						uint64_t *const slot = (uint64_t *)(ring + 0x418);
 						for (unsigned which = 0; which < 3; which++) {
 							stallion_put_entry (&slot[which], program[which]);
 						}
@@ -7661,7 +7710,7 @@ stallion_mali_try_mcu (void)
 						          before, answers[0], roused * 10);
 						stallion_log_text (awake);
 
-						*(volatile uint32_t *)inserts = 0x418;
+						*(volatile uint32_t *)inserts = 0x430;
 						__asm__ volatile ("dsb sy" ::: "memory");
 
 						asks[0x08 / 4] = (answers[0x08 / 4] ^ 1u) & 1u;
@@ -7671,7 +7720,7 @@ stallion_mali_try_mcu (void)
 						*(gMali + 0x80000 / 4) = 1;
 
 						unsigned spun = 0;
-						while (*(const volatile uint32_t *)extracts != 0x418 &&
+						while (*(const volatile uint32_t *)extracts != 0x430 &&
 						       spun < 50000) {
 							IODelay (10);
 							spun++;

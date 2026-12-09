@@ -7684,3 +7684,43 @@ printed and the moment was wrong.** That is the same failure as the very first
 entry in this file's "how this project goes wrong" list, and it is now being
 read at the moment it means something.
 
+
+## UNBLOCKED with a zero command pointer, which is a stream with nothing to do
+
+    gpu: the stream stopped at 0000000000000000, wait 0, resources 0,
+         scoreboards 0, blocked 0
+
+Every status word zero, and `blocked 0` is `UNBLOCKED`. **That is not a stalled
+stream.** It is not waiting on a sync object, not short of a resource, not
+holding a scoreboard, and its command pointer has never been set. A stream in
+that state has *nothing to do* -- which is what a firmware looks like when it
+reads `insert` equal to `extract`.
+
+So the earlier reading of this failure as "fetched and stalled" was wrong, and
+so was "never fetched" as a conclusion about the instructions. Both were
+inferences from `extract` not moving; the status registers say the firmware
+simply never had work to see.
+
+That leaves two possibilities needing opposite fixes, and they have been
+tangled together all along:
+
+1. the submission did not take -- the firmware never saw `0x418`; or
+2. it took, and the three instructions are rejected so quietly that nothing
+   advances and nothing faults.
+
+**Three zeroes separate them.** The ring is already zero at `0x418`, so
+submitting `insert = 0x418` asks the hardware to run a program it has executed
+a hundred and twenty-eight of this very boot, at the same offset, through the
+same code. If `extract` reaches `0x418`, the mechanism is sound and the contents
+are the problem. If it does not, the contents are irrelevant and the submission
+is -- and the three NOP rounds that *did* work become the thing to explain.
+
+The real program then follows at `0x418`, with `insert` to `0x430`, so one boot
+answers both questions in sequence rather than one per boot.
+
+This is the shape of experiment this project should have been running all along:
+**change exactly one thing against a known-good baseline, in the same boot, with
+both results printed.** The alternative -- changing the contents and the offset
+and the timing at once and reading a single number afterwards -- is how the last
+three boots each produced an ambiguous answer.
+
