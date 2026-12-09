@@ -118,6 +118,7 @@ const char *stallion_manager_name (void *self);
 uint32_t stallion_one_pipe (void *self);
 uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 uint32_t stallion_shim_gate (void *self);
+uint32_t stallion_shim_started (void *self);
 void *stallion_connection_capabilities (void *self);
 uint32_t stallion_capabilities_watch (void *manager, void *out);
 /*
@@ -1626,9 +1627,46 @@ stallion_display_sample (void)
 										ptrauth_blend_discriminator (named,
 										                             0x9857));
 								__asm__ volatile ("dsb sy" ::: "memory");
+
+								/*
+								 * And the gate every user client method
+								 * passes through first.
+								 *
+								 * `IOMobileFramebufferUserClient::
+								 * externalMethod` begins by loading its
+								 * provider from `+0xd8` and calling that
+								 * object's slot at `vptr+0x900` --
+								 * `IOMobileFramebufferShim::
+								 * wait_for_start_complete` -- and returns
+								 * straight away if the answer is not zero.
+								 * Our shim is registered and deliberately
+								 * never started, so the real function waits
+								 * on state that is never going to arrive:
+								 * that is the gate behind which
+								 * `get_displays_and_mapping_set` blocked
+								 * forever, and behind which every swap a
+								 * userspace client might submit would have
+								 * failed before reaching the handler.
+								 *
+								 * `0x2f5f` is the discriminator from that
+								 * call site's own `movk`.
+								 */
+								uint64_t *const started =
+									&shim_table[2 + 0x900 / 8];
+
+								*started = (uint64_t)
+									ptrauth_sign_unauthenticated (
+										ptrauth_strip (
+											(const void *)&stallion_shim_started,
+											ptrauth_key_asia),
+										ptrauth_key_asia,
+										ptrauth_blend_discriminator (started,
+										                             0x2f5f));
+								__asm__ volatile ("dsb sy" ::: "memory");
 								stallion_log_text ("panel: the shim now answers "
-								                   "its pairing gate at 0x1028 "
-								                   "and its name at 0x888");
+								                   "its pairing gate at 0x1028, "
+								                   "its name at 0x888 and its "
+								                   "start gate at 0x900");
 
 								thread_t asking = THREAD_NULL;
 
@@ -3655,6 +3693,22 @@ stallion_mapping_thread (void *where, wait_result_t why)
 	}
 
 	/*
+	 * And one ask, now that the start gate is open.
+	 *
+	 * The ask was abandoned because it blocked for good once a shim was in
+	 * the manager's list, with `AED: match_display_to_shim starting` as
+	 * its last word. That block now has a name:
+	 * `IOMobileFramebufferUserClient::externalMethod` -- and everything
+	 * else that touches a framebuffer -- waits on the shim's
+	 * `wait_for_start_complete`, and our shim is registered without ever
+	 * being started, so the wait had no end. Slot 288 answers success
+	 * from this boot on, so the ask is worth one more attempt: if it
+	 * returns, the gate was the whole of it, and `paired` finally has a
+	 * number that means something.
+	 */
+	stallion_ask_mapping ("eight seconds after the shim");
+
+	/*
 	 * Ended by terminating this thread rather than returning: a
 	 * continuation started by `kernel_thread_start` has nowhere to return
 	 * to. `thread_terminate` takes the thread as an argument and
@@ -4010,6 +4064,27 @@ stallion_shim_gate (void *self)
 		stallion_log_text ("panel: the shim's pairing gate was asked");
 	}
 	return 1;
+}
+
+/*
+ * Said to be started, without being started.
+ *
+ * Returning zero is `kIOReturnSuccess`, which is what every caller of
+ * `wait_for_start_complete` is waiting to hear before it will touch the
+ * framebuffer.
+ */
+uint32_t
+stallion_shim_started (void *self)
+{
+	static bool said = false;
+
+	(void)self;
+	if (!said) {
+		said = true;
+		stallion_log_text ("panel: the shim was asked whether it had "
+		                   "finished starting, and said yes");
+	}
+	return 0;
 }
 
 uint32_t

@@ -11379,3 +11379,56 @@ against the `dispmgr` nub independently -- the sampler has reported
 `the display manager's personality selects 1` in every boot for weeks, and that
 line has always been read as confirmation that our instance was the matched
 one. It was never evidence of that.
+
+## The gate behind every framebuffer call
+
+`libkern` counts **one** `AppleDisplayManager`. The two-instances theory is
+dead: there is a single manager, our patches are on it, and the contradiction
+had to be elsewhere. It was.
+
+Our slot-279 trampoline is entered exactly once, during `newUserClient`, by
+WindowServer, and answers `reply 00000001`. WindowServer's later selector 14
+reaches `AppleDisplayManager::display_capabilities_get` without passing
+through it, which means the user client does **not** call that method
+virtually -- it is a direct `bl`, so no vtable patch can see it. The slot
+arithmetic was never wrong; the assumption that the call was virtual was.
+
+That answer also turns out not to matter. `display_capabilities_get` only
+reports `manager+0xa2 & 1`, and `+0xa2` is `is_dw_supported` -- display-wall
+capability. It is one routine init query, not a decision point.
+
+The real wall is three instructions into
+`IOMobileFramebufferUserClient::externalMethod`:
+
+    ldr x0, [x19, #0xd8]          ; the provider framebuffer
+    ldr x8, [x16, #0x900]         ; IOMobileFramebufferShim::wait_for_start_complete
+    blraa x8, x16
+    cbz w0, continue              ; anything non-zero returns immediately
+
+Every external method a userspace client can call on a framebuffer passes
+through the shim's `wait_for_start_complete` first. Our shim is registered and
+**deliberately never started**, so the real function waits on state that is
+never going to arrive.
+
+This names two things at once that had been written down as separate
+mysteries:
+
+- `get_displays_and_mapping_set` blocking for good with
+  `AED: match_display_to_shim starting` as its last word, which was recorded
+  as "somewhere inside Apple's code, not visible from here" and abandoned as
+  an unnatural harness.
+- `swaps begun 0` with userspace able to *open* an `IOMobileFramebuffer` but
+  nothing ever happening afterwards.
+
+Slot 288 (`vptr+0x900`, div `0x2f5f`) now answers `0` -- `kIOReturnSuccess`,
+said to be started without being started -- alongside the pairing gate at
+`0x1028` and the name at `0x888`. The mapping ask is re-enabled in
+`stallion_mapping_thread`, eight seconds after the shim registers, as the
+direct test: if it returns now, the gate was the whole of it.
+
+Also worth keeping from this boot: WindowServer makes exactly **two** matching
+requests and **two** opens all boot -- `IOHIDSystem` and `AppleDisplayManager`
+-- and never asks for an `IOMobileFramebuffer` at all. Either its display
+discovery is still blocked upstream, or the `match:`/`interest:` hooks only
+cover a route libIOKit no longer takes (zero `interest:` lines ever appeared,
+which is itself suspicious).
