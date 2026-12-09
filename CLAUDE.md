@@ -189,6 +189,23 @@ wait `AS_STATUS` bit 0, then `UNLOCK` + `MMU_IRQ_CLEAR` (a faulted space stays
 stalled until cleared). Called when the queue's pages map and after the scratch
 page maps.
 
+**It worked: the fault is gone and the fetch path is fixed.**
+`address space 1 flushed in 10 us, status 0, fault 0 at 0, mmu irq now 0xff0000`
+-- bit 1 clear, AS1 fault registers zero, and the queue drains again with the
+ring at `0x40000000` where before the flush it faulted on every round.
+
+**Still unproven: execution.** `cmd ptr 0` on every round, and the impossible
+`SYNC_WAIT32` still retires. That last one needs a caveat, not a conclusion:
+one instruction per submission is the wrong instrument for a program whose
+instructions depend on each other -- `SYNC_WAIT32` reads its address from
+`r0x50`, set eight submissions earlier, and a group the firmware may suspend
+between submissions need not preserve registers. The boot in flight submits all
+ten instructions (vendor preamble + both stores) in **one** go at ring `0xc0`,
+insert `0x110`, scratch zeroed first.
+
+Also retracted: "fourteen words at offset 0 wedge the stream" -- that boot had
+the MMU refusing every fetch; size had nothing to do with it.
+
 This also explains the MCU-zone difference: those mappings were made *before*
 AS1 was programmed, so the hardware's first table read already had them.
 **Every address this driver mapped late has been invisible to the GPU.**
