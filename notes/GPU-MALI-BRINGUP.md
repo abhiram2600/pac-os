@@ -10239,3 +10239,49 @@ boots now, the display manager has built and started a user client for
 it `IOMFB drivers 1`. Whatever stops a display appearing, the manager is
 willing to deal with any caller and does see our shim. What remains unknown is
 only what selector 8 returns, and that is one `setsid` away.
+
+## Four ways of surviving the open, and the signature that matters more
+
+`setsid()` did not save the child either. Its open completed in full --
+
+    open: watchdogd opens AppleDisplayManager (type 0)     1264
+    AppleDisplayManager newUserClient(0)                   1265
+    AppleDisplayManagerUserClient init                     1271
+    AppleDisplayManagerUserClient start                    1272
+    newUserClient init. IOMFB drivers 1 Display Wall ...   1273
+
+-- and the child never printed again. Not `0x90`, which is the *very next
+statement* after the open returns, and not `0x91`, which is what an open that
+failed would print. Four strategies tried: in-process, forked, forked without
+waiting, forked into its own session. Each fixed a real and different problem
+and none got a line out of the child after that open.
+
+**And here is the thing worth more than the probe.** WindowServer shows the
+*identical* signature. In every boot where it was traced:
+
+    match: WindowServer asked for one match for provider AppleDisplayManager -- found
+    open:  WindowServer opens AppleDisplayManager (type 0)
+    ... AppleDisplayManager's own lines, ending in IOMFB drivers 1 ...
+    (nothing further, for the rest of the boot)
+
+The open tracer logs the *attempt*, before the work. So "WindowServer opens the
+manager and then asks it nothing" is **equally consistent with WindowServer
+never returning from that open** -- and our shim's child, which is a completely
+different process doing the same thing, does not return from it either.
+
+That reframes the conclusion recorded a few sections above. "WindowServer is
+alive and idle, having decided not to ask" was one reading of five kernel
+calls; "WindowServer is stuck inside its fifth kernel call" fits the same
+evidence and now has a second, independent process reproducing it. The thread
+states that would have told them apart are exactly what the driver cannot
+reach.
+
+**So the next test leaves userspace out of it.** The driver already builds and
+starts `AppleDisplayManager` itself and holds the instance pointer, and
+`AppleDisplayManager::get_disp_mapping(OSArray**, OSArray**)` is at
+`0xfffffff009120420` -- the function that asks our connection source at
+`+0x4d8` through slot 272. Calling it directly from the driver exercises the
+whole chain with no process to be killed, no launchd, no fork, and no user
+client at all. If slot 272 logs its line, the chain works and the problem is
+entirely in the opening of the user client; if it does not, the chain is wrong
+and we find out in a single boot.
