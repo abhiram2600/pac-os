@@ -74,8 +74,22 @@
  * counts the instance and `addInstance` does not fault during matching -- and
  * touches none of the class's own members, which stay zero. For a stand-in
  * that is exactly right.
+ *
+ * The address is the one in `__TEXT_EXEC`, and that distinction cost a boot.
+ * This collection's symbol table lists these kernel symbols **twice**: once
+ * with an address in `__PRELINK_TEXT`, which is read-only data at
+ * `initprot 0x1`, and once with the real rebased address in `__TEXT_EXEC` at
+ * `initprot 0x5`. The first match wins in a naive lookup and is the wrong
+ * one; branching to it gives a *kernel instruction fetch abort at exactly the
+ * address branched to*, which is the signature of this mistake and of nothing
+ * else. For reference:
+ *
+ *   IOService::IOService(OSMetaClass const*)   0xfffffff007ab8664 __PRELINK_TEXT
+ *                                              0xfffffff00c0f0664 __TEXT_EXEC
+ *   OSObject::OSObject(OSMetaClass const*)     0xfffffff00c070ed0 __TEXT_EXEC
+ *   OSMetaClass::instanceConstructed() const   0xfffffff00c06ecfc __TEXT_EXEC
  */
-#define kIOServiceConstructor 0xfffffff007ab8664ULL
+#define kIOServiceConstructor 0xfffffff00c0f0664ULL
 
 IOService *build (const struct StallionClass &which, uint64_t **table);
 IOService *build_using (const struct StallionClass &which, uint64_t constructor,

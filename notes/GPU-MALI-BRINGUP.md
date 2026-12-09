@@ -8926,3 +8926,37 @@ members it would have initialised are simply absent.
 Worth keeping as a rule: **a class's `(this, metaclass)` constructor is only
 safe to run if the class has no members that touch hardware or firmware.** For
 anything in the IOMFB family, assume it does.
+
+## Kernel symbols are in this collection twice, and only one copy is executable
+
+Running `IOService`'s constructor instead of the shim's own replaced one panic
+with another, three boots in a row:
+
+    stallion: panic: Kernel instruction fetch abort at pc 0xfffffff007ab8664,
+              lr 0xfffffff00c25aaa8
+
+An *instruction fetch* abort at **exactly the address branched to** means the
+branch happened and the target is not executable. And it is not: this
+collection's symbol table lists the same kernel symbol **twice**, and the first
+copy is the wrong one.
+
+    IOService::IOService(OSMetaClass const*)   0xfffffff007ab8664  __PRELINK_TEXT  initprot 0x1
+                                               0xfffffff00c0f0664  __TEXT_EXEC     initprot 0x5
+    OSObject::OSObject(OSMetaClass const*)     0xfffffff00c070ed0  __TEXT_EXEC
+    OSMetaClass::instanceConstructed() const   0xfffffff00c06ecfc  __TEXT_EXEC
+
+`__PRELINK_TEXT` is read-only data at `initprot 0x1`; `__TEXT_EXEC` is the real
+code at `0x5`. A naive lookup -- first match wins, which is what
+`emit-class-addresses.py` and my own throwaway script both do with
+`setdefault` -- takes the `__PRELINK_TEXT` one every time.
+
+This has never bitten before because every address the generated header carries
+is a *kext* symbol, and kexts appear once. It bites the moment you reach for a
+plain kernel symbol by hand, which is new in this work.
+
+**The signature is unmistakable and worth remembering: a kernel instruction
+fetch abort whose `pc` is exactly the address you meant to call is a
+`__PRELINK_TEXT` address being called instead of its `__TEXT_EXEC` twin.**
+Check the segment's `initprot` before branching anywhere.
+
+The define is now `0xfffffff00c0f0664`.
