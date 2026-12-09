@@ -1466,6 +1466,53 @@ stallion_display_sample (void)
 							                   "recursive locks");
 
 							/*
+							 * And the shim's own gate, at `+0x1028`.
+							 *
+							 * `is_disp_matched_to_shim` does not call
+							 * `disp_matches_shim` unconditionally. For
+							 * each shim in the manager's list it asks the
+							 * shim a question first and skips it if the
+							 * answer is zero:
+							 *
+							 *   ldr w8, [x0, #0x430] ; cbz w8, out
+							 *       -- nothing to do with no shims
+							 *   ldr x23, [x25, x24, lsl #3]
+							 *       -- shim i, from the array at +0xb0
+							 *   ldr x8, [x16, #0x1028]
+							 *   movk x16, #0x1d2 ; blraa
+							 *   cbz w0, next_shim
+							 *   bl  disp_matches_shim
+							 *
+							 * So the shim's slot at `+0x1028` -- slot 517,
+							 * inside its 519-entry table -- is the gate,
+							 * and a stand-in whose pure slots answer zero
+							 * fails it silently. That is why the
+							 * connection's name function has never been
+							 * called however carefully it was built: the
+							 * pairing was skipping our shim one step
+							 * earlier, without a word.
+							 *
+							 * `0x1d2` is the discriminator from that call
+							 * site's own `movk`.
+							 */
+							if (shim_table != nullptr) {
+								uint64_t *const gate =
+									&shim_table[2 + 0x1028 / 8];
+
+								*gate = (uint64_t)
+									ptrauth_sign_unauthenticated (
+										ptrauth_strip (
+											(const void *)&stallion_one_pipe,
+											ptrauth_key_asia),
+										ptrauth_key_asia,
+										ptrauth_blend_discriminator (gate,
+										                             0x1d2));
+								__asm__ volatile ("dsb sy" ::: "memory");
+								stallion_log_text ("panel: the shim now answers "
+								                   "its pairing gate at 0x1028");
+							}
+
+							/*
 							 * Registered, but **not started**.
 							 *
 							 * `IOService`'s constructor got the object

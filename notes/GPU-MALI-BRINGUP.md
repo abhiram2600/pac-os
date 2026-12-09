@@ -10704,3 +10704,44 @@ by its format string, take the slot and the discriminator from the
 instructions, and answer that one slot.** Four gaps have now been closed that
 way -- the connection source, `getMonitorName`, and the two pipe counts -- and
 each one made the next one visible.
+
+## The pairing was skipping our shim one step earlier, without a word
+
+Both pipe counts now answer 1 and Apple's description says so --
+`Max Pipe Count: 1`, `Current Pipe Count: 1`, `1 total active pipes` -- and the
+ordering is finally right as well: the shim registers at line 1011,
+`fFbTotalCount=1` at 1025, and the mapping call runs at 1046. Still
+`paired 0, count -1`, and our connection-name function has **still** never been
+called.
+
+Two errors Apple would have printed did not print, which narrows it usefully:
+`Error: The last object was not an IOAVDisplayConnection.` and
+`Too many displays: %d (%d max shims)` are both absent, so the metaclass cast
+on our connection succeeds and the display count is acceptable. The loop runs
+and matches nothing.
+
+`is_disp_matched_to_shim` says why, and it never logs it:
+
+    ldr w8, [x0, #0x430] ; cbz w8, out     ; no shims, nothing to do
+    ldr x23, [x25, x24, lsl #3]            ; shim i, from the array at +0xb0
+    ldr x8, [x16, #0x1028]
+    movk x16, #0x1d2 ; blraa               ; ask the shim something
+    cbz w0, next_shim                      ; zero -> skip this shim entirely
+    bl  disp_matches_shim                  ; only then
+
+**The shim's own slot at `+0x1028` is a gate**, and a stand-in whose pure slots
+answer zero fails it silently. So every boot spent building the connection's
+name machinery was aimed one step past where the pairing actually stopped --
+the name was never going to be asked for while the shim itself was being
+skipped.
+
+That slot is 517, inside the shim's 519-entry table, so it can simply be
+answered: it now returns 1, with `0x1d2` taken from that call site's own
+`movk`.
+
+Worth noting what made this findable at all: the whole path is silent. Apple's
+logging named `getMonitorName` and the pipe counts, but says nothing here, and
+`cbz w0, next_shim` leaves no trace. The only reason it was found is that the
+*absence* of our own name-function log line was itself evidence -- a log line
+that never appears is a measurement, as long as something guarantees it would
+have appeared if the code ran.
