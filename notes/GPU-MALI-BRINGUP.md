@@ -10490,3 +10490,47 @@ vtable length rule exposed something it had been masking.
 
 The wide table now stubs pure slots exactly as `build` does, keeping the
 slot's own diversity constant so the call site's check still passes.
+
+## The pairing stops at the manager's own name, not at the connection's
+
+With the pure slots stubbed the board boots clean again -- no panics -- and the
+mapping still answers `displays 1, paired 0`. The decisive detail is what is
+*missing*: **our connection-name function was never called.** No "the manager
+wants the name" line in the whole boot.
+
+`disp_matches_shim` only reaches the connection after the manager's own string
+passes two tests:
+
+    ldr x16, [x0] ... #0x1c0 ... blraa   ; the manager's string
+    cbz x0, false                        ; null -> give up
+    ldrb w8, [x0] ; cbz w8, false        ; empty -> give up
+    ... then, and only then, the connection's +0x888
+
+So the manager's string is failing one of those, and the connection was never
+the problem. Everything built for it -- the wide table, the stubbed pure slots,
+the name function -- is correct and simply unreached.
+
+**A correction to this file: `+0x1c0` is slot 56, not 54.** An object's vptr
+points at the *first virtual slot*, so a byte offset from it divides by eight
+directly; `(0x1c0 - 0x10) / 8` is the arithmetic for an offset from the start
+of the vtable *symbol*, which is a different thing. The same mistake would have
+put our function two slots off.
+
+Whether Apple's slot 56 is pure or merely returns nothing on a board with no
+display cannot be read statically: this collection's vtable entries are in the
+chained-fixup form, so their low bits are offsets rather than addresses and the
+target resolves to nothing. That is worth writing down, because it means
+**"what does this vtable slot point at" is not a question the existing tooling
+can answer** -- the generator only ever reads the *diversity* bits, which is
+why it never noticed.
+
+Either way the remedy is the same. The manager was made with
+`allocClassWithName`, so its vptr points at Apple's shared table, which is
+neither ours to write nor writable; it now gets a **private copy of its own
+291-slot table** with slot 56 answering `"disp0"`, and everything else in the
+copy behaving exactly as before. The connection already copies whatever the
+manager answers, so the two sides agree by construction and the string's value
+does not matter.
+
+`0x7e4e` is again the discriminator from the call site's own `movk`, not a
+guess.

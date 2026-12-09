@@ -111,6 +111,7 @@ extern OSObject *gConnection;
 uint32_t stallion_connection_mapping (void *self, OSArray *array);
 extern IOService *gDisplayManager;
 uint32_t stallion_connection_name (void *self, char *buffer, uint32_t size);
+const char *stallion_manager_name (void *self);
 #include "StallionMetaClasses.h"
 
 extern "C" {
@@ -874,6 +875,72 @@ stallion_display_sample (void)
 									kIOAVDisplayConnectionManagerDiversity[slot]));
 
 							gDisplayManager = made;
+
+							/*
+							 * The manager gets a private copy of its own
+							 * vtable with slot 56 answering a name.
+							 *
+							 * It was made by `allocClassWithName`, so its
+							 * vptr points at Apple's shared table, which
+							 * is neither ours to write nor writable. A
+							 * copy belongs to this instance alone:
+							 * everything else in it behaves exactly as
+							 * before, and only the slot the pairing reads
+							 * changes.
+							 */
+							const unsigned kSlots = kAppleDisplayManager.slots;
+							uint64_t *mine = (uint64_t *)
+								IOMallocZeroData ((kSlots + 2) * sizeof (uint64_t));
+							const uint64_t *theirs = (const uint64_t *)
+								(kAppleDisplayManager.vtable +
+								 (uintptr_t)vm_kernel_slide);
+
+							if (mine == nullptr) {
+								stallion_log_text ("panel: no private table for "
+								                   "the display manager");
+							} else {
+								mine[0] = theirs[0];
+								mine[1] = theirs[1];
+								for (unsigned slot = 0; slot < kSlots; slot++) {
+									const uint16_t blend =
+										kAppleDisplayManagerDiversity[slot];
+
+									mine[2 + slot] = (uint64_t)
+										ptrauth_auth_and_resign (
+											(const void *)theirs[2 + slot],
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												&theirs[2 + slot], blend),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												&mine[2 + slot], blend));
+								}
+								/*
+								 * `0x7e4e` is the discriminator in
+								 * `disp_matches_shim`'s own `movk` for
+								 * this call, so it is read off the
+								 * instruction rather than guessed.
+								 */
+								mine[2 + 0x1c0 / 8] = (uint64_t)
+									ptrauth_sign_unauthenticated (
+										ptrauth_strip (
+											(const void *)&stallion_manager_name,
+											ptrauth_key_asia),
+										ptrauth_key_asia,
+										ptrauth_blend_discriminator (
+											&mine[2 + 0x1c0 / 8], 0x7e4e));
+
+								*(const void **)made =
+									ptrauth_sign_unauthenticated (
+										(const void *)&mine[2],
+										ptrauth_key_asda,
+										ptrauth_blend_discriminator (
+											made,
+											kAppleDisplayManager.vptrBlend));
+								__asm__ volatile ("dsb sy" ::: "memory");
+								stallion_log_text ("panel: the display manager now "
+								                   "offers a name from slot 56");
+							}
 
 							/*
 							 * And a vtable for the connection big enough
@@ -3226,6 +3293,33 @@ IOService *gDisplayManager;
  * It logs what it copied, which is the first look anyone has had at that
  * string.
  */
+/*
+ * The name the manager offers the pairing, which it currently does not.
+ *
+ * `disp_matches_shim` asks the manager's own slot at `+0x1c0` for a C string
+ * and gives up immediately if it is null or empty -- and that is where the
+ * pairing stops: after the 300-slot table went in and the pure slots were
+ * stubbed, the mapping still answered `displays 1, paired 0` and our
+ * connection-name function was **never called**. It is only reached once the
+ * manager's string passes both tests, so the manager's string is failing them.
+ *
+ * `+0x1c0` is the 56th virtual slot (the vptr points at the first one, so the
+ * offset divides by eight directly -- not `(0x1c0 - 0x10) / 8`, which is what
+ * an earlier note in this file said and is wrong by two).
+ *
+ * Whether Apple's implementation there is pure or merely returns nothing on a
+ * board with no display cannot be read statically: the vtable's entries are in
+ * the chained-fixup form, so their low bits are offsets rather than addresses
+ * and nothing resolves. Either way the remedy is the same, and the connection
+ * copies whatever the manager answers, so the two sides agree by construction.
+ */
+const char *
+stallion_manager_name (void *self)
+{
+	(void)self;
+	return "disp0";
+}
+
 uint32_t
 stallion_connection_name (void *self, char *buffer, uint32_t size)
 {
