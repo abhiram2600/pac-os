@@ -131,11 +131,22 @@ boot and every later all-NOP submission stopped too, with `CS_ACTIVE 1` and no
 fault, fatal or blocked reason. Earlier boots only looked like a sequencing
 problem because the program always sat last, so the NOPs ahead of it ran.
 
-The ring head has a required shape, and the vendor capture gives it verbatim
-for all eight of its queues: `REQ_RESOURCE [COMPUTE]`, an undocumented opcode
-28 word `0x1c00000100000000`, `MOVE32 r0x3e, 0`, `MOVE32 r0x3f, 0`, nothing
-until `0x40`, real work from `0x40`. We had never emitted `REQ_RESOURCE`, and
-every dump reads `CS_STATUS_REQ_RESOURCE 0`. The ring head now copies it.
+Copying the vendor's ring head verbatim -- `REQ_RESOURCE [COMPUTE]`, an
+undocumented opcode 28 word `0x1c00000100000000`, `MOVE32 r0x3e, 0`,
+`MOVE32 r0x3f, 0`, real work from `0x40` -- did **not** help: same `extract 0`.
+And the stream says it never fetched a word rather than choking on one:
+`CS_STATUS_CMD_PTR 0`, `CS_STATUS_REQ_RESOURCE 0`, `CS_ACK 1`, nothing set
+anywhere. Also a confound to own: those boots changed two things at once, the
+ring head gaining content and the scratch page being mapped before the first
+submission instead of after.
+
+**The current experiment is a staircase**: ring head back to zero as a control,
+then one instruction per submission -- the four preamble words, then
+`MOVE48`/`MOVE32`/`SYNC_SET32`, then `MOVE48`/`MOVE32`/`STORE_MULTIPLE`, then a
+NOP -- each at the next eight bytes with its own doorbell and a 100 ms wait,
+each printing extract, cmd ptr, resource, fault, blocked reason and scratch.
+The first round that fails names the word. If the control NOPs run after the
+scratch mapping, the mapping is innocent.
 
 Closed by measurement: Both
 `SYNC_SET32` and `STORE_MULTIPLE` retire without faulting and without writing.
