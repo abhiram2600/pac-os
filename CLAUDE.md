@@ -318,46 +318,36 @@ offset **`0xb88`** (slot 369) for a display index, and stores the pointer at
 `+0xb0 + index * 8`. Our stand-in answers zero, so index 0 lands at `+0xb0` --
 which is why `shim is null` is gone. The bookkeeping is all the manager's own.
 
-**ONE REMAINING GATE, not two.** WindowServer makes exactly **two** registry
-requests in the whole boot -- `IOHIDSystem` (every match) and
-`AppleDisplayManager` (one match, found) -- and never asks for a framebuffer.
-So "WindowServer never opens our framebuffer" is **downstream** of
-`service matched shim: 0`: it gets displays *through* the manager, and the
-manager has none to give.
+**RETRACTED: `service matched shim: 0` was never a failure.** The rest of
+`shim_service_match` shows it stores the shim, increments `fFbTotalCount` at
+`+0x430`, then calls the shim's slot 369 (`+0xb88`) *again* and prints that
+return as the first `%u`. It is **the display index the shim reports**, not a
+match result. Our stand-in answers zero, so it prints zero. Nothing failed, and
+`disp_matches_shim` is not on that path at all (it is reached from
+`display_resources_request_status_get`, a user-client call). I treated a benign
+log line as the gate for two slots of work.
 
-**The connection chain, traced end to end by disassembly:**
+**The connection source is in and clean** -- no panics, full boot, WindowServer
+up at 345 s:
 
-    AppleDisplayManager::get_disp_mapping(OSArray**, OSArray**)
-      ldr x20, [x0, #0x4d8]     ; an object the manager holds
-      bl  OSArray::withCapacity(16)
-      ldr x8, [x16, #0x880]     ; a virtual on it -> fills the array
-    AppleDisplayManager::match_display_to_shim(OSArray*, int*)
-      -> is_disp_matched_to_shim(IOAVDisplayConnection const*, unsigned*)
-      -> disp_matches_shim(IOAVDisplayConnection const*, IOMobileFramebufferShim*)
+    IOAVDisplayConnectionManager: slot 273 is pure / 2 slots were pure
+    panel: a connection source stands at the display manager's +0x4d8, slot 272 is ours
 
-`+0x880` is slot **272**, and `IOAVDisplayConnectionManager` has **274** slots
-(`0x10 + 272*8 = 0x880`) -- a strong check that the object at `+0x4d8` is one.
-The old note's "shim **or** connection manager" is one mechanism: shims at
-`+0xb0`, connection source at `+0x4d8`.
+Slots 272/273 are **pure virtual** in that class -- it is abstract, Apple's
+real `getDisplayConnectionMapping` is in a subclass -- so our function supplies
+one the base class never had. Worth keeping: all three callers of
+`get_disp_mapping` are user-client entry points, so when WindowServer asks, the
+array will be filled.
 
-**IMPLEMENTED, in flight:**
-1. `IOAVDisplayConnection` (16 bytes, 61 slots) built with **`OSObject`'s**
-   constructor -- the `__TEXT_EXEC` copy `0xfffffff00c070ed0`. Never
-   `IOService`'s: 16 bytes is a vtable pointer and a retain count, and
-   IOService's constructor would write past the allocation. (`AppleARMIODevice`
-   is 264 bytes, which is how we know 136 and 16 are both too small.)
-2. `IOAVDisplayConnectionManager` (136 bytes, 274 slots), same constructor,
-   stored at **`AppleDisplayManager + 0x4d8`**.
-3. **Vtable slot 272 replaced with our own function**, which appends the
-   connection and returns 0. The return is an *error code*, not a count: the
-   caller does `cbz w0` and prints "getDisplayConnectionMapping failed with
-   error 0x%x", so **zero is success**. The entry is signed as `build` signs
-   every slot -- key plus a discriminator blended from the entry's new address
-   and the slot's diversity constant from the generated header; the wrong
-   constant faults on the branch.
+**THE ACTUAL GATE:** WindowServer opens the manager's user client, is told
+`IOMFB drivers 1`, and **never asks for display resources** -- our slot 272
+would log if it did, and it logs zero times. WindowServer makes only two
+registry requests all boot (`IOHIDSystem`, `AppleDisplayManager`).
 
-This is the first time the driver puts *its own behaviour* into one of Apple's
-classes rather than neutralising a slot.
+**NEXT:** point `scripts/dump-dispatch.py` at
+`AppleDisplayManagerUserClient` -- it prints a user client's
+`IOExternalMethodDispatch` table -- and work out what WindowServer needs to see
+before it asks.
 
 **Definition order has now cost four builds.** This file is one very long
 function; anything new the panel code calls (`build`, `build_using`,
