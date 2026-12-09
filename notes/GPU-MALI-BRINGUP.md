@@ -10534,3 +10534,39 @@ does not matter.
 
 `0x7e4e` is again the discriminator from the call site's own `movk`, not a
 guess.
+
+## The mapping was being asked before there was anything to pair with
+
+The manager's name slot went in cleanly -- `the display manager now offers a
+name from slot 56`, no panics -- and the answer did not change: `displays 1,
+paired 0`, connection-name function still never called.
+
+The log says why, and it is an ordering mistake of mine rather than anything
+about Apple's code:
+
+    panel: get_disp_mapping answered 0, displays 1, paired 0      968
+    panel: the framebuffer shim is registered, and deliberately not started   972
+    AppleDisplayManager: service matched shim: 0, fFbTotalCount=1  973
+
+The call was made from the **manager's own start path**, which runs before the
+framebuffer shim registers. At that moment the manager's shim list was empty
+and `fFbTotalCount` was zero. So `match_display_to_shim` had nothing to pair a
+display against, `disp_matches_shim` was never reached, and `paired 0` was the
+correct answer to the question actually asked.
+
+Which also means the last two boots tested nothing. The wide connection table,
+the stubbed pure slots, the connection's name function, the manager's name slot
+-- all of it was built and verified against a call that could never have
+exercised any of it. Three boots' worth of careful work aimed at the wrong
+moment in the sequence.
+
+The mapping is now asked **twice**, labelled: once "before the shim", where the
+answer is already known and serves as a control, and once "after the shim", in
+the only state where the pairing can do anything. Asking twice costs nothing
+and makes the ordering visible in the log rather than something to be
+reconstructed from line numbers afterwards.
+
+Worth keeping as a rule, since this is the fourth artefact of its kind in this
+file: **when a test depends on two things being true at once, log both and put
+the test after the later one.** Every one of the four has been an instrument
+pointed at the right question and the wrong moment.

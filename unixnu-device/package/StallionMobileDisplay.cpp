@@ -112,6 +112,7 @@ uint32_t stallion_connection_mapping (void *self, OSArray *array);
 extern IOService *gDisplayManager;
 uint32_t stallion_connection_name (void *self, char *buffer, uint32_t size);
 const char *stallion_manager_name (void *self);
+void stallion_ask_mapping (const char *when);
 #include "StallionMetaClasses.h"
 
 extern "C" {
@@ -1130,28 +1131,7 @@ stallion_display_sample (void)
 							 * type discriminator instead faults on the
 							 * branch.
 							 */
-							char line[220];
-
-							typedef uint32_t (*Mapping) (void *, OSArray **,
-							                             OSArray **);
-							Mapping mapping = (Mapping)
-								ptrauth_sign_unauthenticated (
-									(const void *)(0xfffffff009120420ULL +
-									               (uintptr_t)vm_kernel_slide),
-									ptrauth_key_asia, 0);
-							OSArray *displays = nullptr;
-							OSArray *paired = nullptr;
-							const uint32_t answered = mapping (made, &displays,
-							                                   &paired);
-
-							snprintf (line, sizeof (line),
-							          "panel: get_disp_mapping answered %#x, "
-							          "displays %u, paired %u",
-							          answered,
-							          displays != nullptr ?
-							          displays->getCount () : 0,
-							          paired != nullptr ? paired->getCount () : 0);
-							stallion_log_text (line);
+							stallion_ask_mapping ("before the shim");
 
 							snprintf (line, sizeof (line),
 							          "panel: a connection source stands at the "
@@ -1450,6 +1430,13 @@ stallion_display_sample (void)
 							stallion_log_text ("panel: the framebuffer shim is "
 							                   "registered, and deliberately "
 							                   "not started");
+
+							/*
+							 * And now, with a shim in the manager's
+							 * list, which is the state the pairing
+							 * actually needs.
+							 */
+							stallion_ask_mapping ("after the shim");
 						}
 						}
 					}
@@ -3313,6 +3300,50 @@ IOService *gDisplayManager;
  * and nothing resolves. Either way the remedy is the same, and the connection
  * copies whatever the manager answers, so the two sides agree by construction.
  */
+/*
+ * Ask the manager for a mapping, and say when it was asked.
+ *
+ * Ordering turned out to matter and was wrong: the first version called this
+ * from the manager's own start path, which runs *before* the framebuffer shim
+ * registers. The log says so plainly --
+ *
+ *   panel: get_disp_mapping answered 0, displays 1, paired 0     line 968
+ *   panel: the framebuffer shim is registered ...                line 972
+ *   AppleDisplayManager: service matched shim: 0, fFbTotalCount=1 line 973
+ *
+ * -- so at the moment of the call there were **no shims at all** to pair a
+ * display with. `paired 0` was the correct answer to the question asked, and
+ * `match_display_to_shim` never reached `disp_matches_shim`, which is why the
+ * connection's name function was never called however well it was built.
+ *
+ * So it is asked twice now, and the label says which is which.
+ */
+void
+stallion_ask_mapping (const char *when)
+{
+	IOService *const manager = gDisplayManager;
+
+	if (manager == nullptr) {
+		return;
+	}
+
+	typedef uint32_t (*Mapping) (void *, OSArray **, OSArray **);
+	Mapping mapping = (Mapping)ptrauth_sign_unauthenticated (
+		(const void *)(0xfffffff009120420ULL + (uintptr_t)vm_kernel_slide),
+		ptrauth_key_asia, 0);
+	OSArray *displays = nullptr;
+	OSArray *paired = nullptr;
+	const uint32_t answered = mapping (manager, &displays, &paired);
+	char line[220];
+
+	snprintf (line, sizeof (line),
+	          "panel: get_disp_mapping %s answered %#x, displays %u, paired %u",
+	          when, answered,
+	          displays != nullptr ? displays->getCount () : 0,
+	          paired != nullptr ? paired->getCount () : 0);
+	stallion_log_text (line);
+}
+
 const char *
 stallion_manager_name (void *self)
 {
