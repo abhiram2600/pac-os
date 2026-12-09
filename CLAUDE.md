@@ -131,29 +131,24 @@ boot and every later all-NOP submission stopped too, with `CS_ACTIVE 1` and no
 fault, fatal or blocked reason. Earlier boots only looked like a sequencing
 problem because the program always sat last, so the NOPs ahead of it ran.
 
-**Every instruction retires, including both stores.** The staircase -- one
-instruction per submission, eight bytes at a time -- ran eleven for eleven:
-`REQ_RESOURCE`, the captured opcode-28 word, both `MOVE32 r0x3e/r0x3f`, both
-`MOVE48`, both data `MOVE32`, `SYNC_SET32`, `STORE_MULTIPLE` and a NOP, each in
-twenty microseconds with no fault. So there is no instruction this hardware
-rejects, nothing wedges the stream, and the scratch mapping is innocent (the
-control NOPs ran after it). What is left of the old failures is narrow: a
-*single* submission of fourteen words with content at ring offset 0 gives
-`extract 0`, while the same words eight bytes at a time all retire.
+**NOTHING HAS EVER EXECUTED ON THIS GPU.** An unsatisfiable `SYNC_WAIT32`
+(wait for a zero word to exceed one) retired in 20 us, as did the NOP after it.
+`extract` advancing to meet `insert` means the ring was *consumed*, and that is
+all it has ever meant. Retract: "THE GPU EXECUTES COMMAND STREAMS, REPEATABLY",
+the 128-instruction runs, and every "accepted" staircase round. The stores
+never failed to write -- they were never run. `CS_STATUS_CMD_PTR` has read zero
+in every dump in every boot, and `CS_STATUS_REQ_RESOURCE` was never set by a
+retired `REQ_RESOURCE`. The page-table cache-attribute fix does stand: it moved
+us from "the firmware ignores the queue" to "the firmware drains the queue".
 
-**Flushing the LSC changed nothing** -- scratch still zero with `0x23304` at
-every host site *and* a `FLUSH_CACHE2 L2+LSC` inside the stream, which itself
-retired fine (so `FLUSH_CACHE2` never wedged anything; that was the fourteen-word
-submission too). The LSC fix is still correct and kept.
-
-**The live question is whether the hardware executes at all.** Every round
-prints `cmd ptr 0`. `extract` advancing proves the ring was *consumed*, not
-that a command-stream processor ran anything; a firmware draining a ring it
-cannot schedule looks identical. The boot in flight adds an impossible
-`SYNC_WAIT32` (scratch > 1, condition Greater, opcode 39): if the hardware
-executes it must block with `CS_STATUS_BLOCKED_REASON 3`, and if it comes back
-"accepted" then nothing has ever executed and the work is group scheduling, not
-instructions.
+**The cause, from the reference: we ring the wrong doorbell.**
+`DOORBELL(n) = DOORBELL_0 + n * 65536`, and doorbell 0 is
+`CSF_KERNEL_DOORBELL_NR` -- the MCU's. A queue's own doorbell lives in
+`CS_CONFIG` bits 8-15; ours says 1 (`config 0x108` in every dump), so the
+hardware listens at `0x90000` while we have only ever written `0x80000`. The
+MCU gets poked, sees `insert` move and retires the ring; the command-stream
+processor is never told. Now both doorbells are rung. If this is it, the
+staircase must change character: `SYNC_WAIT32` hangs and the stores land.
 
 **The host cache clean was wrong, and is fixed.**
 `GPU_COMMAND` is `opcode | (payload << 8)`; for FLUSH_CACHES (opcode 4) the
