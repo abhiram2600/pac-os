@@ -8052,3 +8052,53 @@ If the stores land now, the encoding was right all along and the whole
 remaining problem is this driver's sequencing. If they do not, with
 `extract 0x40` reached and no fault, then the instructions really are being
 retired without writing, and that is a different hunt.
+
+## The program was wedging the stream all along, and the ring head has a required shape
+
+Putting the six-instruction store program at ring offset 0 -- the slot that had
+executed in a hundred and twenty-eight submissions out of a hundred and
+twenty-eight -- stopped the stream dead:
+
+    gpu: the first submission's stores: extract 0 after 500000 us, fault 0, blocked 0
+    gpu: 64 more nops to 0x200: extract 0 after 500000 us -- it stopped
+    gpu: 64 more nops to 0x400: extract 0 after 500000 us -- it stopped
+    gpu: three zeroes to 0x418: extract 0 after 500000 us -- the submission did not take
+
+`CS_ACTIVE 1`, no fault, no fatal, no blocked reason, `GLB_FATAL_STATUS 0`.
+Nothing ran for the whole boot, including the all-NOP rounds that had never
+once failed.
+
+**That retracts the sequencing rule entirely.** There was never a bug about
+"the last submission never fetches". Our program wedges the stream the moment
+the stream reaches it, permanently and silently, and everything behind it in
+the ring stops too. In every earlier boot the program happened to sit at the
+end, so the NOPs in front of it ran and the program looked like it was being
+skipped. It was not being skipped -- it was the thing that stopped the queue.
+
+**And the ring head is not a free-for-all.** The live capture of the vendor's
+queues gives the head verbatim, and identically for all eight of them:
+
+    0x00  0x2200000000000001   REQ_RESOURCE [COMPUTE]
+    0x08  0x1c00000100000000   opcode 28, bit 32 set -- in none of Mesa's definitions
+    0x10  0x023e000000000000   MOVE32 r0x3e, 0
+    0x18  0x023f000000000000   MOVE32 r0x3f, 0
+    0x20..0x38                 nothing
+    0x40  0x015a005ffff4d000   MOVE48 -- the real work starts here
+
+`REQ_RESOURCE` is opcode 34, one bit per resource (Compute 0, Fragment 1,
+Tiler 2, IDVS 3); queue 2 of the capture asks for `0xd` -- compute, tiler and
+IDVS. This driver has never emitted it, and every dump of our stream reads
+`CS_STATUS_REQ_RESOURCE 0`: a stream that never declared what it would use.
+A store needs the load/store unit, and asking for a resource the stream never
+requested is a plausible way to wait forever without faulting.
+
+Opcode 28 is undocumented. It is copied rather than understood, because it is
+the second word of all eight working queues with the same value.
+
+So the ring head now mirrors the vendor's byte for byte, both stores go at
+`0x40` where the vendor puts its real work, and the first submission runs to
+`0x70`. All the encodings themselves were re-checked against `v10.xml` field
+by field and are correct: `MOVE48` immediate[47:0] dest[55:48], `MOVE32`
+immediate[31:0] dest[55:48], `SYNC_SET32` data[39:32] address[47:40]
+slot[51:48], `STORE_MULTIPLE` offset[15:0] mask[31:16] address[47:40]
+base[55:48].

@@ -7152,31 +7152,49 @@ stallion_mali_try_mcu (void)
 					}
 
 					/*
-					 * The store program goes in the **first** submission,
-					 * not a later one.
+					 * The ring now begins the way a **working** queue
+					 * begins, because the last boot showed that the head
+					 * of the ring is not a free-for-all.
 					 *
-					 * Every submission this driver has ever made that was
-					 * not the last one of the boot has run; every one that
-					 * was last has not, whatever it contained and whatever
-					 * offset it sat at. Consolidating both stores into a
-					 * single submission did not escape that -- it simply
-					 * became the last one, and `extract` stayed where the
-					 * round before it had left it, `fault 0`, `blocked 0`.
-					 * And the scratch page is genuinely mapped: walking
-					 * `0x7200000` resolves to a level-3 leaf
-					 * `0x400000fb807457` -- present, read-write,
-					 * no-execute -- so an unmapped address was never the
-					 * reason nothing was written.
+					 * Putting six real instructions at offset zero stopped
+					 * the stream dead: `extract 0` after half a second,
+					 * and then every later submission -- sixty-four NOPs,
+					 * sixty-four more, three zeroes -- also `extract 0`,
+					 * in a boot where `CS_ACTIVE` read 1 and no fault,
+					 * fatal or blocked reason was ever set. Instructions
+					 * at the head of the ring do not get ignored; they
+					 * wedge the stream permanently. Which also explains
+					 * every earlier "the submission after a successful one
+					 * never fetches": it was never about position or
+					 * sequencing. The stream was being wedged by our
+					 * program, and the NOPs before it were simply the
+					 * ones that got through first.
 					 *
-					 * So the program moves to the one slot in the boot that
-					 * has worked a hundred and twenty-eight times out of a
-					 * hundred and twenty-eight: the first submission, at
-					 * ring offset zero, with `insert 0x40`. Six
-					 * instructions is `0x30` bytes and the ring is zeroed,
-					 * so the two NOPs that follow pad it to exactly the
-					 * `0x40` this boot has always submitted first. Nothing
-					 * else about the first submission changes -- only what
-					 * the eight words at offset zero happen to be.
+					 * So copy the vendor's own queue head, which the live
+					 * capture in `notes/mali-working-group.txt` gives
+					 * verbatim and identically for every one of its eight
+					 * queues:
+					 *
+					 *   0x00  0x2200000000000001  REQ_RESOURCE [COMPUTE]
+					 *   0x08  0x1c00000100000000  opcode 28, bit 32 set
+					 *   0x10  0x023e000000000000  MOVE32 r0x3e, 0
+					 *   0x18  0x023f000000000000  MOVE32 r0x3f, 0
+					 *   0x20..0x38                nothing
+					 *   0x40  0x015a005ffff4d000  MOVE48 -- the real work
+					 *
+					 * `REQ_RESOURCE` is opcode 34 with one bit per
+					 * resource -- Compute 0, Fragment 1, Tiler 2, IDVS 3
+					 * -- and a stream that has not declared what it will
+					 * use has `CS_STATUS_REQ_RESOURCE` zero, which is
+					 * exactly what every dump of this driver's stream has
+					 * read. Opcode 28 is in none of Mesa's definitions,
+					 * but it is the second word of all eight working
+					 * queues with the same value, so it is copied rather
+					 * than understood. `r0x3e`/`r0x3f` are the last two
+					 * registers, zeroed before anything else runs.
+					 *
+					 * The real work then goes at `0x40`, where the
+					 * vendor's does, and the submission runs to `0x70`.
 					 */
 					const uint64_t kMove48 = 1ULL, kMove32 = 2ULL;
 					const uint64_t kSyncSet32 = 38ULL, kStoreMultiple = 21ULL;
@@ -7187,6 +7205,12 @@ stallion_mali_try_mcu (void)
 					if (scratch != nullptr &&
 					    stallion_mali_map (scratchAt, scratchPhysical,
 					                       kMaliPageBytes, sharedRW)) {
+						static const uint64_t kPreamble[4] = {
+							0x2200000000000001ULL,
+							0x1c00000100000000ULL,
+							0x023e000000000000ULL,
+							0x023f000000000000ULL,
+						};
 						uint64_t both[6];
 
 						both[0] = (kMove48 << 56) | (0x50ULL << 48) |
@@ -7202,18 +7226,23 @@ stallion_mali_try_mcu (void)
 
 						stallion_zero (scratch, kMaliPageBytes);
 
+						for (unsigned which = 0; which < 4; which++) {
+							stallion_put_entry ((uint64_t *)(ring + which * 8),
+							                    kPreamble[which]);
+						}
 						for (unsigned which = 0; which < 6; which++) {
-							stallion_put_entry ((uint64_t *)(ring +
-							                                 which * 8), both[which]);
+							stallion_put_entry ((uint64_t *)(ring + 0x40 +
+							                                 which * 8),
+							                    both[which]);
 						}
 						__asm__ volatile ("dsb sy" ::: "memory");
-						stallion_log_text ("gpu: the first submission carries "
-						                   "both stores, at ring offset 0");
+						stallion_log_text ("gpu: the ring head copies the vendor's, "
+						                   "with both stores at 0x40");
 					} else {
 						stallion_log_text ("gpu: no scratch page for the store test");
 					}
 
-					*(volatile uint32_t *)inserts = 0x40;
+					*(volatile uint32_t *)inserts = 0x70;
 					__asm__ volatile ("dsb sy" ::: "memory");
 
 					char before[220];
@@ -7316,7 +7345,7 @@ stallion_mali_try_mcu (void)
 					 */
 					unsigned idled = 0;
 
-					while (*(const volatile uint32_t *)extracts != 0x40 && ran < 50000) {
+					while (*(const volatile uint32_t *)extracts != 0x70 && ran < 50000) {
 						const uint32_t raised = answers[0x0c / 4];
 
 						if (raised != asks[0x0c / 4]) {
@@ -7905,7 +7934,7 @@ stallion_mali_try_mcu (void)
 					}
 
 					snprintf (group, sizeof (group),
-					          "gpu: eight nops: insert 0x40, extract %#x after %u us, "
+					          "gpu: the vendor-shaped head: insert 0x70, extract %#x after %u us, "
 					          "program counter %#x, fault %#x fatal %#x -- %s",
 					          *(const volatile uint32_t *)extracts, ran * 10,
 					          replied[0x40 / 4], replied[0x80 / 4], replied[0x84 / 4],
