@@ -7242,3 +7242,41 @@ kernel source tree**, because it answers what the values *are* rather than what
 the code *would* compute, and it has been sitting in `debugfs` for the whole
 project. Both of the last two corrections came from one capture.
 
+
+## Mining the capture: slot priority and ring size
+
+Doorbell 1, priority 8 and the restored tiler changed nothing -- group and queue
+still bind in twenty microseconds, `CS_ACTIVE` still 0. The corrections stay,
+because the capture says they are what a working queue has.
+
+Two more differences from the same capture, and one hypothesis checked and
+dropped.
+
+**Checked and dropped: the ring's address.** The working ring prints as
+`5ffffa1000`, nothing like this driver's `0x07000000`, which looked like a
+strong lead -- except `active_groups` prints the *client context's* view, and
+the MCU reaches the same pages through its own shared zone. That zone is
+`KBASE_REG_ZONE_MCU_SHARED_BASE (0x04000000ULL >> PAGE_SHIFT)` spanning
+`0x04000000` to `0x08000000`, and this driver's ring at `0x07000000` and cursors
+at `0x07100000` are **inside it**. So the address is right and the two numbers
+are different views of the same memory. No change.
+
+**`CSG_EP_REQ` has a priority field and it has always been zero.**
+`CSG_EP_REQ_PRIORITY_SHIFT 28`, mask `0xF`, in the **low** word -- the same word
+this driver writes with three endpoint counts and nothing else. The capture
+prints `CSG Prio 13`, and the reference computes a slot's priority as
+`MAX_CSG_SLOT_PRIORITY - used_slots`, so a first and only group gets a high
+number rather than nothing. Set to 13, from the capture, rather than a guess at
+the maximum.
+
+**The ring is sixty-four kilobytes, not sixteen.** `Size 10000` in the capture.
+A ring size is one of the few things a firmware might sanity-check a minimum on,
+and matching ground truth costs twelve pages of a reserved region that has
+hundreds. Sixteen pages mapped, `CS_SIZE` to match.
+
+Both of these are the same kind of finding as the doorbell: a field left at zero
+because nothing said otherwise, where a working system says otherwise plainly.
+The capture has now produced five corrections -- allocated endpoints are
+meaningless, the tiler wants seven, the doorbell is one, the queue priority is
+eight, the slot priority is thirteen -- and it cost one `adb` command.
+

@@ -6492,7 +6492,23 @@ stallion_mali_try_mcu (void)
 						many++;
 					}
 				}
-				asks[0x34 / 4] = (uint32_t)(many | (many << 8) | (many << 16));
+				/*
+				 * And a slot priority, which has always been zero.
+				 *
+				 * `CSG_EP_REQ_PRIORITY_SHIFT 28` with mask `0xF` sits in
+				 * the **low** word of `CSG_EP_REQ`, and this driver has
+				 * only ever written the three endpoint counts, leaving
+				 * the priority at zero. The capture of a live group on
+				 * this phone prints `CSG Prio 13`, and the reference
+				 * computes it as `MAX_CSG_SLOT_PRIORITY - used_slots`,
+				 * so a first and only group gets a high number rather
+				 * than nothing.
+				 *
+				 * Thirteen, from the capture, rather than a guess at the
+				 * maximum.
+				 */
+				asks[0x34 / 4] = (uint32_t)(many | (many << 8) | (many << 16) |
+				                            (13u << 28));
 				asks[0x38 / 4] = 0;                        // EP_REQ high
 
 				asks[0x40 / 4] = (uint32_t)suspendAt;      // SUSPEND_BUF
@@ -6626,7 +6642,14 @@ stallion_mali_try_mcu (void)
 				 * is built and only the contents remain.
 				 */
 				uint64_t ringPhysical = 0, insertPhysical = 0, extractPhysical = 0;
-				uint8_t *ring = stallion_pages_new (4, &ringPhysical);
+				/*
+				 * Sixteen pages, not four: the working queue's ring is
+				 * `Size 10000` -- sixty-four kilobytes -- and a ring is
+				 * one of the few things the firmware might sanity-check a
+				 * minimum on. Matching ground truth costs twelve pages of
+				 * a reserved region that has hundreds.
+				 */
+				uint8_t *ring = stallion_pages_new (16, &ringPhysical);
 				uint8_t *inserts = stallion_pages_new (1, &insertPhysical);
 				uint8_t *extracts = stallion_pages_new (1, &extractPhysical);
 				const uint64_t ringAt = 0x07000000ULL;
@@ -6674,7 +6697,7 @@ stallion_mali_try_mcu (void)
 
 				if (ring == nullptr || inserts == nullptr || extracts == nullptr) {
 					stallion_log_text ("gpu: no memory for the queue");
-				} else if (!stallion_mali_map (ringAt, ringPhysical, 4 * kMaliPageBytes,
+				} else if (!stallion_mali_map (ringAt, ringPhysical, 16 * kMaliPageBytes,
 				                               fetchable) ||
 				           !stallion_mali_map (insertAt, insertPhysical,
 				                               kMaliPageBytes, writable) ||
@@ -6726,7 +6749,7 @@ stallion_mali_try_mcu (void)
 					stream[0x04 / 4] = (1u << 8) | 8u;       // CS_CONFIG: doorbell 1, priority 8
 					stream[0x10 / 4] = (uint32_t)ringAt;     // CS_BASE
 					stream[0x14 / 4] = (uint32_t)(ringAt >> 32);
-					stream[0x18 / 4] = 4 * kMaliPageBytes;   // CS_SIZE
+					stream[0x18 / 4] = 16 * kMaliPageBytes;  // CS_SIZE, 64 KB as the capture shows
 					stream[0x20 / 4] = 0;                    // CS_TILER_HEAP_START
 					stream[0x24 / 4] = 0;
 					stream[0x28 / 4] = 0;                    // CS_TILER_HEAP_END
