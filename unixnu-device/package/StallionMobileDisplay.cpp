@@ -4145,9 +4145,68 @@ stallion_mapping_thread (void *where, wait_result_t why)
 					          child == nullptr ? "not an IOService" :
 					          child->isInactive () ? "inactive" : "active");
 					stallion_log_text (line);
+
+					/*
+					 * And the repair, which the names make
+					 * obvious.
+					 *
+					 * The children are
+					 * `IOTimeSyncClockManager` and
+					 * `IOTimeSyncDaemonService`, both
+					 * **active**. So the clock manager was
+					 * matched, instantiated and started -- it
+					 * is not missing, and its `start` did not
+					 * fail, because a service whose start
+					 * returns false is detached rather than
+					 * left attached and active.
+					 *
+					 * What it never did is publish itself.
+					 * `getMatchingServices` returns registered
+					 * services, and it returns none of these,
+					 * so `registerService` was never called on
+					 * it. `clocksyncd` waits on an IOKit
+					 * *matching notification*, which is only
+					 * delivered for a registered service -- so
+					 * an attached, started, unpublished clock
+					 * manager is invisible to exactly the one
+					 * client that is waiting for it.
+					 *
+					 * Calling `registerService` here is the
+					 * whole repair, and it is the same move
+					 * this driver already makes for its own
+					 * framebuffer shim.
+					 */
+					if (child != nullptr && what != nullptr &&
+					    strcmp (what->getClassName (),
+					            "IOTimeSyncClockManager") == 0) {
+						stallion_log_text ("clock: publishing the clock "
+						                   "manager, which was started "
+						                   "but never registered");
+						child->registerService ();
+					}
 				}
 				children->release ();
 			}
+
+			/*
+			 * Whether that took, read the same way the absence was.
+			 */
+			IOSleep (4000);
+			clocks = IOService::serviceMatching ("IOTimeSyncClockManager");
+			found = clocks != nullptr ?
+				IOService::getMatchingServices (clocks) : nullptr;
+			managers = 0;
+			if (found != nullptr) {
+				while (found->getNextObject () != nullptr) {
+					managers++;
+				}
+				found->release ();
+			}
+			OSSafeReleaseNULL (clocks);
+			snprintf (line, sizeof (line),
+			          "clock: the registry now holds %u IOTimeSyncClockManager",
+			          managers);
+			stallion_log_text (line);
 			root->release ();
 		}
 	}

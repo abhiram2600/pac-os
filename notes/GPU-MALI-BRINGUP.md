@@ -12278,3 +12278,42 @@ A service whose `start` returns false is detached, so "started and failed"
 would not leave a child behind. The children's own class names and
 active/inactive states separate all of this in one line each, and that is what
 the next boot prints.
+
+## The clock manager exists, started, and was never published
+
+    clock:   a child calls itself IOTimeSyncClockManager and is active
+    clock:   a child calls itself IOTimeSyncDaemonService and is active
+
+Both children, both **active**. So the clock manager is not missing, was
+matched and instantiated, and its `start` did **not** fail -- a service whose
+start returns false is detached rather than left attached and active.
+
+What it never did is publish itself. `getMatchingServices` returns *registered*
+services and returns none of these, so `registerService` was never called on
+it. And `clocksyncd` waits on an IOKit **matching notification**, which is only
+delivered for a registered service. An attached, started, unpublished clock
+manager is invisible to precisely the one client in the system that is waiting
+for it.
+
+So the repair is one call, and it is the same move this driver already makes
+for its own framebuffer shim: `registerService()` on that child. The driver now
+walks the root service's children, publishes the one that calls itself
+`IOTimeSyncClockManager`, waits four seconds, and reads the registry count
+again.
+
+If the count becomes 1, the chain unwinds from the far end:
+
+    IOTimeSyncClockManager published
+      -> clocksyncd's matcher fires, it stops waiting
+        -> com.apple.timesync.expositor answers
+          -> getSyncEntityManagerProxy returns
+            -> CAWindowServerDisplayExternalSyncManager _init returns
+              -> CAWindowServer _init returns
+                -> WSInitialize completes
+                  -> WindowServer finally looks at the display it has been
+                     told about since the pairing worked
+
+Worth noting what this says about the whole investigation: nothing was ever
+wrong with the display after the pairing landed. Nine boots of display
+measurement were measuring a system that was already correct, while the thing
+holding it up was a clock service two processes away.
