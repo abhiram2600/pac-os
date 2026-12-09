@@ -6849,3 +6849,58 @@ has no contents to be wrong about:
 Either way one of the two halves of the problem disappears, which is better
 value than another field comparison now that the field comparison is exhausted.
 
+
+## Activation is blocked, not the ring -- and the host never acknowledges the firmware
+
+The discriminator paid for itself:
+
+    gpu: with an empty ring, CS_ACTIVE 0 after 100000 us, endpoints now 0
+
+**`CS_ACTIVE` stays 0 with nothing in the ring at all.** So activation itself is
+blocked, the ring's contents are irrelevant, and **the NOP encoding question is
+closed** -- it was the one assumption in this path taken from a third-party note
+rather than the reference, and it turns out never to have mattered.
+
+Then, reading the register header's output block properly:
+
+    #define CSG_ACK                  0x0000
+    #define CSG_DB_ACK               0x0008
+    #define CSG_IRQ_REQ              0x000C   /* CS interrupt request flags */
+    #define CSG_STATUS_EP_CURRENT    0x0010
+    #define CSG_STATUS_EP_REQ        0x0014
+
+**`0x0c` is `CSG_IRQ_REQ`, and it has read `1` in every group dump this project
+has ever taken.** That word was read as an unidentified status field for weeks.
+It is the firmware raising a command-stream interrupt for stream 0, and the
+host's side of it is `CSG_IRQ_ACK` -- the group **input** word at the same
+`0x0c` -- which this driver has never written. So `irqreq != irqack`
+permanently, from the first group bind onwards.
+
+The reference does it first thing, before it even looks at `CS_ACK`:
+
+    irqreq = group_read(CSG_IRQ_REQ);
+    irqack = group_input_read(CSG_IRQ_ACK);
+    if ((req == ack) && (irqreq == irqack)) return 0;
+    group_write(CSG_IRQ_ACK, irqreq);
+
+with its own comment that acknowledging immediately is what keeps the host from
+missing a second interrupt for the same stream.
+
+**This is a missing piece of the protocol, not another field with a plausible
+value** -- and it is consistent with the only thing now measured directly: a
+firmware holding an unacknowledged interrupt and waiting on the host does not
+start a stream, whatever is or is not in the ring.
+
+So the submission loop now reads `CSG_IRQ_REQ` each pass and writes it into
+`CSG_IRQ_ACK` whenever the two differ, acknowledging inside the loop rather than
+once, for the reference's own reason: another interrupt can arrive while the
+first is being serviced. The count and the resulting `CS_ACTIVE` are logged.
+
+Also worth recording from the same read, since it corrects two guesses in this
+file: the group **control** entries in the global block are 256 bytes apart
+(`GROUP_CONTROL(n) = GROUP_CONTROL_0 + n*256`), while the input and output
+*pages* they point at are 0x80 and 0x40 apart -- which is why reading the
+descriptors rather than assuming a stride was right. And the stream control
+entries are `{STREAM_FEATURES, STREAM_INPUT_VA, STREAM_OUTPUT_VA}`, twelve
+bytes each, which matches the `0x0c` stride this driver uses.
+

@@ -6963,11 +6963,66 @@ stallion_mali_try_mcu (void)
 					          *(const volatile uint32_t *)extracts);
 					stallion_log_text (before);
 
+					/*
+					 * And the firmware's interrupts acknowledged, which
+					 * this driver has never done.
+					 *
+					 * `CSG_IRQ_REQ` is the group **output** word at
+					 * `0x0c`, and it has read `1` in every group dump
+					 * this project has taken -- the word that was read as
+					 * a status field and is in fact the firmware raising
+					 * a command-stream interrupt for stream 0. The host's
+					 * side of that is `CSG_IRQ_ACK`, the group **input**
+					 * word at the same `0x0c`, and the reference writes
+					 * it first thing, before it even looks at `CS_ACK`:
+					 *
+					 *   irqreq = group_read(CSG_IRQ_REQ);
+					 *   irqack = group_input_read(CSG_IRQ_ACK);
+					 *   if ((req == ack) && (irqreq == irqack)) return 0;
+					 *   group_write(CSG_IRQ_ACK, irqreq);
+					 *
+					 * with the comment that acknowledging immediately is
+					 * what stops the host missing a second interrupt for
+					 * the same stream. Here it has never been written at
+					 * all, so `irqreq != irqack` permanently, and the
+					 * firmware has been holding an unacknowledged
+					 * interrupt for the whole of every boot.
+					 *
+					 * That is a real missing piece of the protocol rather
+					 * than another field with a plausible value, and it
+					 * is consistent with the one thing now measured
+					 * directly: `CS_ACTIVE 0` even with an **empty**
+					 * ring, after a hundred milliseconds. A firmware
+					 * waiting on the host does not start a stream, and
+					 * the ring's contents never came into it.
+					 *
+					 * Acknowledged inside the loop rather than once,
+					 * because the reference's own reason for haste is
+					 * that another interrupt can arrive while the first
+					 * is being serviced.
+					 */
 					unsigned ran = 0;
+					unsigned acknowledged = 0;
+
 					while (*(const volatile uint32_t *)extracts != 0x40 && ran < 50000) {
+						const uint32_t raised = answers[0x0c / 4];
+
+						if (raised != asks[0x0c / 4]) {
+							asks[0x0c / 4] = raised;
+							__asm__ volatile ("dsb sy" ::: "memory");
+							acknowledged++;
+						}
 						IODelay (10);
 						ran++;
 					}
+
+					char served[200];
+					snprintf (served, sizeof (served),
+					          "gpu: the firmware raised %#x and was acknowledged %u times, "
+					          "CS_ACTIVE %#x",
+					          answers[0x0c / 4], acknowledged,
+					          *(const volatile uint32_t *)(extracts + 8));
+					stallion_log_text (served);
 
 					/*
 					 * And what the firmware thinks, which is the thing
