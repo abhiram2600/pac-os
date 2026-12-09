@@ -30,6 +30,8 @@
 #include <mach/thread_info.h>
 #include <mach/thread_act.h>
 #include <sys/proc.h>
+
+extern "C" void stallion_ask_mapping (const char *when);
 #include <stdint.h>
 #include <string.h>
 
@@ -317,6 +319,35 @@ feeder (void *, wait_result_t)
 		 * WindowServer is its own stderr, which means the seeding
 		 * machinery and the sealed system volume, not a kernel change.
 		 */
+
+		/*
+		 * The display mapping, asked late, because registration is not
+		 * delivery.
+		 *
+		 * The driver asked twice -- once before the shim registered and
+		 * once "after" -- and both times the manager's own field said
+		 * `the manager holds 0 shims; [0] 0 [1] 0 [2] 0`, so
+		 * `is_disp_matched_to_shim` returned at its first instruction
+		 * and every slot patched on the shim was irrelevant.
+		 *
+		 * The log shows why, to the line:
+		 *
+		 *   1012  panel: the framebuffer shim is registered
+		 *   1013  panel: the manager holds 0 shims
+		 *   1029  AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
+		 *
+		 * `registerService` does not deliver a matching notification --
+		 * it schedules one. The manager learned about the shim sixteen
+		 * log lines after we had already asked it whether it had any.
+		 * "After the shim" was still before the notification.
+		 *
+		 * So it is asked from here instead, seconds later, where nothing
+		 * is racing anything.
+		 */
+		if (fed == 4 || fed == 12) {
+			stallion_ask_mapping (fed == 4 ? "seconds later" :
+			                      "a minute later");
+		}
 
 		if (fed == 8 || fed == 40) {
 			char line[200];

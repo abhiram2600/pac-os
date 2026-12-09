@@ -114,7 +114,7 @@ uint32_t stallion_connection_name (void *self, char *buffer, uint32_t size);
 const char *stallion_manager_name (void *self);
 uint32_t stallion_one_pipe (void *self);
 uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
-void stallion_ask_mapping (const char *when);
+extern "C" void stallion_ask_mapping (const char *when);
 #include "StallionMetaClasses.h"
 
 extern "C" {
@@ -3456,7 +3456,7 @@ IOService *gDisplayManager;
  *
  * So it is asked twice now, and the label says which is which.
  */
-void
+extern "C" void
 stallion_ask_mapping (const char *when)
 {
 	IOService *const manager = gDisplayManager;

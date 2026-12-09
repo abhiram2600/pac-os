@@ -10826,3 +10826,41 @@ instance, than the one doing the matching.
 
 That is a one-line answer to a question three boots have been circling, and it
 costs nothing to ask.
+
+## The manager held no shims, because registration is not delivery
+
+Asking the manager directly ended three boots of guessing in one line, twice
+over:
+
+    panel: the manager holds 0 shims; [0] 0 [1] 0 [2] 0
+
+Both calls -- "before the shim" and "after the shim" -- saw an empty array and
+a zero count. So `is_disp_matched_to_shim` returned at its very first
+instruction (`ldr w8, [x0, #0x430] ; cbz w8, out`), `disp_matches_shim` was
+never called, and **every slot patched on the shim and on the connection was
+irrelevant**. The name machinery, the pairing gate at `+0x1028`, the
+`+0x888` buffer -- none of it was ever asked, by either object, in any boot.
+
+The log says why, to the line:
+
+    1012  panel: the framebuffer shim is registered, and deliberately not started
+    1013  panel: the manager holds 0 shims
+    1029  AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
+
+**`registerService` does not deliver a matching notification -- it schedules
+one.** The manager learned about the shim sixteen log lines after we had
+already asked it whether it had any. "After the shim" was correct about the
+registration and wrong about the delivery, which is a distinction this file had
+not drawn: the earlier ordering fix moved the call after `registerService` and
+stopped there, satisfied.
+
+So the mapping is now asked from the watchdog, at its four-second and
+twelve-second ticks, where nothing is racing anything.
+
+Three measurements in a row have now been wasted by the same shape of mistake
+-- the instrument in the right place and the wrong instant -- and the common
+thread is worth stating: **for anything IOKit schedules rather than performs,
+"after the call" is not "after the effect".** The only reliable check is to
+read the state you depend on, immediately before depending on it, which is
+exactly what the shim-count line now does and what should have been there from
+the first attempt.
