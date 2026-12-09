@@ -837,8 +837,30 @@ pairing actually stopped.** Slot 517 is inside the shim's 519-entry table;
 **in flight:** it returns 1, `0x1d2` from the call site's own `movk`.
 
 **Note on method: a log line that never appears is a measurement**, provided
-something guarantees it would have appeared if the code ran. That absence is
-the only reason this gate was findable -- `cbz w0, next_shim` leaves no trace.
+something guarantees it would have appeared if the code ran.
+
+**BUT THE GATE WAS NOT THE WHOLE STORY -- both objects were the wrong way
+round.** `disp_matches_shim`'s mangled name carries **no `this`**: it is a
+**static** member taking two arguments, and `is_disp_matched_to_shim` calls it
+as `mov x0, x20` (the connection), `mov x1, x23` (the shim). So inside it
+`x0` = connection and `x19 = x1` = **shim**, which inverts both halves:
+
+    +0x1c0  slot on the CONNECTION (not the manager) -- returns the string
+    +0x888  slot on the SHIM (not the connection) -- fills the 8-byte buffer
+
+So the manager's private 291-slot vtable and the connection's `+0x888` entry
+were both aimed at objects the pairing never asks -- two boots on the wrong
+objects, and the connection's name function never logged simply because it was
+not the object being asked.
+
+**RULE: a mangled name beginning with a class is not necessarily a member
+call.** `AppleDisplayManager::disp_matches_shim` reads like a method, and
+assuming `x0` is `this` is what inverted it. A member would have had `this`
+plus two args in three registers, not two.
+
+**In flight:** the connection answers `+0x1c0` with a name (slot 56, `0x7e4e`)
+and the shim answers `+0x888` by filling the buffer with the same name (slot
+273, `0x9857`).
 
 **THE METHOD THAT IS WORKING:** let Apple's own logging say what is missing,
 find the call site by its format string, take the slot and discriminator from
