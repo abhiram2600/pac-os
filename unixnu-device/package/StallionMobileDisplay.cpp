@@ -117,6 +117,7 @@ const char *stallion_manager_name (void *self);
 uint32_t stallion_one_pipe (void *self);
 uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 uint32_t stallion_shim_gate (void *self);
+void *stallion_connection_capabilities (void *self);
 extern "C" void stallion_ask_mapping (const char *when);
 static void stallion_mapping_thread (void *where, wait_result_t why);
 #include "StallionMetaClasses.h"
@@ -1157,6 +1158,21 @@ stallion_display_sample (void)
 								 * that used to be here was on the wrong
 								 * object entirely.
 								 */
+								/*
+								 * The capabilities at `+0x140`, slot 40,
+								 * discriminator `0x243a` from the call
+								 * site's own `movk`.
+								 */
+								wide[2 + 0x140 / 8] = (uint64_t)
+									ptrauth_sign_unauthenticated (
+										ptrauth_strip (
+											(const void *)
+											&stallion_connection_capabilities,
+											ptrauth_key_asia),
+										ptrauth_key_asia,
+										ptrauth_blend_discriminator (
+											&wide[2 + 0x140 / 8], 0x243a));
+
 								wide[2 + 0x1c0 / 8] = (uint64_t)
 									ptrauth_sign_unauthenticated (
 										ptrauth_strip (
@@ -3684,6 +3700,55 @@ stallion_ask_mapping (const char *when)
  * `stallion_one_pipe`, which must stay silent because it is asked
  * repeatedly.
  */
+/*
+ * The display's capabilities, which the connection is asked for and which we
+ * have been answering with null.
+ *
+ * Apple names this gap in its own dump of our connection --
+ *
+ *   Display Capabilities: Not available
+ *   --- no IOAVDisplayCapabilities available ---
+ *
+ * -- and `display_capabilities_get` is exactly the selector WindowServer now
+ * calls. The code is `cbz x20, no-capabilities`, and `x20` comes from the
+ * connection's virtual at `+0x140`:
+ *
+ *   ldr x9, [x16, #0x140] ; movk x17, #0x243a ; blraa
+ *
+ * which is slot 40 -- one of the pure slots our stub has been reporting as
+ * asked for since the pairing was first reached.
+ *
+ * There is no `IOAVDisplayCapabilities` symbol anywhere in the collection, and
+ * the dump reads it as raw words (`[x20]`, `[x20+4]`, `[x20+8]`), so it is a
+ * plain structure rather than an object with a vtable. A zeroed block is
+ * therefore a legitimate answer in shape if not in content: non-null is
+ * strictly better than null here, because null is a refusal and zeroed fields
+ * are merely a display that claims nothing -- and Apple prints all three
+ * words, so the next log says what the fields are and what they ought to be.
+ *
+ * Allocated once and kept, because the caller does not own it: it is read
+ * after the call returns and nothing here is told when it is finished with.
+ */
+static void *gCapabilities;
+
+void *
+stallion_connection_capabilities (void *self)
+{
+	static bool said = false;
+
+	(void)self;
+
+	if (gCapabilities == nullptr) {
+		gCapabilities = IOMallocZeroData (256);
+	}
+	if (!said && gCapabilities != nullptr) {
+		said = true;
+		stallion_log_text ("panel: the connection answered with a zeroed "
+		                   "capabilities block");
+	}
+	return gCapabilities;
+}
+
 uint32_t
 stallion_shim_gate (void *self)
 {

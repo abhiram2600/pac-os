@@ -11022,3 +11022,37 @@ exactly what WindowServer just called, so the thing it asked for is the thing
 our connection answers with null. The slot that returns it is the next one to
 answer -- found the same way as `getMonitorName` and the pipe counts, by
 walking back from the format string to the virtual call that fed it.
+
+## Answering the thing WindowServer actually asked for
+
+The capabilities object comes from the connection's virtual at `+0x140`:
+
+    ldr x9, [x16, #0x140] ; movk x17, #0x243a ; blraa
+    ...
+    cbz x20, no-capabilities        -> "--- no IOAVDisplayCapabilities available ---"
+
+That is slot 40, discriminator `0x243a`, and slot 40 is one of the pure slots
+our own stub has been reporting as asked for ever since the pairing was first
+reached -- so the instrumentation named this gap several boots before the
+disassembly explained it.
+
+It matters more than the earlier gaps because **this is the one WindowServer
+asked for**: `display_capabilities_get` is selector 14, the single question it
+puts to the display manager, and the answer it gets back is governed by whether
+this slot returns anything at all.
+
+There is no `IOAVDisplayCapabilities` symbol anywhere in the collection and the
+dump reads the object as raw words -- `[x20]`, `[x20+4]`, `[x20+8]` -- so it is
+a plain structure, not an object with a vtable. A zeroed block is therefore a
+legitimate answer in shape if not in content, and the distinction is worth
+being clear about: null is a *refusal*, zeroed fields are a display that
+*claims nothing*. Those are different inputs to Apple's code, and only the
+second one lets it proceed far enough to tell us what it wanted.
+
+It is allocated once and kept, because the caller does not own it -- the fields
+are read after the call returns and nothing tells us when it is done.
+
+Apple prints all three words, so the next log says both what the fields are and
+what a real display would have put there. That is the pattern this whole
+stretch has run on: answer the question badly, read what Apple prints about the
+bad answer, and let it specify the good one.
