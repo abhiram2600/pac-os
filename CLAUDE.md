@@ -1012,12 +1012,29 @@ than once and something else asks first. The label was wrong too: it said
 "WindowServer" because that was the assumption, not because anything checked --
 **a label that asserts the thing being measured is worse than no label.**
 
-**In flight:** log the first **six** calls, each with `proc_selfname` so the
-caller names itself. Either outcome is informative:
-- WindowServer also answered `0`/`1` -> it is being told there *is* a display
-  and doing nothing, so the problem is not in the display manager;
-- answered differently from the earlier caller -> the two callers are treated
-  differently, and that difference is the thing to chase.
+**The caller IS WindowServer** (`proc_selfname` confirms) -- my suspicion that
+the one-shot caught another process was wrong, though the fix was right since
+the label had asserted it rather than checked it.
+
+**But it is the wrong CALL.** That line sits beside
+`AppleDisplayManagerUserClient start`, so it comes from the client's start path
+(in WindowServer's thread, because `IOServiceOpen` runs there). WindowServer's
+actual selector 14 arrives ~70 lines later with
+`AED: display_capabilities_get starting`, and **our trampoline does not fire
+for it** (counter allows six, one used). The handler's error path does not
+print either, and `cmp w2, #4 ; b.ne` -> printf -> return is the only other way
+out -- so the size check passed, the tail call to the manager's `+0x8b8` was
+made, and it did not land in our trampoline.
+
+**One explanation left to test: `[client + 0xd8]` is not the instance whose
+vtable we patched** -- either a second `AppleDisplayManager` or not a manager
+at all. Everything done to the manager was done to one object; the object the
+user client uses has never been identified.
+
+**In flight:** print both pointers -- the instance we patch, at patch time, and
+the `manager` argument the trampoline receives. If they differ, the whole
+display-manager side of this work has been aimed at an object WindowServer
+never talks to.
 
 (Fifth build lost to definition order: `Capabilities`/`gRealCapabilities` used
 far above their definitions; both forward-declared now. The compile-record
