@@ -8790,3 +8790,55 @@ IOMobileFramebufferShim*)`. No kext in the collection *defines*
 `0xfffffff00cb5f9b0`, far above the collection's `0xfffffff009...` kexts. So the
 shim's code arrives from a kext loaded off the filesystem at run time, not from
 the prelinked collection, which is why prelinking more roots never produced one.
+
+## The DPTX nub worked, and the display manager's two fields are now known
+
+`AppleDCPDPTXRemotePortUFP is not currently registered` **does not appear in
+this boot at all** -- zero occurrences, where every previous boot had it. The
+nub answered it:
+
+    mobile display: a dispmgr nub stands below the platform
+    mobile display: a dptx remote port nub stands below the platform
+    AppleDisplayManagerUserClient init
+    AppleDisplayManagerUserClient start
+    AppleDisplayManager newUserClient init. IOMFB drivers 0 Display Wall supported 1
+    AppleDisplayManager newUserClient: shim is null
+
+So a service that *cannot exist on this hardware* has been satisfied by
+pointing its name at `AppleARMIODevice` in libkern's class dictionary and
+standing a nub of that class under it. The technique generalises: any class
+match Apple's code makes by name can be answered this way, as long as nothing
+then calls a method the stand-in does not have. `AppleDisplayManagerUserClient
+init` and `start` are new lines this boot, so it got further than before.
+
+Still `IOMFB drivers 0`, `shim is null`, `swaps begun 0`.
+
+Disassembling `AppleDisplayManager::newUserClient` names both fields exactly,
+which is worth having written down:
+
+    0xfffffff00911eda8  ldrb w8, [x19, #0xa2]    ; display-wall flag
+    0xfffffff00911edac  and  w8, w8, #1
+    0xfffffff00911edb0  ldr  w9, [x19, #0x430]   ; <-- IOMFB drivers count
+    0xfffffff00911edb4  stp  x9, x8, [sp]
+    0xfffffff00911edb8  adrp x0, ...              ; "IOMFB drivers %u ..."
+    0xfffffff00911edc0  bl   printf
+    0xfffffff00911edcc  ldr  x20, [x19, #0xb0]   ; <-- the shim pointer
+
+- **`AppleDisplayManager + 0x430`** is the `IOMFB drivers` count, a `u32`.
+- **`AppleDisplayManager + 0xb0`** is the shim pointer whose nullness prints
+  "shim is null".
+- `+0xa0`, `+0xa2`, `+0xa4`, `+0xa5` are flag bytes it sets on the way through.
+
+So the manager is not searching when it says zero: it is reading a count that
+something else is meant to have incremented, and a pointer something else is
+meant to have stored. Both are filled by the notification it registers on class
+`IOMobileFramebufferShim`.
+
+**Next, and it is this project's existing technique:** build an
+`IOMobileFramebufferShim` *without running its constructor* -- zeroed storage
+plus a re-signed copy of its vtable at `0xfffffff00cb5f9b0`, which is what this
+driver already does for classes whose real constructors are unsafe -- then
+`init`, attach below our framebuffer and `registerService()`. If the manager's
+notification fires, it increments `+0x430` and stores `+0xb0` itself, and we
+never have to write either. That is strictly better than poking the fields,
+because the manager's own bookkeeping stays consistent.
