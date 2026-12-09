@@ -113,6 +113,10 @@ IOService *build_using (const struct StallionClass &which, uint64_t constructor,
 extern OSObject *gConnection;
 uint32_t stallion_connection_mapping (void *self, OSArray *array);
 extern IOService *gDisplayManager;
+void *gShimObject;
+uint64_t *gShimTable;
+extern void *gShimObject;
+extern uint64_t *gShimTable;
 uint32_t stallion_connection_name (void *self, char *buffer, uint32_t size);
 const char *stallion_manager_name (void *self);
 uint32_t stallion_one_pipe (void *self);
@@ -1727,6 +1731,8 @@ stallion_display_sample (void)
 												slot, plain[i].diversity));
 								}
 								__asm__ volatile ("dsb sy" ::: "memory");
+								gShimObject = (void *)shim;
+								gShimTable = shim_table;
 								stallion_log_text ("panel: the shim now answers "
 								                   "its pairing gate at 0x1028, "
 								                   "its name at 0x888, its start "
@@ -3771,6 +3777,48 @@ stallion_mapping_thread (void *where, wait_result_t why)
 	 * returns, the gate was the whole of it, and `paired` finally has a
 	 * number that means something.
 	 */
+	/*
+	 * Who the manager is actually holding, and whose table it is.
+	 *
+	 * `shim_service_match` now runs to the end -- `Display Wall not
+	 * supported on this platform!` is its `is_dw_supported` branch, and
+	 * the lock at `+0x440` is released. Yet the ask still stops at
+	 * `match_display_to_shim` with our gate at `0x1028` unlogged, and
+	 * between the lock and that gate `is_disp_matched_to_shim` does
+	 * nothing but load the shim pointer. So either the object in the
+	 * manager's list is not the one we built, or its slot 517 is not the
+	 * function we wrote into our copy of the table.
+	 *
+	 * Three pointers settle which: ours, theirs, and what the word at
+	 * `vptr+0x1028` of *their* shim strips to. `stallion_shim_no` is in
+	 * the same table and demonstrably answered four times this boot, so
+	 * if slot 517 is Apple's while slot 501 is ours, the fault is in the
+	 * copy's length and not in the object at all.
+	 */
+	if (manager != nullptr) {
+		void *const theirs =
+			*(void **)((uint8_t *)manager + 0xb0);
+		char line[240];
+
+		if (theirs != nullptr) {
+			const uint64_t *const table = (const uint64_t *)
+				ptrauth_strip (*(void **)theirs, ptrauth_key_asda);
+			const void *const seen = table != nullptr
+				? ptrauth_strip ((const void *)table[0x1028 / 8],
+				                 ptrauth_key_asia)
+				: nullptr;
+
+			snprintf (line, sizeof (line),
+			          "panel: our shim is %p, the manager holds %p, its "
+			          "table is %p, slot 517 strips to %p and our gate is "
+			          "%p",
+			          gShimObject, theirs, table, seen,
+			          ptrauth_strip ((const void *)&stallion_shim_gate,
+			                         ptrauth_key_asia));
+			stallion_log_text (line);
+		}
+	}
+
 	stallion_ask_mapping ("eight seconds after the shim");
 
 	/*

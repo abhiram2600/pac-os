@@ -11516,3 +11516,33 @@ answering no also skips both `getPlatformExtDisplayLimits` branches, so
 nothing else in `shim_service_match` reads through the shim at all. If this is
 right, that function returns, the lock is released, and the mapping ask
 finally reaches `disp_matches_shim`.
+
+### The three stubs worked, and moved the wall one call further
+
+`shim_service_match` now runs to the end. The three plain `no`s were asked
+four times (`is_j575d`, `is_dw_supported`, `is_external` twice), Apple's own
+`AppleDisplayManager: Display Wall not supported on this platform!` printed
+from the `is_dw_supported` branch, and `service matched shim: 0,
+fFbTotalCount=1` is no longer the last `AppleDisplayManager:` line of the
+boot. The lock at `+0x440` is released.
+
+The eight-second ask still stops at `AED: match_display_to_shim starting`, and
+our pairing gate at `0x1028` still has not logged once in any boot.
+
+Between the lock and that gate, `is_disp_matched_to_shim` does nothing but
+load the shim pointer out of `manager+0xb0`. So one of two things is true, and
+only one of them is about the code:
+
+- the object the manager is holding is not the one we built, or
+- its slot 517 is not the function we wrote into our copy of the table.
+
+The second would be odd, because `stallion_shim_no` lives in the same table at
+slot 501 and demonstrably answered four times this boot. Which makes the
+object the suspect: the pointer the manager reports,
+`0xfffffffab6f10000`, is suspiciously round for a `kalloc` object, and nothing
+in the driver has ever logged the address of the shim it built.
+
+So this boot prints all three pointers side by side -- our shim, the
+manager's, the table it reaches through that pointer, what the word at
+`vptr+0x1028` strips to, and what our gate strips to. One line, and the
+ambiguity is gone either way.
