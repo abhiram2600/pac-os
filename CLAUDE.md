@@ -895,10 +895,31 @@ starting`, **and never returned**. Three reboots, no panic text: a watchdog
 reset. The feeder is a **timer callback** and this path takes the manager's
 recursive lock at `+0x440` and allocates.
 
-**In flight: a kernel thread** started when the shim registers -- sleeps 8 s,
-asks, sleeps 20 s, asks again, where blocking is ordinary. Also noted:
-`HDMI debounce: setting display to zero pipes` means something resets the pipe
-counts after we answer, so those slots may need to keep answering.
+**The kernel thread was the right context: one boot, no panics, no watchdog
+reset**, boot otherwise healthy. So the three reboots were the timer context,
+and that is fixed.
+
+**What it found is a BLOCK, not a fault.** With 1 shim the call stops dead
+after `AED: match_display_to_shim starting` and the thread never returns;
+with 0 shims the same call printed Apple's whole `IOAVDisplayConnection
+Details` dump and answered. A fault would have panicked.
+
+**Ruled out: the manager's lock.** `service matched shim: 0, fFbTotalCount=1`
+prints at the *end* of `shim_service_match`, one line before the ask, so
+`+0x440` was released first.
+
+**In flight:** between that lock and our name function there are exactly two
+calls of ours -- the shim's gate at `+0x1028` and the connection's name at
+`+0x1c0` -- so each logs **once** now, bracketing the hang to one of three
+intervals. (The pipe counts keep the silent `stallion_one_pipe`; they are asked
+repeatedly.)
+
+Also noted: `HDMI debounce: setting display to zero pipes` -- something resets
+the pipe counts after we answer, so those slots may need to keep answering.
+
+**Approach that keeps working: when Apple's code goes quiet, put our own line
+on each side of the silence.** It reports what executed rather than what
+should, and has been more productive than further disassembly.
 
 **TOOLING: how to see a real compile error in this file.**
 `build-stallion-hooks.py` keeps only the **last 35 lines** of compiler output,
