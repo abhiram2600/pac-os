@@ -604,14 +604,24 @@ not even the parent's "child died" line. A parent blocked in `waitpid` for the
 ~15 s the open takes is as killable as one blocked in the open, and launchd
 ends the whole process group.
 
-**In flight: the parent no longer waits.** It reports `0xd3` (a child is asking,
-not waiting for it), returns, finishes the Metal probe and exits cleanly --
-what launchd wants from `watchdogd`. The child is reparented and its own
-`say_on` calls reach the log independently. Evidence to look for: `0x90` for
-the open, `0xa0`/`0xb0+n` for selector 8, and the driver's ungated "the display
-manager was given one connection" from slot 272.
+**Not waiting was necessary and not sufficient.** Third attempt: the parent
+reported `0xd3`, survived, and finished the Metal probe -- and the child's open
+**completed** (`AppleDisplayManagerUserClient start` + `IOMFB drivers 1`, eight
+seconds after its `open:` line) -- and the child still never reported. It died
+between the open returning and its next line, because **when a launchd job's
+main process exits, launchd reaps the rest of its process group**, and an
+orphaned child is still in that group. The parent finishing promptly, which was
+the whole point, is what killed it.
 
-**RULE (two boots to learn): on this board a long call inside a launchd job
+**In flight: `setsid()` in the child**, giving it a session the job's teardown
+cannot reach. Fourth version of these few lines; the three failures were
+genuinely different (blocking in the parent, blocking on the child, torn down
+with the job), each identified from what the log *stopped* printing.
+
+**Already answered in passing, across three boots:** the display manager builds
+and starts a user client for `watchdogd` -- an arbitrary, unprivileged,
+non-compositor process -- and tells it `IOMFB drivers 1`. It is willing to deal
+with any caller and does see our shim. Only selector 8's return is unknown.**RULE (two boots to learn): on this board a long call inside a launchd job
 needs the job to RETURN, not merely to delegate.** Forking is half of it; the
 parent must stop caring about the child.
 
