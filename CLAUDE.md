@@ -315,10 +315,28 @@ IOMobileFramebufferShim*)` returned false.
       ldr x0, [x0, #0x5048] ; bl IORecursiveLockLock
 
 Skipping the real constructor means **every member is zero**, so each member
-the code touches must be installed by hand. Two known and now filled with real
-`IORecursiveLock`s: **`+0x5048`** (read by `hdcp_client_will_stop`) and
-**`+0x7ec0`** (where `IOMobileFramebufferAP`'s constructor stores one). Both
-are inside the object's 35784 bytes.
+the code touches must be installed by hand.
+
+**All the recursive locks are now known and filled**, found by decoding the
+whole executable segment for `ldr x0, [xN, #imm]` + `bl <IORecursiveLockLock>`
+rather than one panic at a time. There are exactly three in the kext:
+
+    0x80     6 fns, e.g. IOMFB::DCPPowerManager::set_device_power
+    0xa0    13 fns, e.g. IOMobileFramebufferAP::crc_notify
+    0x5048   2 fns, e.g. IOMobileFramebufferAP::hdcp_get_reply
+
+plus `0x7ec0` where the AP constructor stores one. All four are inside the
+35784 bytes and all four now hold real `IORecursiveLock`s. (`0x80` is
+`DCPPowerManager`'s, but multiple inheritance puts an embedded base at offset
+zero, and the alternative is the zero that faults for certain.) Each lock
+bought real progress: 30 s, then 105 s.
+
+**Tooling traps worth remembering:** capstone's `disasm` **stops at the first
+undecodable word**, so iterating it over a segment silently returns almost
+nothing (two of my scans reported "0 offsets" for that reason alone); decode
+`bl` (`0x94000000`) and `ldr` (`0xF9400000`, immediate at bits 10-21) by hand
+instead. And a scan range must lie inside **one** segment, or most of what it
+decodes is not the code it claims to be.
 
 The class's constructor's first act is `UnifiedPipeline2::UnifiedPipeline2`, so
 the shim derives from `UnifiedPipeline2` *and* the `IOMobileFramebufferAP`
