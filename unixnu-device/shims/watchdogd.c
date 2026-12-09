@@ -270,6 +270,26 @@ ask_in_a_child(void)
 	const pid_t child = fork();
 
 	if (child == 0) {
+		/*
+		 * Out of the job's process group first.
+		 *
+		 * Not waiting was necessary and still not sufficient. With the
+		 * parent free, the third attempt got further than either
+		 * before: the parent reported `0xd3` and went on to finish the
+		 * Metal probe, and the child's open **completed** --
+		 * `AppleDisplayManagerUserClient start` and
+		 * `newUserClient init. IOMFB drivers 1` are both in the log
+		 * eight seconds after the child's `open:` line. And the child
+		 * still never reported, so it died between the open returning
+		 * and the next line of its own code.
+		 *
+		 * The reason is the parent exiting. When a launchd job's main
+		 * process goes, launchd reaps what is left of its process
+		 * group, and a child that is merely orphaned is still in that
+		 * group. `setsid` puts this child in a session of its own,
+		 * where the job's teardown cannot reach it.
+		 */
+		(void)setsid();
 		ask_for_a_display_mapping();
 		_exit(0);
 	}

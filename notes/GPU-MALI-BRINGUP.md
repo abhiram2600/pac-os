@@ -10201,3 +10201,41 @@ and the driver's own "the display manager was given one connection" from slot
 Worth stating as a rule, because it took two boots: **on this board, a long
 call inside a launchd job needs the job to return, not merely to delegate.**
 Forking is only half of it; the parent has to stop caring about the child.
+
+## Not waiting was necessary and not sufficient; the child needs its own session
+
+The third attempt got further than either before, and the log is unusually
+legible about it:
+
+    open: watchdogd opens IOResources (type 98 / 112 / 129)   the counting probe
+    open: watchdogd opens AppleDisplayManager (type 0)        the child
+    AppleDisplayManagerUserClient start                       eight seconds later
+    AppleDisplayManager newUserClient init. IOMFB drivers 1 Display Wall supported 1
+    open: watchdogd opens IOResources (type 211)              0xd3, the parent, free
+    ... StallionAccelerator lines                             the Metal probe, finished
+
+So the parent survived, reported, and completed its other work -- the fix was
+right as far as it went. The child's **open completed too**: the manager built
+the client, started it, and reported one IOMFB driver. And the child still
+never reported, so it died between the open returning and the very next line of
+its own code.
+
+The reason is the parent exiting. When a launchd job's main process goes,
+launchd reaps what remains of its process group, and a child that is merely
+orphaned is still in that group -- so the parent finishing *promptly*, which
+was the whole point of not waiting, is exactly what kills the child eight
+seconds into its work.
+
+`setsid()` in the child puts it in a session of its own, where the job's
+teardown cannot reach it. That is the fourth version of the same few lines, and
+the three failures were genuinely different failures rather than repetitions:
+blocking in the parent, blocking on the child, and being torn down with the
+job. Each one was identified from what the log *stopped* printing, which is
+the only evidence this channel gives.
+
+**And the thing being measured has already partly answered.** Across three
+boots now, the display manager has built and started a user client for
+`watchdogd` -- an arbitrary, unprivileged, non-compositor process -- and told
+it `IOMFB drivers 1`. Whatever stops a display appearing, the manager is
+willing to deal with any caller and does see our shim. What remains unknown is
+only what selector 8 returns, and that is one `setsid` away.
