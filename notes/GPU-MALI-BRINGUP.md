@@ -9388,3 +9388,35 @@ refused it -- `corrupt patch at line 70` -- because the hunk header's line
 counts did not match the body. Hand-counting `@@ -a,b +c,d @@` is not worth
 doing; editing a copy of the real source and taking `diff -u` of it produces
 the same patch with correct headers and cost one build to learn.
+
+## WindowServer opens exactly two user clients, and neither is a framebuffer
+
+Patch 0036 answered its question on the first boot, cleanly and completely --
+no panics, full boot:
+
+    open: WindowServer opens IOHIDSystem (type 0)
+    open: WindowServer opens AppleDisplayManager (type 0)
+
+That is the **whole** list for the entire boot. Every route to a user client
+passes through `is_io_service_open_extended`, so this is not a sample: on this
+board WindowServer opens input and the display manager, and **never opens a
+framebuffer of any kind**. The earlier worry that the match tracer's blind spot
+was hiding a third lookup is settled -- there is no third lookup.
+
+So WindowServer is waiting on the display manager, and the shape of the problem
+is now exactly one link long: the manager has been told about a shim
+(`IOMFB drivers 1`) and has a connection source at `+0x4d8`, and WindowServer
+has a connection to it -- yet the manager is never asked for a display mapping.
+Our slot 272 logs zero times in a full boot.
+
+What WindowServer *does* ask it for is invisible from this side, because every
+handler in `AppleDisplayManagerUserClient` is Apple's.
+`is_io_connect_method` is the narrowest place that sees all of them, with the
+selector and the argument shape, before any handler runs -- so patch
+`0037-say-which-selector-a-process-calls` prints exactly that, on the same
+`watchmatch=<name>` gate, capped at 300 lines.
+
+Three tracers now share that one boot argument and sit at three different
+depths: which dictionaries a process matches on (0034), which services it opens
+(0036), and which selectors it calls (0037). Between them there is nowhere for
+a userspace-to-kernel display request to hide.

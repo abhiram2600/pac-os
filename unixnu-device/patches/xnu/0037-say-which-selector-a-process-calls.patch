@@ -1,0 +1,60 @@
+Say which selector a process calls on a user client.
+
+WindowServer opens exactly two user clients on this board -- IOHIDSystem and
+AppleDisplayManager, confirmed by patch 0036 -- and never opens a framebuffer.
+So it is waiting on the display manager. But the manager is never asked for a
+display mapping either: the driver's own slot 272, which fills the connection
+array, logs zero times in a full boot.
+
+What WindowServer *does* ask the manager for is invisible from the driver side,
+because every handler is Apple's. `is_io_connect_method` is the narrowest place
+that sees all of them, with the selector and the argument shape, before any
+handler runs.
+
+Gated on the same `watchmatch=<name>` argument as the other two tracers, capped
+at 300 lines. `char wanted[32]` rather than MAXCOMLEN, which is not declared in
+this file.
+
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -5149,7 +5149,39 @@
+ )
+ {
+ 	CHECK( IOUserClient, connection, client );
++
++	/*
++	 * Which selector, on which user client, by whom.
++	 *
++	 * WindowServer opens exactly two user clients on this board --
++	 * IOHIDSystem and AppleDisplayManager -- and then the display manager
++	 * is never asked for a display mapping, which is the one thing that
++	 * would make it report a display. What it *is* asked for is invisible
++	 * from the driver side, because the handlers are Apple's. This is the
++	 * narrowest place that sees every one of them.
++	 *
++	 * Gated on `watchmatch=<name>` like the other two tracers, with its own
++	 * cap.
++	 */
++	{
++		static unsigned called = 0;
++		char wanted[32] = {};
++		char who[32] = {};
+ 
++		if (called < 300 &&
++		    PE_parse_boot_argn("watchmatch", wanted, sizeof(wanted))) {
++			proc_selfname(who, sizeof(who));
++			if (strncmp(wanted, "all", sizeof(wanted)) == 0 ||
++			    strncmp(wanted, who, sizeof(wanted)) == 0) {
++				called++;
++				printf("call: %s selector %u on %s (%u scalars, %u bytes in)\n",
++				    who, selector,
++				    client->getMetaClass()->getClassName(),
++				    scalar_inputCnt, inband_inputCnt);
++			}
++		}
++	}
++
+ 	IOExternalMethodArguments args;
+ 	IOReturn ret;
+ 	IOMemoryDescriptor * inputMD  = NULL;
