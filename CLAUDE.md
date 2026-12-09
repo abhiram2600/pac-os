@@ -112,66 +112,48 @@ request answered in 10-20 us (ping, core allocation, config update, timers);
 a command stream group bound with 7 cores; a queue bound with a ring buffer and
 both cursors; doorbell chain works at every level; no fault anywhere.
 
-**Open: the firmware will not activate a command stream.** `CS_ACTIVE 0`,
-`extract 0`, program counter 0, no fault -- **and `CS_ACTIVE` stays 0 with an
-empty ring**, which closed the NOP-encoding question (it never mattered).
+**THE GPU EXECUTES A COMMAND STREAM.** `CS_ACTIVE 1`, `extract` caught up to
+`insert 0x40`, zero faults, zero panics, full-length boot:
 
-**The host side of the interface is now complete and verified.** The method that
-worked, after many boots of single-field guessing found nothing: **enumerate
-every register the reference writes in a block, diff against ours, examine the
-remainder.** Three passes (group, global, stream) plus the global-request list
-found five real defects:
+    gpu: eight nops: insert 0x40, extract 0x40 after 0 us -- THE GPU RAN THEM
 
-1. `CS_REQ`'s state field was **toggled**; it is a value (`START 0x1`) written
-   through `CS_REQ_STATE_MASK 0x7`. A running stream was being told to stop.
-2. `CSG_REQ`'s state had the **identical** bug (`TERMINATE 0x0`).
-3. `CSG_ACK_IRQ_MASK` was never written (reference: all ones). An earlier note
-   claiming it "broke the bind" was from a boot confounded by 1 and 4 -- it does
-   not.
-4. `CSG_IRQ_ACK` was never written. `CSG_IRQ_REQ` (group **output** `0x0c`) has
-   read 1 in every dump ever taken here, misread as a status field for weeks.
-5. `GLB_ACK_IRQ_MASK` was never written -- every global acknowledge interrupt
-   masked for the project's whole history.
+**The cause of two weeks of silence was the page-table cache attribute on three
+pages.** The ring and both cursor pages were mapped `kAttrCached` (index 0, leaf
+`0x443`/`0x4c3`) while the firmware's shared mailbox uses `kAttrNonCacheable`
+(index 5, leaf `0x457`). The firmware read `insert` from a stale cache line and
+correctly concluded the ring was empty. **Any page the host and firmware both
+touch must use index 5** -- this file's own loader comment says exactly why.
 
-Plus the **host power duties** the firmware never performs on this part:
-`SHADER_PWRON 0x180` / `TILER_PWRON 0x190` at bring-up (all seven cores ready in
-180 us, first ever) and re-powering L2 before submitting. *A real
-`GLB_PWROFF_TIMER` duration hands core power to the firmware, which then does
-not exercise it -- so the host must.*
+That also voids the empty-ring test's conclusion: with a stale `insert`, an
+empty ring and a full one are the same ring, so it could only ever report
+"activation blocked".
 
-And the **`GLB_ACK_IDLE_EVENT`** (bit 26) duty: the host **mirrors the ack into
-`GLB_REQ`** (not a toggle). Enabling `GLB_REQ_IDLE_ENABLE` without this left the
-firmware worse served than leaving it off -- **enabling a notification obliges
-the host to answer it.**
+Everything else fixed on the way is real and kept, but none of it was
+sufficient: both `CSG_REQ` and `CS_REQ` state fields were being **toggled** when
+they are values (`START 0x1` -- a running group was being told to TERMINATE);
+`CSG_ACK_IRQ_MASK`, `CSG_IRQ_ACK`, `GLB_ACK_IRQ_MASK` and
+`CSG_ITER_TRACE_CONFIG` were never written; `GLB_ACK_IDLE_EVENT` (bit 26) must
+be **mirrored** into `GLB_REQ`, not toggled; the host must power the shader
+cores (`SHADER_PWRON 0x180`) and re-power L2, because the firmware does not on
+this part; and from a live capture of the vendor driver, `CS_CONFIG` is
+`(doorbell 1 << 8) | priority 8` (zero is the kernel's reserved doorbell), the
+tiler wants **7** endpoints, the slot priority is **13**, and the ring is 64 KB.
 
-Verified correct, do not re-examine: firmware healthy (`GLB_ACK` bit 27 clear,
-`GLB_FATAL_STATUS` 0); `MCU_STATUS 0x1` = `ENABLED` (`HALT` is `0x2`, `FATAL`
-`0x3`); doorbell 0 is right for kernel submission; `CS_SIZE` is bytes;
-`CS_INSERT` is a 64-bit ring offset at input `0x0`; ring/insert/extract all
-resolve to level 3 leaves with the ring executable (`ENTRY_NX_BIT` is bit 54)
-and cursors not; host pages uncached; `mmu irq 0xff0000` is **not** bus errors
-(CSF decodes only the low 16 bits as page faults and has no bus-error path).
+**Method that worked, in order of value:** (1) `debugfs/mali0/active_groups` on
+Android dumps a live working group -- poll while an app composites, since the
+scheduler suspends in milliseconds; saved as `notes/mali-working-group.txt`.
+(2) Enumerate every register the reference writes **within the function that
+matters**, diff against ours, and check each leftover against the source rather
+than by its name. (3) When an external comparison is exhausted, **diff the
+system against itself** -- the region that works against the one that does not.
+That last one is what found it.
 
-**The tiler heap is NOT a gap -- retracted.** `CS_TILER_HEAP_START`/`END` appear
-in an enumeration of all `.c` files, but the only writes are in
-`kbase_csf_program_cs_oom_prepared_chunk` -- the tiler **out-of-memory** path.
-`program_cs` never writes them, so leaving them zero is exactly what the
-reference does. (Lesson: enumerate within the function that matters, not across
-the tree.)
+Dead ends, do not revisit: `fwlog` -- the vendor driver gets 0 bytes from
+`fw_traces` with the mask at `ffffffff`, so **this firmware build does not
+trace**; `mmu irq 0xff0000` is not bus errors (CSF has no bus-error path); the
+declined firmware region is the protected-mode entry and skipping it is faithful;
+the tiler heap registers are written only in kbase's out-of-memory path.
 
-**So no identified gap remains on the host side of the interface.** Every
-register the reference writes at programming time is written, every value's
-semantics checked against the header, every event answered. The firmware is
-healthy and declines to activate.
-
-**Next source to use: `notes/mali-register-history.txt`** -- a capture of
-Android's own kbase driving this exact GPU. It is MMIO only (it cannot see the
-shared interface), but it gives the *order* of real operations and would show
-any MMIO step this driver omits. That is ground truth rather than another read
-of the source, and it has not been compared against yet.
-
-`fwlog` is wired correctly now (16 KB at `0x5000000`, cursors at `0x5100000`)
-and has still never produced a byte.
 
 **Display: `AppleDisplayManager` exists and WindowServer finds it.** The one
 service the compositor asks for by name:
