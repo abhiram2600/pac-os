@@ -14656,3 +14656,32 @@ boots finally gets exercised.
 
 That is the next piece of work: read the real plist, copy it with that one key
 changed, and add the mount.
+
+## WINDOWSERVER IS ALREADY ROOT; THE PLIST IS NOT THE LEVER
+
+Before spending a boot on the plan in the section above, I read the real
+plist out of the mounted system volume:
+
+    /Volumes/Macintosh HD 1/System/Library/LaunchDaemons/com.apple.WindowServer.plist
+
+It has `Label`, `MachServices` (ten of them), `POSIXSpawnType Interactive`,
+`ProgramArguments`, `PublishesEvents`, `EnablePressuredExit 0`,
+`EnableTransactions 0`, `_Conclave` and `com.apple.private.gain-map-access`.
+
+**There is no `UserName` key, and the cryptex ships no override.** launchd
+starts WindowServer as root. The uid 88 in `requestedUID=88` is SkyLight
+dropping its own privileges after it has taken the hardware, which no file we
+can union-mount will change.
+
+So that plan is dead, and it cost nothing but the read. Worth saying plainly
+because the previous section argued for it at length on the assumption the key
+was there -- the plan was built on a guess about a file I had not opened, and
+the file was two commands away the whole time. Read the artifact before
+planning around its contents.
+
+What survives from it: the bind mechanism itself is a table in
+`native_owner_macos_addon_sbin`, `binds[][2]`, which skips any directory the
+addon does not ship (`ENOENT` -> `continue`). Adding a union over a system
+directory is one row in that table plus files in the addon. That stays
+available for when there is something worth putting there.
+
