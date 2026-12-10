@@ -1244,6 +1244,54 @@ ask_the_log_about_windowserver(void)
 	(void)system("/bin/ls -ld /private/var/folders /var/empty /var/root "
 	             "2>&1 | /usr/bin/head -6");
 
+	/*
+	 * The user record, which is what that path is really telling us.
+	 *
+	 * uid 88 *does* get a temporary directory:
+	 *
+	 *   region: uid 88 temp dir is
+	 *       /var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/T/
+	 *   drwxr-xr-x 3 root wheel 96 /private/var/folders
+	 *
+	 * But `zz/zyxvpxvq6csfxvn_n00000b000002r` is not a per-user hash --
+	 * it is macOS's well-known **placeholder** for "there is no valid user
+	 * record", and `/private/var/folders` holding a single entry says no
+	 * real per-user folder was ever made. So the directory exists and is
+	 * the wrong one, which is why asking whether it exists answered
+	 * "yes" and told me nothing.
+	 *
+	 * Which puts the directory service in the chain, and there has been a
+	 * line about it in these logs all along, read as noise:
+	 *
+	 *   process opendirectoryd[73] crossed thread count high watermark
+	 *       (32), EXC_RESOURCE suppressed
+	 *
+	 * and from WindowServer itself, in its first few lines of every boot:
+	 *
+	 *   (libsystem_info.dylib) Retrieve User by ID
+	 *   (libsystem_info.dylib) Membership API: translate identifier
+	 *
+	 * If `opendirectoryd` cannot translate uid 88 to a user record, the
+	 * per-user folder falls back to the placeholder, and a session
+	 * universe keyed on it cannot be built -- which is a zero entry ref.
+	 *
+	 * So: what the system thinks uid 88 is, whether its record can be
+	 * read, and what `opendirectoryd` has been saying.
+	 */
+	(void)write(2, "ws-log: what the system thinks uid 88 is\n", 41);
+	(void)system("/usr/bin/id 88 2>&1 | /usr/bin/head -3 ; "
+	             "echo '--- the record' ; "
+	             "/usr/bin/dscl . -read /Users/_windowserver "
+	             "RecordName UniqueID NFSHomeDirectory 2>&1 | "
+	             "/usr/bin/head -8 ; "
+	             "echo '--- how many users are known' ; "
+	             "/usr/bin/dscl . -list /Users 2>&1 | /usr/bin/wc -l");
+
+	(void)write(2, "ws-log: what opendirectoryd has been saying\n", 44);
+	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
+	             "--predicate 'process == \"opendirectoryd\"' 2>&1 | "
+	             "/usr/bin/head -14");
+
 	(void)write(2, "ws-log: how coreservicesd is registered\n", 40);
 	(void)system("/bin/launchctl print system/com.apple.coreservicesd 2>&1 | "
 	             "/usr/bin/head -22");

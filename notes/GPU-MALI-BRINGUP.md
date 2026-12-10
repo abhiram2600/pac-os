@@ -14098,3 +14098,54 @@ So the next boot asks, as uid 88, for `_CS_DARWIN_USER_TEMP_DIR` and
 `/private/var/folders`, `/var/empty` and `/var/root`. If uid 88 has no usable
 temp directory, that is the hole the session universe falls through, and it is
 a directory this project can create.
+
+## uid 88 HAS A TEMP DIRECTORY, AND IT IS THE WRONG ONE
+
+    region: uid 88 temp dir is /var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/T/
+    region: uid 88 cache dir is /var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/
+    drwxr-xr-x@ 3 root wheel 96 /private/var/folders
+    drwxr-xr-x@ 2 root sys   64 /var/empty
+    drwxr-x---@ 4 root wheel 128 /var/root
+
+So the hypothesis was half right in a way that would have been easy to
+misread. uid 88 **does** get a per-user temporary directory, so "it has none"
+is wrong. But `zz/zyxvpxvq6csfxvn_n00000b000002r` is not a per-user hash at
+all -- it is macOS's well-known **placeholder for "there is no valid user
+record"** -- and `/private/var/folders` holding a single entry says no real
+per-user folder was ever created for anyone.
+
+Which is why asking "does it exist" answered yes and told me nothing. The
+useful question was "is it the *right* one", and it is not.
+
+### Which puts the directory service in the chain
+
+Two lines that have been in these logs for many boots, both skipped:
+
+    process opendirectoryd[73] crossed thread count high watermark (32),
+        EXC_RESOURCE suppressed
+
+and from WindowServer's own first few lines, every boot:
+
+    (libsystem_info.dylib) Retrieve User by ID
+    (libsystem_info.dylib) Membership API: translate identifier
+
+If `opendirectoryd` cannot translate uid 88 into a user record, the per-user
+folder falls back to the placeholder, and a session universe keyed on it
+cannot be built -- which is precisely a zero entry ref.
+
+The chain as it now stands, from the panel backwards:
+
+    no user record for uid 88
+      -> per-user folder is the zz placeholder
+        -> coreservicesd cannot build WindowServer's session universe
+          -> _SCUniverseGetEntryAddress returns a zero entry ref
+            -> the checkin RPC never replies
+              -> CarbonCore's mount lookup never returns
+                -> IOSurface's one-time connect never finishes
+                  -> AppleDisplay's constructor never returns
+                    -> WindowServer is watchdog-killed
+                      -> nothing is ever presented to the panel
+
+Every link in that is now evidenced except the first, which is what the next
+boot asks: `id 88`, `dscl . -read /Users/_windowserver`, how many users the
+directory knows at all, and what `opendirectoryd` has been saying.
