@@ -213,7 +213,41 @@ pac_feature_profile (id self, SEL selector)
 	(void)self;
 	(void)selector;
 	say(@"principal asked for its feature profile");
-	return 0;
+	/*
+	 * **8, not 0.** Zero is not a value this enum has.
+	 *
+	 * Every AGX Metal plugin on the system volume implements this, and all
+	 * sixteen of them are a two-instruction function -- `movz w0, #N; ret`
+	 * -- read straight out of the shared cache:
+	 *
+	 *   AGXG13GFamilyDevice  8     AGXG16GFamilyDevice 11
+	 *   AGXG13XFamilyDevice  8     AGXG16XFamilyDevice 11
+	 *   AGXG14GFamilyDevice  9     AGXG17FamilyDevice  11
+	 *   AGXG14XFamilyDevice  9     AGXG17GFamilyDevice 12
+	 *   AGXG15GFamilyDevice 10     AGXG17XFamilyDevice 12
+	 *   AGXG15XFamilyDevice 10     AGXG18GFamilyDevice 13
+	 *                              AGXG19FamilyDevice  13
+	 *
+	 * The range is 8 to 13 and nothing answers 0. The previous comment here
+	 * said zero was "the honest answer for a plugin that advertises
+	 * nothing" -- but this is not a count or a bitfield where zero means
+	 * none, it is an enum of GPU generations, and zero is simply outside
+	 * it. An out-of-range enum is not modesty, it is an invalid answer.
+	 *
+	 * This matters because of what the boot showed: our device is created,
+	 * conforms to `MTLDevice` and `MTLDeviceSPI`, is asked for its feature
+	 * profile three times -- and then Metal **never speaks to it again**.
+	 * No further selector, not even through the `forwardInvocation:`
+	 * fallback, which would have logged one. Meanwhile
+	 * `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` is called
+	 * in a loop on some *other* device object. Feature profile is the last
+	 * thing Metal learns before giving up on ours.
+	 *
+	 * 8 rather than 13: it is the oldest generation in the table and so
+	 * demands the least of the hardware. Claiming to be an G19 would invite
+	 * every feature Apple has added since.
+	 */
+	return 8;
 }
 
 /*

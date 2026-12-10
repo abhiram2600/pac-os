@@ -16268,3 +16268,68 @@ architecture), `codesign --force --deep`, cdhash
 (72 -> 73 modules). Verified: `gpu_addon_sha256` `20fe3778…` equals the addon
 file, `data_ramdisk_sha256` moved `988d627a…` -> `3d68378a…`, payload
 `c65d6ebe…` read back off `macosroot` and compared.
+
+## `featureProfile` RETURNED 0, AND 0 IS NOT A VALUE THIS ENUM HAS
+
+The command-queue override **never fired** -- no `principal asked for a command
+queue` line in the whole boot. And the plugin's twelve lines say why:
+
+    plugin: bundle loaded
+    plugin: IOGPU loaded by hand
+    plugin: IOGPUMetalDevice is here
+    plugin: principal class registered
+    plugin: initWithAcceleratorPort:options: entered
+    plugin: principal asked to conform to MTLDeviceSPI
+    plugin: super gave a device
+    plugin: principal asked to conform to MTLDevice
+    plugin: principal asked to conform to MTLDeviceSPI
+    plugin: principal asked for its feature profile
+    plugin: principal asked for its feature profile
+    plugin: principal asked for its feature profile
+
+Our device is created, conforms to `MTLDevice` and `MTLDeviceSPI`, is asked for
+its feature profile three times -- **and then Metal never speaks to it again.**
+Not one further selector, and not through `forwardInvocation:` either, which
+would have logged it. Meanwhile
+`-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` runs in a loop on
+some *other* device object.
+
+So `featureProfile` is the last thing Metal learns before abandoning ours.
+
+### What a real device answers
+
+Every AGX plugin implements it, and all sixteen are two instructions
+(`movz w0, #N; ret`), read straight out of the shared cache:
+
+    AGXG13GFamilyDevice   8      AGXG16GFamilyDevice  11
+    AGXG13XFamilyDevice   8      AGXG16XFamilyDevice  11
+    AGXG14GFamilyDevice   9      AGXG17FamilyDevice   11
+    AGXG14XFamilyDevice   9      AGXG17GFamilyDevice  12
+    AGXG15GFamilyDevice  10      AGXG17XFamilyDevice  12
+    AGXG15XFamilyDevice  10      AGXG18GFamilyDevice  13
+                                 AGXG19FamilyDevice   13
+
+**The range is 8 to 13. Nothing answers 0.**
+
+The comment this file carried said zero was "the honest answer for a plugin
+that advertises nothing, and it is a number rather than an exception, which is
+the whole difference." That reasoning was wrong in a specific way worth
+naming: **this is not a count or a bitfield where zero means none -- it is an
+enum of GPU generations, and zero is outside it.** An out-of-range enum value
+is not modesty; it is an invalid answer, and Metal treats it as one.
+
+And it is *measured*, not guessed: sixteen real implementations, all agreeing
+on the shape, none of them zero.
+
+**8 rather than 13**, deliberately: it is the oldest generation in the table
+and therefore demands the least of the hardware. Claiming to be a G19 would
+invite every feature Apple has added since.
+
+The command-queue logging override stays in, unchanged -- if Metal now talks to
+our device, it will fire, and the next answer comes for free.
+
+Bundle rebuilt (arm64e, signed deep, cdhash
+`30c6596f9abfd91f16ab629c00d4dc3e2bcf9d54`), addon `20fe3778…` ->
+`8d7f7f91…`, trust cache 73 -> 74 modules, seed `3d68378a…` -> `dc96db55…`
+(**both** copies of the bundle again), payload `c45ed640…` read back off
+`macosroot` and compared.
