@@ -14007,3 +14007,40 @@ next.
 had gained a `(%s)`. `gpu_addon_sha256` stayed at `bf2f7622` while the payload
 digest moved anyway -- the addon check catching a no-op edit for the third
 time.)
+
+## NOT THE UID EITHER
+
+    volume: / as uid 88 -> identified
+
+A child that becomes `_windowserver` by name makes the identical lookup and it
+answers immediately. So the list of things this is **not** is now long and
+each entry was tested rather than argued:
+
+- not the clock -- `fsdelay=45` put WindowServer after a successful lookup and
+  changed nothing;
+- not the volume -- `/` identifies, and so do all seven others;
+- not the mount shapes -- our three `bindfs` unions identify like the rest;
+- not `coreservicesd` -- idle run loop, nothing wedged;
+- not the uid -- uid 88 identifies.
+
+What is left is the **request**: something about WindowServer's checkin
+specifically, in a process that is sandboxed and in a login session, where
+`watchdogd` is neither.
+
+### The evidence not yet used properly
+
+    _SCUniverseGetEntryAddress: FSNode(118): asked for zero entry ref
+
+The `sort -u` that found this line also destroyed its ordering and its
+timestamps -- **the fourth time a filter has thrown away the part that
+mattered.** Whether that burst coincides with WindowServer's checkin or
+happens long before it is the difference between "this is the failing request"
+and "this is unrelated noise", and only the times can say.
+
+So the next boot takes both logs in order with timestamps intact, narrow
+enough to read, and adds `launchctl print system/com.apple.coreservicesd`.
+That last one matters because if the service is registered per-session, a
+client in a session it does not serve would send into a port nobody receives
+on -- which is precisely a `mach_msg` that never returns, and would explain
+why an unconfined root daemon in no session gets an answer and a sandboxed
+session process does not.

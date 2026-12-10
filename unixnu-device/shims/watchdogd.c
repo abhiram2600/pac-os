@@ -1122,11 +1122,45 @@ ask_the_log_about_windowserver(void)
 	 * hundred copies of one; and what the volumes actually are, so a
 	 * device id can be matched to a mount.
 	 */
-	(void)write(2, "ws-log: what coreservicesd says, deduplicated\n", 46);
+	/*
+	 * In order, with timestamps, and alongside WindowServer's.
+	 *
+	 * The uid is not it either: `volume: / as uid 88 -> identified`. A
+	 * child that becomes `_windowserver` by name makes the identical
+	 * lookup and it answers. So neither the clock, nor the volume, nor the
+	 * mount shapes, nor the uid.
+	 *
+	 * What is left is the *request*, and the one piece of evidence not yet
+	 * used properly is `coreservicesd`'s own error:
+	 *
+	 *   _SCUniverseGetEntryAddress: FSNode(118): asked for zero entry ref
+	 *
+	 * The `sort -u` that found it also destroyed its ordering and its
+	 * times, which is the fourth time a filter has thrown away the part
+	 * that mattered. Whether that burst coincides with WindowServer's
+	 * checkin or happens long before it decides whether it is the failing
+	 * request or unrelated noise -- and only the timestamps can say.
+	 *
+	 * So: both logs, in order, timestamps intact, narrow enough to read.
+	 * And `launchctl print` on the service, because if `coreservicesd` is
+	 * registered per-session then a client in a session it does not serve
+	 * would send into a port nobody receives on, which is exactly a
+	 * `mach_msg` that never returns.
+	 */
+	(void)write(2, "ws-log: coreservicesd, in order with times\n", 43);
 	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
 	             "--predicate 'process == \"coreservicesd\"' 2>&1 | "
-	             "/usr/bin/sed 's/^[0-9: .-]*//' | /usr/bin/sort -u | "
-	             "/usr/bin/head -20");
+	             "/usr/bin/head -14");
+
+	(void)write(2, "ws-log: and WindowServer at the same moments\n", 45);
+	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
+	             "--predicate 'process == \"WindowServer\" AND "
+	             "(eventMessage CONTAINS \"SkyLight\" OR eventMessage "
+	             "CONTAINS \"CoreServices\")' 2>&1 | /usr/bin/head -14");
+
+	(void)write(2, "ws-log: how coreservicesd is registered\n", 40);
+	(void)system("/bin/launchctl print system/com.apple.coreservicesd 2>&1 | "
+	             "/usr/bin/head -22");
 
 	/*
 	 * Which volume breaks the lookup.
