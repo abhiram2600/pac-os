@@ -17406,3 +17406,49 @@ image table to misalign. All three of those have cost a retraction in this file.
 
 Bundle cdhash `e5d5e737ea965597cbbc693582b5c40a7f6eef7f`, trust cache
 93 -> 94 modules, payload `6339d7ed…` read back off `macosroot` and compared.
+
+## CHANGING DIRECTION: STOP CHASING WINDOWSERVER'S STARTUP
+
+The uncaught handler installed -- `plugin: uncaught handler installed` -- and
+**never fired**. WindowServer still exits `0x5`. So CoreFoundation's forwarding
+path traps directly rather than raising an `NSException` that reaches a handler,
+and this route is closed like the two before it:
+
+- crash reports: the directory is **empty**, `ReportCrash` writes nothing;
+- uncaught-exception handler: never called, the trap does not go through it;
+- kernel `exit frames`: resolves to CoreFoundation, no further.
+
+Three independent routes to "which selector" and none of them reach it. I said
+in the last status that if a couple of boots did not name it, the honest call is
+that this needs a different approach. They did not name it. So:
+
+### The thing I have been ignoring
+
+    swaps begun 0  shown 0  dropped 0  stalled 0  done 0
+
+**`shown` has been 0 in every single boot of this entire file** -- including the
+boots where our *own* shim began and completed a swap (`begun 1 ... done 1`).
+A swap that completes and is never *shown* is not a compositor problem. The
+compositor is upstream of it, and I have spent weeks on the compositor.
+
+Everything we need to put pixels up already exists and is proven:
+
+- the display is paired to our shim (`count 0`, was `-1`);
+- `swap_start` succeeds and `swap_submit` lands in our own handler;
+- an `IOSurface` is created, 1080x2424, and its port name is accepted;
+- the panel is physically lit -- the GPU's magenta band is on it right now.
+
+What has never happened is **scan-out**: a submitted frame appearing. That is
+entirely inside our own driver and the display pipe, needs no cooperation from
+SkyLight, and is the one measurement that puts something on the screen.
+
+### So the next work is
+
+Make `shown` move. Fill the surface ourselves with something unmistakable --
+not a magenta band, a pattern we chose -- submit it through our own
+`swap_start`/`swap_submit`, and find out what the pipe does with it. If it
+appears, the display path is end to end and WindowServer is the only thing
+left. If it does not, the blocker was never the compositor and the last two
+weeks have been aimed at the wrong half of the system.
+
+Either answer is worth more than a fourth route to a selector name.

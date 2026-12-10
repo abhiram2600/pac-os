@@ -78,6 +78,32 @@ address, and `OSMetaClass::getMetaClassWithName(...)->getInstanceCount()` is a
 public API. Full account in `notes/GPU-MALI-BRINGUP.md` under "THE PANIC
 REPRODUCED".
 
+## DIRECTION, as of the end of 2026-12-10
+
+**Stop chasing WindowServer's startup. Make `shown` move.**
+
+`shown` has been **0 in every boot ever recorded in `notes/GPU-MALI-BRINGUP.md`**,
+including boots where our own shim began *and completed* a swap
+(`swaps begun 1 ... done 1`). A swap that completes and is never shown is not a
+compositor problem, and weeks have gone into the compositor.
+
+Already proven and working: the display is paired to our shim; `swap_start`
+succeeds; `swap_submit` reaches our handler; an `IOSurface` (1080x2424) is
+created and its mach port name accepted; the panel is lit (the GPU's magenta
+band is on it).
+
+Never happened: **scan-out.** That is inside our driver and the display pipe,
+needs nothing from SkyLight, and is the only measurement that puts pixels up.
+
+Three routes to WindowServer's remaining failure are all closed: crash reports
+(directory empty, `ReportCrash` writes nothing), an uncaught-exception handler
+installed inside WindowServer (never fires -- CoreFoundation's forwarding traps
+directly), and the kernel's `exit frames` (resolve to CoreFoundation and stop).
+
+So: fill the surface with a pattern of our own, submit it, and find out what the
+pipe does. If it appears, WindowServer is the only thing left. If it does not,
+the blocker was never the compositor.
+
 ## Build, flash, boot
 
 **The scratchpad is not durable.** `flashboot.sh` and `waitlog.sh` were deleted
