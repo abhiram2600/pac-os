@@ -45,6 +45,9 @@
 
 /* In libdyld on the target; no public header for it in this SDK. */
 extern const void *_dyld_get_shared_cache_range(size_t *length);
+
+/* Also in libsystem on the target, with no declaration in this SDK. */
+extern kern_return_t task_inspect_for_pid(mach_port_t, int, mach_port_t *);
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include <sys/proc_info.h>
@@ -900,8 +903,23 @@ name_the_regions(mach_port_t task, int pid)
 	{
 		thread_act_array_t threads = NULL;
 		mach_msg_type_number_t many = 0;
+		/*
+		 * Report the code. The first version of this branch printed
+		 * "threads unreadable" and no reason -- in the same function
+		 * whose other branches were rewritten precisely to make silence
+		 * impossible. The rule was applied to the code I was thinking
+		 * about and not to the code I added next to it.
+		 *
+		 * The distinction matters here: `task_info` and
+		 * `mach_vm_read_overwrite` both succeed on this port, so it
+		 * carries read rights. If `task_threads` still refuses, the code
+		 * says whether that is a rights problem (`KERN_INVALID_ARGUMENT`
+		 * / `MACH_SEND_INVALID_DEST` on a read-only port) or something
+		 * else entirely, and those lead to different fixes.
+		 */
+		const kern_return_t listed = task_threads(task, &threads, &many);
 
-		if (task_threads(task, &threads, &many) == KERN_SUCCESS) {
+		if (listed == KERN_SUCCESS) {
 			(void)printf("mem: pid %d has %u threads\n", pid, many);
 			for (unsigned i = 0; i < many && i < 24; i++) {
 				arm_thread_state64_t regs;
@@ -925,7 +943,55 @@ name_the_regions(mach_port_t task, int pid)
 			(void)vm_deallocate(mach_task_self(), (vm_address_t)threads,
 			                    many * sizeof(thread_act_t));
 		} else {
-			(void)printf("mem: pid %d threads unreadable\n", pid);
+			(void)printf("mem: pid %d threads unreadable (%d)\n", pid,
+			             listed);
+			/*
+			 * And try again on a port asked for specifically as an
+			 * inspect port, which is the one documented to answer
+			 * thread enumeration without task control rights.
+			 */
+			mach_port_t inspect = MACH_PORT_NULL;
+			const kern_return_t got =
+				task_inspect_for_pid(mach_task_self(), pid, &inspect);
+
+			if (got == KERN_SUCCESS) {
+				const kern_return_t again =
+					task_threads(inspect, &threads, &many);
+
+				(void)printf("mem: inspect port gave %u threads (%d)\n",
+				             many, again);
+				if (again == KERN_SUCCESS) {
+					for (unsigned i = 0; i < many && i < 24; i++) {
+						arm_thread_state64_t regs;
+						mach_msg_type_number_t size =
+							ARM_THREAD_STATE64_COUNT;
+						const kern_return_t state =
+							thread_get_state(threads[i],
+							                 ARM_THREAD_STATE64,
+							                 (thread_state_t)&regs,
+							                 &size);
+
+						if (state == KERN_SUCCESS) {
+							(void)printf("mem:   thread %u pc 0x%llx "
+							             "lr 0x%llx sp 0x%llx\n", i,
+							             (unsigned long long)arm_thread_state64_get_pc(regs),
+							             (unsigned long long)arm_thread_state64_get_lr(regs),
+							             (unsigned long long)arm_thread_state64_get_sp(regs));
+						} else {
+							(void)printf("mem:   thread %u state "
+							             "unreadable (%d)\n", i, state);
+						}
+						(void)mach_port_deallocate(mach_task_self(),
+						                           threads[i]);
+					}
+					(void)vm_deallocate(mach_task_self(),
+					                    (vm_address_t)threads,
+					                    many * sizeof(thread_act_t));
+				}
+				(void)mach_port_deallocate(mach_task_self(), inspect);
+			} else {
+				(void)printf("mem: no inspect port either (%d)\n", got);
+			}
 		}
 		(void)fflush(stdout);
 	}

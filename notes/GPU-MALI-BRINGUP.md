@@ -15988,3 +15988,43 @@ nothing -- the no-silence rule working as intended.)
 
 Trust cache 67 -> 68 modules, payload `6706a5e0…` read back off `macosroot`
 and compared.
+
+## `task_threads` REFUSED, AND MY OWN RULE WAS NOT APPLIED TO IT
+
+    mem: pid 119 threads unreadable
+    mem: pid 262 threads unreadable
+
+That is the whole output. **No error code** -- in the same function whose other
+branches had just been rewritten specifically so that silence is impossible.
+The rule got applied to the code I was thinking about and not to the code I
+added beside it, one section later. Writing a rule down is not the same as
+following it, and this is the proof in my own hand.
+
+What makes the code worth having here rather than merely tidy: `task_info` and
+`mach_vm_read_overwrite` **both succeed on this same port**, so it carries read
+rights, and heap bytes came back through it two boots ago. A port that can be
+read but cannot list threads is a *specific* situation with a specific cause,
+and `KERN_INVALID_ARGUMENT`, `MACH_SEND_INVALID_DEST` and
+`KERN_FAILURE` each point somewhere different. Without the number there is
+nothing to reason from.
+
+### Flashed
+
+- the code is printed;
+- and a second attempt on a port obtained as `task_inspect_for_pid`, which is
+  the port documented to answer thread enumeration without task-control
+  rights. If `task_for_pid` is handing back something narrower than a control
+  port on this release -- which would explain reads working and thread
+  enumeration not -- the inspect port is the right one to ask;
+- every `thread_get_state` failure prints its code too.
+
+(`task_inspect_for_pid` has no declaration in this SDK, so it is declared
+directly, the same way `_dyld_get_shared_cache_range` had to be.)
+
+Still true and still the target: the pool is sixty-eight thousand pages deep,
+`tag 2` is 97-99% of the footprint on five instances, and the loop filling it
+makes no syscalls. The thread registers are the way to name it; the slide
+`0x19610000` is known, so a `pc` resolves offline the moment one is printed.
+
+Trust cache 68 -> 69 modules, payload `69fb930f…` read back off `macosroot`
+and compared.
