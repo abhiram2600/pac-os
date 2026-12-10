@@ -1002,8 +1002,47 @@ ask_the_log_about_windowserver(void)
 	 * it will name itself.
 	 */
 	(void)write(2, "ws-log: the whole chain, unfiltered\n", 36);
+	/*
+	 * A hundred lines, because sixty was not enough.
+	 *
+	 * The last capture's chain ran twenty-eight frames deep and was cut
+	 * mid-stack by this very `head`:
+	 *
+	 *   AppleDisplay::AppleDisplay + 1852
+	 *     kern_CopyLayerDisplayedSurface
+	 *       -[IOSurface initWithMachPort:]
+	 *         IOSurfaceClientLookupFromMachPort
+	 *           _ioSurfaceConnectInternal
+	 *             dispatch_once -> ___ioSurfaceConnectInternal_block_invoke
+	 *               CFURLCopyResourcePropertyForKey
+	 *                 _FSURLCopyResourcePropertyForKeyInternal
+	 *                   prepareValuesForBitmap
+	 *                     corePropertyProviderPrepareValues
+	 *                       parseAttributeBuffer
+	 *                         MountInfoPrepare
+	 *                           FSMountPrepare (CarbonCore)
+	 *                             FSMount::FSMount
+	 *                               FileIDTreeGetAndLockVolumeEntryForDeviceID
+	 *                                 FSNodeStorageGetAndLockCurrentUniverse
+	 *                                   FileIDTreeGetCachedPort
+	 *                                     dispatch_once          <- cut here
+	 *
+	 * Which is a remarkable place for a display bring-up to end up:
+	 * IOSurface's one-time client connect does a `CFURL` resource-property
+	 * lookup, which goes through CoreServicesInternal into **CarbonCore's
+	 * mount layer**, and sits in a `dispatch_once` under
+	 * `FileIDTreeGetCachedPort`. A cached *port*, fetched once, inside the
+	 * filesystem node storage -- almost certainly a `bootstrap_look_up`
+	 * for a service that does not answer on this board.
+	 *
+	 * The frames below that `dispatch_once` are the whole answer and they
+	 * were thrown away by a line limit I set when the stacks were ten
+	 * frames long. Same class of mistake as the `grep` and the `tail`
+	 * before it, and the same fix: stop filtering for the previous
+	 * question.
+	 */
 	(void)system("/usr/bin/sample WindowServer 2 -file /dev/stdout 2>&1 | "
-	             "/usr/bin/head -60");
+	             "/usr/bin/head -100");
 
 	(void)write(2, "ws-log: where MobileGestalt keeps its cache\n", 44);
 	(void)system("/bin/ls -l /private/var/containers/Shared/SystemGroup/"

@@ -13522,3 +13522,68 @@ list is the specification.
 Fixed to create the surface in the calling task. If the lookup succeeds, the
 loop should stop and selectors 4 and 5 -- `swap_start` and `swap_submit`,
 still absent from every census -- are the next thing to watch for.
+
+## The surface is accepted, and the hang is in the filesystem
+
+    surface: WE MADE AN IOSURFACE in task 0xfffffff2059d0790, 1080x2424,
+             and its id is 1
+
+In WindowServer's own task this time. No panic.
+
+**And a retraction before anything else.** Last note called the repeated
+selector 83 a "retry loop", thirty times round. It is not. Distributing those
+calls across the boot's fifteen-second markers:
+
+    90s:2  135s:1  150s:3  210s:4  360s:3  390s:3  420s:1  435s:2
+    450s:1  465s:5  525s:12
+
+Spread over seven minutes and across several WindowServer instances -- a
+**periodic heartbeat**, not a tight retry. The count went 30 -> 37 because the
+boot ran longer, not because anything got worse. A count without a time axis
+is not a rate, and I read one as the other.
+
+### Where it actually stops
+
+WindowServer is still `SIGKILL`ed, and the stack says why -- twenty-eight
+frames, in a subsystem this project has never touched:
+
+    AppleDisplay::AppleDisplay + 1852
+      kern_CopyLayerDisplayedSurface
+        -[IOSurface initWithMachPort:]
+          IOSurfaceClientLookupFromMachPort
+            _ioSurfaceConnectInternal
+              dispatch_once -> ___ioSurfaceConnectInternal_block_invoke
+                CFURLCopyResourcePropertyForKey
+                  _FSURLCopyResourcePropertyForKeyInternal
+                    prepareValuesForBitmap
+                      corePropertyProviderPrepareValues
+                        parseAttributeBuffer
+                          MountInfoPrepare
+                            FSMountPrepare            (CarbonCore)
+                              FSMount::FSMount
+                                FileIDTreeGetAndLockVolumeEntryForDeviceID
+                                  FSNodeStorageGetAndLockCurrentUniverse
+                                    FileIDTreeGetCachedPort
+                                      dispatch_once   <- cut off here
+
+So the surface id **is** accepted and used: `kern_CopyLayerDisplayedSurface`
+takes it, gets a mach port, and hands it to `-[IOSurface initWithMachPort:]`.
+IOSurface's one-time client connect then does a `CFURL` resource-property
+lookup, which descends through CoreServicesInternal into **CarbonCore's mount
+layer** and sits in a `dispatch_once` under `FileIDTreeGetCachedPort` -- a
+cached port, fetched once, inside the filesystem node storage. Almost
+certainly a `bootstrap_look_up` for a service that never answers here.
+
+Context that now looks related rather than incidental: this boot and several
+before it carry
+
+    attrlistbulk_iterator: disk1s1 Spent too much time (18446744073709)s in
+        iterating, stop iterating
+    print_unknown_ioctl: disk3s1 unknown ioctl _IOW('X', 2, 48)
+
+### And the frames that matter were thrown away by my own `head -60`
+
+Set when these stacks were ten frames long. Same class as the `grep` that hid
+the wait primitive and the `tail` that showed the wrong instance -- a filter
+sized for the previous question. Raised to a hundred; the frames under that
+`dispatch_once` are the whole answer.
