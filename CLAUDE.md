@@ -121,53 +121,56 @@ implicated in the current failure. Established, each by its own measurement:
 - SkyLight logs `initialization complete`, applies a display configuration and
   runs `process_presentation_displays`.
 
-**What kills it:** `coreservicesd` has **exactly one thread** (every one of
-its log lines is `coreservicesd[113:3a9]`), and that thread **wedges and never
-comes back.** Its last line is creating `SCSession id=106 forUID=242` --
-`_nsurlsessiond` -- at 03:29:00.828. After that, silence for the rest of the
-boot.
+**What kills it:** WindowServer **crashes**, it does not hang. Every instance
+of every boot, two IOKit calls after `IOSurfaceRoot` is opened:
 
-WindowServer then launches **eight times, about every ten seconds**, and each
-instance logs exactly one line:
+    call: WindowServer calls selector 13 on IOSurfaceRootUserClient
+    call: WindowServer calls selector 34 on IOSurfaceRootUserClient
+    ERROR: [WindowServer:112] EXC_GUARD AST: type=0x1 flavor=0x200 code=0x2000020000000001
+    WindowServer exit regs: x0 0xf x1 0x1 x16 0xffffffffffffffee
 
-    connectToCoreServicesD(): Instantiating server (coreservicesd based) SCSession, port=0x5303 ...
+`code >> 61 = 1` is `GUARD_TYPE_MACH_PORT`; the low 32 bits are the port
+**name: 1**. `x16 = -18` is the mach trap `_kernelrpc_mach_port_deallocate_trap`,
+whose arguments are `x0` the task port and `x1` the name. So WindowServer called
+`mach_port_deallocate(task, 1)` and the kernel killed it for it.
 
-and dies silently, drawing nothing out of `coreservicesd`. Earlier connects
-*did* draw lines, so the daemon was answering and stopped. WindowServer is
-**downstream of the fault, not the fault.**
+**Cause, and the fix now in flight.** The chain is
+`kern_CopyLayerDisplayedSurface` -> `-[IOSurface initWithMachPort:]` ->
+`IOSurfaceClientLookupFromMachPort`. The slot's `uint32` out-parameter is a
+**mach port name**, not a surface id -- and we were writing the id, which was 1.
+`stallion_surface_port()` now returns
+`IOUserClient::copyPortNameForObjectInTask(task, gSurface, &name)`, a fresh name
+每 call (the caller deallocates the right, so a cached one would be dead the
+second time). Kernel `c814ae24…`, payload `0c4ca30b…`, flashed.
 
-**In flight:** a launchd disable database in the Data seed at
-`private/var/db/com.apple.xpc.launchd/disabled.plist` naming
-`com.apple.nsurlsessiond_privileged` (the daemon whose `UserName` is
-`_nsurlsessiond` = uid 242). It wants a network this board has not got, so
-disabling it costs nothing. If serving it is what wedges the daemon, this
-leaves `coreservicesd` alive and WindowServer's checkin answered.
+### Four things to stop believing
 
-### Three things to stop believing
-
+- **WindowServer is not blocked and no watchdog kills it.** The `signal 9` line
+  is *our own* `watchexit` hook reporting the signal that follows an
+  `EXC_GUARD`. I read our own instrument as evidence about Apple's watchdog.
+- **`coreservicesd` is not wedged.** It stops logging because its last client
+  died. The entire CoreServices investigation -- the session universe, uid 88,
+  the 650 `zero entry ref` lines, `_nsurlsessiond` -- was downstream of a crash
+  that happens before any of it matters. `_nsurlsessiond` was disabled in the
+  Data seed, the disable took (no `forUID=242` anywhere), and nothing changed.
 - **The uid-88 asymmetry was never measured.** "The same RPC for
   `requestedUID=0` succeeds" was read off the absence of a following log line
   for uid 88 -- but the uid 0 calls stop at the same line, because that RPC has
-  **no success log line at all**. An absence equally present in the control is
-  not evidence.
-- **The 650 `zero entry ref` lines are noise.** They are timestamped minutes
-  before the wedge and each burst completes inside one millisecond. `FSNode(113)`
-  is just `coreservicesd`'s own pid.
-- **Two different RPCs were treated as one.**
-  `_scclient_ServerCheckinWithResult_rpc` (what WindowServer's stack named) is
-  not `SCSessionUniverseInitializeConnectionWithResult_rpc` (what the universe
-  logs are about). Nothing in the universe logs speaks to what WindowServer
-  waits on.
+  **no success log line at all**.
+- **The 650 `zero entry ref` lines are noise.** Minutes before the crash, each
+  burst inside one millisecond, and `FSNode(113)` is just the daemon's own pid.
 
-CarbonCore's ~40 specific failure strings for the universe code were pulled out
-of the target's shared cache and grepped against the boot: **not one fired.**
-No failure to allocate, construct, share, acquire, map or look up. The list is
-in `notes/GPU-MALI-BRINGUP.md`.
+CarbonCore's ~40 universe failure strings were pulled from the target's shared
+cache and grepped against a boot: **not one fired.** The list is in
+`notes/GPU-MALI-BRINGUP.md`.
 
-**Also dead, cheaply:** `/System/Library/LaunchDaemons/com.apple.WindowServer.plist`
-has **no `UserName` key** and the cryptex ships no override, so launchd already
-starts WindowServer as root and uid 88 is SkyLight dropping privileges itself.
-No union mount changes that.
+**Also dead, cheaply:** `com.apple.WindowServer.plist` has **no `UserName` key**
+and the cryptex ships no override, so launchd already starts WindowServer as
+root; uid 88 is SkyLight dropping privileges itself.
+
+**Grep the log for `EXC_GUARD`, `exit regs` and `Exception Type` every boot.**
+`EXC_GUARD` was on nine lines of every log for days. I never looked because I
+had decided the failure was a hang, and a hang has no exception.
 
 **Excluded, each by direct test:** the clock (`fsdelay=45`), the root volume,
 the mount shapes including our three `bindfs` unions, uid 88's folder and user
