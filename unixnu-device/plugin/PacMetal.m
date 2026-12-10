@@ -146,6 +146,76 @@ pac_conforms (id self, SEL selector, Protocol *protocol)
 	return YES;
 }
 
+
+/*
+ * Anything else that is asked of the principal device.
+ *
+ * WindowServer aborted three boots running with
+ *
+ *   *** Terminating app due to uncaught exception 'NSInvalidArgumentException',
+ *   reason: '-[PacPrincipalDevice featureProfile]: unrecognized selector sent
+ *   to instance 0x7570db8000'
+ *
+ * and `PacPrincipalDevice` is **ours** -- the only `*PrincipalDevice` class in
+ * the whole shared cache is `AGXPrincipalDevice`, so the name in that message
+ * could only have come from this file. Our stub answers
+ * `initWithAcceleratorPort:options:` and `conformsToProtocol:` and nothing
+ * else, and an Objective-C object that does not recognise a selector raises
+ * rather than returning zero.
+ *
+ * `featureProfile` gets a real implementation below because it is the one
+ * actually asked for. These two make every *future* unknown selector answer
+ * zero instead of killing the process: a method signature generic enough for
+ * the runtime to unpack a call, and an invocation handler that logs the name
+ * and zero-fills the return.
+ *
+ * That is a defensible shape for a stub plugin rather than a trick -- it
+ * reports what was wanted, so the ones that matter can be written properly,
+ * and it costs a log line instead of a boot each time.
+ */
+static NSMethodSignature *
+pac_signature_for (id self, SEL selector, SEL wanted)
+{
+	(void)self;
+	(void)selector;
+	(void)wanted;
+	/*
+	 * `Q@:` is "returns unsigned long long, takes self and a selector".
+	 * A call with arguments is still unpacked safely; the handler below
+	 * never reads them.
+	 */
+	return [NSMethodSignature signatureWithObjCTypes:"Q@:"];
+}
+
+static void
+pac_forward (id self, SEL selector, NSInvocation *invocation)
+{
+	(void)self;
+	(void)selector;
+
+	unsigned long long nothing = 0;
+
+	say([NSString stringWithFormat:@"principal was asked for -%s and said zero",
+	     sel_getName([invocation selector])]);
+	[invocation setReturnValue:&nothing];
+}
+
+/*
+ * The feature profile, which is the selector that killed three boots.
+ *
+ * `AGXPrincipalDevice` answers this with an integer describing what the GPU
+ * can do. Zero is the honest answer for a plugin that advertises nothing, and
+ * it is a number rather than an exception, which is the whole difference.
+ */
+static unsigned long long
+pac_feature_profile (id self, SEL selector)
+{
+	(void)self;
+	(void)selector;
+	say(@"principal asked for its feature profile");
+	return 0;
+}
+
 @interface PacBootstrap : NSObject
 @end
 
@@ -181,6 +251,10 @@ pac_conforms (id self, SEL selector, Protocol *protocol)
 	class_addMethod(made, @selector(initWithAcceleratorPort:options:),
 	                (IMP)pac_init_with_port, "@@:I@");
 	class_addMethod(made, @selector(conformsToProtocol:), (IMP)pac_conforms, "c@:@");
+	class_addMethod(made, @selector(featureProfile), (IMP)pac_feature_profile, "Q@:");
+	class_addMethod(made, @selector(methodSignatureForSelector:),
+	                (IMP)pac_signature_for, "@@::");
+	class_addMethod(made, @selector(forwardInvocation:), (IMP)pac_forward, "v@:@");
 	objc_registerClassPair(made);
 	say(@"principal class registered");
 }

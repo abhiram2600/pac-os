@@ -13196,3 +13196,58 @@ previous question.
 So the capture now greps the whole five minutes across every instance for
 failure words -- `fault|assert|abort|fatal|cannot|refus|invalid|unsupported`
 -- and tails that instead. Where the message sits no longer matters.
+
+## THE CRASH IS OURS, AND SKYLIGHT FINISHED INITIALISING
+
+The wide filter found it on the first try:
+
+    *** Terminating app due to uncaught exception 'NSInvalidArgumentException',
+    reason: '-[PacPrincipalDevice featureProfile]: unrecognized selector sent
+    to instance 0x7570db8000'
+
+`PacPrincipalDevice` is **ours**. It is built at load time by
+`unixnu-device/plugin/PacMetal.m`, and the only `*PrincipalDevice` class
+anywhere in the target's shared cache is `AGXPrincipalDevice` -- so that name
+could not have come from Apple. Nine boots of display archaeology, and the
+thing killing WindowServer was a two-method stub in this repository.
+
+### And look at what happens before it dies
+
+    03:24:45.863  *** Terminating app ... featureProfile ... (thread 4d8)
+    03:24:47.375  [SkyLight] initialization complete, enrolling watchdog
+                  endpoints in monitoring
+    03:24:47.375  [SkyLight:display] [ Display:Config ] Applying default
+                  configuration
+    03:24:47.377  [CoreUI] Attempting to compute corner radius for invalid
+                  display part
+    03:24:47.382  [SkyLight] move_cursor: reset cursor display
+    03:24:47.575  [SkyLight] process_presentation_displays: no_config = true,
+                  default_config = false, default_policy = 0
+
+**SkyLight reports initialization complete.** It applies a display
+configuration, CoreUI tries to compute corner radii for display parts, the
+cursor is moved, and presentation displays are processed. The exception is on a
+*different thread* (`4d8`) from the one doing all of that (`4ce`), and the
+abort takes the process down a second later.
+
+So the display stack is up. The compositor configured our panel and started
+laying out for it, and then an unrelated Objective-C stub of ours raised.
+
+### The fix, and a choice about shape
+
+`featureProfile` gets a real implementation returning zero -- the honest answer
+for a plugin that advertises nothing, and a number rather than an exception.
+
+But the better part is a `methodSignatureForSelector:` and
+`forwardInvocation:` pair on `PacPrincipalDevice`, so that **every future
+unknown selector answers zero and logs its own name** instead of killing the
+process. The device class in this file already had exactly that; the
+dynamically-built principal class never got it. One unimplemented selector has
+now cost four boots, and there is no reason for the next one to cost any --
+while still reporting what was asked, so the ones that matter can be
+implemented properly.
+
+The bundle is rebuilt as a bundle (`codesign` on the directory, so
+`CodeResources` is regenerated) rather than by swapping the Mach-O inside the
+addon, and all three of its files are replaced together with the new cdhash
+appended to the trust cache.
