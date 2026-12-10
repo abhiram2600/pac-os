@@ -2069,6 +2069,41 @@ stallion_display_sample (void)
 									unsigned where;
 									unsigned diversity;
 								} agreeable[] = {
+									/*
+									 * The one that panicked rather
+									 * than hung, and its partner.
+									 *
+									 * After the first colour property
+									 * was agreed to, the board took a
+									 * data abort at
+									 * `IOMobileFramebufferAP::
+									 * add_notification(
+									 * IOMFB_NotificationType,
+									 * IOMFBNotifyRequest *,
+									 * IOMFBNotifyRequestArgs *) + 0x7c`
+									 * -- three boots in a row, same
+									 * address. That is selector 72,
+									 * `set_notify`, and it is
+									 * WindowServer asking to be told
+									 * about display events.
+									 *
+									 * Accepting it stops the panic.
+									 * Whether it stops the *boot* is a
+									 * different question and worth
+									 * stating now rather than
+									 * discovering later: a compositor
+									 * that registers for vblank or
+									 * swap-complete and never hears
+									 * one may wait for it forever. If
+									 * the next stall is a wait with no
+									 * kernel call under it, this is
+									 * the first place to look -- and
+									 * the answer then will be to
+									 * deliver the notification, not to
+									 * refuse the registration.
+									 */
+									{ 0x9d8, 0xa59b },      // add_notification
+									{ 0x9e0, 0x2a83 },      // remove_notification
 									{ 0xae0, 0xfd4f },
 									{ 0xad8, 0x72dd },
 									{ 0x9d0, 0x15d0 },

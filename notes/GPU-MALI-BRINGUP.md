@@ -12749,3 +12749,32 @@ rubbish -- but if a gamma or colour fault ever shows on the panel, this is
 where it came from. Waving nine calls through at once buys boots and spends
 certainty, and that is the trade being made deliberately at a point where the
 remaining questions are all of one kind.
+
+## One colour property, then `add_notification`
+
+    panel: windowserver set a colour property and we agreed (1)
+    stallion: panic: Kernel data abort. at pc 0xfffffff00abec2a8
+
+Three boots in a row, the same address, and it resolves to
+`IOMobileFramebufferAP::add_notification(IOMFB_NotificationType,
+IOMFBNotifyRequest *, IOMFBNotifyRequestArgs *) + 0x7c`. That is selector 72,
+`set_notify`: WindowServer asking to be told about display events. The cluster
+answer worked for the first property and then this came next.
+
+Slots 315 and 316 now accept it and its partner:
+
+    0x9d8 a59b  add_notification
+    0x9e0 2a83  remove_notification
+
+**And a prediction worth writing down before the boot rather than after it.**
+Accepting the registration stops the panic. It does not follow that it unblocks
+the boot. A compositor that registers for vblank or swap-complete and never
+hears one may wait for it forever -- and this project has already mistaken
+"the call returned" for "the path works" once today, on selector 8.
+
+So: if the next stall is a wait with no kernel call beneath it, this is the
+first place to look, and the answer then is to *deliver* the notification, not
+to have refused the registration. If instead WindowServer walks on to another
+framebuffer call, the registration was bookkeeping and nothing more.
+
+Either outcome is informative, which is the only reason to spend a boot on it.
