@@ -53,6 +53,31 @@ args. `unixnu-device/dts/stallion.dts` -- device tree, incl. reserved memory.
 `notes/GPU-MALI-BRINGUP.md` is the running record: every hypothesis, its
 evidence, and every retraction. Append to it; do not rewrite history.
 
+## NEVER EDIT `bsd/` OR `osfmk/` WITHOUT RE-DERIVING THE ADDRESSES
+
+`StallionMobileDisplay.cpp` calls **eighteen hardcoded `0xfffffff00...` kernel
+addresses** (`IOSurfaceRoot::createSurface`, `OSMetaClass::getInstanceCount`,
+the `kSurface*` field offsets, `kTiming*`, `kSwapInfoDispatch`, ...). Our
+kernel's code and every prelinked Apple kext share **one `__TEXT_EXEC`**
+segment, so *any* change to XNU's own source shifts the kexts and every one of
+those addresses lands mid-function.
+
+**The symptom is a PAC panic before launchd that says nothing about your
+change:**
+
+    display: IOMobileFramebufferLegacy would not allocate
+    stallion: panic: PAC failure from kernel with IB key while returning at pc 0xfffffff00c08180c
+
+Thirty-six lines of diagnostic `printf` added to `bsd/kern/kern_exit.c` cost
+two boots this way. Editing `unixnu-device/package/` has not done this; editing
+`bsd/` or `osfmk/` did, immediately and deterministically.
+
+If an XNU change is genuinely needed, replace the pinned calls rather than
+re-deriving them: `IOLockAlloc`/`IORecursiveLockAlloc` are exported and need no
+address, and `OSMetaClass::getMetaClassWithName(...)->getInstanceCount()` is a
+public API. Full account in `notes/GPU-MALI-BRINGUP.md` under "THE PANIC
+REPRODUCED".
+
 ## Build, flash, boot
 
 **The scratchpad is not durable.** `flashboot.sh` and `waitlog.sh` were deleted
