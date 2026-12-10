@@ -15184,3 +15184,53 @@ measurement.
 Kernel `c814ae24…` -> `b59792a0…`, addon `0368ea29…` -> `1e55291b…` (and
 `gpu_addon_sha256` matches the addon file), trust cache 54 -> 55 modules,
 payload `f8802fa8…` read back off `macosroot` and compared.
+
+## THE PORT SLOT IS CALLED TWICE. AND THE SAMPLER WAS LAST IN THE LIST
+
+Two clean results and one instrument error.
+
+**The surface-port slot is called exactly twice:**
+
+    surface: handed windowserver port name 0x541b for surface id 1 (call 1)
+    surface: handed windowserver port name 0x401b for surface id 1 (call 2)
+
+Two, not forty thousand. There is no poll loop, so the fresh send right per
+call is not accumulating anything and is not the allocation. Refuted, and the
+counter was worth the boot for that alone.
+
+**The ballooning reproduces.** Jetsam again reports a WindowServer at
+`6517878KB` -- 6.2 GB, within 0.4% of the previous boot's `6544227KB`. It is
+stable and repeatable, not a one-off accounting glitch.
+
+**And the sampler missed it, again.** 76 samples over 152 s, maximum 5120 KB,
+every single one of them pid 298 -- the instance that stops early at the HID
+error. Its *first* sample already showed pid 298, which means both instances
+that reached Metal and ballooned had already lived and died before the sampler
+forked.
+
+Why: `watch_what_windowserver_holds()` was **last but one in `main`**, behind
+`ask_the_volumes` (which forks one child per path), `ask_what_userspace_sees`,
+`ask_the_framebuffer_to_begin_a_swap` and `ask_the_shim_to_take_a_frame`, all
+of which do IOKit work and take time. The watcher that has to cover the whole
+boot started after the part of the boot that mattered.
+
+**This is the fourth artefact of exactly this shape in these notes, and the
+rule for it was already written down here**: an instrument aimed at the right
+question and the wrong moment. Having the rule did not help, because I added
+the call where the other calls were instead of asking when it needed to run.
+A watcher that must cover the whole boot goes before anything that can take
+time -- which is now what the code says, in a comment at the call site, where
+the next person adding a probe will actually read it.
+
+### Flashed
+
+- the sampler **first** in `main`, before every other probe;
+- one second between samples instead of two, so a ten-second instance yields
+  ten samples rather than five;
+- a new high-water mark above 50 MB prints **immediately**, so the ballooning
+  instance's growth curve arrives as it happens, while the five-megabyte
+  instance stays silent and cannot flood the ring buffer;
+- 1200 rounds, summary every thirty samples.
+
+Addon `1e55291b…` -> `7e43a968…` (`gpu_addon_sha256` matches), trust cache
+55 -> 56 modules, payload `0242f330…` read back off `macosroot` and compared.

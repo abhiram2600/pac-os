@@ -793,7 +793,7 @@ watch_what_windowserver_holds(void)
 	int most_pid = 0, last_pid = 0;
 	unsigned seen = 0;
 
-	for (unsigned round = 0; round < 600; round++) {
+	for (unsigned round = 0; round < 1200; round++) {
 		FILE *const listing = popen(
 			"/bin/ps ax -o pid=,rss=,comm= 2>/dev/null"
 			" | /usr/bin/grep -i windowserver", "r");
@@ -814,12 +814,26 @@ watch_what_windowserver_holds(void)
 				if (rss > most) {
 					most = rss;
 					most_pid = pid;
+					/*
+					 * Report a new high water mark at once, but
+					 * only once it is past anything a healthy
+					 * compositor would hold. The instance that
+					 * stops early sits at five megabytes and
+					 * would otherwise print a line per sample;
+					 * the one that balloons goes to 6.2 GB and
+					 * is the only one whose curve is wanted.
+					 */
+					if (rss > 51200UL) {
+						(void)printf("mem: pid %d is at %lu KB\n",
+						             pid, rss);
+						(void)fflush(stdout);
+					}
 				}
 			}
 			(void)pclose(listing);
 		}
 
-		if (round % 15 == 0) {
+		if (round % 30 == 0) {
 			(void)printf("mem: most %lu KB by pid %d; now %lu KB pid %d; "
 			             "%u samples\n", most, most_pid, last, last_pid,
 			             seen);
@@ -831,7 +845,7 @@ watch_what_windowserver_holds(void)
 			(void)printf("\n");
 			(void)fflush(stdout);
 		}
-		sleep(2);
+		sleep(1);
 	}
 	_exit(0);
 }
@@ -2102,11 +2116,27 @@ main(int argc, char **argv)
 	(void)argc;
 	(void)argv;
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
+	/*
+	 * First, before any other probe.
+	 *
+	 * It was last, and it missed the only thing it exists to catch. Its
+	 * first sample already showed `pid 298`, the instance that stops early
+	 * at the HID error and stays at five megabytes -- meaning the two
+	 * instances that reached Metal and ballooned to 6.2 GB had both lived
+	 * and died before the sampler forked. Everything above it in this list
+	 * is slow: the volume probes fork one child per path and the framebuffer
+	 * and shim probes do IOKit work.
+	 *
+	 * Fourth artefact of this exact shape in these notes, and the rule was
+	 * already written down: an instrument aimed at the right question and
+	 * the wrong moment. A watcher that must cover the whole boot starts
+	 * before anything that can take time.
+	 */
+	watch_what_windowserver_holds();
 	ask_the_volumes("early, straight from main");
 	ask_what_userspace_sees();
 	ask_the_framebuffer_to_begin_a_swap();
 	ask_the_shim_to_take_a_frame();
-	watch_what_windowserver_holds();
 	ask_the_log_about_windowserver();
 	ask_coregraphics_in_a_child();
 	ask_in_a_child();
