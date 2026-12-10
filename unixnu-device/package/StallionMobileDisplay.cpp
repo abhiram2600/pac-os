@@ -43,6 +43,24 @@
 #include <pexpert/pexpert.h>
 #include <IOKit/IOPlatformExpert.h>
 #include <IOKit/IOUserClient.h>
+
+/*
+ * XNU's own task memory counters, from `osfmk/kern/task.h`.
+ *
+ * Declared here rather than by including that header, which is not available
+ * to a driver. They are plain C in the same kernel image, so the linker
+ * resolves them; a wrong name fails the build rather than the board.
+ */
+extern "C" {
+uint64_t get_task_phys_footprint (task_t);
+uint64_t get_task_phys_footprint_lifetime_max (task_t);
+uint64_t get_task_internal (task_t);
+uint64_t get_task_compressed (task_t);
+uint64_t get_task_iokit_mapped (task_t);
+uint64_t get_task_graphics_footprint (task_t);
+uint64_t get_task_alternate_accounting (task_t);
+uint64_t get_task_memory_region_count (task_t);
+}
 #include <IOKit/IOCatalogue.h>
 #include <libkern/c++/OSMetaClass.h>
 #include <ptrauth.h>
@@ -2956,13 +2974,72 @@ public:
 		return true;
 	}
 
+	/*
+	 * Keep the task, so its memory can be reported when it goes.
+	 *
+	 * `clientClose` fires on WindowServer's death -- `renderer: the client
+	 * closed` is logged immediately after the jetsam kill in every boot --
+	 * but by then `current_task()` is whoever is tearing the client down,
+	 * not the client. The task has to be taken when it is handed over.
+	 */
+	bool
+	initWithTask (task_t owningTask, void *security, UInt32 type)
+		APPLE_KEXT_OVERRIDE
+	{
+		if (!IOUserClient::initWithTask (owningTask, security, type)) {
+			return false;
+		}
+		fTask = owningTask;
+		return true;
+	}
+
 	IOReturn
 	clientClose () APPLE_KEXT_OVERRIDE
 	{
 		stallion_log_text ("renderer: the client closed");
+		/*
+		 * What the compositor was holding, by accounting class.
+		 *
+		 * This measurement was first written into XNU's own `proc_exit`
+		 * and **panicked the board before launchd**: our kernel and the
+		 * prelinked kexts share one `__TEXT_EXEC`, so thirty-six extra
+		 * lines in `bsd/kern/` shifted every kext after them, and the
+		 * eighteen hardcoded `0xfffffff00...` addresses in this file
+		 * landed mid-function. Here it is in our own driver, where past
+		 * edits have not moved the kexts -- which the boot will confirm
+		 * or deny.
+		 *
+		 * `graphics` and `iokit` name a GPU or IOKit allocation
+		 * outright. `alternate` is where IOKit and purgeable
+		 * double-counting lives, which is the likely reason jetsam says
+		 * 6.2 GB where the free-page delta says 3.0 GB.
+		 */
+		if (fTask != nullptr) {
+			char line[320];
+
+			snprintf (line, sizeof (line),
+			          "renderer: its memory was footprint %llu KB "
+			          "(peak %llu KB) internal %llu KB compressed %llu KB "
+			          "iokit %llu KB graphics %llu KB alternate %llu KB "
+			          "regions %llu",
+			          (unsigned long long)(get_task_phys_footprint (fTask) >> 10),
+			          (unsigned long long)(get_task_phys_footprint_lifetime_max (fTask) >> 10),
+			          (unsigned long long)(get_task_internal (fTask) >> 10),
+			          (unsigned long long)(get_task_compressed (fTask) >> 10),
+			          (unsigned long long)(get_task_iokit_mapped (fTask) >> 10),
+			          (unsigned long long)(get_task_graphics_footprint (fTask) >> 10),
+			          (unsigned long long)(get_task_alternate_accounting (fTask) >> 10),
+			          (unsigned long long)get_task_memory_region_count (fTask));
+			stallion_log_text (line);
+		}
 		terminate ();
 		return kIOReturnSuccess;
 	}
+
+private:
+	task_t fTask = nullptr;
+
+public:
 
 	IOReturn
 	externalMethod (uint32_t selector, IOExternalMethodArguments *arguments,

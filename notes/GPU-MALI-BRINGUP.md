@@ -15499,3 +15499,74 @@ One boot either way, and it beats reverting a good instrument on a hunch.
 
 The panic log is kept at `scratchpad/panic-boot.log` so the comparison is
 possible even if the next boot overwrites `notes/uefi-debug-log.txt`.
+
+## THE PANIC REPRODUCED, AND IT IS A TRAP WORTH THE WHOLE SESSION
+
+Second boot of the identical image, same panic, **same pc to the digit**:
+
+    panic: PAC failure from kernel with IB key while returning at pc 0xfffffff00c08180c
+
+Deterministic, so it is the change. And the mechanism is general and nasty.
+
+`kernel.macho`'s segments:
+
+    __TEXT         0xfffffff007004000  0x0008000
+    __PRELINK_TEXT 0xfffffff00700c000  0x0db8000
+    __DATA_CONST   0xfffffff007dc4000  0x0d08000
+    __TEXT_EXEC    0xfffffff008b40000  0x3824000   -> ends 0xfffffff00c364000
+
+**Our kernel's code and every prelinked Apple kext share one `__TEXT_EXEC`.**
+The panic pc `0xfffffff00c08180c` is inside it -- and so is every one of the
+**eighteen hardcoded `0xfffffff00...` addresses** this driver calls:
+
+    kIOServiceConstructor 0xfffffff00c0f0664   kOSObjectConstructor 0xfffffff00c070ed0
+    kSurfaceWidth/Height/BytesPerRow/...       0xfffffff00aee27xx
+    kUpdateSwapInfoState  0xfffffff00ac26990   kSwapInfoDispatch    0xfffffff00ac2e8a0
+    kTimingSetColors      0xfffffff00a7ea2ac   kColorWithCapabilities 0xfffffff00a7e80c0
+    OSMetaClass::getInstanceCount 0xfffffff00c06f5dc
+    IOSurfaceRoot::createSurface  0xfffffff00aef4218
+    IOSurface::getSurfaceID       0xfffffff00aee2750   ... and the rest
+
+So: **adding thirty-six lines of diagnostic `printf` to `bsd/kern/kern_exit.c`
+moved every kext after it, and the driver's pinned addresses landed
+mid-function.** The panic registers say exactly that -- `x0` and `x1` are two
+string pointers inside `__PRELINK_TEXT` and `x4`/`x5`/`x6` hold `'f' 'i' '5'`,
+which is a call taking class-name strings, and `getInstanceCount`
+(`0xfffffff00c06f5dc`) is 0x12000 from the faulting pc. It panics immediately
+after `display: IOMobileFramebufferLegacy would not allocate`, which is where
+the registry sampler runs.
+
+### THE RULE
+
+**Any change to XNU's own source silently invalidates all eighteen of this
+driver's hardcoded addresses, and the symptom is a PAC panic before launchd
+with no mention of the change.** Editing `unixnu-device/package/` appears safe;
+editing `bsd/` or `osfmk/` is not. "Appears" is doing work in that sentence --
+many driver edits have not panicked, which is weaker than knowing why, and the
+boot in flight is the first deliberate test of it.
+
+If an XNU change is ever genuinely needed, the addresses have to be re-derived
+for the new layout, or better, replaced: `IOLockAlloc`, `IORecursiveLockAlloc`
+and friends are exported and need no address at all, and
+`OSMetaClass::getMetaClassWithName(...)->getInstanceCount()` is a public API
+that replaces one of the pinned calls outright.
+
+### The measurement moved into the driver
+
+Same counters, in `StallionAcceleratorClient::clientClose`, which fires on
+WindowServer's death -- `renderer: the client closed` is logged immediately
+after the jetsam kill in every boot. The task is captured in an added
+`initWithTask` override, because by `clientClose` time `current_task()` is
+whoever is tearing the client down, not the client.
+
+`get_task_*` are declared `extern "C"` here rather than by including
+`osfmk/kern/task.h`, which a driver cannot reach. They are plain C in the same
+image, so a wrong name fails the **build**, not the board.
+
+Verified in the image before flashing: `grep -ac "its memory was footprint"`
+returns 1 against `kernel.macho`, next to the known-good `renderer: the client
+closed`. (`strings` refuses this binary -- "unknown load command 12" -- so
+`grep -a` is the way to check it.)
+
+Kernel `b13bf611…` -> `b20e93c1…`, payload `bf0d25ba…` read back off
+`macosroot` and compared. The XNU patch is reverted to its committed form.
