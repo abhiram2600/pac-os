@@ -15570,3 +15570,54 @@ closed`. (`strings` refuses this binary -- "unknown load command 12" -- so
 
 Kernel `b13bf611…` -> `b20e93c1…`, payload `bf0d25ba…` read back off
 `macosroot` and compared. The XNU patch is reverted to its committed form.
+
+## IT IS NOT THE GPU. IT IS 6.3 GB OF PLAIN ANONYMOUS MEMORY
+
+The driver-side probe booted (no PAC panic -- so driver-only edits do leave the
+kext layout alone, now tested deliberately rather than assumed) and answered on
+the first try:
+
+    renderer: its memory was footprint 6323364 KB (peak 6323388 KB) internal 2198584 KB compressed 4111740 KB iokit 24 KB graphics 0 KB alternate 2128 KB regions 1798
+    renderer: its memory was footprint 6531726 KB (peak 6531726 KB) internal 2408856 KB compressed 4109392 KB iokit 48 KB graphics 0 KB alternate 1888 KB regions 1852
+    renderer: its memory was footprint 1426 KB (peak 1426 KB) internal 1260 KB compressed 0 KB iokit 4 KB graphics 0 KB alternate 24 KB regions 77
+
+Read it straight:
+
+- **`graphics 0 KB`.** Not GPU memory. At all.
+- **`iokit 24 KB` and `48 KB`.** Not IOKit memory either -- that is kilobytes,
+  against a footprint of six gigabytes.
+- `internal 2.2-2.4 GB` plus `compressed 4.1 GB` **is** the footprint
+  (2198584 + 4111740 = 6310324, against a reported 6323364 -- the rest is the
+  small classes). The arithmetic closes, so these are the real components.
+- `regions 1798`. Six gigabytes across under two thousand regions means a
+  **few enormous allocations**, not many small ones.
+- The third line is the instance that stops early at the HID error: 1,426 KB.
+  It never allocates anything, which is why it survives the boot.
+
+**So our driver, our `IOSurface`, our IOGPU and the Mali Metal plugin are all
+exonerated.** Every hypothesis of the last several boots pointed at the
+graphics path; the memory is ordinary anonymous allocation, and the two
+counters that would have implicated us read zero and forty-eight kilobytes.
+
+That also explains `compression_ratio=6` from the jetsam lines: 4.1 GB of the
+6.3 GB is compressed, and memory that compresses six to one is mostly
+**zero-filled** -- allocated, touched once, never really used. The shape of a
+huge `calloc` sized from a wrong number.
+
+And it finally reconciles every figure in this file: `ps` resident 2.7 GB is
+`internal`; jetsam's 6.2-6.5 GB is `footprint`; the free-page delta of 3.0 GB
+is what came back once the internal pages and compressor segments were
+released. Three measurements, three different quantities, all correct.
+
+### What is still unknown, stated precisely
+
+**Which** allocation. The size is settled, the class is settled, the identity
+is not. It is anonymous, it is a handful of regions, and it is sized from
+something wrong -- and `2,555 bytes per pixel of a 1080x2424 panel` is not a
+round number, so I am not guessing from arithmetic again.
+
+Next: our own `watchdogd` already runs as root. `task_for_pid` plus
+`mach_vm_region_recurse` in-process names every region and its user tag --
+`MALLOC_LARGE`, `VM_ALLOCATE`, and the rest -- in microseconds, with no
+`fork`, no `exec`, no symbolication and nothing to race. That is what `vmmap`
+was doing badly through a shell five boots in a row.
