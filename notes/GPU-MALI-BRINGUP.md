@@ -12557,3 +12557,51 @@ file that keeps paying for itself:
 
 So the next boot takes sixty lines of the raw report with no grep at all. The
 main thread is asleep in something; it will name itself.
+
+## The gestalt wait is `kern_GetDisplaySize`, and it is ours
+
+Sixty raw lines, no grep, and the bottom of the stack names itself:
+
+    libMobileGestalt + 0x2238c
+      kern_GetDisplaySize  (in IOMobileFramebuffer) + 124
+        IOConnectCallScalarMethod  (in IOKit) + 80
+          io_connect_method  (in IOKit) + 520
+            mach_msg2_trap  (in libsystem_kernel.dylib) + 8
+
+So MobileGestalt was never the problem. Its second question handler asks
+IOMobileFramebuffer how big the display is, and **that** is what never
+returns. The library was doing exactly what it should; the wait was in our
+kernel, one `mach_msg` down, and the three frames of MobileGestalt
+disassembly only ever described the road to it.
+
+`kern_GetDisplaySize` is selector 8, and `s_get_display_size` calls the
+provider's `vptr+0xb68`:
+
+    ldr  x16, [x0]
+    mov  x17, #0xb68
+    ldr  x8, [x16]
+    movk x16, #0x6594
+    blraa x8, x16
+
+which is slot 365,
+`IOMobileFramebufferShim::get_display_size(unsigned *, unsigned *)`, diversity
+`0x6594`.
+
+**And `watchdogd` has been getting 1080 x 2424 out of selector 8 for several
+boots** -- report `0xe5` then `0xf0`, every time. That was not wrong and it was
+not the same call: `watchdogd` opens `IOMobileFramebufferLegacy`, and
+WindowServer opened a different framebuffer, where the implementation is
+Apple's and reaches for a DCP. Two framebuffers, one selector, opposite
+outcomes -- worth remembering the next time a probe's success is taken as
+proof that a path works.
+
+Slot 365 now answers 1080 x 2424 directly, which is the same number the
+console info gives and the same number the connection has been reporting to
+the display manager since the pairing worked -- a third source, not a new
+claim.
+
+That is the fourth wall of this shape, and the pattern has not varied once:
+WindowServer walks forward until it asks the framebuffer something only a real
+DCP could answer, and answering it ourselves moves it on. Clock manager,
+colour remap, display size -- and before them the five that unblocked shim
+matching.

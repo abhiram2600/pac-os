@@ -125,6 +125,8 @@ uint32_t stallion_shim_gate (void *self);
 uint32_t stallion_shim_started (void *self);
 uint32_t stallion_shim_no (void *self);
 uint32_t stallion_shim_color_remap (void *self, uint32_t *mode);
+uint32_t stallion_shim_display_size (void *self, uint32_t *wide,
+                                    uint32_t *high);
 uint32_t stallion_shim_swap_submit (void *self, void *record,
                                     void *client, uint32_t *which);
 void *stallion_connection_capabilities (void *self);
@@ -1814,6 +1816,45 @@ stallion_display_sample (void)
 											ptrauth_key_asia,
 											ptrauth_blend_discriminator (
 												remap, 0x8273));
+								}
+
+								/*
+								 * And the one after that.
+								 *
+								 * The unfiltered stack named the wait:
+								 * MobileGestalt's second question handler
+								 * calls `kern_GetDisplaySize`, which is
+								 * selector 8, whose handler calls the
+								 * provider's `vptr+0xb68` --
+								 * `IOMobileFramebufferShim::
+								 * get_display_size(unsigned *, unsigned *)`,
+								 * slot 365, diversity `0x6594`.
+								 *
+								 * `watchdogd` has been getting 1080 x 2424
+								 * out of selector 8 for several boots, but
+								 * that was on `IOMobileFramebufferLegacy`.
+								 * WindowServer opened a different
+								 * framebuffer, and on the shim the
+								 * implementation is Apple's and reaches
+								 * for a DCP.
+								 *
+								 * The panel's real size is already known
+								 * here from the console info, so this is
+								 * the easiest honest answer of the lot.
+								 */
+								{
+									uint64_t *const size =
+										&shim_table[2 + 0xb68 / 8];
+
+									*size = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_shim_display_size,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												size, 0x6594));
 								}
 
 								{
@@ -4720,6 +4761,33 @@ stallion_shim_color_remap (void *self, uint32_t *mode)
 	}
 	if (mode != nullptr) {
 		*mode = 0;
+	}
+	return 0;
+}
+
+/*
+ * The panel's size, answered without a display controller.
+ *
+ * 1080 x 2424 is what the console info reports and what the connection has
+ * been telling the display manager since the pairing worked, so this is the
+ * same number from a third place rather than a new claim.
+ */
+uint32_t
+stallion_shim_display_size (void *self, uint32_t *wide, uint32_t *high)
+{
+	static bool said = false;
+
+	(void)self;
+	if (!said) {
+		said = true;
+		stallion_log_text ("panel: WINDOWSERVER ASKED US HOW BIG THE "
+		                   "PANEL IS");
+	}
+	if (wide != nullptr) {
+		*wide = 1080;
+	}
+	if (high != nullptr) {
+		*high = 2424;
 	}
 	return 0;
 }
