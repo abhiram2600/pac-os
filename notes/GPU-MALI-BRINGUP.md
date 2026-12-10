@@ -13482,3 +13482,43 @@ ordering to get wrong.
 If this works the compositor has a destination, and selectors 4 and 5 --
 `swap_start` and `swap_submit`, absent from every census so far -- become the
 next thing to appear. `swap_submit` already lands in our own code.
+
+## WE MADE AN IOSURFACE -- and then WindowServer looped thirty times
+
+    surface: windowserver asked which surface is displayed
+    surface: WE MADE AN IOSURFACE, 1080x2424, and its id is 1
+
+No panic, the surface exists, and the selector census changed completely:
+
+    30x selector 83 on IOMobileFramebufferUserClient   which surface?
+    30x selector 34 on IOSurfaceRootUserClient         look it up
+    30x selector 88 on IOMobileFramebufferUserClient
+    30x selector 14 on AppleDisplayManagerUserClient
+    30x selector  0 on IOHIDUserClient
+    29x selector 13 on IOSurfaceRootUserClient
+
+Thirty times round, where selector 83 was asked **twice** in the boot before.
+WindowServer asks which surface is displayed, is told "1", goes to
+IOSurfaceRoot to look it up, does not find it, and asks again. A retry loop is
+much better news than silence -- it means the answer is being used.
+
+**And the reason is mine, from one line of code.**
+`IOSurfaceRoot::lookupSurface(unsigned, task *)` is **task-scoped**. The
+surface was created in `kernel_task`, so as far as WindowServer's task is
+concerned it does not exist. The id is real and refers to nothing the asker
+can see.
+
+Both slots are handed the task as their *first argument* --
+`get_default_surface(task *, unsigned *)` and `get_displayed_surface(task *,
+unsigned *, unsigned)` -- which is exactly what it is for. I passed
+`kernel_task` out of habit, because every other call this driver makes it
+makes on its own behalf, and the signature was in the symbol name the whole
+time.
+
+Worth keeping as a rule in its own right: **when a callback hands you a task,
+a port or a client, that is the context the work belongs in.** The argument
+list is the specification.
+
+Fixed to create the surface in the calling task. If the lookup succeeds, the
+loop should stop and selectors 4 and 5 -- `swap_start` and `swap_submit`,
+still absent from every census -- are the next thing to watch for.

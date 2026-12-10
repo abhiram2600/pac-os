@@ -5642,10 +5642,38 @@ stallion_shim_accept (void *self)
 static uint32_t gSurfaceID;
 
 static uint32_t
-stallion_surface_id (void)
+stallion_surface_id (void *task)
 {
 	if (gSurfaceID != 0) {
 		return gSurfaceID;
+	}
+
+	/*
+	 * In the **calling task**, not the kernel's.
+	 *
+	 * The first attempt passed `kernel_task` and the surface was made --
+	 * `WE MADE AN IOSURFACE, 1080x2424, and its id is 1` -- and
+	 * WindowServer then went into a loop, thirty times round per boot:
+	 *
+	 *   30x selector 83 on IOMobileFramebufferUserClient  (which surface?)
+	 *   30x selector 34 on IOSurfaceRootUserClient        (look it up)
+	 *   30x selector 88, 30x selector 14, 30x IOHID selector 0
+	 *
+	 * It asks which surface is displayed, is told "1", fails to find it,
+	 * and asks again. `IOSurfaceRoot::lookupSurface(unsigned, task *)` is
+	 * **task-scoped**: a surface created for `kernel_task` does not exist
+	 * as far as WindowServer's task is concerned.
+	 *
+	 * And both slots are handed the task as their first argument --
+	 * `get_default_surface(task *, unsigned *)` and
+	 * `get_displayed_surface(task *, unsigned *, unsigned)` -- which is
+	 * precisely what it is for. Reading the signature would have avoided
+	 * the boot; `kernel_task` was reached for out of habit because every
+	 * other call in this driver is made on its own behalf.
+	 */
+	if (task == nullptr) {
+		stallion_log_text ("surface: asked without a task to make one in");
+		return 0;
 	}
 
 	OSDictionary *wanted = IOService::serviceMatching ("IOSurfaceRoot");
@@ -5701,7 +5729,7 @@ stallion_surface_id (void)
 		(const void *)(0xfffffff00aee2750ULL + (uintptr_t)vm_kernel_slide),
 		ptrauth_key_asia, 0);
 
-	void *const surface = create ((void *)root, kernel_task, about);
+	void *const surface = create ((void *)root, (task_t)task, about);
 	char line[200];
 
 	if (surface == nullptr) {
@@ -5709,8 +5737,8 @@ stallion_surface_id (void)
 	} else {
 		gSurfaceID = named (surface);
 		snprintf (line, sizeof (line),
-		          "surface: WE MADE AN IOSURFACE, 1080x2424, and its id is %u",
-		          gSurfaceID);
+		          "surface: WE MADE AN IOSURFACE in task %p, 1080x2424, and "
+		          "its id is %u", task, gSurfaceID);
 		stallion_log_text (line);
 	}
 	about->release ();
@@ -5731,7 +5759,7 @@ stallion_shim_default_surface (void *self, void *task, uint32_t *which)
 		                   "surface");
 	}
 	if (which != nullptr) {
-		*which = stallion_surface_id ();
+		*which = stallion_surface_id (task);
 	}
 	return 0;
 }
@@ -5751,7 +5779,7 @@ stallion_shim_displayed_surface (void *self, void *task, uint32_t *which,
 		                   "displayed");
 	}
 	if (which != nullptr) {
-		*which = stallion_surface_id ();
+		*which = stallion_surface_id (task);
 	}
 	return 0;
 }
