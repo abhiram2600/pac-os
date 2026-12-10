@@ -466,6 +466,48 @@ pac_max_buffer_length (id self, SEL selector)
 	return ours;
 }
 
+/*
+ * Catch the uncaught exception ourselves.
+ *
+ * WindowServer aborts through `objc_exception_throw` ->
+ * `std::terminate` -> `abort`, with CoreFoundation's forwarding frames
+ * underneath -- an unrecognised selector. The **reason** string names the class
+ * and the selector, and that name is the fix.
+ *
+ * Six boots went into trying to read it out of a crash report.
+ * `/Library/Logs/DiagnosticReports` is **empty** -- `total 0`, nothing but `.`
+ * and `..` -- and `/Library/Logs/CrashReporter` does not exist, so
+ * `ReportCrash` writes nothing on this board however long I poll for it. The
+ * one report that ever appeared was a `SIGSEGV` and has not recurred.
+ *
+ * But this bundle is loaded **inside WindowServer**, so it does not need
+ * ReportCrash at all: `NSSetUncaughtExceptionHandler` runs in the dying
+ * process, before `terminate`, with the exception object in hand. That is the
+ * same string the report would have carried, obtained from the place it is
+ * raised rather than from a file that is never written.
+ *
+ * I should have reached for this five boots ago. The report was the obvious
+ * route and I kept repairing the route instead of asking whether the
+ * information was available closer to hand.
+ */
+static void
+pac_uncaught (NSException *trouble)
+{
+	say([NSString stringWithFormat:@"UNCAUGHT %@: %@",
+	     [trouble name], [trouble reason]]);
+	{
+		NSArray *const where = [trouble callStackSymbols];
+		NSUInteger shown = 0;
+
+		for (id line in where) {
+			if (shown++ >= 14) {
+				break;
+			}
+			say([NSString stringWithFormat:@"  at %@", line]);
+		}
+	}
+}
+
 @interface PacBootstrap : NSObject
 @end
 
@@ -474,6 +516,8 @@ pac_max_buffer_length (id self, SEL selector)
 + (void)load
 {
 	say(@"bundle loaded");
+	NSSetUncaughtExceptionHandler(pac_uncaught);
+	say(@"uncaught handler installed");
 
 	/*
 	 * IOGPU is asked for by name first. The class this descends from lives

@@ -17365,3 +17365,44 @@ could change where, or whether, a file is written.
 
 Trust cache 92 -> 93 modules, payload `6954b32b…` read back off `macosroot`
 and compared.
+
+## THE REPORT DIRECTORY IS EMPTY. ASK THE DYING PROCESS INSTEAD
+
+    crash: dir total 0
+    crash: dir drwxr-x---@ 2 root admin  64 Oct 31 00:06 .
+    crash: dir drwxr-xr-x@ 7 root wheel 224 Nov 24 03:24 ..
+    crash: also ls: /Library/Logs/CrashReporter: No such file or directory
+    crash: also ls: /var/empty/Library/Logs: No such file or directory
+    crash: also /var/db/diagnostics
+
+**`/Library/Logs/DiagnosticReports` is empty.** Not missing a
+`WindowServer*` file -- empty, `total 0`, nothing but `.` and `..`, with a
+mount-time timestamp of Oct 31. `ReportCrash` runs and writes nothing, and
+`/Library/Logs/CrashReporter` does not exist. The single report that ever
+appeared was a `SIGSEGV` and has never recurred.
+
+So the crash-report route is **dead**, and listing the directory -- which I
+should have done at the first "nothing found" rather than the sixth -- says so
+in three lines.
+
+### The information was available much closer to hand
+
+This bundle is loaded **inside WindowServer**. It does not need ReportCrash:
+`NSSetUncaughtExceptionHandler` runs in the dying process, before `terminate`,
+with the exception object in hand. `[trouble name]` and `[trouble reason]` are
+the same strings the report would have carried, and for an unrecognised
+selector the reason names the class and the selector outright.
+
+Six boots went into repairing the route to the report -- the timing, the glob,
+the window, the field list -- and not one into asking whether the information
+was obtainable somewhere else. **When an instrument needs its fourth repair,
+the question to ask is not how to fix it but whether a different instrument
+answers the same question.** The handler is eight lines and runs in the right
+process.
+
+It also prints `callStackSymbols`, which is a symbolicated backtrace from
+inside the process -- no shared-cache frame arithmetic, no per-process ASLR, no
+image table to misalign. All three of those have cost a retraction in this file.
+
+Bundle cdhash `e5d5e737ea965597cbbc693582b5c40a7f6eef7f`, trust cache
+93 -> 94 modules, payload `6339d7ed…` read back off `macosroot` and compared.
