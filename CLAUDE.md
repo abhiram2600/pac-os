@@ -146,43 +146,36 @@ implicated in the current failure. Established, each by its own measurement:
 - SkyLight logs `initialization complete`, applies a display configuration and
   runs `process_presentation_displays`.
 
-**What kills it:** jetsam, because WindowServer reaches 6.2 GB. The cause is
-now named exactly. A frame-pointer unwind of its main thread, resolved through
-the cache's symbol tables:
+**Nothing kills it any more.** As of the `maxBufferLength` fix:
 
-    -[MTLCommandQueueDescriptorInternal init]                     <- pc
-    -[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]
-    MetalContext::InitCommandQueue_block_invoke       (SkyLight)
-    CompositorMetal::new_compositor                   (SkyLight)
-    _WSGetCompositorMetal                             (SkyLight)
-    _WSCaptureMenuResolveDesktopChanges_block_invoke  (SkyLight)
-    _PKGForEachManagedMenuSpace                       (SkyLight)
+                       before          now
+    jetsam kills         180             0
+    WindowServer peak   6.2 GB        36 MB
+    EXC_GUARD              0             0
+    WindowServer        killed      up at 525 s
 
-SkyLight walks the managed menu spaces and asks for a Metal compositor for
-each; that needs a command queue from our device; **the command queue is not
-being created**, the failure is not cached, and the loop retries for ever. Each
-pass allocates a 112-byte `MTLCommandQueueDescriptorInternal` and autoreleases
-it into a pool that is never drained -- 68,000 pages, 5.5 GB of
-`MALLOC_SMALL`, then jetsam.
+**The blocker is back to the original one: `shown 0`.** WindowServer
+interrogates the framebuffer thoroughly (selectors 8, 12, 15, 22, 25, 28, 29,
+33, 57, 72, 74, 79, 83, 88), takes our surface port twice, and **never calls
+selector 4 or 5** -- `swap_start` and `swap_submit`. SkyLight reaches
+`Metal compositor activated` and `process_presentation_displays`.
 
-`Metal compositor activated` is logged **before** the command queue exists, so
-it was never the finish line it looked like.
+### How it got here (two fixes, both in files we own)
 
-**The fix is in a file we own.** `PacPrincipalDevice`
-(`unixnu-device/plugin/PacMetal.m`) is built at load time as a subclass of
-`IOGPUMetalDevice`, and `newCommandQueueWithMaxCommandBufferCount:` is
-inherited. No boot has ever logged a `pac_forward` line, so the selector is
-implemented by the superclass and is being reached -- Apple's implementation is
-running and failing on our hardware.
-
-Three independent measurements agree on the object, which is why this is solid:
-its size from the instruction stream (`stur`/`str` zero-fills out to `+0x58`),
-the 0x70 spacing in the malloc zone, and the class name from the symbol table.
-
-**Also ruled out, each by direct measurement:** GPU memory
-(`graphics 0 KB`), IOKit memory (`iokit 48 KB`), our `IOSurface`, the
-compositor's backing store (flat at 10 MB), address-space reservations and the
-shared cache (both virtual).
+1. **`EXC_GUARD`, fixed.** `get_default_surface`/`get_displayed_surface` return
+   a **mach port name**, not a surface id -- the consumer is
+   `kern_CopyLayerDisplayedSurface` -> `-[IOSurface initWithMachPort:]`. We
+   returned the id (1), WindowServer released port name 1, the kernel killed
+   it. Now `IOUserClient::copyPortNameForObjectInTask`, a fresh name per call.
+2. **The 6.2 GB retry loop, fixed.** `maxBufferLength` inherited from
+   `IOGPUMetalDevice` answers **0**, and a device whose largest buffer is zero
+   bytes cannot back a command queue. SkyLight's
+   `_PKGForEachManagedMenuSpace` -> `_WSGetCompositorMetal` ->
+   `CompositorMetal::new_compositor` retried for ever, autoreleasing a 112-byte
+   `MTLCommandQueueDescriptorInternal` per pass into an undrained pool.
+   `PacMetal.m` now answers 256 MB. **Stopgap** -- the proper fix is publishing
+   whatever accelerator property that getter reads; the override logs the
+   inherited value so it can be checked.
 
 ### Four things to stop believing
 

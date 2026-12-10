@@ -16528,3 +16528,58 @@ can be checked later by watching `inherited` become non-zero.
 
 Bundle cdhash `aeaee9ab38a866ee259ef7451676f45730cb9c7c`, trust cache
 77 -> 78 modules, payload `94e304fe…` read back off `macosroot` and compared.
+
+## `maxBufferLength` WAS THE FIX. THE LEAK AND THE JETSAM STORM ARE GONE
+
+I nearly wrote this boot off. The queue overrides did not fire -- zero calls --
+so my first reading was "`maxBufferLength` was not the blocker either", on the
+same proxy I had used for `featureProfile`. **The outcome measures say the
+opposite:**
+
+                       before          now
+    jetsam kills         180             0
+    WindowServer peak   6.2 GB        36 MB
+    EXC_GUARD              0             0
+    WindowServer        killed      up at 525 s
+    SkyLight                -    process_presentation_displays
+
+**One hundred and eighty jetsam kills to zero. Six point two gigabytes to
+thirty-six megabytes.** The retry loop is gone, the autorelease pool is gone,
+the storm that killed 180 processes and destroyed my own instruments' output is
+gone, and WindowServer now runs the whole boot in a healthy footprint.
+
+The plugin log confirms the change took:
+
+    plugin: principal maxBufferLength: inherited 0, answering 268435456
+    plugin: principal registryID = 4294967669
+
+### The mistake I made in the same breath as the fix
+
+I judged the fix by **whether our selector was called** and concluded it had
+failed, while the thing it was supposed to fix -- the loop -- had stopped. The
+queue is evidently created through a path that does not message our device's
+`newCommandQueueWithDescriptor:` at all, which makes "did our override fire" a
+*proxy*, and the proxy said no while the outcome said yes.
+
+Three times now in this file I have read a proxy instead of an outcome: the
+region count that "meant a few big allocations", the `pc` frame read as a
+different device, and this. **The outcome measure is the footprint and the
+kill count, and it was two greps away the whole time.** Retraction of the
+retraction, which is the second-order version of the same error and worth
+recording as such.
+
+### What remains, and it is the original problem
+
+    swaps begun 0  shown 0  dropped 0  stalled 0  done 0
+    panel: the pixels sum to 0x105c47196 (CHANGED) with 4 distinct values
+
+`shown 0`. WindowServer interrogates the framebuffer thoroughly -- selectors
+8, 12, 15, 22, 25, 28, 29, 33, 57, 72, 74, 79, 83, 88 -- and **never calls 4 or
+5**, `swap_start` and `swap_submit`. It takes the surface port twice and
+submits nothing.
+
+So the compositor is now healthy and still does not present a frame. That is
+exactly where this file began, except that everything between has been removed:
+no crash, no leak, no storm, no dying process. The next question is the one
+that was always underneath -- what does SkyLight require before it will call
+`swap_start`.
