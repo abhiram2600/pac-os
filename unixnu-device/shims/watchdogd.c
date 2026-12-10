@@ -567,11 +567,26 @@ ask_the_framebuffer_to_begin_a_swap(void)
 	if (begun == KERN_SUCCESS) {
 		tell(0xe7, "step 0xe7");
 
+		/*
+		 * **Report this one.** It is the last step and its return has
+		 * been thrown away.
+		 *
+		 * `0xe7` means `swap_start` answered -- the swap path is alive,
+		 * which the log now shows. Then this call goes out and its
+		 * result is discarded, so the step that decides whether a frame
+		 * is actually submitted has never been observed once. That is
+		 * the step `shown` depends on.
+		 */
 		const uint64_t which = answer[0];
+		const kern_return_t submitted =
+			IOConnectCallScalarMethod(connection, 52, &which, 1, NULL, NULL);
 
-		(void)IOConnectCallScalarMethod(connection, 52, &which, 1, NULL, NULL);
+		(void)printf("swap: selector 52 with id %llu answered 0x%x%s\n",
+		             (unsigned long long)which, submitted,
+		             submitted == KERN_SUCCESS ? " (submitted)" : "");
+		(void)fflush(stdout);
 	} else {
-		say_on("IOResources", 0xe8 + (unsigned)(begun & 0x7));
+		tell(0xe8 + (unsigned)(begun & 0x7), "swap_start refused");
 	}
 	IOServiceClose(connection);
 }

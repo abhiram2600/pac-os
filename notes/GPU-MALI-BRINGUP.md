@@ -17478,3 +17478,43 @@ reads.
 
 Trust cache 94 -> 95 modules, payload `0e511e27…` read back off `macosroot`
 and compared.
+
+## THE SWAP PATH IS ALIVE, AND ITS LAST STEP WAS NEVER OBSERVED
+
+With the probe audible, the swap path finally reports:
+
+    swap: framebuffer opened (0xe2)
+    swap: selector 18 answered (0xe3)
+    swap: selector 8 answered (0xe5)
+    swap: selector 8 gave 1080x2424 (0xf0)
+    swap: step 0xe7
+
+And `0xe7` is documented in this very function's own header comment:
+
+    0xe7       swap_start answered -- the swap path is alive
+    0xe8 + n   swap_start refused, n = the low nibble of the return
+
+**`swap_start` answers.** The framebuffer opens, reports the right geometry,
+and accepts a swap -- from an ordinary userspace process, with no WindowServer
+involved. That is further than I had any evidence for.
+
+Then the next line of code is:
+
+    (void)IOConnectCallScalarMethod(connection, 52, &which, 1, NULL, NULL);
+
+**`(void)`.** The final call -- the one that submits the frame, the step
+`shown` depends on -- has had its return value thrown away since the day it was
+written. It has never been observed once, across every boot in this file.
+
+So the sequence is: open, geometry, `swap_start` succeeds, submit → *unknown*,
+`shown 0`. The single unmeasured step is precisely the one between "a swap
+started" and "nothing appeared".
+
+It now prints the id it submits and the return code. If that call fails, the
+reason `shown` is 0 has been sitting in a discarded return value for weeks. If
+it succeeds, the frame is accepted and not scanned out, which is a different
+and much more specific problem -- and either way it is in our own code, which
+is the whole point of the change of direction.
+
+Trust cache 95 -> 96 modules, payload `c7f54306…` read back off `macosroot`
+and compared.
