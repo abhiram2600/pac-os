@@ -1490,15 +1490,83 @@ try_the_event_driver(void)
 			(void)fflush(stdout);
 		}
 
-		io_connect_t port = IO_OBJECT_NULL;
-		const kern_return_t how =
-			IOServiceOpen(hid, mach_task_self(), 0, &port);
+		/*
+		 * Map the service rather than poke it once.
+		 *
+		 * Type 0 answers `kIOReturnNoMemory`, and the thirty properties
+		 * `IOHIDSystem` publishes are all sane -- no `0xffffffff`
+		 * anywhere -- so the garbage-display-number idea gets **no
+		 * support** and is dropped rather than left hanging around.
+		 *
+		 * The open hook that would give the kernel's own view is an XNU
+		 * patch, and editing XNU shifts every prelinked kext and
+		 * PAC-panics the board (see CLAUDE.md). So the next evidence has
+		 * to come from userspace, and three cheap questions fit in one
+		 * boot:
+		 *
+		 *   - **which connect types work.** Types 1 and 3 opened for
+		 *     WindowServer; if 0 is the only one that fails, the failure
+		 *     is specific to the *server* connection, not to the
+		 *     service.
+		 *   - **is it exclusive.** If a second type-0 open answers
+		 *     `kIOReturnExclusiveAccess` (0xe00002c5) rather than
+		 *     `NoMemory` again, then the first attempt took the slot
+		 *     despite reporting failure -- which would change
+		 *     everything, including what WindowServer is blocked on.
+		 *   - **is the HID stack populated at all.** `evOpen` attaches
+		 *     default event sources, and a board with no event service
+		 *     and no display wrangler may have nothing to attach.
+		 */
+		for (unsigned kind = 0; kind < 6; kind++) {
+			io_connect_t port = IO_OBJECT_NULL;
+			const kern_return_t how =
+				IOServiceOpen(hid, mach_task_self(), kind, &port);
 
-		(void)printf("hid: type 0 answered 0x%x (%s)\n", how,
-		             how == KERN_SUCCESS ? "opened" : "refused");
-		(void)fflush(stdout);
-		if (port != IO_OBJECT_NULL) {
-			(void)IOServiceClose(port);
+			(void)printf("hid: type %u answered 0x%x%s\n", kind, how,
+			             how == KERN_SUCCESS ? " (opened)" : "");
+			(void)fflush(stdout);
+			if (port != IO_OBJECT_NULL) {
+				(void)IOServiceClose(port);
+			}
+		}
+		{
+			io_connect_t again = IO_OBJECT_NULL;
+			const kern_return_t twice =
+				IOServiceOpen(hid, mach_task_self(), 0, &again);
+
+			(void)printf("hid: type 0 a second time answered 0x%x\n",
+			             twice);
+			if (again != IO_OBJECT_NULL) {
+				(void)IOServiceClose(again);
+			}
+		}
+		{
+			static const char *const wanted[] = {
+				"IOHIDEventService", "IOHIDEventDriver",
+				"IOHIDInterface", "IOHIDEventSystem",
+				"IODisplayWrangler", "AppleMultitouchDevice",
+				"IOHIDPointing", "IOHIDKeyboard", "AppleEmbeddedHIDEventService"
+			};
+
+			for (size_t i = 0; i < sizeof(wanted) / sizeof(wanted[0]); i++) {
+				io_iterator_t each = IO_OBJECT_NULL;
+				unsigned found = 0;
+
+				if (IOServiceGetMatchingServices(
+					kIOMainPortDefault,
+					IOServiceMatching(wanted[i]),
+					&each) == KERN_SUCCESS) {
+					io_object_t one;
+
+					while ((one = IOIteratorNext(each)) != IO_OBJECT_NULL) {
+						found++;
+						IOObjectRelease(one);
+					}
+					IOObjectRelease(each);
+				}
+				(void)printf("hid: registry holds %u %s\n", found, wanted[i]);
+			}
+			(void)fflush(stdout);
 		}
 		_exit(0);
 	}

@@ -16722,3 +16722,50 @@ fix is on our side of the display interface.
 
 Trust cache 79 -> 80 modules, payload `b7065f55…` read back off `macosroot`
 and compared.
+
+## THIRTY SANE PROPERTIES: THE GARBAGE-DISPLAY IDEA IS DROPPED
+
+`IOHIDSystem` publishes thirty properties and every one is ordinary:
+
+    IOClass IOHIDSystem                 VendorID 1452 (0x5ac)
+    PrimaryUsage 23                     PrimaryUsagePage 65280 (0xff00)
+    HIDPowerOnDelayNS 500000000         HIDIdleTime 0
+    HIDScrollCountAccelerationFactor 163840   HIDScrollCountMinDeltaToStart 30
+    HIDServiceSupport true              IOMatchedAtBoot true
+    IOMatchCategory IOHID               IOProviderClass IOResources
+    ... and the rest, all scroll-count tuning and bundle identifiers
+
+**No `0xffffffff`, no absurd size, nothing display-shaped at all.** The idea
+that a garbage screen count was driving an impossible allocation gets no
+support from the one place it would have shown, so it is dropped rather than
+carried along as a maybe. (`CursorState` and `IOReportLegend` are data blobs
+and could still hide something, which is stated rather than ignored -- but
+neither is what an allocation size comes from.)
+
+### The kernel's own view is out of reach, deliberately
+
+The hook that prints `open: ... opens ... (type N)` is an **XNU patch**
+(`0036-say-what-a-process-opens`), and adding a return-value print to it would
+be an edit to XNU -- which shifts every prelinked kext and invalidates the
+eighteen hardcoded addresses in `StallionMobileDisplay.cpp`. That cost two
+boots and a PAC panic earlier today and is now the first warning in
+`CLAUDE.md`. So the obvious instrument is the one I must not build, and the
+evidence has to come from userspace.
+
+### Three questions in one boot
+
+- **Which connect types work.** Types 0 through 5, each with its code. If 0 is
+  the only failure, the problem is the *server* connection specifically, not
+  the service -- and WindowServer did open types 1 and 3 successfully.
+- **Is it exclusive.** A second type-0 open: if it answers
+  `kIOReturnExclusiveAccess` (`0xe00002c5`) instead of `NoMemory` again, the
+  first attempt **took the slot while reporting failure**, which would change
+  what WindowServer is blocked on entirely.
+- **Is the HID stack populated.** `evOpen` attaches default event sources, and
+  this board may have none to attach. Counting `IOHIDEventService`,
+  `IOHIDEventDriver`, `IOHIDInterface`, `IOHIDEventSystem`,
+  `IODisplayWrangler`, `AppleMultitouchDevice`, `IOHIDPointing`,
+  `IOHIDKeyboard` and `AppleEmbeddedHIDEventService`.
+
+Trust cache 80 -> 81 modules, payload `3a3f819c…` read back off `macosroot`
+and compared.
