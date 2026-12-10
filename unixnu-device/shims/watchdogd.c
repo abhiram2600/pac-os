@@ -766,8 +766,12 @@ name_the_regions(mach_port_t task, int pid)
 	unsigned held = 0;
 	mach_vm_address_t at = 0;
 	unsigned long long total = 0;
+	static unsigned long long per_tag[256];
+	static unsigned tag_count[256];
 
 	memset(big, 0, sizeof(big));
+	memset(per_tag, 0, sizeof(per_tag));
+	memset(tag_count, 0, sizeof(tag_count));
 	for (unsigned step = 0; step < 20000; step++) {
 		vm_region_submap_info_data_64_t about;
 		mach_msg_type_number_t size = VM_REGION_SUBMAP_INFO_COUNT_64;
@@ -800,6 +804,8 @@ name_the_regions(mach_port_t task, int pid)
 			 about.pages_swapped_out) * 4096ULL;
 
 		total += mine;
+		per_tag[about.user_tag & 0xff] += mine;
+		tag_count[about.user_tag & 0xff]++;
 		if (held < 10) {
 			big[held].at = at;
 			big[held].size = span;
@@ -823,8 +829,30 @@ name_the_regions(mach_port_t task, int pid)
 		}
 		at += span;
 	}
-	(void)printf("mem: pid %d holds %llu MB in total; biggest by memory held:\n",
+	/*
+	 * Totals per tag, which is the measurement that was actually wanted.
+	 *
+	 * The top ten by memory held came back with the **largest region at
+	 * 10 MB** while the footprint was 4.2 GB. So the memory is not in a few
+	 * big regions at all -- it is thousands of medium ones, which also
+	 * corrects the inference drawn from `regions 1798` earlier in this
+	 * file: 5176 MB over ~1800 regions is a 2.9 MB average, not "a few
+	 * enormous allocations".
+	 *
+	 * With a flat distribution the top ten says nothing. The totals per
+	 * user tag say everything, because the tag names the allocator:
+	 * `2` is `MALLOC_SMALL`, `3` `MALLOC_LARGE`, `11` `MALLOC_NANO`,
+	 * `57` `COREGRAPHICS_BACKINGSTORES`, `51` `LAYERKIT`.
+	 */
+	(void)printf("mem: pid %d holds %llu MB in total; by allocator tag:\n",
 	             pid, total >> 20);
+	for (unsigned tag = 0; tag < 256; tag++) {
+		if (per_tag[tag] >> 20 >= 16) {
+			(void)printf("mem:   tag %u: %llu MB in %u regions\n", tag,
+			             per_tag[tag] >> 20, tag_count[tag]);
+		}
+	}
+	(void)printf("mem: pid %d biggest single regions:\n", pid);
 	for (unsigned i = 0; i < held; i++) {
 		unsigned largest = i;
 

@@ -15690,3 +15690,54 @@ triggered at 715 MB, a tenth of the way up the climb; two tellings bracket it.
 
 Addon `ebb6aa1b…` -> `39afeaed…`, trust cache 61 -> 62 modules, payload
 `d5ddcbdc…` read back off `macosroot` and compared.
+
+## IT IS THOUSANDS OF MEDIUM ALLOCATIONS, NOT A FEW BIG ONES
+
+Ranked by memory actually held, twice during the climb:
+
+    mem: pid 118 footprint 1048911 KB, naming its regions
+    mem: pid 118 holds 1564 MB in total; biggest by memory held:
+    mem:   10 MB held (10 MB mapped) at 0x106615000 tag 57
+    mem:    8 MB held (112 MB mapped) at 0x1f3370000 tag 0
+    mem:    6 MB held (6 MB mapped)  at 0x7b64400000 tag 3
+    mem:    4 MB held (4 MB mapped)  at 0x758fc00000 tag 2
+    ...
+    mem: pid 118 footprint 4299402 KB, naming its regions
+    mem: pid 118 holds 5176 MB in total; biggest by memory held:
+    mem:   10 MB held (10 MB mapped) at 0x106615000 tag 57
+    ...same list, same sizes...
+
+**At a 4.2 GB footprint the largest single region is still 10 MB.** The two
+listings are nearly identical: the biggest regions do not grow at all. The
+5,176 MB is spread across *thousands* of regions of four to ten megabytes.
+
+That **corrects an inference I wrote into this file two sections ago** --
+"`regions 1798` ... means a few enormous allocations, not many small ones."
+Backwards. 5,176 MB over ~1,800 regions is a 2.9 MB average. I read a region
+count and a total and drew the opposite conclusion from the one the division
+supports.
+
+The tags that are visible:
+
+- **`tag 2` = `VM_MEMORY_MALLOC_SMALL`**, in consecutive 4 MB zones at
+  `0x758f400000`, `0x758f800000`, `0x758fc00000`, `0x7590400000`,
+  `0x7590800000`, `0x7590c00000` -- the malloc small-zone region growing one
+  4 MB chunk at a time, which is what a leak of many small objects looks like.
+- `tag 3` = `MALLOC_LARGE` (6 MB regions)
+- `tag 57` = `VM_MEMORY_COREGRAPHICS_BACKINGSTORES` (10 MB, and **not
+  growing** -- the compositor's backing store is fine)
+
+So the shape is now clear: **WindowServer is leaking small heap objects at
+roughly 28 MB/s**, and none of it is GPU, IOKit or backing-store memory.
+
+### Fixed: totals per tag, since the top ten says nothing
+
+With a flat distribution, a top-ten list is useless -- both listings above are
+the same ten regions. The totals per tag are the measurement: `per_tag[]` and
+`tag_count[]` summed over every region, printed for any tag holding 16 MB or
+more. The tag names the allocator, so one line will say whether this is
+`MALLOC_SMALL`, `MALLOC_NANO`, `LAYERKIT` or something else, and how many
+regions it took.
+
+Addon `39afeaed…` -> `ba1ca368…`, trust cache 62 -> 63 modules, payload
+`bdbd1052…` read back off `macosroot` and compared.
