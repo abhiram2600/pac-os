@@ -13030,3 +13030,56 @@ time. Any future sweep of this kind groups by owner before it is believed.
 
 `0x5080` with twenty methods is the swap queue's lock, which is exactly what a
 compositor about to present will touch.
+
+## TWELVE MUTEXES, NO PANIC, AND THE SERVER IS TURNING THE DISPLAY ON
+
+    panel: the shim has all four of its recursive locks and all of its twelve
+           mutexes
+
+Zero panics. And the stack has moved out of display construction entirely:
+
+    CA::WindowServer::Server::set_display_state(
+        CA::WindowServer::DisplayState, unsigned char, unsigned int) + 808
+      IOMFBDisplay::set_power_state_locked(DisplayPowerState, bool) + 224
+        IOMFBDisplay::update_power_state_locked(bool) + 992
+          kern_RequestPowerChange + 136
+            IOConnectCallScalarMethod -> io_connect_method -> mach_msg2_trap
+
+`Server::set_display_state` is the **server** -- not a constructor, not a
+detector -- setting the display's state. `update_power_state_locked` has gone
+from `+588` to `+992`. Both other display threads are still alive and the run
+loop is still servicing its port.
+
+### And a mislabel of my own, found by the thing it broke
+
+`0xa18` was in the last batch labelled `request_power_change`. It is
+`enable_stats`. The mislabel came from scraping the first `mov x17, #0x...`
+out of `s_request_power_change` -- which is a **three-instruction tail call**:
+
+    bti c
+    ldr x8, [x2, #0x20]
+    ldr w1, [x8]
+    b   #0xfffffff00ac19928
+
+so the offset scraped belonged to the *next function in memory*
+(`s_enable_stats`), not to the one asked for. Eight of the nine slots in that
+batch were right; this one was wrong, and it was wrong in a way that looked
+exactly like the others.
+
+**The rule that follows:** a dispatch-table handler may be a tail call, so
+extracting its provider slot by pattern-matching the first offset in its body
+is unsound. Read the table entry, disassemble the *target*, and take every
+slot it calls. Doing that gives selector 12 three slots:
+
+    0x898 3833  swapping_client_did_start
+    0xb88 e864  global_index (already answered)
+    0xb90 49d6  get_second_external_state
+
+`swapping_client_did_start` is the one that matters, and its name says why: a
+compositor announcing it is about to start swapping. On the real class it takes
+the `+0x5058` lock -- which now exists -- and registers the client with the
+swap queue, which needs a DCP. So it is answered, along with
+`get_second_external_state`.
+
+This is the closest the project has been to a frame: the next thing after "the
+client is about to start swapping" is the client swapping.

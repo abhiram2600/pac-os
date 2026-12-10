@@ -2317,7 +2317,48 @@ stallion_display_sample (void)
 									 */
 									{ 0x920, 0x3ffb },      // get_digital_out_state
 									{ 0x918, 0x6110 },      // set_digital_out_mode
-									{ 0xa18, 0xfb26 },      // request_power_change
+									/*
+									 * The power-change path, named
+									 * properly this time.
+									 *
+									 * `0xa18` was labelled
+									 * `request_power_change` in the
+									 * batch above and that was wrong:
+									 * it is `enable_stats`. The
+									 * mislabel came from extracting the
+									 * first `mov x17, #0x...` out of
+									 * `s_request_power_change`, which
+									 * is a three-instruction **tail
+									 * call** -- so the offset scraped
+									 * was the next function's.
+									 * Reading the dispatch table entry
+									 * for selector 12 directly gives
+									 * `IOMobileFramebufferUserClient::
+									 * request_power_change(unsigned)` at
+									 * `0xfffffff00ac19928`, and that
+									 * calls three provider slots:
+									 *
+									 *   0x898 3833  swapping_client_did_start
+									 *   0xb88 e864  global_index (already fine)
+									 *   0xb90 49d6  get_second_external_state
+									 *
+									 * `swapping_client_did_start` is the
+									 * one that matters and the name says
+									 * why: a compositor is announcing
+									 * that it is about to start
+									 * swapping. On the real class it
+									 * locks `+0x5058` and registers the
+									 * client with the swap queue. The
+									 * lock now exists, but the rest of
+									 * what it does needs a DCP, so it is
+									 * answered here.
+									 *
+									 * `enable_stats` stays on the list;
+									 * it is harmless and it is asked.
+									 */
+									{ 0x898, 0x3833 },      // swapping_client_did_start
+									{ 0xb90, 0x49d6 },      // get_second_external_state
+									{ 0xa18, 0xfb26 },      // enable_stats
 									{ 0xb70, 0xe578 },      // get_link_quality
 									{ 0xba0, 0xbd9a },      // set_clamshell_state
 									{ 0x968, 0xd85a },      // get_protection_options
