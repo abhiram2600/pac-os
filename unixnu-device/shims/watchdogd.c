@@ -537,7 +537,30 @@ ask_the_framebuffer_to_begin_a_swap(void)
 	 * So list them with their class and registry names, and choose
 	 * `IOMobileFramebufferShim` -- ours -- if it is among them.
 	 */
-	io_service_t framebuffer = IO_OBJECT_NULL;
+	/*
+	 * Two candidates, and the preference must not be claimed by the
+	 * fallback.
+	 *
+	 * The boot that printed the candidates answered the question outright:
+	 *
+	 *   swap: candidate 1 is class IOMobileFramebufferLegacy ...
+	 *   swap: candidate 2 is class IOMobileFramebufferShim ...
+	 *
+	 * **Every success in this probe's history was on `Legacy`** -- it took
+	 * `IOIteratorNext` once and `Legacy` comes first. Our shim has never
+	 * had a swap driven at it from userspace, which is exactly why
+	 * `swaps begun` stayed 0 while every call returned `KERN_SUCCESS`.
+	 *
+	 * And the first attempt to fix that was wrong in a way worth keeping
+	 * written down: one variable held both "the preferred device" and "the
+	 * fallback", so candidate 1 claimed it as the fallback and candidate 2
+	 * -- ours -- was then released untouched. A fallback that is applied
+	 * before the preference has been looked for is not a fallback.
+	 *
+	 * Two variables: `ours` and `first`, decided after the loop.
+	 */
+	io_service_t ours = IO_OBJECT_NULL;
+	io_service_t first = IO_OBJECT_NULL;
 	io_service_t candidate = IO_OBJECT_NULL;
 	unsigned seen = 0;
 
@@ -551,20 +574,26 @@ ask_the_framebuffer_to_begin_a_swap(void)
 		(void)printf("swap: candidate %u is class %s named %s\n", seen,
 		             klass, named);
 		(void)fflush(stdout);
-		if (framebuffer == IO_OBJECT_NULL &&
-		    strcmp(klass, "IOMobileFramebufferShim") == 0) {
-			framebuffer = candidate;        /* ours: keep it */
-			continue;
+		if (strcmp(klass, "IOMobileFramebufferShim") == 0 &&
+		    ours == IO_OBJECT_NULL) {
+			ours = candidate;
+		} else if (first == IO_OBJECT_NULL) {
+			first = candidate;
+		} else {
+			IOObjectRelease(candidate);
 		}
-		if (framebuffer == IO_OBJECT_NULL && seen == 1) {
-			framebuffer = candidate;        /* fall back to the first */
-			continue;
-		}
-		IOObjectRelease(candidate);
 	}
+
+	io_service_t framebuffer = ours != IO_OBJECT_NULL ? ours : first;
+
 	(void)printf("swap: %u framebuffers, using %s\n", seen,
-	             framebuffer == IO_OBJECT_NULL ? "none" : "one of them");
+	             ours != IO_OBJECT_NULL ? "IOMobileFramebufferShim (ours)"
+	             : (first != IO_OBJECT_NULL ? "the first one (not ours)"
+	                                        : "none"));
 	(void)fflush(stdout);
+	if (ours != IO_OBJECT_NULL && first != IO_OBJECT_NULL) {
+		IOObjectRelease(first);
+	}
 
 	IOObjectRelease(found);
 	if (framebuffer == IO_OBJECT_NULL) {

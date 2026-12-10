@@ -17560,3 +17560,46 @@ I was not trying to drive.
 
 Trust cache 96 -> 97 modules, payload `7f0a83a4…` read back off `macosroot`
 and compared.
+
+## EVERY SWAP SUCCESS IN THIS FILE WAS ON `IOMobileFramebufferLegacy`
+
+The candidates, named at last:
+
+    swap: candidate 1 is class IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
+    swap: candidate 2 is class IOMobileFramebufferShim named IOMobileFramebufferShim
+
+`Legacy` comes first, and the probe has always taken the first. **So the
+framebuffer that opened, reported 1080x2424, accepted `swap_start` and returned
+`KERN_SUCCESS` from the submit was `IOMobileFramebufferLegacy` -- not our
+shim.** Our shim has never had a swap driven at it from userspace at all, which
+is exactly why `swaps begun` has been 0 in every boot while every call
+succeeded.
+
+That resolves the contradiction completely, and it means the "the swap path is
+alive" line I wrote two sections ago is true of **the wrong device**. Noted as
+such.
+
+### And the first fix for it was wrong in a way worth keeping
+
+I wrote one variable to hold both "the preferred device" and "the fallback":
+
+    if (framebuffer == NULL && class is ours)      framebuffer = candidate;
+    if (framebuffer == NULL && seen == 1)          framebuffer = candidate;
+
+Candidate 1 is `Legacy` and `seen == 1`, so the **fallback claimed the variable
+before the preference had been looked for**, and candidate 2 -- ours -- was
+released untouched. The log says `using one of them`, which is what a message
+written to cover both cases says when it has stopped distinguishing them.
+
+**A fallback applied before the preference has been searched for is not a
+fallback.** Two variables now, `ours` and `first`, decided after the loop, and
+the message says which: `IOMobileFramebufferShim (ours)` or
+`the first one (not ours)`.
+
+So the next boot is the first time in this project that a swap will be
+submitted to **our own framebuffer** from userspace. `shown` either moves or it
+does not, and for once both answers are informative about the device I am
+actually trying to drive.
+
+Trust cache 97 -> 98 modules, payload `54af49db…` read back off `macosroot`
+and compared.
