@@ -2182,6 +2182,41 @@ stallion_display_sample (void)
 									 * shim is missing rather than to
 									 * keep guessing at slots.
 									 */
+									/*
+									 * The power and output cluster.
+									 *
+									 * The registry entry at `+0x198`
+									 * cleared the panic outright and
+									 * the AccelServer constructor
+									 * finished. WindowServer now runs
+									 * **three** display threads --
+									 * `IOMFBServer::thread_body` with a
+									 * real `__CFRunLoopRun` in it,
+									 * `frame_info_thread_body`, and the
+									 * main one -- and the main one is
+									 * in
+									 * `IOMFBDisplay::update_power_state_locked(bool)`
+									 * -> `kern_GetDigitalOutState`.
+									 *
+									 * Powering the display up is the
+									 * last stage before presenting, and
+									 * the calls it makes are all of one
+									 * kind again: ask the controller
+									 * about an output, or tell it to
+									 * change one. None of them mean
+									 * anything on a board with one
+									 * permanently-attached panel, so
+									 * the cluster goes in together
+									 * rather than one boot at a time.
+									 */
+									{ 0x920, 0x3ffb },      // get_digital_out_state
+									{ 0x918, 0x6110 },      // set_digital_out_mode
+									{ 0xa18, 0xfb26 },      // request_power_change
+									{ 0xb70, 0xe578 },      // get_link_quality
+									{ 0xba0, 0xbd9a },      // set_clamshell_state
+									{ 0x968, 0xd85a },      // get_protection_options
+									{ 0x948, 0xd6fb },      // get_HDCP_downstream_state
+									{ 0xa40, 0xccdb },      // surface_is_replaceable
 									{ 0xa00, 0xbd70 },      // supported_frame_info
 									{ 0xdd8, 0x02d6 },      // set_frame_info_notification_state
 									{ 0x9e8, 0x729c },      // set_notify_tag_mask

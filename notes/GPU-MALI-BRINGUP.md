@@ -12897,3 +12897,48 @@ a **field to fill**, and it is worth noticing why: everything up to here was
 Apple's code asking our object a question, and this is Apple's code asking our
 object for *another object*. The shim was built as a vtable with a body of
 zeroes; the body is now starting to matter.
+
+## NO PANIC. THREE DISPLAY THREADS, AND A REAL RUN LOOP
+
+    panel: the shim's pipeline now has a registry entry to read its device
+           tree from
+
+Zero panics in the whole boot, where the last three boots all aborted at the
+same address. One store at `+0x198` cleared it, the `AccelServer` constructor
+finished, and WindowServer now runs **three** display threads:
+
+    ws_main_thread
+      IOMFBDisplay::update_power_state_locked(bool) + 588
+        kern_GetDigitalOutState + 68
+          IOConnectCallScalarMethod -> io_connect_method -> mach_msg2_trap
+
+    IOMFBServer::thread_body(void *) + 448
+      __CFRunLoopRun + 1172
+        __CFRunLoopServiceMachPort + 160
+          mach_msg -> mach_msg2_trap
+
+    IOMFBServer::frame_info_thread_body(void *) + 448
+
+The second one is the significant line. `IOMFBServer::thread_body` is no
+longer sitting in a bare `mach_msg` -- it is inside `__CFRunLoopRun`, servicing
+a mach port. That is a framebuffer server with a live run loop, waiting for
+work, which is what one looks like when it is working. And there is a third
+thread for frame info beside it.
+
+The main thread has moved on to `update_power_state_locked`. Powering the
+display up is the last stage before presenting, and the calls it makes are all
+of one kind again -- ask the controller about an output, or tell it to change
+one -- none of which mean anything on a board with a single permanently
+attached panel. So the cluster goes in together:
+
+    0x920 3ffb  get_digital_out_state
+    0x918 6110  set_digital_out_mode
+    0xa18 fb26  request_power_change
+    0xb70 e578  get_link_quality
+    0xba0 bd9a  set_clamshell_state
+    0x968 d85a  get_protection_options
+    0x948 d6fb  get_HDCP_downstream_state
+    0xa40 ccdb  surface_is_replaceable
+
+`swaps begun 1 ... done 1` still, and that 1 is still ours. The number to watch
+from here is `shown`.
