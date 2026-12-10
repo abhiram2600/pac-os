@@ -17094,3 +17094,50 @@ returned, and thousands of invocations produced no output at all.
 
 Bundle cdhash `cd454e2f5a352ae0fa0414acddd9815407d02dcc`, trust cache
 85 -> 86 modules, payload `f72f9f74…` read back off `macosroot` and compared.
+
+## THE CRASH SURVIVED THE `gBase` FIX, AND TWO INSTRUMENTS BROKE EACH OTHER
+
+The boot with the corrected super:
+
+    WindowServer[120] exit: code 0xb pc 0x195ecb10c lr 0x4e39800195eb47fc
+    WindowServer[163] exit: code 0xb pc 0x195ecb10c lr 0x5e03800195eb47fc
+    jetsam kills: 0
+    crash lines:  0
+    queue log lines: 0
+
+`pc` resolves to `libobjc + 0x2310c` = `objc_class::realizeIfNeeded() + 0x4`,
+`lr` to `_objc_rootAllocWithZone + 0x1c` -- **the same shape as before.** So
+`gBase` did not fix the crash, or did not fix all of it. Without the crash
+report I cannot tell a stack overflow from a genuinely bad class, and those want
+different fixes.
+
+**The plugin itself is healthy**: device created, `featureProfile` answered 8,
+`maxBufferLength: inherited 0, answering 268435456`. And
+`newCommandQueueWithDescriptor:` is **never sent** -- which is now a real
+measurement rather than an absence, because the log line comes before the call.
+
+### Two of my own instruments cancelled each other out
+
+- The 92-selector dump was still in the build. It printed ninety-two lines into
+  the pstore ring buffer and **displaced the crash report** -- `crash lines: 0`
+  this boot, where the previous boot's report is what named the recursion.
+- So the instrument that found the answer last time destroyed the instrument
+  that would have found it this time.
+
+Printing all ninety-two names was right **once**: it is how the absent
+`newCommandQueueWithMaxCommandBufferCount:` was discovered. Leaving it in was
+not. **A measurement that has been taken should stop taking itself** -- it is
+now a count only, with the list preserved in these notes.
+
+And the crash-report read was wrong in two ways at once: 180 seconds is not
+reliably long enough for `ReportCrash` to have written the file (it worked once
+and then did not), and dumping six kilobytes of JSON put ninety lines of
+process metadata where the frames should have been. It now waits a further 120
+seconds, searches the directory with `find` rather than one glob, and prints
+only `"exception"`, `"signal"`, `"subtype"`, `"message"` and `"symbol"` -- the
+fields that distinguish a guard-page overflow from a bad address, and the
+frames. Everything else in that file is metadata I have already read once.
+
+Bundle cdhash `1dd3f949…`, watchdogd `f6dd20fc…`, trust cache 86 -> 88 modules
+(two modules this time), payload `003aa5a5…` read back off `macosroot` and
+compared.

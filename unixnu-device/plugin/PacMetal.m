@@ -503,29 +503,20 @@ pac_max_buffer_length (id self, SEL selector)
 	 * here, so this cannot flood the ring buffer.
 	 */
 	{
+		/*
+		 * Count only. Printing all ninety-two names was right **once** --
+		 * it is how the absent
+		 * `newCommandQueueWithMaxCommandBufferCount:` was found -- and
+		 * leaving it in flooded the ring buffer on the next boot, which
+		 * displaced the crash report this probe exists to read. The list
+		 * is in `notes/GPU-MALI-BRINGUP.md`; a measurement that has been
+		 * taken should stop taking itself.
+		 */
 		unsigned int many = 0;
-		Method *list = class_copyMethodList(base != Nil ? base : [NSObject class],
-		                                    &many);
+		Method *list = class_copyMethodList(gBase, &many);
 
 		say([NSString stringWithFormat:@"superclass implements %u methods", many]);
-		if (list != NULL) {
-			for (unsigned int i = 0; i < many; i++) {
-				const char *const nm = sel_getName(method_getName(list[i]));
-
-				/*
-				 * All of them, not a filtered subset. The
-				 * filter matched three selectors and hid
-				 * eighty-nine, and the one that mattered --
-				 * that `newCommandQueueWithMaxCommandBufferCount:`
-				 * is **absent** -- was only visible because
-				 * the three that did match were the wrong
-				 * ones. Ninety-two short lines is nothing
-				 * against a log that carries thousands.
-				 */
-				say([NSString stringWithFormat:@"superclass has -%s", nm]);
-			}
-			free(list);
-		}
+		free(list);
 	}
 }
 

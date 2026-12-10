@@ -1786,13 +1786,30 @@ ask_the_log_about_windowserver(void)
 	 * same reasoning that made `sample` work again, applied to the other
 	 * tool the storm was breaking.
 	 */
-	(void)system("/bin/ls -t /Library/Logs/DiagnosticReports/*.ips"
-	             " /Library/Logs/DiagnosticReports/*.crash 2>/dev/null"
-	             " | /usr/bin/head -6 | /usr/bin/sed 's/^/crash: have /'");
-	(void)system("/bin/ls -t /Library/Logs/DiagnosticReports/WindowServer*"
-	             " 2>/dev/null | /usr/bin/head -1"
-	             " | /usr/bin/xargs -I{} /usr/bin/head -c 6000 {}"
-	             " | /usr/bin/sed 's/^/crash: /'");
+	/*
+	 * Wait longer, look wider, and pull out only the part that answers.
+	 *
+	 * The first attempt found a report and the next boot found none -- the
+	 * reports are written some time after the crash, and 180 seconds is
+	 * not reliably long enough. And dumping six kilobytes of JSON put
+	 * ninety lines of process metadata into a ring buffer that then lost
+	 * the frames.
+	 *
+	 * So: sleep again, search the whole directory rather than one glob,
+	 * and print **the exception and the frames** -- `tr ',' '\n'` then
+	 * grep -- instead of the head of the file. The two fields that matter
+	 * are `"exception"` (is it a stack guard page or a real bad address)
+	 * and `"symbol"` (the frames), and nothing else is worth a line.
+	 */
+	sleep(120);
+	(void)system("/usr/bin/find /Library/Logs/DiagnosticReports -name 'WindowServer*'"
+	             " 2>/dev/null | /usr/bin/head -3 | /usr/bin/sed 's/^/crash: have /'");
+	(void)system("/usr/bin/find /Library/Logs/DiagnosticReports -name 'WindowServer*'"
+	             " 2>/dev/null | /usr/bin/head -1 | /usr/bin/xargs /bin/cat 2>/dev/null"
+	             " | /usr/bin/tr ',' '\n'"
+	             " | /usr/bin/grep -e '\"exception\"' -e '\"signal\"'"
+	             " -e '\"subtype\"' -e '\"message\"' -e '\"symbol\"'"
+	             " | /usr/bin/head -40 | /usr/bin/sed 's/^/crash: /'");
 	(void)fflush(stdout);
 
 	const int console = open("/dev/console", O_WRONLY | O_NOCTTY);
