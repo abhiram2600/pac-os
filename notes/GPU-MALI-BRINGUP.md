@@ -16646,3 +16646,37 @@ So the state is: nothing leaks, nothing is jetsammed, WindowServer survives,
 `IOServiceOpen(IOHIDSystem, 0)`. That is a specific, kernel-side question about
 Apple's `IOHIDFamily` as prelinked into our kernel, and it is the next thing to
 instrument.
+
+### Trying the same open ourselves
+
+One reading of the `IOHIDSystem` hang is already **refuted without a boot**:
+there is exactly **one** type-0 open in the entire log, so this is not a
+connection leaked by the two instances that crashed earlier. Nobody held it
+first.
+
+That leaves two readings that want opposite fixes:
+
+1. `IOHIDSystem`'s command gate or workloop is stuck from early boot, so
+   *anyone* opening type 0 blocks -- including us; or
+2. it is specific to WindowServer: its credentials, its entitlements, or the
+   state the system has reached by the time it asks.
+
+`try_the_event_driver()` in `shims/watchdogd.c` settles it.
+`IOServiceGetMatchingService("IOHIDSystem")`, then
+`IOServiceOpen(..., type 0)`, from an ordinary process long before
+WindowServer exists. In a child, because if it blocks it blocks for ever and
+must not take the other probes with it -- and **the parent waits ten seconds
+and reports the hang as a hang**, which is the no-silence rule applied in
+advance this time rather than after a wasted boot.
+
+Three distinguishable outcomes, all of them useful:
+
+- `hid: type 0 answered 0x0 (opened)` -- the gate is fine and the problem is
+  WindowServer-specific;
+- `hid: type 0 answered 0x…` with an error -- the open is refused rather than
+  hanging, and the code says why;
+- `hid: our own type 0 open has not returned in ten seconds` -- the gate is
+  stuck from boot, and the HID stack is the thing to fix, not the compositor.
+
+Trust cache 78 -> 79 modules, payload `218a88e0…` read back off `macosroot`
+and compared.

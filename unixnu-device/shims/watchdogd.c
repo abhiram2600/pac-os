@@ -52,6 +52,7 @@ extern kern_return_t task_inspect_for_pid(mach_port_t, int, mach_port_t *);
 #include <mach/mach_vm.h>
 #include <sys/proc_info.h>
 #include <sys/wait.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <time.h>
@@ -1358,6 +1359,93 @@ name_the_regions(mach_port_t task, int pid)
 		             big[i].tag);
 	}
 	(void)fflush(stdout);
+}
+
+/*
+ * Try the open that WindowServer hangs in, ourselves.
+ *
+ * `sample` now works, and it says WindowServer's main thread sits in
+ * `IOServiceOpen` from `WSInitialize` for 692 of 692 samples. Our driver's log
+ * names the service: `IOHIDSystem (type 0)` is the last open of the boot and
+ * never returns, while types 3, 1 and 1 opened fine.
+ *
+ * One hypothesis is already refuted: there is exactly **one** type-0 open in
+ * the whole boot, so this is not a connection leaked by the two instances that
+ * crashed beforehand -- nobody held it first.
+ *
+ * That leaves two readings, and they want opposite fixes:
+ *
+ *   1. `IOHIDSystem`'s command gate or workloop is stuck from early boot, in
+ *      which case *anyone* opening type 0 blocks, including us; or
+ *   2. it is specific to WindowServer -- its credentials, its entitlements, or
+ *      the state the system is in by then.
+ *
+ * So open it from here, as an unprivileged-ish ordinary process, long before
+ * WindowServer exists. In a child, because if it blocks it blocks for ever and
+ * must not take the rest of the probes with it. The parent reports whether the
+ * child finished, so a hang is reported as a hang rather than as silence.
+ */
+static void
+try_the_event_driver(void)
+{
+	const pid_t child = fork();
+
+	if (child < 0) {
+		say_on("IOResources", 0x09);
+		return;
+	}
+	if (child == 0) {
+		const int console = open("/dev/console", O_WRONLY | O_NOCTTY);
+
+		if (console >= 0) {
+			(void)dup2(console, 1);
+			(void)dup2(console, 2);
+			if (console > 2) {
+				(void)close(console);
+			}
+		}
+		(void)setsid();
+
+		io_service_t hid = IOServiceGetMatchingService(
+			kIOMainPortDefault, IOServiceMatching("IOHIDSystem"));
+
+		if (hid == IO_OBJECT_NULL) {
+			(void)printf("hid: no IOHIDSystem in the registry\n");
+			(void)fflush(stdout);
+			_exit(0);
+		}
+		(void)printf("hid: found IOHIDSystem, opening type 0\n");
+		(void)fflush(stdout);
+
+		io_connect_t port = IO_OBJECT_NULL;
+		const kern_return_t how =
+			IOServiceOpen(hid, mach_task_self(), 0, &port);
+
+		(void)printf("hid: type 0 answered 0x%x (%s)\n", how,
+		             how == KERN_SUCCESS ? "opened" : "refused");
+		(void)fflush(stdout);
+		if (port != IO_OBJECT_NULL) {
+			(void)IOServiceClose(port);
+		}
+		_exit(0);
+	}
+
+	/*
+	 * Give it ten seconds, then say so. A hang here is the answer, so it
+	 * has to be reported as one.
+	 */
+	for (unsigned waited = 0; waited < 10; waited++) {
+		int status = 0;
+
+		if (waitpid(child, &status, WNOHANG) == child) {
+			say_on("IOResources", 0x0a);
+			return;
+		}
+		sleep(1);
+	}
+	(void)printf("hid: our own type 0 open has not returned in ten seconds\n");
+	(void)fflush(stdout);
+	say_on("IOResources", 0x0b);
 }
 
 static void
@@ -2786,6 +2874,7 @@ main(int argc, char **argv)
 	 * before anything that can take time.
 	 */
 	watch_what_windowserver_holds();
+	try_the_event_driver();
 	ask_the_volumes("early, straight from main");
 	ask_what_userspace_sees();
 	ask_the_framebuffer_to_begin_a_swap();
