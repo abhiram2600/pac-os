@@ -15117,3 +15117,70 @@ Built: addon `f2e31b33…` -> `0368ea29…` (and `gpu_addon_sha256` in
 `payload.json` matches the addon file, so the shim really is in), trust cache
 53 -> 54 modules, kernel unchanged at `c814ae24…` as it should be, payload
 `a465fbf8…` read back off `macosroot` and compared. Flashed.
+
+## WINDOWSERVER NOW SURVIVES THE WHOLE BOOT
+
+    EXC_GUARD:          0
+    WindowServer:       alive at 525 s, and at the end of the log
+    its RSS:            5,200 KB, flat from etime 01:10 to 04:11
+    swaps:              begun 1, shown 0
+    jetsam kills:       180
+
+**WindowServer is up for the entire boot for the first time.** `who: at 525 s
+WindowServer is up and loginwindow is up`, and the `ps` sampler shows pid 365
+alive and unchanged at five megabytes for three solid minutes.
+
+### The 6.2 GB figure was not resident memory -- and it is also not refuted
+
+`ps` says 5,200 KB for pid 365; jetsam said `6544227KB` for an earlier
+instance. Both can be true, and the distinction matters:
+
+- pid 365 **stops early**, at `IOServiceWaitQuiet for open_event_driver:
+  (ipc/send) invalid destination port`, and never reaches Metal.
+- pids 113 and 280 **got past it**, reached `Metal compositor activated`, and
+  are the ones that appear in jetsam lines at 6.2 GB.
+
+So the surviving instance may be surviving *because* it is stuck. The
+ballooning is still real, still unexplained, and now looks like something that
+happens **after** Metal activates.
+
+`vsz` is `437402004` KB -- 417 GiB of address space -- which is ordinary for a
+Metal process and is not a footprint. Nothing we ship advertises a memory size
+to Metal: there is no `recommendedMaxWorkingSetSize`, `maxBufferLength` or
+VRAM property anywhere in `PacMetal.m` or `StallionMobileDisplay.cpp`.
+
+The board gives macOS six gigabytes less two (`reg = <0x8 0x80000000 0x1
+0x7fe00000>`); `vm_stat` accounts about 4.3 GB of it, and `Swapouts: 0`,
+because the VM volume is never created.
+
+### Two instrument failures, both mine, both now fixed
+
+**The memory sampler's own output was evicted by the flood it was measuring.**
+180 jetsam kills print several lines each; the pstore ring buffer dropped every
+sample older than the storm, which is exactly the window where the ballooning
+instance lived. The surviving samples covered only the instance that does
+nothing. An instrument that streams into a buffer the subject floods will
+always lose the interesting part. It now keeps the maximum in a variable and
+prints a one-line summary every thirty seconds, so eviction cannot take the
+number.
+
+**`logd_helper` was jetsammed, and the os_log stream dies at 03:27:40.680.**
+Nothing from any process appears after that line -- not WindowServer, not
+anyone. So "WindowServer logs the HID error and never says another word" is
+**not** evidence that it stopped: the log stopped. I checked before concluding
+this time, which is the only reason the sentence above is phrased as it is.
+Our own `panel:`/`who:`/`mem:` probes write to `/dev/console` directly and keep
+reporting, which is why there is any late evidence at all.
+
+### Flashed
+
+A call counter on `stallion_surface_port` -- every call counted, printed for the
+first four and then every 512th. A fresh send right per call is correct because
+the caller deallocates it, but only if the caller calls a sane number of times;
+four log lines cannot tell four calls from forty thousand, and an unbounded
+poll would accumulate rights and surface retains. The count is the
+measurement.
+
+Kernel `c814ae24…` -> `b59792a0…`, addon `0368ea29…` -> `1e55291b…` (and
+`gpu_addon_sha256` matches the addon file), trust cache 54 -> 55 modules,
+payload `f8802fa8…` read back off `macosroot` and compared.

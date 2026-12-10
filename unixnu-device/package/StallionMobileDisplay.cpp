@@ -5875,16 +5875,27 @@ stallion_surface_port (void *task)
 		return 0;
 	}
 
+	/*
+	 * Count every one, and say so rarely.
+	 *
+	 * A fresh send right per call is correct -- the caller deallocates it --
+	 * but it is only correct if the caller calls a sane number of times. A
+	 * compositor polling this slot would accumulate rights and surface
+	 * retains without bound, and the first four log lines cannot tell the
+	 * difference between four calls and forty thousand. So the count is the
+	 * measurement, and it is printed on a schedule that cannot flood the
+	 * ring buffer the way the per-sample memory probe did.
+	 */
 	{
-		static unsigned said = 0;
+		static unsigned long handed = 0;
 
-		if (said < 4) {
+		handed++;
+		if (handed <= 4 || handed % 512 == 0) {
 			char line[160];
 
-			said++;
 			snprintf (line, sizeof (line),
 			          "surface: handed windowserver port name 0x%x for "
-			          "surface id %u (%u)", name, gSurfaceID, said);
+			          "surface id %u (call %lu)", name, gSurfaceID, handed);
 			stallion_log_text (line);
 		}
 	}

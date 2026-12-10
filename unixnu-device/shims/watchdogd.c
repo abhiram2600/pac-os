@@ -773,14 +773,61 @@ watch_what_windowserver_holds(void)
 		(void)close(console);
 	}
 
-	for (unsigned round = 0; round < 240; round++) {
-		(void)system("/bin/ps ax -o pid=,rss=,vsz=,etime=,comm= 2>/dev/null"
-		             " | /usr/bin/grep -i windowserver"
-		             " | /usr/bin/sed 's/^/mem: /'");
-		if (round % 10 == 0) {
+	/*
+	 * Summarise, do not stream.
+	 *
+	 * The first version printed one line per sample, and the samples that
+	 * mattered were **gone** when the log came back. 180 jetsam kills print
+	 * several lines each, and the pstore ring buffer had evicted every
+	 * sample older than the storm -- including the whole life of the
+	 * instance that ballooned, which is the only part worth having. The
+	 * instrument worked and its output was destroyed by the thing it was
+	 * measuring.
+	 *
+	 * So keep the maximum in a variable rather than in the log, and print a
+	 * one-line summary every thirty seconds. Whatever survives eviction
+	 * then still carries the largest footprint the boot reached and which
+	 * pid reached it.
+	 */
+	unsigned long most = 0, last = 0;
+	int most_pid = 0, last_pid = 0;
+	unsigned seen = 0;
+
+	for (unsigned round = 0; round < 600; round++) {
+		FILE *const listing = popen(
+			"/bin/ps ax -o pid=,rss=,comm= 2>/dev/null"
+			" | /usr/bin/grep -i windowserver", "r");
+
+		if (listing != NULL) {
+			char line[512];
+
+			while (fgets(line, sizeof(line), listing) != NULL) {
+				int pid = 0;
+				unsigned long rss = 0;
+
+				if (sscanf(line, "%d %lu", &pid, &rss) != 2) {
+					continue;
+				}
+				seen++;
+				last = rss;
+				last_pid = pid;
+				if (rss > most) {
+					most = rss;
+					most_pid = pid;
+				}
+			}
+			(void)pclose(listing);
+		}
+
+		if (round % 15 == 0) {
+			(void)printf("mem: most %lu KB by pid %d; now %lu KB pid %d; "
+			             "%u samples\n", most, most_pid, last, last_pid,
+			             seen);
+			(void)fflush(stdout);
 			(void)system("/usr/bin/vm_stat 2>/dev/null"
+			             " | /usr/bin/grep -e 'Pages free' -e 'occupied by compressor'"
 			             " | /usr/bin/tr '\\n' ' '"
-			             " | /usr/bin/sed 's/^/mem: vm_stat /'");
+			             " | /usr/bin/sed 's/^/mem: /'");
 			(void)printf("\n");
 			(void)fflush(stdout);
 		}
