@@ -13161,3 +13161,38 @@ for and fill it with the panel's real mode rather than zeroes. That is the
 first place in this whole sequence where a structure has to be *built* rather
 than waved through, and the size and tag the caller passes will say which
 block it wants.
+
+## The board survives now, and WindowServer relaunches in a loop
+
+Removing `wsstop` worked as intended: **zero panics**, the boot runs its full
+length, and WindowServer aborts and is restarted over and over -- pids 112,
+173 and 176 within seconds of each other.
+
+Two useful things came out of the capture even though it missed the message.
+
+First, SkyLight says outright that it has something to say:
+
+    [SkyLight:default] Set a breakpoint at SLSLogBreak to catch errors/faults
+        as they are logged.
+
+That line is printed when SkyLight logs an error or fault, so an explanatory
+message definitely exists in the log.
+
+Second, a genuine error that is not the abort but is worth recording:
+
+    E [SkyLight:default] IOServiceWaitQuiet for open_event_driver:
+        (ipc/send) invalid destination port
+
+And `homeDirPath starts with /var/empty` again, making all preferences
+volatile.
+
+**The capture was looking in the wrong place, and it is my mistake twice over.**
+A `tail -12` of a process that relaunches every few seconds shows the *newest*
+instance starting up, not the older one dying -- the exact opposite of what is
+wanted. And that is the same error as the `grep` that hid the wait primitive,
+and the `watchmatch` that ate the reports: the filter was chosen for the
+previous question.
+
+So the capture now greps the whole five minutes across every instance for
+failure words -- `fault|assert|abort|fatal|cannot|refus|invalid|unsupported`
+-- and tails that instead. Where the message sits no longer matters.

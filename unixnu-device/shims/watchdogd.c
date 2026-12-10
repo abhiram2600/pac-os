@@ -882,10 +882,31 @@ ask_the_log_about_windowserver(void)
 	(void)system("/usr/bin/sample WindowServer 1 -file /dev/stdout 2>&1 | "
 	             "/usr/bin/head -45");
 
-	(void)write(2, "ws-log: what WindowServer said last\n", 36);
+	/*
+	 * The failure lines, not the last lines.
+	 *
+	 * With `wsstop` gone the board survives and WindowServer aborts and
+	 * relaunches in a loop -- pids 112, 173, 176 within seconds of each
+	 * other. A `tail` of its log therefore shows the *newest* instance
+	 * starting up, not the older one dying, which is the opposite of what
+	 * is wanted.
+	 *
+	 * And SkyLight says outright that it has something to say:
+	 *
+	 *   [SkyLight:default] Set a breakpoint at SLSLogBreak to catch
+	 *   errors/faults as they are logged.
+	 *
+	 * That line is printed when SkyLight logs an error or fault, so the
+	 * message exists. Filtering the whole five minutes for failure words
+	 * across every instance finds it wherever it sits, instead of hoping
+	 * it lands inside a twelve-line window.
+	 */
+	(void)write(2, "ws-log: every failure WindowServer reported\n", 44);
 	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
 	             "--predicate 'process == \"WindowServer\"' 2>&1 | "
-	             "/usr/bin/tail -12");
+	             "/usr/bin/grep -iE "
+	             "'fault|assert|abort|fatal|cannot|refus|invalid|unsupported' | "
+	             "/usr/bin/tail -25");
 
 	/*
 	 * MobileGestalt says nothing at all.
