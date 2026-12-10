@@ -13956,3 +13956,54 @@ because the replay needed fixing up:
   with `shlex` and run it as a list;
 - it must run with `cwd` set to the record's own `directory`, or
   `meta_features.h` is not found.
+
+## THE RACE THEORY IS DEAD. IT IS THE CLIENT, NOT THE CLOCK.
+
+`fsdelay=45` worked exactly as designed:
+
+    busy: holding the registry busy for 45 seconds ...
+    busy: the registry is quiet again
+    volume: / became identifiable after 9 seconds of waiting
+    fresh: ... WindowServer(114) ...
+
+In that order. The hold kept the registry busy past `IOServiceWaitQuiet`,
+`watchdogd` (pid **58**) did the `/` lookup and succeeded **before** the census
+that first lists `WindowServer(114)`, and the universe was warm when
+WindowServer finally asked.
+
+**And WindowServer's stack is unchanged, to the instruction:**
+
+    FileIDTreeGetCachedPort -> dispatch_once
+      -> scCreateSystemServiceVersion -> getStatus
+        -> connectToCoreServicesD
+          -> SCClientSession::checkinWithServer
+            -> _scclient_ServerCheckinWithResult_rpc -> mach_msg
+
+So `watchdogd` can check in with `coreservicesd`; WindowServer cannot. Same
+daemon, same call, same boot, universe already built -- **different client.**
+The timing framing of the last three boots was wrong, and the early probe's
+hang that produced it was real but coincidental: `/` was cold at a hundred
+seconds because nobody had asked yet, not because it could not be asked.
+
+Two things worth keeping from the wrong turn: the twelve-second number is
+genuine and is the cost of the first lookup, and `fsdelay` works and is now a
+reusable way to order anything after the registry settles. Neither was wasted;
+both were answers to a question that turned out not to be the one.
+
+### What differs about the client
+
+`watchdogd` is root, out of libexec, unconfined. WindowServer runs as
+`_windowserver`, sandboxed (`libsandbox` compiles a profile for it in every
+boot), with `homeDirPath` at `/var/empty`. A checkin that answers instantly for
+one uid and never for another is a permission or session question.
+
+So the next boot asks as `_windowserver`: a child looks the user up by name --
+never a hardcoded uid -- drops its group and then its uid, and makes the
+identical lookup under the same five-second alarm. Hanging there puts this in
+credentials; succeeding means the uid is not it and the sandbox profile is
+next.
+
+(And the first attempt at this edit matched nothing, because the anchor string
+had gained a `(%s)`. `gpu_addon_sha256` stayed at `bf2f7622` while the payload
+digest moved anyway -- the addon check catching a no-op edit for the third
+time.)

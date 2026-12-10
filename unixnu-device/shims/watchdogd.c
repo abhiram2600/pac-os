@@ -45,6 +45,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <time.h>
+#include <pwd.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <stdlib.h>
 #include <IOKit/IOKitLib.h>
@@ -1226,6 +1227,76 @@ ask_the_volumes(const char *when)
 		}
 	}
 	fprintf(stderr, "ws-log: which volume cannot be identified (%s)\n", when);
+
+	/*
+	 * And the same lookup as WindowServer's own user.
+	 *
+	 * The race theory is dead. With `fsdelay=45` the registry stays busy
+	 * until after `IOServiceWaitQuiet`, so WindowServer starts *after*
+	 * `watchdogd` (pid 58) has already done the `/` lookup successfully --
+	 * `volume: / became identifiable after 9 seconds` appears **before**
+	 * the census that first lists `WindowServer(114)`. The universe is
+	 * warm by the time it asks. And its stack is unchanged, to the
+	 * instruction:
+	 *
+	 *   FileIDTreeGetCachedPort -> dispatch_once
+	 *     -> scCreateSystemServiceVersion -> getStatus
+	 *       -> connectToCoreServicesD
+	 *         -> SCClientSession::checkinWithServer
+	 *           -> _scclient_ServerCheckinWithResult_rpc -> mach_msg
+	 *
+	 * So `watchdogd` can check in with `coreservicesd` and WindowServer
+	 * cannot. Same daemon, same call, same boot, different **client** --
+	 * and the difference is not time.
+	 *
+	 * What differs is credentials and confinement: `watchdogd` is root out
+	 * of libexec, WindowServer runs as `_windowserver`, sandboxed, with
+	 * `homeDirPath` at `/var/empty`. A checkin that never gets a reply for
+	 * one uid and answers instantly for another is a permission or session
+	 * question, not a filesystem one.
+	 *
+	 * So ask as `_windowserver`. The child looks the user up by name --
+	 * never a hardcoded uid -- drops its group and then its uid, and does
+	 * the identical lookup with the same five-second alarm.
+	 */
+	if (when != NULL && when[0] == 'e') {
+		const struct passwd *who = getpwnam("_windowserver");
+		const pid_t child = fork();
+
+		if (child == 0) {
+			alarm(5);
+			if (who == NULL) {
+				fprintf(stderr, "volume: no _windowserver user to become\n");
+				_exit(0);
+			}
+			(void)setgid(who->pw_gid);
+			if (setuid(who->pw_uid) != 0) {
+				fprintf(stderr, "volume: could not become uid %u\n",
+				        (unsigned)who->pw_uid);
+				_exit(0);
+			}
+
+			CFURLRef url = CFURLCreateWithFileSystemPath(
+				NULL, CFSTR("/"), kCFURLPOSIXPathStyle, true);
+			CFTypeRef answer = NULL;
+			Boolean got = url != NULL &&
+				CFURLCopyResourcePropertyForKey(
+					url, kCFURLVolumeIdentifierKey, &answer, NULL);
+
+			fprintf(stderr, "volume: / as uid %u -> %s\n",
+			        (unsigned)who->pw_uid, got ? "identified" : "refused");
+			_exit(0);
+		}
+		if (child > 0) {
+			int how = 0;
+
+			(void)waitpid(child, &how, 0);
+			if (WIFSIGNALED(how)) {
+				fprintf(stderr, "volume: / as _windowserver -> HUNG "
+				        "(killed after 5s)\n");
+			}
+		}
+	}
 
 	/*
 	 * And *when* the root volume becomes identifiable, which is the whole
