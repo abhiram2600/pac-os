@@ -1417,6 +1417,79 @@ try_the_event_driver(void)
 		(void)printf("hid: found IOHIDSystem, opening type 0\n");
 		(void)fflush(stdout);
 
+		/*
+		 * What IOHIDSystem publishes, before asking it for anything.
+		 *
+		 * Our open is refused with **0xe00002bd, `kIOReturnNoMemory`**
+		 * -- promptly, not hung, so the command gate is fine and an
+		 * allocation inside the server open is what fails. IOHIDFamily
+		 * sizes that shared memory from its screen state, and this
+		 * board has produced garbage display numbers before (`swap
+		 * layers 0xffffffff` is in these notes), so the registry's own
+		 * numbers are the cheapest place to look for an absurd size.
+		 */
+		CFMutableDictionaryRef about = NULL;
+
+		if (IORegistryEntryCreateCFProperties(hid, &about,
+		                                      kCFAllocatorDefault,
+		                                      0) == KERN_SUCCESS &&
+		    about != NULL) {
+			const CFIndex many = CFDictionaryGetCount(about);
+			const void **keys = calloc((size_t)many, sizeof(void *));
+			const void **values = calloc((size_t)many, sizeof(void *));
+
+			(void)printf("hid: IOHIDSystem publishes %ld properties\n",
+			             (long)many);
+			if (keys != NULL && values != NULL) {
+				CFDictionaryGetKeysAndValues(about, keys, values);
+				for (CFIndex i = 0; i < many; i++) {
+					char name[96] = "";
+					char shown[160] = "";
+
+					if (CFGetTypeID(keys[i]) == CFStringGetTypeID()) {
+						(void)CFStringGetCString(keys[i], name,
+						                         sizeof(name),
+						                         kCFStringEncodingUTF8);
+					}
+					if (CFGetTypeID(values[i]) == CFNumberGetTypeID()) {
+						long long n = 0;
+
+						(void)CFNumberGetValue(values[i],
+						                       kCFNumberLongLongType, &n);
+						(void)snprintf(shown, sizeof(shown),
+						               "%lld (0x%llx)", n,
+						               (unsigned long long)n);
+					} else if (CFGetTypeID(values[i]) ==
+					           CFStringGetTypeID()) {
+						(void)CFStringGetCString(values[i], shown,
+						                         sizeof(shown),
+						                         kCFStringEncodingUTF8);
+					} else if (CFGetTypeID(values[i]) ==
+					           CFBooleanGetTypeID()) {
+						(void)snprintf(shown, sizeof(shown), "%s",
+						               CFBooleanGetValue(values[i]) ?
+						               "true" : "false");
+					} else if (CFGetTypeID(values[i]) ==
+					           CFDataGetTypeID()) {
+						(void)snprintf(shown, sizeof(shown),
+						               "<%ld bytes of data>",
+						               (long)CFDataGetLength(values[i]));
+					} else {
+						(void)snprintf(shown, sizeof(shown),
+						               "<other type>");
+					}
+					(void)printf("hid:   %s = %s\n", name, shown);
+				}
+			}
+			free(keys);
+			free(values);
+			CFRelease(about);
+			(void)fflush(stdout);
+		} else {
+			(void)printf("hid: could not read IOHIDSystem's properties\n");
+			(void)fflush(stdout);
+		}
+
 		io_connect_t port = IO_OBJECT_NULL;
 		const kern_return_t how =
 			IOServiceOpen(hid, mach_task_self(), 0, &port);

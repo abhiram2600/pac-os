@@ -16680,3 +16680,45 @@ Three distinguishable outcomes, all of them useful:
 
 Trust cache 78 -> 79 modules, payload `218a88e0…` read back off `macosroot`
 and compared.
+
+## THE EVENT DRIVER REFUSES US WITH `kIOReturnNoMemory`
+
+    hid: found IOHIDSystem, opening type 0
+    hid: type 0 answered 0xe00002bd (refused)
+
+`0xe00002bd` is `iokit_common_err(0x2bd)` -- **`kIOReturnNoMemory`**, "can't
+allocate memory". And it came back **promptly**, not after the ten-second
+watch, so:
+
+- **the command gate is not stuck.** The first of the two readings is refuted:
+  `IOHIDSystem` answers ordinary callers immediately;
+- the server open **reaches an allocation and that allocation fails**;
+- the kernel logs nothing about it -- the refusal is silent on the kernel side,
+  which is why a dozen boots of reading the log never saw this.
+
+Note the two failures are *different*: ours is refused with a code,
+WindowServer's hangs in `mach_msg2_trap` for 692 of 692 samples. Both are at
+`IOHIDSystem` type 0, and I am **not** assuming they have one cause -- our
+probe runs early in boot and WindowServer much later, so the state differs.
+Recording that explicitly, because treating two failures as one has already
+cost days in this file.
+
+### Why the display is the suspect
+
+`IOHIDFamily` sizes the shared memory it allocates for a server connection
+from its **screen state** -- the `evScreen` array and the event queue are
+dimensioned from how many displays it believes exist. This board has produced
+absurd display numbers before; `mobile display: swap layers 0xffffffff,
+largest surface 0 pixels` is already written down in this file. A screen count
+or a geometry read as garbage would ask for an impossible allocation, and
+`kIOReturnNoMemory` is exactly what an impossible allocation returns -- on a
+board with 6 GB free and `vm_stat` showing no pressure, which rules out actual
+exhaustion.
+
+So the probe now dumps every property `IOHIDSystem` publishes -- names and
+values, numbers in both decimal and hex -- before it tries the open. If one of
+them is `0xffffffff` or similar, the allocation size follows from it and the
+fix is on our side of the display interface.
+
+Trust cache 79 -> 80 modules, payload `b7065f55…` read back off `macosroot`
+and compared.
