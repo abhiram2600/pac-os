@@ -16974,3 +16974,63 @@ construction, from the process that actually crashed.
 
 Trust cache 83 -> 84 modules, payload `336d2f4a…` read back off `macosroot`
 and compared.
+
+## MY OWN PROBE WAS THE CRASH
+
+The crash report, read from `/Library/Logs/DiagnosticReports/`, names it
+outright:
+
+    exception: EXC_BAD_ACCESS / SIGSEGV, KERN_PROTECTION_FAILURE at 0x16ef69fc0
+    message:  "Could not determine thread index for stack guard region"
+
+    objc_class::realizeIfNeeded()
+    _objc_rootAllocWithZone
+    +[MTLCommandQueueDescriptor allocWithZone:]
+    objc_alloc_init
+    -[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]
+    pac_new_queue_with_descriptor        <- ours
+    pac_new_queue_with_descriptor        <- ours
+    pac_new_queue_with_descriptor        <- ours
+    pac_new_queue_with_descriptor        <- ours
+    pac_new_queue_with_descriptor        <- ours
+    pac_new_queue_with_descriptor        <- ours
+    invocation function for block in MetalContext::InitCommandQueue()
+    CompositorMetal::new_compositor
+    WSGetCompositorMetal
+    PKGForEachManagedMenuSpace
+    run_timer_pass -> CGXRunOneServicesPass -> server_loop -> SLXServer
+
+**"Stack guard region" is a stack overflow, and the recursion is mine.**
+`IOGPUMetalDevice`'s `newCommandQueueWithDescriptor:` routes **through the
+device wrapper**, and the wrapper calls back down to the device -- so an
+override that calls `super` sits inside a cycle and recurses until it hits the
+guard page. The `alloc` "on a bad class" was never a bad class: it was the last
+allocation before the stack ran out.
+
+### Two mistakes, both mine, and the second is the worse one
+
+1. **The instrument caused the failure it was investigating.** There was no
+   SIGSEGV before these overrides existed -- earlier boots died by jetsam and
+   by `EXC_GUARD`. I added them to *measure*, then treated the resulting crash
+   as a pre-existing fault and chased it for several boots, including the
+   entire `IOHIDSystem` detour and a wrong prelink change.
+
+2. **I read "no log line" as "never called".** The `say()` sat *after* the
+   `super` call, which never returns -- so an override firing thousands of
+   times produced **no output at all**, and I concluded from that silence that
+   "Metal never asks our device for a queue, so the wrapper fails before
+   reaching the device". It asks constantly. That inference was the foundation
+   of three subsequent boots. **Log before the call as well as after**, or the
+   absence of a line means nothing -- which is the no-silence rule again,
+   broken in a new way: the branch had a print, and the print was unreachable.
+
+### Removed
+
+Both queue overrides, and the eleven report-only size getters -- they answered,
+their values are in these notes, and scaffolding that has already reported its
+number is just more surface for this class of mistake. What remains is six
+overrides: the four that were always there, plus `featureProfile` and
+`maxBufferLength`, which are fixes rather than probes.
+
+Bundle cdhash `54f42aec2915723cb36e3cb439a00b59b6bcf1f3`, trust cache
+84 -> 85 modules, payload `b591bd24…` read back off `macosroot` and compared.

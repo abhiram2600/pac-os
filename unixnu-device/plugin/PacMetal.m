@@ -268,119 +268,46 @@ pac_feature_profile (id self, SEL selector)
 }
 
 /*
- * What the device answers when Metal asks it for a command queue.
+ * The command-queue overrides are gone, and they were the crash.
  *
- * The backtrace that named the loop ends in
- * `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]`, which is
- * **Metal's** method, not the device's -- it is nowhere in
- * `IOGPUMetalDevice`'s 92 selectors. What the device offers is
- * `newCommandQueueWithDescriptor:` and
- * `newIOCommandQueueWithDescriptor:error:`, so Metal's wrapper must call one
- * of those, and being inherited they were served without logging anything.
- * That is the invisible path the log could not distinguish from silence.
+ * WindowServer's crash report named it outright:
  *
- * Both overrides change nothing: log, call the inherited implementation, log
- * what came back, return it. Sparse, because the caller has looped sixty-eight
- * thousand times.
+ *   EXC_BAD_ACCESS / SIGSEGV, KERN_PROTECTION_FAILURE
+ *   "Could not determine thread index for stack guard region"   <- stack overflow
+ *
+ *     objc_class::realizeIfNeeded()
+ *     _objc_rootAllocWithZone
+ *     +[MTLCommandQueueDescriptor allocWithZone:]
+ *     -[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]
+ *     pac_new_queue_with_descriptor        <- ours
+ *     pac_new_queue_with_descriptor        <- ours
+ *     pac_new_queue_with_descriptor        <- ours   (six deep and climbing)
+ *     invocation function for block in MetalContext::InitCommandQueue()
+ *
+ * `IOGPUMetalDevice`'s `newCommandQueueWithDescriptor:` routes **through the
+ * device wrapper**, and the wrapper calls back down to the device -- so an
+ * override that calls `super` inserts itself into a cycle and recurses until
+ * the stack guard page is hit. The `alloc` crashing on a "bad class" was never
+ * a bad class; it was the last allocation before the stack ran out.
+ *
+ * Two things follow, and both are mine:
+ *
+ * 1. **The instrument caused the failure it was investigating.** There was no
+ *    SIGSEGV before these overrides existed; earlier boots died by jetsam and
+ *    by EXC_GUARD. I then spent boots investigating the crash as if it were
+ *    pre-existing, including the whole `IOHIDSystem` detour.
+ * 2. **I read "no log line" as "never called".** The `say()` was placed
+ *    *after* the `super` call, which never returns -- so an override firing
+ *    thousands of times produced no output, and I concluded Metal never asked
+ *    our device for a queue. It asked constantly. Log before the call as well
+ *    as after, or the absence of a line means nothing.
+ *
+ * The eleven report-only size getters are removed too: they answered, their
+ * values are in the notes, and scaffolding that has reported its number is
+ * just more surface for this kind of mistake. `featureProfile` and
+ * `maxBufferLength` stay, because they are fixes rather than probes.
  */
-static id
-pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
-{
-	static unsigned long long asked = 0;
-	struct objc_super up = { self, class_getSuperclass(object_getClass(self)) };
-	id (*onward)(struct objc_super *, SEL, id) =
-		(id (*)(struct objc_super *, SEL, id))objc_msgSendSuper;
-	const id queue = onward(&up, selector, descriptor);
 
-	asked++;
-	if (asked <= 4 || asked % 2048 == 0) {
-		say([NSString stringWithFormat:
-		     @"principal asked for a queue by descriptor (call %llu) and "
-		     @"answered %@", asked,
-		     queue == nil ? @"NIL" : NSStringFromClass([queue class])]);
-	}
-	return queue;
-}
-
-static id
-pac_new_io_queue_with_descriptor (id self, SEL selector, id descriptor,
-                                  NSError **problem)
-{
-	static unsigned long long asked = 0;
-	struct objc_super up = { self, class_getSuperclass(object_getClass(self)) };
-	id (*onward)(struct objc_super *, SEL, id, NSError **) =
-		(id (*)(struct objc_super *, SEL, id, NSError **))objc_msgSendSuper;
-	const id queue = onward(&up, selector, descriptor, problem);
-
-	asked++;
-	if (asked <= 4 || asked % 2048 == 0) {
-		say([NSString stringWithFormat:
-		     @"principal asked for an IO queue (call %llu) and answered %@, "
-		     @"error %@", asked,
-		     queue == nil ? @"NIL" : NSStringFromClass([queue class]),
-		     (problem != NULL && *problem != nil) ? [*problem description]
-		                                          : @"none"]);
-	}
-	return queue;
-}
-
-/*
- * What the device answers for every size and count a command queue needs.
- *
- * The 92 selectors include `-_deviceWrapper` and `-_setDeviceWrapper:`, which
- * settles what the backtrace meant: **`_MTLDevice` is a wrapper around an
- * `IOGPUMetalDevice`, not a rival device.** So
- * `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` is the wrapper's
- * method, wrapping *ours* -- and since our overrides of
- * `newCommandQueueWithDescriptor:` and `newIOCommandQueueWithDescriptor:error:`
- * were never called, **the wrapper fails before it reaches the device.**
- *
- * What does it ask for first? The same method list names the candidates, and
- * they are all the shapes a command queue is built out of:
- *
- *   -numCommandBuffers           -cmdBufArgsSize
- *   -initialKernelCommandShmemSize     -initialSegmentListShmemSize
- *   -initialSidebandShmemSize          -initialDebugBufferShmemSize
- *   -initialIOKernelCommandListShmemSize
- *   -hwResourcePoolCount         -sharedMemorySize
- *   -recommendedMaxWorkingSetSize      -maxBufferLength
- *
- * Every one is inherited from `IOGPUMetalDevice`, whose implementations talk
- * to a real accelerator -- and ours is a stub, so a zero or a failure from any
- * of them is a plausible reason the wrapper gives up. Each override logs once:
- * call `super`, print the number, return it unchanged. Nothing is fixed here;
- * this is the list of numbers the next decision depends on.
- */
-#define PAC_REPORT_NUMBER(fn, sel)                                            \
-static unsigned long long                                                     \
-fn (id self, SEL selector)                                                    \
-{                                                                             \
-	static BOOL said = NO;                                                \
-	struct objc_super up = { self,                                        \
-		class_getSuperclass(object_getClass(self)) };                 \
-	unsigned long long (*onward)(struct objc_super *, SEL) =               \
-		(unsigned long long (*)(struct objc_super *, SEL))            \
-			objc_msgSendSuper;                                    \
-	const unsigned long long value = onward(&up, selector);               \
-                                                                              \
-	if (!said) {                                                          \
-		said = YES;                                                   \
-		say([NSString stringWithFormat:@"principal %s = %llu",        \
-		     sel, value]);                                            \
-	}                                                                     \
-	return value;                                                         \
-}
-
-PAC_REPORT_NUMBER(pac_num_command_buffers, "numCommandBuffers")
-PAC_REPORT_NUMBER(pac_cmd_buf_args_size, "cmdBufArgsSize")
-PAC_REPORT_NUMBER(pac_kernel_cmd_shmem, "initialKernelCommandShmemSize")
-PAC_REPORT_NUMBER(pac_segment_list_shmem, "initialSegmentListShmemSize")
-PAC_REPORT_NUMBER(pac_sideband_shmem, "initialSidebandShmemSize")
-PAC_REPORT_NUMBER(pac_debug_shmem, "initialDebugBufferShmemSize")
-PAC_REPORT_NUMBER(pac_io_cmd_list_shmem, "initialIOKernelCommandListShmemSize")
-PAC_REPORT_NUMBER(pac_hw_pool_count, "hwResourcePoolCount")
-PAC_REPORT_NUMBER(pac_shared_memory_size, "sharedMemorySize")
-PAC_REPORT_NUMBER(pac_working_set, "recommendedMaxWorkingSetSize")
 /*
  * `maxBufferLength`: answer 256 MB, because the inherited one answers **0**.
  *
@@ -438,7 +365,6 @@ pac_max_buffer_length (id self, SEL selector)
 	}
 	return ours;
 }
-PAC_REPORT_NUMBER(pac_registry_id, "registryID")
 
 @interface PacBootstrap : NSObject
 @end
@@ -490,22 +416,7 @@ PAC_REPORT_NUMBER(pac_registry_id, "registryID")
 	 * and `newIOCommandQueueWithDescriptor:error:`, and those are what
 	 * Metal must come down to. Inherited, so invisible until overridden.
 	 */
-	class_addMethod(made, @selector(newCommandQueueWithDescriptor:),
-	                (IMP)pac_new_queue_with_descriptor, "@@:@");
-	class_addMethod(made, @selector(newIOCommandQueueWithDescriptor:error:),
-	                (IMP)pac_new_io_queue_with_descriptor, "@@:@^@");
-	class_addMethod(made, @selector(numCommandBuffers), (IMP)pac_num_command_buffers, "Q@:");
-	class_addMethod(made, @selector(cmdBufArgsSize), (IMP)pac_cmd_buf_args_size, "Q@:");
-	class_addMethod(made, @selector(initialKernelCommandShmemSize), (IMP)pac_kernel_cmd_shmem, "Q@:");
-	class_addMethod(made, @selector(initialSegmentListShmemSize), (IMP)pac_segment_list_shmem, "Q@:");
-	class_addMethod(made, @selector(initialSidebandShmemSize), (IMP)pac_sideband_shmem, "Q@:");
-	class_addMethod(made, @selector(initialDebugBufferShmemSize), (IMP)pac_debug_shmem, "Q@:");
-	class_addMethod(made, @selector(initialIOKernelCommandListShmemSize), (IMP)pac_io_cmd_list_shmem, "Q@:");
-	class_addMethod(made, @selector(hwResourcePoolCount), (IMP)pac_hw_pool_count, "Q@:");
-	class_addMethod(made, @selector(sharedMemorySize), (IMP)pac_shared_memory_size, "Q@:");
-	class_addMethod(made, @selector(recommendedMaxWorkingSetSize), (IMP)pac_working_set, "Q@:");
 	class_addMethod(made, @selector(maxBufferLength), (IMP)pac_max_buffer_length, "Q@:");
-	class_addMethod(made, @selector(registryID), (IMP)pac_registry_id, "Q@:");
 	objc_registerClassPair(made);
 	say(@"principal class registered");
 
