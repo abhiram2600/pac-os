@@ -13587,3 +13587,49 @@ Set when these stacks were ten frames long. Same class as the `grep` that hid
 the wait primitive and the `tail` that showed the wrong instance -- a filter
 sized for the previous question. Raised to a hundred; the frames under that
 `dispatch_once` are the whole answer.
+
+## IT IS AN RPC TO `coreservicesd` THAT NEVER RETURNS
+
+A hundred lines of stack was enough. The bottom has nothing to do with
+graphics:
+
+    __FileIDTreeGetCachedPort_block_invoke  (CarbonCore) + 228
+      scCreateSystemServiceVersion + 56
+        getStatus() + 48
+          connectToCoreServicesD() + 112
+            SCClientSession::checkinWithServer(unsigned *) + 128
+              _scclient_ServerCheckinWithResult_rpc + 152
+                mach_msg -> mach_msg_overwrite -> mach_msg2_trap
+
+175 of the 176 samples in that block sit in that one `mach_msg`.
+
+So the full chain, from the panel to the wall, is now named end to end:
+
+    WindowServer asks which surface is displayed
+      -> our shim answers id 1 (a real IOSurface in WindowServer's own task)
+        -> kern_CopyLayerDisplayedSurface takes it and gets a mach port
+          -> -[IOSurface initWithMachPort:]
+            -> IOSurface's one-time client connect
+              -> a CFURL resource-property lookup
+                -> CarbonCore's mount layer
+                  -> a cached port in filesystem node storage
+                    -> an RPC to coreservicesd
+                      -> which never answers
+
+**And `coreservicesd` is running.** Pid 115, present in the process census of
+this boot. It exists and does not reply -- which is precisely the shape of
+`clocksyncd` holding `com.apple.timesync.expositor` while waiting for a clock
+manager that was never published. That one was cracked by sampling the daemon
+and reading its own log, and nothing about this one suggests a different
+approach would be better.
+
+So the child now samples `coreservicesd` and tails its log. The MobileGestalt
+cache listing it replaces has done its work: the gestalt stall was never about
+the cache, and those paths have been missing in every boot since without
+mattering.
+
+Worth noting how far this is from where the day started. The display stack is
+no longer the suspect in any part of this: the manager pairs, the framebuffer
+answers twenty-odd calls, the surface is made and accepted, Metal activates.
+What stands between macOS and the panel is a filesystem daemon that will not
+answer a checkin.

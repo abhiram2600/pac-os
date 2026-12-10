@@ -1044,12 +1044,44 @@ ask_the_log_about_windowserver(void)
 	(void)system("/usr/bin/sample WindowServer 2 -file /dev/stdout 2>&1 | "
 	             "/usr/bin/head -100");
 
-	(void)write(2, "ws-log: where MobileGestalt keeps its cache\n", 44);
-	(void)system("/bin/ls -l /private/var/containers/Shared/SystemGroup/"
-	             "systemgroup.com.apple.mobilegestaltcache/Library/Caches/ "
-	             "2>&1 ; "
-	             "/bin/ls -ld /private/var/containers/Shared/SystemGroup "
-	             "2>&1");
+	/*
+	 * `coreservicesd`, which is what everything is actually waiting for.
+	 *
+	 * A hundred lines of stack was enough, and the bottom of it is nothing
+	 * to do with graphics:
+	 *
+	 *   __FileIDTreeGetCachedPort_block_invoke  (CarbonCore)
+	 *     scCreateSystemServiceVersion
+	 *       getStatus()
+	 *         connectToCoreServicesD()
+	 *           SCClientSession::checkinWithServer(unsigned *)
+	 *             _scclient_ServerCheckinWithResult_rpc
+	 *               mach_msg -> mach_msg2_trap
+	 *
+	 * So: `-[IOSurface initWithMachPort:]` -> a CFURL property lookup ->
+	 * CarbonCore's mount layer -> a cached port -> **an RPC to
+	 * `coreservicesd` that never returns**. One hundred and seventy-five
+	 * of the 176 samples in that block sit in that one `mach_msg`.
+	 *
+	 * And `coreservicesd` is *running* -- pid 115, in the process census.
+	 * It exists and does not answer, which is the same shape as
+	 * `clocksyncd` holding `com.apple.timesync.expositor` while waiting
+	 * for a clock manager. That one was cracked by sampling the daemon and
+	 * reading its log, so this gets the same two instruments.
+	 *
+	 * The MobileGestalt cache listing this replaces has served its
+	 * purpose: the gestalt stall was never about the cache, and the paths
+	 * it printed have been missing in every boot since without mattering.
+	 */
+	(void)write(2, "ws-log: where coreservicesd is standing\n", 40);
+	(void)system("/usr/bin/sample coreservicesd 2 -file /dev/stdout 2>&1 | "
+	             "/usr/bin/head -60");
+
+	(void)write(2, "ws-log: what coreservicesd has been saying\n", 43);
+	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
+	             "--predicate 'process == \"coreservicesd\"' 2>&1 | "
+	             "/usr/bin/tail -25");
+
 	_exit(0);
 }
 
