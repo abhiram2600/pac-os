@@ -16378,3 +16378,53 @@ the prerequisite for reading the silence at all.
 Bundle cdhash `5408fa31392910d8a0e23b31f77b69807b13fe71`, addon `8d7f7f91…` ->
 `c631e8f4…`, trust cache 74 -> 75 modules, seed `dc96db55…` -> `2299f23c…`,
 payload `e9706090…` read back off `macosroot` and compared.
+
+## `featureProfile` WAS NOT IT, AND THE OVERRIDE WAS ON THE WRONG SELECTOR
+
+The verifiable version answered:
+
+    plugin: superclass implements 92 methods
+    plugin: superclass has -registryID
+    plugin: superclass has -newIOCommandQueueWithDescriptor:error:
+    plugin: superclass has -newCommandQueueWithDescriptor:
+    plugin: principal asked for its feature profile (call 1) and answered 8
+    plugin: principal asked for its feature profile (call 2) and answered 8
+    plugin: principal asked for its feature profile (call 3) and answered 8
+
+**The bundle is live and the value is 8**, so the previous boot's identical log
+was not a stale bundle. And Metal still asks three times and stops.
+**`featureProfile` returning 0 was not the blocker.** Retracted as a fix; the 8
+stays, because 0 is genuinely outside the enum and there is no reason to put an
+invalid value back, but it bought nothing.
+
+### And the override could never have fired
+
+`newCommandQueueWithMaxCommandBufferCount:` is **not among
+`IOGPUMetalDevice`'s 92 methods.** It is Metal's own, on `_MTLDevice` -- which
+the backtrace said plainly and I read as "a different object" instead of "a
+different *class*, one layer up". So the override was added for a selector the
+superclass does not have, and `objc_msgSendSuper` on it would have been
+unsound had it ever been called. It never was.
+
+What the device actually offers is:
+
+    -newCommandQueueWithDescriptor:
+    -newIOCommandQueueWithDescriptor:error:
+
+Metal's wrapper must come down to one of those, and **being inherited they were
+served without logging anything** -- the invisible path that the log could not
+be distinguished from silence. Both are now overridden: log, call the inherited
+implementation, log the result and any `NSError`, return it unchanged.
+
+### Printing three of ninety-two nearly cost another boot
+
+The filter matched `registryID` and the two queue selectors and hid
+eighty-nine others. The fact that mattered -- that the selector I had
+overridden was **absent** -- was visible only by luck, because the three that
+did match happened to be the relevant ones. A filtered list answers "is this
+thing here" and silently refuses "what is here", and I asked it the second
+question. All ninety-two names now print; it is ninety-two short lines against
+a log that carries thousands.
+
+Bundle cdhash `441466b8536a75c8a559d0040bdb7dc9afb0eba7`, trust cache
+75 -> 76 modules, payload `5b4c6252…` read back off `macosroot` and compared.

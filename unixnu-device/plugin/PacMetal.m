@@ -268,49 +268,58 @@ pac_feature_profile (id self, SEL selector)
 }
 
 /*
- * What `newCommandQueueWithMaxCommandBufferCount:` actually returns.
+ * What the device answers when Metal asks it for a command queue.
  *
- * A frame-pointer unwind of WindowServer's main thread, with every frame named
- * from the shared cache's symbol tables, lands here:
+ * The backtrace that named the loop ends in
+ * `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]`, which is
+ * **Metal's** method, not the device's -- it is nowhere in
+ * `IOGPUMetalDevice`'s 92 selectors. What the device offers is
+ * `newCommandQueueWithDescriptor:` and
+ * `newIOCommandQueueWithDescriptor:error:`, so Metal's wrapper must call one
+ * of those, and being inherited they were served without logging anything.
+ * That is the invisible path the log could not distinguish from silence.
  *
- *   _PKGForEachManagedMenuSpace
- *     _WSCaptureMenuResolveDesktopChanges_block_invoke
- *       _WSGetCompositorMetal
- *         CompositorMetal::new_compositor
- *           MetalContext::InitCommandQueue_block_invoke
- *             -[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]
- *               -[MTLCommandQueueDescriptorInternal init]
- *
- * SkyLight asks for a compositor per menu space, each needs a command queue
- * from this device, and the loop never stops -- 68,000 autorelease pool pages
- * and 5.5 GB of 112-byte `MTLCommandQueueDescriptorInternal` before jetsam
- * ends it. The descriptor is exactly the object the heap spacing measured.
- *
- * The hypothesis is that this call returns nil. **Do not fix it on a
- * hypothesis.** This override changes nothing: it logs the count asked for,
- * calls the inherited implementation, logs what came back, and returns it
- * unchanged. If the answer is nil, the retry loop is explained and the next
- * change is a real queue. If it is an object, `new_compositor` fails further
- * up and this whole reading is wrong.
- *
- * Counted and logged sparsely, because the caller is a loop that has run
- * sixty-eight thousand times: the first four, then every 4096th.
+ * Both overrides change nothing: log, call the inherited implementation, log
+ * what came back, return it. Sparse, because the caller has looped sixty-eight
+ * thousand times.
  */
 static id
-pac_new_command_queue (id self, SEL selector, unsigned long long most)
+pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 {
 	static unsigned long long asked = 0;
 	struct objc_super up = { self, class_getSuperclass(object_getClass(self)) };
-	id (*onward)(struct objc_super *, SEL, unsigned long long) =
-		(id (*)(struct objc_super *, SEL, unsigned long long))objc_msgSendSuper;
-	const id queue = onward(&up, selector, most);
+	id (*onward)(struct objc_super *, SEL, id) =
+		(id (*)(struct objc_super *, SEL, id))objc_msgSendSuper;
+	const id queue = onward(&up, selector, descriptor);
 
 	asked++;
-	if (asked <= 4 || asked % 4096 == 0) {
+	if (asked <= 4 || asked % 2048 == 0) {
 		say([NSString stringWithFormat:
-		     @"principal asked for a command queue (max %llu, call %llu) and "
-		     @"answered %@", most, asked,
+		     @"principal asked for a queue by descriptor (call %llu) and "
+		     @"answered %@", asked,
 		     queue == nil ? @"NIL" : NSStringFromClass([queue class])]);
+	}
+	return queue;
+}
+
+static id
+pac_new_io_queue_with_descriptor (id self, SEL selector, id descriptor,
+                                  NSError **problem)
+{
+	static unsigned long long asked = 0;
+	struct objc_super up = { self, class_getSuperclass(object_getClass(self)) };
+	id (*onward)(struct objc_super *, SEL, id, NSError **) =
+		(id (*)(struct objc_super *, SEL, id, NSError **))objc_msgSendSuper;
+	const id queue = onward(&up, selector, descriptor, problem);
+
+	asked++;
+	if (asked <= 4 || asked % 2048 == 0) {
+		say([NSString stringWithFormat:
+		     @"principal asked for an IO queue (call %llu) and answered %@, "
+		     @"error %@", asked,
+		     queue == nil ? @"NIL" : NSStringFromClass([queue class]),
+		     (problem != NULL && *problem != nil) ? [*problem description]
+		                                          : @"none"]);
 	}
 	return queue;
 }
@@ -354,8 +363,21 @@ pac_new_command_queue (id self, SEL selector, unsigned long long most)
 	class_addMethod(made, @selector(methodSignatureForSelector:),
 	                (IMP)pac_signature_for, "@@::");
 	class_addMethod(made, @selector(forwardInvocation:), (IMP)pac_forward, "v@:@");
-	class_addMethod(made, @selector(newCommandQueueWithMaxCommandBufferCount:),
-	                (IMP)pac_new_command_queue, "@@:Q");
+	/*
+	 * The two the superclass actually has.
+	 *
+	 * `newCommandQueueWithMaxCommandBufferCount:` is **not** one of
+	 * `IOGPUMetalDevice`'s 92 methods -- it lives in Metal's own
+	 * `_MTLDevice`, which is why the override on it never fired and why
+	 * calling `super` on it would have been unsound. What the superclass
+	 * has, from its own method list, is `newCommandQueueWithDescriptor:`
+	 * and `newIOCommandQueueWithDescriptor:error:`, and those are what
+	 * Metal must come down to. Inherited, so invisible until overridden.
+	 */
+	class_addMethod(made, @selector(newCommandQueueWithDescriptor:),
+	                (IMP)pac_new_queue_with_descriptor, "@@:@");
+	class_addMethod(made, @selector(newIOCommandQueueWithDescriptor:error:),
+	                (IMP)pac_new_io_queue_with_descriptor, "@@:@^@");
 	objc_registerClassPair(made);
 	say(@"principal class registered");
 
@@ -384,13 +406,17 @@ pac_new_command_queue (id self, SEL selector, unsigned long long most)
 			for (unsigned int i = 0; i < many; i++) {
 				const char *const nm = sel_getName(method_getName(list[i]));
 
-				if (strstr(nm, "ommandQueue") != NULL ||
-				    strstr(nm, "upportsFamily") != NULL ||
-				    strstr(nm, "eatureProfile") != NULL ||
-				    strstr(nm, "egistryID") != NULL ||
-				    strstr(nm, "ewBuffer") != NULL) {
-					say([NSString stringWithFormat:@"superclass has -%s", nm]);
-				}
+				/*
+				 * All of them, not a filtered subset. The
+				 * filter matched three selectors and hid
+				 * eighty-nine, and the one that mattered --
+				 * that `newCommandQueueWithMaxCommandBufferCount:`
+				 * is **absent** -- was only visible because
+				 * the three that did match were the wrong
+				 * ones. Ninety-two short lines is nothing
+				 * against a log that carries thousands.
+				 */
+				say([NSString stringWithFormat:@"superclass has -%s", nm]);
 			}
 			free(list);
 		}
