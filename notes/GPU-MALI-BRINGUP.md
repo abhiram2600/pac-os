@@ -15450,3 +15450,52 @@ cannot miss the instance, because every instance exits.
 
 Built: patch applied (`== kernel: patch 0029-...`), kernel `b59792a0…` ->
 `b13bf611…`, payload `b7d2b4d7…` read back off `macosroot` and compared.
+
+## A PAC PANIC BEFORE LAUNCHD, AND WHY I AM NOT REVERTING YET
+
+The boot with the kernel-side memory probe did not reach userspace. 57 KB of
+log instead of 278 KB, and it ends:
+
+    display: IOBootFramebuffer started on the firmware's framebuffer
+    display: IOMobileFramebufferLegacy would not allocate
+
+    stallion: panic: PAC failure from kernel with IB key while returning at pc 0xfffffff00c08180c, lr 0xfffffff00c25ed7c
+      x0: 0xfffffff0072d084d  x1: 0xfffffff0072f88a3  x2: 0x6  x3: 0xfffffffffffffffd
+      x4: 0x66  x5: 0x69  x6: 0x35  x7: 0xfffffff133c00000
+      x8: 0xddf47ff00c081804  x16: 0x423  x17: 0x423
+      esr: 0x72000001  far: 0xfffffff1380fb000
+    MACH Reboot
+
+`x0` and `x1` look like two string pointers in the same region, and `x4`, `x5`,
+`x6` hold `0x66 0x69 0x35` -- `'f' 'i' '5'`. Characters in registers next to
+two string pointers is the inside of a formatting routine, and `x8`'s top bits
+(`0xddf4…`) are a PAC signature remnant, so this is a signed return address
+that failed to authenticate on the way out of something print-shaped.
+
+### What I checked before blaming my change
+
+The patch could have mis-applied: I hand-edited the hunk header's new-line
+count from 29 to 65 after inserting 36 lines, and a wrong count makes `patch`
+consume the wrong number of context lines, which can move code without
+breaking the compile. So I read the generated file:
+`.cache/xnu-work/bsd/kern/kern_exit.c:1705`. **The block is exactly where it
+was meant to be**, inside `if (watch_this)`, after the `watched_reports++`
+guard and before the register dump, with the surrounding code intact.
+
+And the decisive point: **this panic happens before `launchd`**, during driver
+matching, so `proc_exit` has not run for any process and the new code has not
+executed once. A line that never ran did not cause this.
+
+Which leaves two possibilities, and I am not guessing between them: either the
+panic is intermittent and unrelated, or adding 36 lines to that function
+perturbed something that was already fragile. This project has a patch devoted
+to diagnosing PAC failures (`0017-say-which-pointer-failed-to-authenticate`),
+so PAC panics are not new here.
+
+**So the test is a second boot of the identical image**, with `macosroot`
+verified to still hold `b7d2b4d7…`. If it boots, the panic was flaky and the
+probe stays. If it panics in the same place, the probe caused it and comes out.
+One boot either way, and it beats reverting a good instrument on a hunch.
+
+The panic log is kept at `scratchpad/panic-boot.log` so the comparison is
+possible even if the next boot overwrites `notes/uefi-debug-log.txt`.
