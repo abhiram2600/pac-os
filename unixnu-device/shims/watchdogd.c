@@ -1498,6 +1498,12 @@ ask_the_log_about_windowserver(void)
 		}
 	}
 
+	(void)write(2, "ws-log: the lines around the uid 88 request\n", 44);
+	(void)system("/usr/bin/log show --last 6m --info --debug --style compact "
+	             "--predicate 'process == \"coreservicesd\"' 2>&1 | "
+	             "/usr/bin/grep -A8 'requestedUID=88' 2>&1 | "
+	             "/usr/bin/head -24 ; echo '--- end of the uid 88 window'");
+
 	(void)write(2, "ws-log: every universe line coreservicesd logged\n", 49);
 	(void)system("/usr/bin/log show --last 6m --info --debug --style compact "
 	             "--predicate 'process == \"coreservicesd\" AND "
@@ -1824,9 +1830,43 @@ ask_the_volumes(const char *when)
 	 * fix is not more plumbing but ordering: ask after the poll has
 	 * returned, when root's universe exists and `sample` can symbolicate.
 	 */
-	if (when != NULL && when[0] == 'e') {
-		fprintf(stderr, "ws-log: coreservicesd while WindowServer is stuck\n");
-
+	/*
+	 * Abandoned: sampling `coreservicesd` early.
+	 *
+	 * Warming root's universe first did not help -- `/ became identifiable
+	 * after 7 seconds`, the sample ran after it, and still came back
+	 * `status 14`, killed by its own alarm. So `sample`'s hang was never
+	 * about the universe. The remaining explanation is that
+	 * CoreSymbolication needs `coresymbolicationd`, which does not appear
+	 * in any process census until past 200 seconds -- so early sampling
+	 * cannot work on this board at all, and three boots is enough spent
+	 * on it.
+	 *
+	 * **And the premise was wrong anyway, which is the part worth
+	 * keeping.** I dropped the late samples as "the wrong window". They
+	 * were not. Both late samples come from the same delayed child moments
+	 * apart, and in that one window:
+	 *
+	 *   WindowServer -- blocked in _scclient_ServerCheckinWithResult_rpc,
+	 *       1403 of 1403 samples
+	 *   coreservicesd -- every thread idle: run loop in mach_msg, a
+	 *       condvar wait, a blocking read
+	 *
+	 * That is the observation, and it is complete. The client is waiting
+	 * for a reply **while the server has no thread working on its
+	 * request**. The message was delivered -- `coreservicesd` logged the
+	 * checkin, the identity token and the `zero entry ref` flood -- so the
+	 * handler ran, hit the error, and **returned without replying**. A MIG
+	 * handler that returns without sending its reply leaves the client
+	 * blocked for ever, and nothing further will ever happen.
+	 *
+	 * So there is no mystery left in the mechanism, only in the error: the
+	 * session universe for uid 88 cannot be made, and that is the single
+	 * thing to fix. The next capture takes the lines *around* the uid-88
+	 * RPC rather than the first fourteen of the log, since that is where
+	 * the handler's bail-out would be recorded.
+	 */
+	if (0) {
 		const pid_t child = fork();
 
 		if (child == 0) {

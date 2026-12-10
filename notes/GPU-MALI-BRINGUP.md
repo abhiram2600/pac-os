@@ -14506,3 +14506,43 @@ three boots go by. Measure the producer before fixing the channel.
 (And the repair of the block move itself broke the file -- an `if` with an
 orphaned brace -- caught by the compiler and by `gpu_addon_sha256` staying at
 `f19a3934`. The digest rule has now caught four no-op builds.)
+
+## EARLY SAMPLING ABANDONED -- AND THE PREMISE FOR IT WAS WRONG
+
+Warming root's universe first did not help: `/ became identifiable after 7
+seconds`, the sample ran after it, and still returned `status 14`, killed by
+its own alarm. So `sample`'s hang was never about the universe. The remaining
+explanation is `coresymbolicationd`, which appears in no process census until
+past 200 seconds -- early sampling cannot work on this board, and three boots
+is enough spent on it.
+
+**And the premise was wrong anyway, which is the part that matters.** I threw
+out the late samples as "the wrong window". They were not. Both late samples
+come from the same delayed child, moments apart, and in that single window:
+
+    WindowServer   -- blocked in _scclient_ServerCheckinWithResult_rpc,
+                      1403 of 1403 samples
+    coreservicesd  -- every thread idle: run loop in mach_msg, a condvar
+                      wait, a blocking read
+
+That observation is complete, and I already had it. **The client is waiting for
+a reply while the server has no thread working on its request.** The message
+was delivered -- `coreservicesd` logged the checkin, the identity token and the
+`zero entry ref` flood -- so the handler ran, hit the error, and **returned
+without replying**. A MIG handler that returns without sending its reply
+leaves the client blocked for ever, and nothing further will ever happen. No
+timeout, no retry, no error: that is precisely the shape observed.
+
+So there is no mystery left in the mechanism. The only question is the error
+itself: the session universe for uid 88 cannot be made.
+
+### The method error, stated plainly
+
+I dismissed a correct and sufficient observation because I had decided the
+window was wrong, and then spent three boots building an instrument to
+re-measure what was already measured. The window criticism was reasonable in
+general and false in this case, and checking it against the capture -- two
+samples, one child, seconds apart -- would have taken one command.
+
+Next capture: the lines **around** the uid-88 RPC rather than the first
+fourteen of the log, since that is where a handler bail-out would be recorded.
