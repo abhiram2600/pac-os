@@ -724,6 +724,71 @@ ask_the_shim_to_take_a_frame(void)
  *   0x05       the child could not be forked
  *   0x06       the child is running and will ask in three minutes
  */
+/*
+ * Watch WindowServer's memory, from the start, for the whole boot.
+ *
+ * Jetsam reported `6516750KB` for it -- 6.2 GiB, where every other process in
+ * those kill lines is one to seven megabytes -- and killed it for
+ * `vm-compressor-space-shortage`. Two things about that number are not yet
+ * established and have to be measured rather than argued: whether it is real
+ * resident memory or an accounting artefact of Metal and IOSurface mappings,
+ * and whether it grows steadily or arrives in one step.
+ *
+ * `sample`, `spindump` and `vmmap` all symbolicate through CoreSymbolication,
+ * which is why `sample` hung here and returned SIGALRM. `ps` does not
+ * symbolicate anything, so it is the instrument that can actually run.
+ *
+ * Every two seconds for the whole boot, so the curve covers each instance's
+ * short life and the moment jetsam starts. One line per sample, with
+ * `vm_stat`'s own view every tenth, because a footprint without the system's
+ * free-page count does not say whether the process is the cause or the victim.
+ *
+ *   0x07       the child could not be forked
+ *   0x08       the child is running and will watch for the whole boot
+ */
+static void
+watch_what_windowserver_holds(void)
+{
+	const pid_t child = fork();
+
+	if (child < 0) {
+		say_on("IOResources", 0x07);
+		return;
+	}
+	if (child != 0) {
+		say_on("IOResources", 0x08);
+		return;
+	}
+
+	(void)setsid();
+
+	const int console = open("/dev/console", O_WRONLY | O_NOCTTY);
+
+	if (console < 0) {
+		_exit(0);
+	}
+	(void)dup2(console, 1);
+	(void)dup2(console, 2);
+	if (console > 2) {
+		(void)close(console);
+	}
+
+	for (unsigned round = 0; round < 240; round++) {
+		(void)system("/bin/ps ax -o pid=,rss=,vsz=,etime=,comm= 2>/dev/null"
+		             " | /usr/bin/grep -i windowserver"
+		             " | /usr/bin/sed 's/^/mem: /'");
+		if (round % 10 == 0) {
+			(void)system("/usr/bin/vm_stat 2>/dev/null"
+			             " | /usr/bin/tr '\\n' ' '"
+			             " | /usr/bin/sed 's/^/mem: vm_stat /'");
+			(void)printf("\n");
+			(void)fflush(stdout);
+		}
+		sleep(2);
+	}
+	_exit(0);
+}
+
 static void
 ask_the_log_about_windowserver(void)
 {
@@ -1994,6 +2059,7 @@ main(int argc, char **argv)
 	ask_what_userspace_sees();
 	ask_the_framebuffer_to_begin_a_swap();
 	ask_the_shim_to_take_a_frame();
+	watch_what_windowserver_holds();
 	ask_the_log_about_windowserver();
 	ask_coregraphics_in_a_child();
 	ask_in_a_child();

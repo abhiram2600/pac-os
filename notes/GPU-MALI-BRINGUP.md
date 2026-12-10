@@ -15081,3 +15081,39 @@ memory.
 
 First find out how much memory macOS thinks it has on this board, because the
 answer changes which of the two matters.
+
+### Two cheap hypotheses killed before they cost a boot
+
+**The Metal plugin is not being asked anything it cannot answer.** `pac_forward`
+logs every selector it forwards, and the boot contains **no** such line. The
+forwarding fallback added for safety is never reached, so bogus zero returns
+from unknown Metal selectors cannot be driving the allocation.
+
+**The preference churn is not a leak.** WindowServer's home directory is
+invalid, so every preference domain is volatilized rather than cached, and I
+expected a tight re-read loop. There are **10** such lines in the whole boot,
+across four domains. Ten is not a loop.
+
+### The instrument now flashed
+
+`watch_what_windowserver_holds()` in `shims/watchdogd.c`: a child of its own,
+`setsid`, `/dev/console` on both fds, then every two seconds for the whole boot
+
+    ps ax -o pid=,rss=,vsz=,etime=,comm= | grep -i windowserver
+
+prefixed `mem:`, with `vm_stat` on one line every tenth sample. `ps` does not
+symbolicate anything, which is the whole point -- `sample`, `spindump` and
+`vmmap` all go through CoreSymbolication, which is why `sample` hung here and
+returned SIGALRM.
+
+Two samples per instance life at minimum (`WindowServer[264]` lived twelve
+seconds), and the `vm_stat` line is there because **a footprint without the
+system's free-page count does not say whether the process is the cause or the
+victim** -- which is exactly the question, since 145 processes were killed and
+WindowServer was merely the biggest, and `killing_top_process` picks the
+biggest by construction.
+
+Built: addon `f2e31b33…` -> `0368ea29…` (and `gpu_addon_sha256` in
+`payload.json` matches the addon file, so the shim really is in), trust cache
+53 -> 54 modules, kernel unchanged at `c814ae24…` as it should be, payload
+`a465fbf8…` read back off `macosroot` and compared. Flashed.
