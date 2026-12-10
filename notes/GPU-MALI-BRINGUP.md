@@ -13689,3 +13689,60 @@ here so a cleaned scratchpad costs a minute rather than a reconstruction.
     fb 20 reboot >/dev/null 2>&1
     pkill -9 -f "^fastboot" 2>/dev/null
     say "flashed and booting; waitlog.sh will recover it and read the log"
+
+## `coreservicesd` IS HEALTHY. ITS FILE-ID MAP IS NOT.
+
+The daemon is not the fault, which rules out the shape this was expected to
+have. Every one of its threads is idle:
+
+    Main Thread  CFRunLoopRun -> __CFRunLoopServiceMachPort -> mach_msg
+    Thread_870   __fmodWatchProducer_block_invoke -> __psynch_cvwait
+    Thread_871   read
+
+A run loop waiting for messages, a producer waiting on a condvar, a blocking
+read. Nothing wedged, nothing spinning. So this is **not** `clocksyncd`
+holding a service while blocked on something else -- the comparison that
+motivated sampling it was wrong, and the sample was still worth taking,
+because it is what ruled the comparison out.
+
+Its log says what is wrong, hundreds of times in the same millisecond:
+
+    E [CarbonCore:FileIDMap] _SCUniverseGetEntryAddress: FSNode(122):
+        asked for zero entry ref
+
+So the checkin **does** arrive. `FileIDTreeGetAndLockVolumeEntryForDeviceID`
+asks the universe for the volume entry belonging to a device id, the entry ref
+comes back **zero** -- no entry for that device -- and it errors in a loop
+without ever replying. WindowServer waits on that reply forever, is killed by
+its watchdog, and the next instance repeats it.
+
+### Two kernel lines that stop looking like noise
+
+These have been in the logs for boots and were skipped past every time:
+
+    attrlistbulk_iterator: disk1s1 Spent too much time (18446744073709)s
+        in iterating, stop iterating
+    print_unknown_ioctl: disk3s1 unknown ioctl _IOW('X', 2, 48)
+
+`18446744073709` is an unsigned wrap -- a *negative* elapsed time -- so the
+kernel's own bulk-attribute iterator computes nonsense on `disk1s1` and gives
+up early. A universe built from a volume enumeration that aborts would be
+missing exactly the entry being complained about. That is a hypothesis, not a
+conclusion, but it is the first one that joins the kernel's filesystem
+complaints to the userspace failure.
+
+### What the next boot asks
+
+Not another stack. Two things:
+
+- **which** device has no entry -- so the log is deduplicated with
+  `sed`/`sort -u` instead of three hundred copies of one line;
+- **what the volumes are** -- `mount`, plus `stat -f '%d %N'` on `/`,
+  `/System/Volumes/Data` and `/private/var`, so a device id can be matched to
+  a mount.
+
+Worth stating plainly where this leaves the project: the display stack is
+finished as far as this failure is concerned. The manager pairs, the shim
+answers every call asked of it, the surface is created and accepted, Metal
+activates. What stands between macOS and the panel is an APFS volume
+enumeration that the kernel aborts and CarbonCore cannot build a map from.

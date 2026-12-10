@@ -1077,10 +1077,57 @@ ask_the_log_about_windowserver(void)
 	(void)system("/usr/bin/sample coreservicesd 2 -file /dev/stdout 2>&1 | "
 	             "/usr/bin/head -60");
 
-	(void)write(2, "ws-log: what coreservicesd has been saying\n", 43);
+	/*
+	 * `coreservicesd` is healthy and the error is in its file-ID map.
+	 *
+	 * Its stacks are all idle: the main thread sits in `CFRunLoopRun` ->
+	 * `__CFRunLoopServiceMachPort` -> `mach_msg`, waiting for work; one
+	 * worker waits on a condvar in `__fmodWatchProducer_block_invoke` and
+	 * another blocks in `read`. Nothing is wedged, so the daemon is not
+	 * the fault -- which rules out the `clocksyncd` shape this was
+	 * expected to have.
+	 *
+	 * Its log says what is actually wrong, over and over in the same
+	 * millisecond:
+	 *
+	 *   E [CarbonCore:FileIDMap] _SCUniverseGetEntryAddress: FSNode(122):
+	 *       asked for zero entry ref
+	 *
+	 * So the checkin **is** reaching it. `FileIDTreeGetAndLockVolumeEntryForDeviceID`
+	 * asks the universe for the volume entry belonging to a device id, and
+	 * the entry ref comes back **zero** -- there is no entry for that
+	 * device. It errors in a loop and never replies, and WindowServer
+	 * waits forever on the reply.
+	 *
+	 * Which makes two kernel lines that have been in these logs for boots
+	 * look like part of the same story rather than noise:
+	 *
+	 *   attrlistbulk_iterator: disk1s1 Spent too much time
+	 *       (18446744073709)s in iterating, stop iterating
+	 *   print_unknown_ioctl: disk3s1 unknown ioctl _IOW('X', 2, 48)
+	 *
+	 * `18446744073709` is an unsigned wrap -- a negative elapsed time --
+	 * so the kernel's own bulk-attribute iterator is giving nonsense on
+	 * `disk1s1` and giving up. A universe built from a volume enumeration
+	 * that aborts would have exactly the missing entry being complained
+	 * about.
+	 *
+	 * Two things are needed and neither is another stack. **Which** device
+	 * has no entry, which means the distinct messages rather than three
+	 * hundred copies of one; and what the volumes actually are, so a
+	 * device id can be matched to a mount.
+	 */
+	(void)write(2, "ws-log: what coreservicesd says, deduplicated\n", 46);
 	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
 	             "--predicate 'process == \"coreservicesd\"' 2>&1 | "
-	             "/usr/bin/tail -25");
+	             "/usr/bin/sed 's/^[0-9: .-]*//' | /usr/bin/sort -u | "
+	             "/usr/bin/head -20");
+
+	(void)write(2, "ws-log: what is mounted\n", 24);
+	(void)system("/sbin/mount 2>&1 | /usr/bin/head -16 ; "
+	             "echo '--- stat of the volumes' ; "
+	             "/usr/bin/stat -f '%d %N' / /System/Volumes/Data /private/var "
+	             "2>&1");
 
 	_exit(0);
 }
