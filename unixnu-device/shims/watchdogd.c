@@ -518,7 +518,53 @@ ask_the_framebuffer_to_begin_a_swap(void)
 		return;
 	}
 
-	io_service_t framebuffer = IOIteratorNext(found);
+	/*
+	 * **Which framebuffer?** There are two, and this took the first.
+	 *
+	 * The whole chain now reports success -- `framebuffer opened`,
+	 * `selector 8 gave 1080x2424`, `swap_start answered`, and
+	 * `selector 52 with id 1 answered 0x0 (submitted)` -- while our own
+	 * shim's counters read `swaps begun 0 ... done 0`. Both cannot be true
+	 * of the same device.
+	 *
+	 * The panel probe has been printing `the registry holds 2 matching
+	 * IOMobileFramebuffer` for weeks. `IOServiceGetMatchingServices` gives
+	 * an iterator over both and this code took whichever came first, so a
+	 * successful swap on the *other* framebuffer and a silent shim are
+	 * exactly consistent -- and that is the kind of thing taking the first
+	 * match hides.
+	 *
+	 * So list them with their class and registry names, and choose
+	 * `IOMobileFramebufferShim` -- ours -- if it is among them.
+	 */
+	io_service_t framebuffer = IO_OBJECT_NULL;
+	io_service_t candidate = IO_OBJECT_NULL;
+	unsigned seen = 0;
+
+	while ((candidate = IOIteratorNext(found)) != IO_OBJECT_NULL) {
+		io_name_t klass = "";
+		io_name_t named = "";
+
+		(void)IOObjectGetClass(candidate, klass);
+		(void)IORegistryEntryGetName(candidate, named);
+		seen++;
+		(void)printf("swap: candidate %u is class %s named %s\n", seen,
+		             klass, named);
+		(void)fflush(stdout);
+		if (framebuffer == IO_OBJECT_NULL &&
+		    strcmp(klass, "IOMobileFramebufferShim") == 0) {
+			framebuffer = candidate;        /* ours: keep it */
+			continue;
+		}
+		if (framebuffer == IO_OBJECT_NULL && seen == 1) {
+			framebuffer = candidate;        /* fall back to the first */
+			continue;
+		}
+		IOObjectRelease(candidate);
+	}
+	(void)printf("swap: %u framebuffers, using %s\n", seen,
+	             framebuffer == IO_OBJECT_NULL ? "none" : "one of them");
+	(void)fflush(stdout);
 
 	IOObjectRelease(found);
 	if (framebuffer == IO_OBJECT_NULL) {

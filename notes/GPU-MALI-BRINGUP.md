@@ -17518,3 +17518,45 @@ is the whole point of the change of direction.
 
 Trust cache 95 -> 96 modules, payload `c7f54306…` read back off `macosroot`
 and compared.
+
+## THE SUBMIT SUCCEEDS -- ON SOMETHING THAT IS NOT OUR SHIM
+
+The discarded return value, finally read:
+
+    swap: framebuffer opened (0xe2)
+    swap: selector 18 answered (0xe3)
+    swap: selector 8 answered (0xe5)
+    swap: selector 8 gave 1080x2424 (0xf0)
+    swap: step 0xe7                          <- swap_start answered
+    swap: selector 52 with id 1 answered 0x0 (submitted)
+
+**Every step succeeds.** Open, geometry, `swap_start`, submit -- `0x0`,
+`KERN_SUCCESS` -- from an ordinary userspace process with no WindowServer
+anywhere near it. And in the same boot:
+
+    swaps begun 0  shown 0  dropped 0  stalled 0  done 0
+
+**Both cannot be true of the same device.** A successful `swap_start` that
+leaves `begun` at zero is not a mystery about swapping; it is two different
+framebuffers.
+
+And the evidence was already on screen, in a line the panel probe has printed
+for weeks and I have read past every time:
+
+    panel: the registry holds 2 matching IOMobileFramebuffer
+
+`IOServiceGetMatchingServices` returns an iterator over **both**, and this code
+did `IOIteratorNext` **once** and used whatever came out. So a swap succeeding
+on the other framebuffer while our shim's counters stay at zero is exactly what
+should be expected -- and it is the same "took the first match" habit that the
+top-ten list, the selector filter and the `WindowServer*` glob all are. Fifth
+time, same shape: **I asked for one when there were two.**
+
+The probe now prints every candidate with its class and registry name and
+prefers `IOMobileFramebufferShim` -- ours -- falling back to the first only if
+ours is not there. The next log says which device has been answering all these
+calls, and if it is not ours then every success above belongs to a framebuffer
+I was not trying to drive.
+
+Trust cache 96 -> 97 modules, payload `7f0a83a4…` read back off `macosroot`
+and compared.
