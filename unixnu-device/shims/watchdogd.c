@@ -844,6 +844,37 @@ watch_what_windowserver_holds(void)
 						(void)printf("mem: pid %d is at %lu KB\n",
 						             pid, rss);
 						(void)fflush(stdout);
+						/*
+						 * Size trigger, back alongside the
+						 * age one.
+						 *
+						 * Age alone has attached to a corpse
+						 * twice: the instance is alive for
+						 * the eight sightings and dead by the
+						 * time `vmmap` gets there, and the
+						 * footprint it reports is 4 MB -- the
+						 * small instance, not the one that
+						 * allocates. Size fires at a moment
+						 * when the memory provably exists, so
+						 * the two triggers fail differently
+						 * and that is the point of having
+						 * both.
+						 */
+						if (asked < 6) {
+							asked++;
+							if (fork() == 0) {
+								char cmd[256];
+
+								snprintf(cmd, sizeof(cmd),
+								         "/usr/bin/vmmap -summary %d 2>&1"
+								         " | /usr/bin/head -70"
+								         " | /usr/bin/sed 's/^/vmm: /'",
+								         pid);
+								(void)system(cmd);
+								(void)fflush(stdout);
+								_exit(0);
+							}
+						}
 					}
 				}
 			}
@@ -874,7 +905,7 @@ watch_what_windowserver_holds(void)
 			held_pid = last_pid;
 			held = 1;
 		}
-		if (held == 8 && asked < 3 && held_pid != 0) {
+		if (held == 8 && asked < 6 && held_pid != 0) {
 			asked++;
 			if (fork() == 0) {
 				char cmd[256];

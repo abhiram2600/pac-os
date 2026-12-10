@@ -15372,3 +15372,43 @@ mapped.
 
 Addon `4caada43…` -> `624be798…` (`gpu_addon_sha256` matches), trust cache
 58 -> 59 modules, payload `848ab97f…` read back off `macosroot` and compared.
+
+## A CORPSE AGAIN, AND WHAT THAT ACTUALLY MEANS
+
+    vmm: Process:    WindowServer [372]
+    vmm: Target Type:                corpse
+    vmm: Physical footprint (peak):  4303K
+    vmm: TOTAL    2.2G  199.6M  4303K  ...  1925 regions
+
+Skipping zombies did not stop it. The instance was alive for all eight
+sightings and dead by the time `vmmap` attached -- a race I cannot win by
+filtering `ps` output, because the thing I filter on is a second stale by
+construction. And the footprint says which instance it is: 4,303 K peak is the
+small one, the one stuck at the HID error, not the one that allocates.
+
+`TOTAL 2.2G virtual, 199.6M resident, 4303K dirty, 1925 regions` is a healthy
+idle compositor. Nothing here is the three gigabytes.
+
+### Both triggers now, because they fail differently
+
+The size trigger -- resident above 50 MB -- fires at a moment when the memory
+**provably exists**, and it did catch `pid 254 is at 2828152 KB` once. Its
+weakness is that the allocation can be compressed before a sample lands, so it
+sometimes never fires. The age trigger always fires but can land on a corpse.
+
+Neither is reliable alone and they fail for unrelated reasons, so both are in,
+each forking its own `vmmap` grandchild, up to six runs per boot. That is the
+whole point of having two: one instrument with two independent failure modes is
+worse than two instruments whose failures do not coincide.
+
+I have now spent several boots on this instrument rather than on the problem.
+That is the honest accounting. It has not been wasted -- each boot settled a
+fact (the slot is called twice; the growth is one step not a leak; the 3 GB is
+real, confirmed by free-page delta rather than by any footprint metric) -- but
+the *question* is still unanswered, and the next step after this boot is a
+kernel-side one if `vmmap` misses again. Our driver sees every IOSurface and
+IOGPU allocation made on a task's behalf and cannot race a process lifetime,
+because it runs inside the allocation.
+
+Addon `624be798…` -> `22ab8cb4…`, trust cache 59 -> 60 modules, payload
+`59459cb5…` read back off `macosroot` and compared.
