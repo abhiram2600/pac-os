@@ -486,12 +486,35 @@ ask_metal_for_a_device(void)
 static void
 ask_the_framebuffer_to_begin_a_swap(void)
 {
+	/*
+	 * **This function has been reporting into a registry property, not the
+	 * log.**
+	 *
+	 * Every result below goes through `say_on("IOResources", code)`, which
+	 * sets a property for the kernel side to notice. I have read dozens of
+	 * boot logs looking for what the swap path does and never once seen a
+	 * line from here, because there are none -- the codes
+	 * (`0xe0`..`0xf0`) are not printed anywhere.
+	 *
+	 * The new direction is to make `shown` move, and this is the one piece
+	 * of code that drives a swap. It cannot be the instrument for that
+	 * while its answers are invisible. `tell()` says the same thing to the
+	 * console as well, so the next boot's log contains the swap path's
+	 * actual returns instead of silence.
+	 */
+#define tell(code, what)                                                      \
+	do {                                                                  \
+		say_on("IOResources", (code));                                \
+		(void)printf("swap: %s (0x%x)\n", (what), (unsigned)(code));   \
+		(void)fflush(stdout);                                         \
+	} while (0)
+
 	io_iterator_t found = IO_OBJECT_NULL;
 	CFMutableDictionaryRef wanted = IOServiceMatching("IOMobileFramebuffer");
 
 	if (wanted == NULL ||
 	    IOServiceGetMatchingServices(kIOMainPortDefault, wanted, &found) != KERN_SUCCESS) {
-		say_on("IOResources", 0xe0);
+		tell(0xe0, "no IOMobileFramebuffer in the registry");
 		return;
 	}
 
@@ -499,7 +522,7 @@ ask_the_framebuffer_to_begin_a_swap(void)
 
 	IOObjectRelease(found);
 	if (framebuffer == IO_OBJECT_NULL) {
-		say_on("IOResources", 0xe0);
+		tell(0xe0, "no IOMobileFramebuffer in the registry");
 		return;
 	}
 
@@ -507,29 +530,32 @@ ask_the_framebuffer_to_begin_a_swap(void)
 
 	if (IOServiceOpen(framebuffer, mach_task_self(), 0, &connection) != KERN_SUCCESS ||
 	    connection == IO_OBJECT_NULL) {
-		say_on("IOResources", 0xe1);
+		tell(0xe1, "could not open the framebuffer");
 		IOObjectRelease(framebuffer);
 		return;
 	}
 	IOObjectRelease(framebuffer);
-	say_on("IOResources", 0xe2);
+	tell(0xe2, "framebuffer opened");
 
 	uint64_t answer[2] = { 0, 0 };
 	uint32_t answers = 1;
 
-	say_on("IOResources",
-	       IOConnectCallScalarMethod(connection, 18, NULL, 0, answer, &answers)
-	       == KERN_SUCCESS ? 0xe3 : 0xe4);
+	if (IOConnectCallScalarMethod(connection, 18, NULL, 0, answer, &answers)
+	    == KERN_SUCCESS) {
+		tell(0xe3, "selector 18 answered");
+	} else {
+		tell(0xe4, "selector 18 refused");
+	}
 
 	answers = 2;
 	if (IOConnectCallScalarMethod(connection, 8, NULL, 0, answer, &answers)
 	    == KERN_SUCCESS) {
-		say_on("IOResources", 0xe5);
+		tell(0xe5, "selector 8 answered");
 		if (answer[0] == 1080 && answer[1] == 2424) {
-			say_on("IOResources", 0xf0);
+			tell(0xf0, "selector 8 gave 1080x2424");
 		}
 	} else {
-		say_on("IOResources", 0xe6);
+		tell(0xe6, "step 0xe6");
 	}
 
 	answers = 1;
@@ -539,7 +565,7 @@ ask_the_framebuffer_to_begin_a_swap(void)
 		IOConnectCallScalarMethod(connection, 4, NULL, 0, answer, &answers);
 
 	if (begun == KERN_SUCCESS) {
-		say_on("IOResources", 0xe7);
+		tell(0xe7, "step 0xe7");
 
 		const uint64_t which = answer[0];
 

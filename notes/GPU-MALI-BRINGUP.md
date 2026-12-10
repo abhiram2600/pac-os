@@ -17452,3 +17452,29 @@ left. If it does not, the blocker was never the compositor and the last two
 weeks have been aimed at the wrong half of the system.
 
 Either answer is worth more than a fourth route to a selector name.
+
+### The swap probe has been reporting into a registry property, not the log
+
+`ask_the_framebuffer_to_begin_a_swap()` reports every one of its twelve results
+through `say_on("IOResources", code)` -- which **sets a property** for the
+kernel side to notice. It prints nothing.
+
+So I have read dozens of boot logs asking what the swap path does and never
+seen a line from it, **because there are none.** The codes `0xe0`-`0xf0` have
+been going into the registry the whole time. `swaps begun 0` told me a swap had
+not started; it never told me why, and the function that knows why was mute by
+construction.
+
+This matters now specifically: the new direction is to make `shown` move, and
+this is the only code that drives a swap. It cannot be the instrument for that
+while its answers are invisible. Every report now also prints -- `swap:
+framebuffer opened (0xe2)`, `swap: selector 18 refused (0xe4)`, and so on -- so
+the next log contains the swap path's actual returns instead of silence.
+
+A fifth instrument, and a new failure mode for the collection: not filtered, not
+mistimed, not unreachable -- **addressed to the wrong channel entirely.** The
+earlier ones at least spoke; this one has been speaking to a property nobody
+reads.
+
+Trust cache 94 -> 95 modules, payload `0e511e27…` read back off `macosroot`
+and compared.
