@@ -13119,3 +13119,45 @@ one where "success, and here are zeroes" may be a lie the caller can detect.
 
 Also noted: the pixel sum CHANGED at 495 s and 510 s. Something is writing the
 framebuffer again, as it did in earlier boots. Not attributed yet.
+
+## WINDOWSERVER CRASHED -- which is the prediction coming true
+
+    stallion: panic: first exception: WindowServer pid 112 type a code 6000000
+              sub 0 pc 184d19650 lr 184d55960 esr 56000080
+    WindowServer[112] exit: code 0x6 pc 0x184d19650 lr 0x184d55960
+
+Mach exception type `0xa` is `EXC_CRASH` and exit code `0x6` is **SIGABRT**.
+Three boots, three aborts, the same `lr - pc` delta of `0x3c310` each time
+(the absolute addresses move with the shared-cache slide). So WindowServer is
+not hanging any more -- it is **asserting and dying**.
+
+That is exactly what the previous note predicted, and it is worth scoring
+plainly because the prediction was specific:
+
+> answering `get_block` with success leaves the block as the user client
+> zeroed it, so `fetch_current_iomfb_mode` will read a mode of all zeroes.
+> That may be accepted as "no mode set yet" or rejected outright. [...] a mode
+> structure is the first one where "success, and here are zeroes" may be a lie
+> the caller can detect.
+
+It was detected. Nineteen slots answered with an honest success; the twentieth
+answered with a structure full of zeroes, and the caller checked.
+
+**And the instrument is in the way of the diagnosis.** The abort message would
+name the assertion, but `wsstop=WindowServer` -- patch 0033, "stop at
+WindowServer's first exception" -- panics the board the moment WindowServer
+faults. The board reboots before logd has written anything and long before
+`watchdogd`'s 180-second child could ask. That boot argument was added when the
+question was "does WindowServer fault at all"; the question now is "what does
+it say when it faults", and the same argument prevents the answer.
+
+So `wsstop` is removed for this boot. WindowServer will abort, launchd will
+restart it, and logd will keep the assertion text for the child to read. The
+kernel-side `watchexit=WindowServer` reporter stays, so the exit is still
+recorded.
+
+Next, if the assertion names the mode: decode the block `get_block` is asked
+for and fill it with the panel's real mode rather than zeroes. That is the
+first place in this whole sequence where a structure has to be *built* rather
+than waved through, and the size and tag the caller passes will say which
+block it wants.
