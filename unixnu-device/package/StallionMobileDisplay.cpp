@@ -1636,7 +1636,67 @@ stallion_display_sample (void)
 							 * would be a subtler fault than a null one.
 							 */
 							static const unsigned kMutexAt[] = {
-								0x0f8, 0xa08, 0x1a30
+								/*
+								 * `IOMobileFramebufferAP`'s own
+								 * mutexes, which is what our shim
+								 * actually is.
+								 *
+								 * The first attempt allocated `0xf8`,
+								 * `0xa08` and `0x1a30` and the panic
+								 * came back unchanged, because those
+								 * three belong to **other classes**.
+								 * Widening the scan to every
+								 * `IOLockLock` call site in both
+								 * display kexts, and naming the
+								 * function each one sits in, sorts them
+								 * by owner:
+								 *
+								 *   0xa08   IOMobileFramebufferTilingMgr
+								 *           (16 methods, all of them)
+								 *   0xf8    RecordTracker,
+								 *           ServiceRelay_RemoteCalls
+								 *   0x1a30  UPPipeAP_H17GSCD
+								 *   0x30    DCPLink,
+								 *           SharedEventResourceManager
+								 *   0x58    DCPPowerManager
+								 *   0x78    DCPPowerManager
+								 *
+								 * and leaves one tight cluster that
+								 * belongs to `IOMobileFramebufferAP`
+								 * itself -- the class our shim derives
+								 * from, and therefore the only locks
+								 * reached by a call on our object:
+								 *
+								 *   0x0268  surface_map, surface_unmap,
+								 *           get_block, set_api_power_state
+								 *   0x0598  deferred abort signals
+								 *   0x5058  swapping_client_did_start /
+								 *           will_stop
+								 *   0x5080  the swap queue -- 20 methods
+								 *   0x5088  notify_event, io_fence_callback
+								 *   0x5090  wait_for_start_complete,
+								 *           set_start_complete
+								 *   0x5098  surface mapping for swaps
+								 *   0x50a0  powerUpDART
+								 *   0x50a8  start_task, check_task_status
+								 *
+								 * The lesson from the failed attempt is
+								 * worth keeping: an offset is only
+								 * meaningful together with the class it
+								 * belongs to, and a scan that collects
+								 * offsets without their owners produces
+								 * a list that looks authoritative and
+								 * is not.
+								 *
+								 * The first three are kept anyway. They
+								 * are inside the allocation, they cost
+								 * three pointers, and if the shim is
+								 * ever handed to one of those classes
+								 * the lock will be there.
+								 */
+								0x0f8, 0xa08, 0x1a30,
+								0x268, 0x598, 0x5058, 0x5080, 0x5088,
+								0x5090, 0x5098, 0x50a0, 0x50a8
 							};
 
 							for (unsigned which = 0;
@@ -1647,8 +1707,8 @@ stallion_display_sample (void)
 							}
 							__asm__ volatile ("dsb sy" ::: "memory");
 							stallion_log_text ("panel: the shim has all four of its "
-							                   "recursive locks and all three of "
-							                   "its mutexes");
+							                   "recursive locks and all of "
+							                   "its twelve mutexes");
 
 							/*
 							 * And the shim's own gate, at `+0x1028`.

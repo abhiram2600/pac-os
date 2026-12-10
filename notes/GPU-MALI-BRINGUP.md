@@ -12983,3 +12983,50 @@ that shape. The second question is better: it does not depend on guessing which
 constructor would have run, and it finds every field of a given kind in one
 pass. The same approach would answer "which fields does the family ever read as
 an object pointer", which is the shape of the `+0x198` bug from two boots ago.
+
+### The three mutexes belonged to other classes
+
+    panel: the shim has all four of its recursive locks and all three of its
+           mutexes
+    panic: Kernel data abort. at pc 0xfffffff00b98fe6c   (unchanged)
+
+Same address, same null lock. So the previous scan was wrong, and the reason
+is worth being exact about: **it collected offsets without their owners.**
+
+Redone across every `IOLockLock` call site in both display kexts, naming the
+function each one sits in, the offsets sort cleanly by class:
+
+    0xa08   IOMobileFramebufferTilingMgr -- all 16 of its methods
+    0xf8    RecordTracker, ServiceRelay_RemoteCalls
+    0x1a30  UPPipeAP_H17GSCD
+    0x30    DCPLink, SharedEventResourceManager
+    0x58    DCPPowerManager
+    0x78    DCPPowerManager
+
+None of which our shim is. The cluster that *does* belong to
+`IOMobileFramebufferAP` -- the class the shim derives from, and therefore the
+only locks a call on our object can reach -- is:
+
+    0x0268  surface_map, surface_unmap, get_block, set_api_power_state
+    0x0598  the deferred abort signal queue
+    0x5058  swapping_client_did_start / will_stop
+    0x5080  the swap queue -- twenty methods use it
+    0x5088  notify_event, io_fence_callback
+    0x5090  wait_for_start_complete, set_start_complete
+    0x5098  surface mapping for swaps
+    0x50a0  powerUpDART
+    0x50a8  start_task, check_task_status
+
+All nine are now allocated, and the original three are kept -- they cost three
+pointers, they are inside the allocation, and if the shim is ever handed to one
+of those classes the lock will be there.
+
+**The lesson, which is the useful part:** an offset is only meaningful together
+with the class it belongs to. A scan that gathers offsets from a text range
+produces a list that looks authoritative and is not -- it had 29 sites on
+`0xa08` and that number was real, but every one of them was a different
+object's lock. The same scan with `owner(address)` attached was right first
+time. Any future sweep of this kind groups by owner before it is believed.
+
+`0x5080` with twenty methods is the swap queue's lock, which is exactly what a
+compositor about to present will touch.
