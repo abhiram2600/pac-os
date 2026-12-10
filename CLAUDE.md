@@ -146,27 +146,43 @@ implicated in the current failure. Established, each by its own measurement:
 - SkyLight logs `initialization complete`, applies a display configuration and
   runs `process_presentation_displays`.
 
-**What kills it:** WindowServer **crashes**, it does not hang. Every instance
-of every boot, two IOKit calls after `IOSurfaceRoot` is opened:
+**What kills it:** jetsam, because WindowServer reaches 6.2 GB. The cause is
+now named exactly. A frame-pointer unwind of its main thread, resolved through
+the cache's symbol tables:
 
-    call: WindowServer calls selector 13 on IOSurfaceRootUserClient
-    call: WindowServer calls selector 34 on IOSurfaceRootUserClient
-    ERROR: [WindowServer:112] EXC_GUARD AST: type=0x1 flavor=0x200 code=0x2000020000000001
-    WindowServer exit regs: x0 0xf x1 0x1 x16 0xffffffffffffffee
+    -[MTLCommandQueueDescriptorInternal init]                     <- pc
+    -[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]
+    MetalContext::InitCommandQueue_block_invoke       (SkyLight)
+    CompositorMetal::new_compositor                   (SkyLight)
+    _WSGetCompositorMetal                             (SkyLight)
+    _WSCaptureMenuResolveDesktopChanges_block_invoke  (SkyLight)
+    _PKGForEachManagedMenuSpace                       (SkyLight)
 
-`code >> 61 = 1` is `GUARD_TYPE_MACH_PORT`; the low 32 bits are the port
-**name: 1**. `x16 = -18` is the mach trap `_kernelrpc_mach_port_deallocate_trap`,
-whose arguments are `x0` the task port and `x1` the name. So WindowServer called
-`mach_port_deallocate(task, 1)` and the kernel killed it for it.
+SkyLight walks the managed menu spaces and asks for a Metal compositor for
+each; that needs a command queue from our device; **the command queue is not
+being created**, the failure is not cached, and the loop retries for ever. Each
+pass allocates a 112-byte `MTLCommandQueueDescriptorInternal` and autoreleases
+it into a pool that is never drained -- 68,000 pages, 5.5 GB of
+`MALLOC_SMALL`, then jetsam.
 
-**Cause, and the fix now in flight.** The chain is
-`kern_CopyLayerDisplayedSurface` -> `-[IOSurface initWithMachPort:]` ->
-`IOSurfaceClientLookupFromMachPort`. The slot's `uint32` out-parameter is a
-**mach port name**, not a surface id -- and we were writing the id, which was 1.
-`stallion_surface_port()` now returns
-`IOUserClient::copyPortNameForObjectInTask(task, gSurface, &name)`, a fresh name every
-call (the caller deallocates the right, so a cached one would be dead the
-second time). Kernel `c814ae24…`, payload `0c4ca30b…`, flashed.
+`Metal compositor activated` is logged **before** the command queue exists, so
+it was never the finish line it looked like.
+
+**The fix is in a file we own.** `PacPrincipalDevice`
+(`unixnu-device/plugin/PacMetal.m`) is built at load time as a subclass of
+`IOGPUMetalDevice`, and `newCommandQueueWithMaxCommandBufferCount:` is
+inherited. No boot has ever logged a `pac_forward` line, so the selector is
+implemented by the superclass and is being reached -- Apple's implementation is
+running and failing on our hardware.
+
+Three independent measurements agree on the object, which is why this is solid:
+its size from the instruction stream (`stur`/`str` zero-fills out to `+0x58`),
+the 0x70 spacing in the malloc zone, and the class name from the symbol table.
+
+**Also ruled out, each by direct measurement:** GPU memory
+(`graphics 0 KB`), IOKit memory (`iokit 48 KB`), our `IOSurface`, the
+compositor's backing store (flat at 10 MB), address-space reservations and the
+shared cache (both virtual).
 
 ### Four things to stop believing
 

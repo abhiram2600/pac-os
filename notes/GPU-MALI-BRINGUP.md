@@ -16178,3 +16178,63 @@ instrument's output once.
 
 Trust cache 71 -> 72 modules, payload `19b2405a…` read back off `macosroot`
 and compared.
+
+## THE ROOT CAUSE, NAMED: `newCommandQueue` FAILS AND SKYLIGHT RETRIES FOR EVER
+
+The frame-pointer unwind returned a full backtrace, and the cache's symbol
+tables (in `dyld_shared_cache_arm64e.81.dyldlinkedit`, `LC_SYMTAB` offsets read
+from each dylib's own header) named every frame:
+
+    -[MTLCommandQueueDescriptorInternal init] + 0x48              <- pc
+    -[_MTLDevice newCommandQueueWithMaxCommandBufferCount:] + 0x28
+    MetalContext::InitCommandQueue_block_invoke + 0x20            (SkyLight)
+      libdispatch + 0x1b5a0
+      libdispatch + 0x7f6c
+    CompositorMetal::new_compositor + 0x294                       (SkyLight)
+    _WSGetCompositorMetal + 0xfc                                  (SkyLight)
+    _WSCaptureMenuResolveDesktopChanges_block_invoke + 0x1f8       (SkyLight)
+    _PKGForEachManagedMenuSpace + 0x100                            (SkyLight)
+
+Read from the bottom: SkyLight walks the managed menu spaces, and for each one
+asks `WSGetCompositorMetal` for a Metal compositor. That calls
+`CompositorMetal::new_compositor`, which runs `MetalContext::InitCommandQueue`,
+which calls **`-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]`** on
+our device, which allocates an `MTLCommandQueueDescriptorInternal`.
+
+`MTLCommandQueueDescriptorInternal` is the **112-byte object**. The allocator's
+zero-stores run to `+0x58`; the heap spacing measured 0x70. Three independent
+measurements now agree: the object's size from the instruction stream, the
+spacing from the malloc zone, and the class from the symbol table.
+
+**So: creating a Metal command queue on our device does not succeed, and
+`WSGetCompositorMetal` evidently does not cache a failure -- so every pass
+around the menu-space loop tries again, allocates another descriptor, and
+autoreleases it into a pool that is never drained.** Sixty-eight thousand pages
+of pool, 5.5 GB of `MALLOC_SMALL`, and jetsam ends it.
+
+Every symptom chased for the last fifteen boots collapses into that one line.
+The 6.2 GB is not a leak in anyone's code; it is a retry loop with no backoff
+around a device call that fails.
+
+### Why this is good news
+
+`Metal compositor activated` in the log was **not** the finish line it looked
+like -- it is logged before the command queue exists. The compositor is
+reaching our Mali Metal plugin and asking it for the one thing it needs, and
+the request is failing.
+
+It is also a *fixable* thing in a file we own: `PacPrincipalDevice` in
+`unixnu-device/plugin/PacMetal.m` is built at load time as a subclass of
+`IOGPUMetalDevice`, and `newCommandQueueWithMaxCommandBufferCount:` is
+inherited from that superclass. No `pac_forward` line ever appeared in a boot,
+which means the selector **is** implemented by the superclass and is being
+reached -- so it is running Apple's implementation and that implementation is
+failing on our hardware.
+
+### Next: measure before fixing
+
+The hypothesis is that the call returns `nil`. That is one override away from
+being a fact: wrap `newCommandQueueWithMaxCommandBufferCount:` on
+`PacPrincipalDevice`, log the argument, call `super`, log what comes back. If
+it returns nil the retry loop is explained outright; if it returns an object,
+then `new_compositor` is failing later and the next frame up is where to look.
