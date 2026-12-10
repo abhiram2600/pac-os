@@ -16831,3 +16831,35 @@ count in there completes the chain; anything else breaks it.
 
 Trust cache 81 -> 82 modules, payload `e6f6a907…` read back off `macosroot`
 and compared.
+
+## `<other type>` TWICE, FOR THE ONE PROPERTY THAT MATTERS
+
+    hid:   CursorState = <other type>
+
+I added a `CFData` branch specifically to read `CursorState`, and it still
+printed `<other type>` -- because `CursorState` is a **dictionary**, not data.
+
+The defect is the shape of the code, not the missing branch.
+**Enumerating types one at a time means every type I did not think of becomes
+`<other type>`, and the type that mattered was exactly that one, twice in a
+row.** The first time it was hidden behind `<N bytes of data>`; the second time
+behind a branch written to fix the first.
+
+`CFCopyDescription` prints every type there is. There is no list to be
+incomplete, no branch to forget, and it would have shown this property on the
+first boot it ran. Numbers keep their explicit hex, because hex is what makes
+an absurd value obvious and a description gives only decimal -- that part of
+the old code earned its place.
+
+The buffer went from 160 bytes to 900, because a dictionary's description is
+not a word.
+
+**This is the fourth instrument in this file to hide the answer behind its own
+summarising**: the memory sampler that streamed into a buffer the subject
+flooded, the top-ten region list under a flat distribution, the three-of-ninety-two
+selector filter, and now `<other type>`. Every one of them was a choice to
+condense before knowing what mattered. When the question is *what is here*,
+print what is here.
+
+Trust cache 82 -> 83 modules, payload `48eec44e…` read back off `macosroot`
+and compared.

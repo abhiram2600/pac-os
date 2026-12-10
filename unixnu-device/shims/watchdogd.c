@@ -1444,13 +1444,31 @@ try_the_event_driver(void)
 				CFDictionaryGetKeysAndValues(about, keys, values);
 				for (CFIndex i = 0; i < many; i++) {
 					char name[96] = "";
-					char shown[160] = "";
+					char shown[900] = "";
 
 					if (CFGetTypeID(keys[i]) == CFStringGetTypeID()) {
 						(void)CFStringGetCString(keys[i], name,
 						                         sizeof(name),
 						                         kCFStringEncodingUTF8);
 					}
+					/*
+					 * `CFCopyDescription` for anything that is
+					 * not a number.
+					 *
+					 * The blob branch handled `CFData` and
+					 * `CursorState` printed `<other type>`
+					 * anyway -- it is a **dictionary**, not data.
+					 * Enumerating types one at a time means every
+					 * type I did not think of becomes
+					 * `<other type>`, and the one that mattered
+					 * was exactly that one, twice in a row.
+					 * `CFCopyDescription` prints every type there
+					 * is, so there is no list to be incomplete.
+					 *
+					 * Numbers keep the explicit hex, because hex
+					 * is what makes an absurd value obvious and a
+					 * description would only give decimal.
+					 */
 					if (CFGetTypeID(values[i]) == CFNumberGetTypeID()) {
 						long long n = 0;
 
@@ -1459,51 +1477,19 @@ try_the_event_driver(void)
 						(void)snprintf(shown, sizeof(shown),
 						               "%lld (0x%llx)", n,
 						               (unsigned long long)n);
-					} else if (CFGetTypeID(values[i]) ==
-					           CFStringGetTypeID()) {
-						(void)CFStringGetCString(values[i], shown,
-						                         sizeof(shown),
-						                         kCFStringEncodingUTF8);
-					} else if (CFGetTypeID(values[i]) ==
-					           CFBooleanGetTypeID()) {
-						(void)snprintf(shown, sizeof(shown), "%s",
-						               CFBooleanGetValue(values[i]) ?
-						               "true" : "false");
-					} else if (CFGetTypeID(values[i]) ==
-					           CFDataGetTypeID()) {
-						/*
-						 * Show the bytes of the small blobs.
-						 *
-						 * `CursorState` is the one that matters:
-						 * `IOHIDSystem` sizes its server shared
-						 * memory from its **screen** state, the
-						 * registry holds **zero** HID devices of
-						 * every kind, and `IOMalloc(0)` returns
-						 * NULL -- which a caller reports as
-						 * `kIOReturnNoMemory`. If the screen
-						 * count in here is zero, the chain from
-						 * "our framebuffer never registers a
-						 * screen" to "WindowServer cannot
-						 * initialise" is complete. Saying
-						 * `<N bytes of data>` hid exactly this
-						 * once already.
-						 */
-						const CFIndex len = CFDataGetLength(values[i]);
-						const UInt8 *const raw = CFDataGetBytePtr(values[i]);
-						unsigned at = 0;
-
-						at += (unsigned)snprintf(shown + at,
-						                         sizeof(shown) - at,
-						                         "<%ld bytes>", (long)len);
-						for (CFIndex b = 0; b < len && b < 40 &&
-						     at + 3 < sizeof(shown); b++) {
-							at += (unsigned)snprintf(shown + at,
-							                         sizeof(shown) - at,
-							                         " %02x", raw[b]);
-						}
 					} else {
-						(void)snprintf(shown, sizeof(shown),
-						               "<other type>");
+						CFStringRef told =
+							CFCopyDescription(values[i]);
+
+						if (told != NULL) {
+							(void)CFStringGetCString(told, shown,
+							                         sizeof(shown),
+							                         kCFStringEncodingUTF8);
+							CFRelease(told);
+						} else {
+							(void)snprintf(shown, sizeof(shown),
+							               "<no description>");
+						}
 					}
 					(void)printf("hid:   %s = %s\n", name, shown);
 				}
