@@ -15412,3 +15412,41 @@ because it runs inside the allocation.
 
 Addon `624be798…` -> `22ab8cb4…`, trust cache 59 -> 60 modules, payload
 `59459cb5…` read back off `macosroot` and compared.
+
+## MEASURING FROM THE KERNEL INSTEAD
+
+Fifth corpse in a row (`WindowServer[339]`, peak 4,247 K), and the size trigger
+did not fire either. Userspace sampling has now failed four boots running, for
+a reason that will not go away: **`ps` output is already stale when I filter
+it**, so between deciding to look at a pid and `vmmap` attaching to it, the
+process can die. No amount of filtering fixes a race whose input is a
+snapshot.
+
+So the measurement moves into `proc_exit`, which this project already patches
+(`0029-say-where-any-named-process-was-when-it-died.patch`). It runs in the
+dying process's own exit path with its task still alive. There is nothing to
+race, nothing to attach to, and no snapshot.
+
+XNU exports exactly the counters needed, in `osfmk/kern/task.h`:
+
+    get_task_phys_footprint          the number jetsam actually kills on
+    get_task_phys_footprint_lifetime_max   its peak
+    get_task_internal                anonymous memory
+    get_task_compressed              what the compressor holds for it
+    get_task_iokit_mapped            IOKit mappings
+    get_task_graphics_footprint      GPU memory, named as such
+    get_task_alternate_accounting    where IOKit/purgeable double-counting lives
+    get_task_purgeable_size, get_task_wired_mem, get_task_page_table
+    get_task_memory_region_count
+
+`graphics` and `iokit` name a GPU or IOKit allocation outright -- if the three
+gigabytes is ours, one of those two carries it. `alternate` is the likely
+explanation of why jetsam reports 6.2 GB where the free-page delta says 3.0 GB:
+IOKit-mapped memory is counted twice in the footprint and once in reality.
+
+One line, printed for every exit the existing `watchexit=WindowServer` hook
+already reports, at most six per boot. It cannot flood the ring buffer and it
+cannot miss the instance, because every instance exits.
+
+Built: patch applied (`== kernel: patch 0029-...`), kernel `b59792a0…` ->
+`b13bf611…`, payload `b7d2b4d7…` read back off `macosroot` and compared.

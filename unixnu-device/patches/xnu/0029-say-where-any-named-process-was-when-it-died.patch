@@ -21,7 +21,7 @@ being killed, and the exit worth seeing is the one that looks like success.
 
 --- a/bsd/kern/kern_exit.c
 +++ b/bsd/kern/kern_exit.c
-@@ -1669,18 +1669,29 @@
+@@ -1669,18 +1669,65 @@
  	 * here rather than in the signal path because a process can be sent a
  	 * fatal signal from anywhere, and this is where it is known to be over.
  	 */
@@ -39,6 +39,42 @@ being killed, and the exit worth seeing is the one that looks like success.
  
 +		if (proc_getpid(p) != 1) {
 +			watched_reports++;
++		}
++
++		/*
++		 * What the process was holding, by accounting class.
++		 *
++		 * Four boots of userspace sampling could not name the three
++		 * gigabytes WindowServer holds: `vmmap` attached to a corpse
++		 * every time, because `ps` cannot be filtered on a fact that is
++		 * already a second stale. This runs in `proc_exit` of the very
++		 * process, so there is nothing to race -- the task is still
++		 * here.
++		 *
++		 * `graphics` and `iokit` are the two that name a GPU or IOKit
++		 * allocation outright, and `alternate` is where IOKit and
++		 * purgeable double-counting lives, which is the likely reason
++		 * jetsam says 6.2 GB where the free-page delta says 3.0 GB.
++		 */
++		{
++			const task_t which = proc_task(p);
++
++			printf("%s[%d] memory: footprint %llu KB (peak %llu KB) "
++			    "internal %llu KB compressed %llu KB iokit %llu KB "
++			    "graphics %llu KB alternate %llu KB purgeable %llu KB "
++			    "wired %llu KB page_table %llu KB regions %llu\n",
++			    p->p_comm, proc_getpid(p),
++			    get_task_phys_footprint(which) >> 10,
++			    get_task_phys_footprint_lifetime_max(which) >> 10,
++			    get_task_internal(which) >> 10,
++			    get_task_compressed(which) >> 10,
++			    get_task_iokit_mapped(which) >> 10,
++			    get_task_graphics_footprint(which) >> 10,
++			    get_task_alternate_accounting(which) >> 10,
++			    get_task_purgeable_size(which) >> 10,
++			    get_task_wired_mem(which) >> 10,
++			    get_task_page_table(which) >> 10,
++			    get_task_memory_region_count(which));
 +		}
 +
  		if (state != NULL && is_saved_state64(state)) {
