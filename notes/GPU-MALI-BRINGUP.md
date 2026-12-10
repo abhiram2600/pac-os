@@ -15234,3 +15234,47 @@ the next person adding a probe will actually read it.
 
 Addon `1e55291b…` -> `7e43a968…` (`gpu_addon_sha256` matches), trust cache
 55 -> 56 modules, payload `0242f330…` read back off `macosroot` and compared.
+
+## 2.7 GB IN ONE ALLOCATION
+
+With the sampler running first in `main` and reporting high-water marks as they
+happen, the curve finally arrived -- and it is not a curve:
+
+    mem: most 1584 KB by pid 109; now 1584 KB pid 109; 1 samples
+    mem: pid 254 is at 2828152 KB
+    mem: most 2828152 KB by pid 254; now 5204 KB pid 344; 31 samples
+
+**2,828,152 KB -- 2.7 GiB of real resident memory -- and exactly one growth
+line.** Samples are one second apart and the threshold for printing is 50 MB,
+so pid 254 went from under fifty megabytes to 2.7 gigabytes **between two
+consecutive samples**. That is a single allocation, touched immediately. It is
+not a leak, not a loop, and not gradual growth, and every hypothesis shaped
+like "something is accumulating" is dead.
+
+It also explains the discrepancy that has been bothering me: `ps` resident is
+2.7 GB while jetsam's figure is 6.2 GB. Jetsam charges `phys_footprint`, which
+includes compressed pages and other accounting `ps` does not show, so the two
+numbers are consistent and both real. The 5 MB instance is the one that stops
+early at the HID error; it never gets as far as this allocation.
+
+Arithmetic worth recording but not trusting: 2,828,152 KB is 723,750,912
+four-byte pixels, and one full frame at 1080x2424 is 10,471,680 bytes, which
+divides in 276.4 times -- not a round number, so the obvious guess ("N
+framebuffers") does not fit, and I am not going to build a theory on
+numerology.
+
+### Asking what the memory *is*
+
+A size does not say what was allocated; the region list does. `vmmap -summary`
+prints tags -- `IOSurface`, `IOAccelerator`, `MALLOC_LARGE`, `Memory Tag 255`
+-- and does not symbolicate, which is the reason to prefer it over `sample`,
+`spindump` or `leaks`, all of which go through CoreSymbolication and are why
+`sample` hung here and returned SIGALRM.
+
+The sampler now runs it **once**, on the first high-water mark above 50 MB,
+**in a grandchild** -- so that if `vmmap` does hang the way `sample` did, it
+hangs alone and the sampler keeps sampling. The growth line is already printed
+by then, so the hang would cost nothing already earned.
+
+Addon `7e43a968…` -> `129b755c…` (`gpu_addon_sha256` matches), trust cache
+56 -> 57 modules, payload `af0ecdbe…` read back off `macosroot` and compared.

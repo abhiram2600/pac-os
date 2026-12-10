@@ -790,6 +790,7 @@ watch_what_windowserver_holds(void)
 	 * pid reached it.
 	 */
 	unsigned long most = 0, last = 0;
+	int asked = 0;
 	int most_pid = 0, last_pid = 0;
 	unsigned seen = 0;
 
@@ -827,6 +828,37 @@ watch_what_windowserver_holds(void)
 						(void)printf("mem: pid %d is at %lu KB\n",
 						             pid, rss);
 						(void)fflush(stdout);
+						/*
+						 * And ask what the memory *is*, once.
+						 *
+						 * pid 254 went from under fifty
+						 * megabytes to 2,828,152 KB between
+						 * two one-second samples: one
+						 * allocation of 2.7 GB, not a leak.
+						 * A curve cannot say what it is; the
+						 * region list can, and `vmmap
+						 * -summary` prints tags -- IOSurface,
+						 * IOAccelerator, MALLOC -- without
+						 * symbolicating anything.
+						 *
+						 * In a grandchild, because `sample`
+						 * hung here once and took its probe
+						 * with it. If vmmap hangs, it hangs
+						 * alone and the sampler keeps going.
+						 */
+						if (!asked && fork() == 0) {
+							char cmd[256];
+
+							snprintf(cmd, sizeof(cmd),
+							         "/usr/bin/vmmap -summary %d 2>&1"
+							         " | /usr/bin/head -45"
+							         " | /usr/bin/sed 's/^/vmm: /'",
+							         pid);
+							(void)system(cmd);
+							(void)fflush(stdout);
+							_exit(0);
+						}
+						asked = 1;
 					}
 				}
 			}
