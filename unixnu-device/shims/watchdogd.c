@@ -1787,30 +1787,57 @@ ask_the_log_about_windowserver(void)
 	 * tool the storm was breaking.
 	 */
 	/*
-	 * Wait longer, look wider, and pull out only the part that answers.
+	 * Poll for the report instead of guessing when it lands.
 	 *
-	 * The first attempt found a report and the next boot found none -- the
-	 * reports are written some time after the crash, and 180 seconds is
-	 * not reliably long enough. And dumping six kilobytes of JSON put
-	 * ninety lines of process metadata into a ring buffer that then lost
-	 * the frames.
+	 * The crash report has appeared **once** in six attempts: at 180
+	 * seconds it was there, at 300 it was not, and `find` honestly
+	 * reported nothing both times. `ReportCrash` writes the file some
+	 * unpredictable time after the crash, and the crash itself happens at a
+	 * different moment each boot -- so any single instant is a guess, and
+	 * five of six guesses were wrong.
 	 *
-	 * So: sleep again, search the whole directory rather than one glob,
-	 * and print **the exception and the frames** -- `tr ',' '\n'` then
-	 * grep -- instead of the head of the file. The two fields that matter
-	 * are `"exception"` (is it a stack guard page or a real bad address)
-	 * and `"symbol"` (the frames), and nothing else is worth a line.
+	 * The fix is not a better guess. Look every thirty seconds for ten
+	 * minutes and print the moment it exists, then stop. If it never
+	 * exists, say that too -- the whole point of the field this prints is
+	 * the exception's **reason**, which for an unrecognised selector names
+	 * the class and the selector outright, and that name is the fix.
 	 */
-	sleep(120);
-	(void)system("/usr/bin/find /Library/Logs/DiagnosticReports -name 'WindowServer*'"
-	             " 2>/dev/null | /usr/bin/head -3 | /usr/bin/sed 's/^/crash: have /'");
-	(void)system("/usr/bin/find /Library/Logs/DiagnosticReports -name 'WindowServer*'"
-	             " 2>/dev/null | /usr/bin/head -1 | /usr/bin/xargs /bin/cat 2>/dev/null"
-	             " | /usr/bin/tr ',' '\n'"
-	             " | /usr/bin/grep -e '\"exception\"' -e '\"signal\"'"
-	             " -e '\"subtype\"' -e '\"message\"' -e '\"symbol\"'"
-	             " | /usr/bin/head -40 | /usr/bin/sed 's/^/crash: /'");
-	(void)fflush(stdout);
+	for (unsigned look = 0; look < 20; look++) {
+		FILE *const found = popen(
+			"/usr/bin/find /Library/Logs/DiagnosticReports -name 'WindowServer*'"
+			" 2>/dev/null | /usr/bin/head -1", "r");
+		char path[512] = "";
+
+		if (found != NULL) {
+			if (fgets(path, sizeof(path), found) == NULL) {
+				path[0] = '\0';
+			}
+			(void)pclose(found);
+		}
+		if (path[0] != '\0') {
+			char cmd[900];
+
+			path[strcspn(path, "\n")] = '\0';
+			(void)printf("crash: found %s after %u look%s\n", path, look + 1,
+			             look == 0 ? "" : "s");
+			(void)fflush(stdout);
+			(void)snprintf(cmd, sizeof(cmd),
+			               "/bin/cat '%s' 2>/dev/null | /usr/bin/tr ',' '\\n'"
+			               " | /usr/bin/grep -e 'exception' -e 'signal'"
+			               " -e 'subtype' -e 'reason' -e 'message'"
+			               " -e 'symbol' | /usr/bin/head -45"
+			               " | /usr/bin/sed 's/^/crash: /'", path);
+			(void)system(cmd);
+			(void)fflush(stdout);
+			break;
+		}
+		if (look == 19) {
+			(void)printf("crash: no WindowServer report after ten minutes "
+			             "of looking\n");
+			(void)fflush(stdout);
+		}
+		sleep(30);
+	}
 
 	const int console = open("/dev/console", O_WRONLY | O_NOCTTY);
 

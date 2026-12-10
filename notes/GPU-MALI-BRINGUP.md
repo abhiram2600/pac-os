@@ -17242,3 +17242,46 @@ invent.
 
 Bundle cdhash `c38531df3bf197f7bb8309285bbe136b65f5a586`, trust cache
 89 -> 90 modules, payload `6120bba9…` read back off `macosroot` and compared.
+
+## THE TRAP IS NOT OURS, AND THE REPORT NEEDS POLLING NOT GUESSING
+
+With the net restored the exit is `0x5` -- **SIGTRAP** -- and the frames stay
+in CoreFoundation's forwarding path:
+
+    pc  CoreFoundation + 0x5f85c
+    lr  CoreFoundation + 0x5fdc8
+        CoreFoundation + 0x5ed88
+        CoreFoundation + 0x5e8b0        <- the same frame as the earlier abort
+
+And `pac_signature_for` **never logged a single unknown selector**, while the
+plugin's other fourteen lines are all present (`featureProfile` calls 1-3,
+`maxBufferLength: inherited 0, answering 268435456`). So the bundle is live and
+logging, and our net was never asked about anything.
+
+**Therefore the forwarding failure is on some other object, not our device.**
+That is worth stating flatly, because I was about to treat the exit-code change
+(`0x6` -> `0x5`) as proof that our net caused it. Two boots, two codes, and
+boot-to-boot variation in this project has been large throughout -- different
+pids, different fates for the last instance. **A changed outcome across two
+boots with a change in between is not causation**, and I have already been
+caught by exactly that this session with `maxBufferLength`.
+
+### The report has appeared once in six attempts
+
+At 180 seconds it was there; at 300 it was not; `find` honestly said nothing
+both times. `ReportCrash` writes the file an unpredictable interval after a
+crash, and the crash lands at a different moment each boot -- so **any single
+instant is a guess, and five of six guesses were wrong.**
+
+The answer is not a better guess. The probe now looks every thirty seconds for
+ten minutes and prints the moment the file exists, then stops; and says so
+plainly if it never appears.
+
+What it prints is now the point: the exception's **`reason`** field. For an
+unrecognised selector that string names the class and the selector outright --
+`-[SomeClass someSelector]: unrecognized selector sent to instance` -- and
+that is the fix, not another bisection. Six boots of elimination have been
+spent on a question one string answers.
+
+Trust cache 90 -> 91 modules, payload `124c6c8b…` read back off `macosroot`
+and compared.
