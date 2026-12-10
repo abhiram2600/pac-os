@@ -14286,3 +14286,40 @@ them.
 session, and in forty-odd boots not one capture has included it. So: its whole
 log, `id -p` for the session of a daemon child, and the user and command of
 both `loginwindow` and `WindowServer`.
+
+## `loginwindow` LOGS ONE LINE IN SIX MINUTES
+
+    2026-11-24 03:27:26.270 Df loginwindow[106:317]
+        [com.apple.CoreAnalytics:client] Received configuration update from
+        daemon (initial)
+
+That is the entire output of `loginwindow` across the whole capture window.
+Forty-odd boots and this process has been reported as "up" every fifteen
+seconds by our own watcher without once being asked what it was doing. It is
+running and **idle** -- not setting up a session, not drawing anything, not
+talking to WindowServer -- which fits the missing session universe precisely:
+nothing created session 100 because nothing has got as far as establishing a
+GUI session at all.
+
+That reframes the whole chain. The display is finished; the compositor is
+blocked on a session that the thing responsible for sessions has never built.
+
+### A standing instrument problem, fixed rather than worked around
+
+The `id -p` and `ps` commands in the last probe printed their markers and
+nothing else. Three boots have now been spent on output that silently went
+missing -- `watchmatch`, the console descriptor, the tail of a relaunching
+process, the head of a stack. So every command in this probe gets **its own
+marker and its own `2>&1`**, and the block ends with `--- end`. Silence is now
+distinguishable from failure, which is the minimum a probe should guarantee
+about itself.
+
+### What the next boot asks
+
+`launchctl print` names domains directly, so: `gui/88`, `user/88`, `id -p`,
+`id -a`, and the uid and command of `loginwindow`, `WindowServer` and
+`coreservicesd`. On a Mac sitting at its login window there is a GUI domain for
+the session. If there is none here, the hole is above everything this project
+has built -- not in the framebuffer, not in the shim, not in the GPU -- and
+that is worth knowing precisely, because it decides whether the remaining work
+is display work at all.

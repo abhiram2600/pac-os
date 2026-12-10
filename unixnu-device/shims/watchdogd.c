@@ -1398,14 +1398,44 @@ ask_the_log_about_windowserver(void)
 	             "--predicate 'process == \"loginwindow\"' 2>&1 | "
 	             "/usr/bin/head -20");
 
+	/*
+	 * Whether a GUI session domain exists at all.
+	 *
+	 * `loginwindow` logged **one line in six minutes**:
+	 *
+	 *   [CoreAnalytics:client] Received configuration update from daemon
+	 *       (initial)
+	 *
+	 * That is all. A `loginwindow` that was setting up a session, drawing
+	 * a login window or talking to WindowServer would be far noisier. So
+	 * it is running and idle, not working -- which fits the missing
+	 * session universe exactly: nothing created session 100 because
+	 * nothing has got as far as establishing a GUI session.
+	 *
+	 * (The `id -p` and `ps` lines in the previous probe printed their
+	 * markers and nothing else. Rather than guess why, each command below
+	 * gets its own marker *and* `2>&1`, so silence is distinguishable from
+	 * failure. Three boots have now been spent on output that went
+	 * missing; the cheap fix is to make every command say something.)
+	 *
+	 * `launchctl print` names the domains directly. On a Mac at the login
+	 * window there is a `gui/88`-style domain for the session; if there is
+	 * none here, that is the hole, and it is above everything this project
+	 * has built rather than inside it.
+	 */
 	(void)write(2, "ws-log: and what sessions exist\n", 32);
-	(void)system("/usr/bin/id -p 2>&1 | /usr/bin/head -6 ; "
-	             "echo '--- launchd session list' ; "
-	             "/bin/launchctl list 2>&1 | /usr/bin/grep -ci . ; "
-	             "echo '--- loginwindow and WindowServer sessions' ; "
-	             "/bin/ps -axo pid=,user=,comm= 2>&1 | "
-	             "/usr/bin/grep -E 'loginwindow|WindowServer' | "
-	             "/usr/bin/head -4");
+	(void)system("echo '--- id -p' ; /usr/bin/id -p 2>&1 | /usr/bin/head -6 ; "
+	             "echo '--- audit session of this child' ; "
+	             "/usr/bin/id -a 2>&1 | /usr/bin/head -2 ; "
+	             "echo '--- gui domain for 88' ; "
+	             "/bin/launchctl print gui/88 2>&1 | /usr/bin/head -12 ; "
+	             "echo '--- user domain for 88' ; "
+	             "/bin/launchctl print user/88 2>&1 | /usr/bin/head -8 ; "
+	             "echo '--- who is running' ; "
+	             "/bin/ps -axo pid,uid,comm 2>&1 | "
+	             "/usr/bin/grep -E 'loginwindow|WindowServer|coreservicesd' "
+	             "2>&1 | /usr/bin/head -5 ; "
+	             "echo '--- end'");
 
 	(void)write(2, "ws-log: can uid 88 use its own folder\n", 38);
 	{
