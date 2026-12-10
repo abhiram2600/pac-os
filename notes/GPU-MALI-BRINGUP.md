@@ -13251,3 +13251,49 @@ The bundle is rebuilt as a bundle (`codesign` on the directory, so
 `CodeResources` is regenerated) rather than by swapping the Mach-O inside the
 addon, and all three of its files are replaced together with the new cdhash
 appended to the trust cache.
+
+## The abort is gone. Now it is killed instead.
+
+    plugin: principal asked for its feature profile   (many times)
+    WindowServer[117] exit: code 0x9, no user state to report
+    WindowServer[249] exit: code 0x9, no user state to report
+
+`featureProfile` is answered, the `NSInvalidArgumentException` is gone, and the
+exit code has changed from **0x6 (SIGABRT) to 0x9 (SIGKILL)**. "No user state
+to report" and two instances rather than a tight loop both fit a *watchdog*
+killing a process that stopped making progress -- SkyLight enrols watchdog
+endpoints during startup and says so.
+
+So the failure is no longer a crash. It is a hang that something notices.
+
+And the hang has moved a long way **backwards**, which is the surprise:
+
+    1342 Thread_1859: ws_main_thread
+      start (dyld)
+        SLXServer (SkyLight) + 1088
+          WSInitialize (SkyLight) + 1112        <- was +11916
+            IOServiceOpen (IOKit) + 52
+              io_service_open_extended + 176
+                mach_msg2_trap
+
+`WSInitialize + 1112` instead of `+11916`. This is a *fresh* instance, relaunched
+after the first was killed, blocked much earlier in startup -- in an
+`IOServiceOpen` that never returns. Only two threads exist, so it has barely
+begun.
+
+A reasonable guess is the event driver: the previous capture carried
+`[SkyLight] IOServiceWaitQuiet for open_event_driver: (ipc/send) invalid
+destination port`, and `IOHIDSystem` is the first thing WindowServer opens in
+every boot of this project. But the `0036` hook names services for exactly
+this, and guessing when a tracer is available would be the same mistake as
+the mislabelled slot.
+
+So `watchmatch` is pointed at `WindowServer` for this boot. That costs
+`watchdogd`'s report codes, which is acceptable: they have all been read
+already, and the sample and log captures write straight to `/dev/console` and
+do not depend on the gate at all.
+
+(And the first attempt at that change broke the build -- the comment ended up
+swallowing the TOML list's comma. `rebuild.sh` exited 1 and the payload digest
+did not move, which is exactly the check CLAUDE.md prescribes for this and the
+reason it caught it immediately.)
