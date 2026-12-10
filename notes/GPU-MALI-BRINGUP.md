@@ -15741,3 +15741,54 @@ regions it took.
 
 Addon `39afeaed…` -> `ba1ca368…`, trust cache 62 -> 63 modules, payload
 `bdbd1052…` read back off `macosroot` and compared.
+
+## THE LEAK IS `MALLOC_SMALL`, AND IT IS 99% OF THE FOOTPRINT
+
+The per-tag totals, on two separate instances of the same boot:
+
+    mem: pid 109 footprint 1278758 KB, naming its regions
+    mem: pid 109 holds 5283 MB in total; by allocator tag:
+    mem:   tag 0: 30 MB in 121 regions
+    mem:   tag 2: 5232 MB in 1310 regions
+
+    mem: pid 263 footprint 4294442 KB, naming its regions
+    mem: pid 263 holds 2720 MB in total; by allocator tag:
+    mem:   tag 0: 29 MB in 127 regions
+    mem:   tag 1: 17 MB in 43 regions
+    mem:   tag 2: 2646 MB in 665 regions
+
+**`tag 2` is `VM_MEMORY_MALLOC_SMALL`, and it is everything.** 5,232 MB of
+5,283 MB on one instance, 2,646 MB of 2,720 MB on the other -- better than 97%
+both times, in 1,310 and 665 regions of four megabytes each (1310 x 4 MB =
+5,240 MB, which closes). Every other tag is tens of megabytes:
+`tag 0` ~30 MB, `tag 1` (`MALLOC`) 17 MB, `tag 57`
+(`COREGRAPHICS_BACKINGSTORES`) a flat 10 MB.
+
+So the whole thing is **one malloc zone**, growing four megabytes at a time.
+The small zone serves allocations of roughly a kilobyte up to about a hundred,
+so this is **millions of small heap objects allocated and never freed** --
+which is what a retry loop looks like from the outside, and matches the
+compressor ratio of 6 (mostly-zero blocks, touched once).
+
+Worth being explicit about what this rules out, because several boots were
+spent on each: not the GPU (`graphics 0 KB`), not IOKit (`iokit 48 KB`), not
+our `IOSurface`, not the Mali Metal plugin, not the compositor's backing store
+(10 MB and flat), not address-space reservations (those are `tag 0`, virtual),
+and not the dyld shared cache (`tag 32`, shared and untouched).
+
+### Reading the blocks themselves
+
+A size and a tag cannot say *which* objects. Their bytes can, and there is a
+free lever here: **the target's dyld shared cache is already mounted on this
+machine.** If the leaked blocks are Objective-C, the first word of each is an
+`isa` pointer into that cache, so a pointer printed from the phone resolves to
+a class name offline with nothing symbolicated on the device -- the exact
+problem that killed `sample`, `spindump` and `vmmap`.
+
+`mach_vm_read_overwrite` now reads 256 bytes from two offsets inside the
+largest small-zone region (two, because one sample can land in a free block)
+and prints them as little-endian words. Repeated structure, a recognisable
+string, or a resolvable `isa` all name the allocator.
+
+Addon `ba1ca368…` -> `2a7eca16…`, trust cache 63 -> 64 modules, payload
+`73bc9f1c…` read back off `macosroot` and compared.

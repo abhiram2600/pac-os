@@ -852,6 +852,57 @@ name_the_regions(mach_port_t task, int pid)
 			             per_tag[tag] >> 20, tag_count[tag]);
 		}
 	}
+	/*
+	 * And what the leaked blocks *are*.
+	 *
+	 * `tag 2` is `VM_MEMORY_MALLOC_SMALL` and holds 5,232 MB in 1,310
+	 * regions -- 99% of the footprint -- so the objects are ordinary heap
+	 * blocks between about a kilobyte and a hundred, and there are millions
+	 * of them. A size and a tag cannot say *which* objects.
+	 *
+	 * Their bytes can. If the leaked blocks are Objective-C, the first word
+	 * of each is an `isa` pointer into the shared cache, and the shared
+	 * cache is already mounted on the build machine -- so a pointer printed
+	 * here resolves to a class name offline, with nothing to symbolicate on
+	 * the phone. Even if they are not objects, repeated structure or a
+	 * recognisable string names the allocator just as well.
+	 *
+	 * 256 bytes from two places in the largest small-zone region, because
+	 * one sample could land in a free block.
+	 */
+	for (unsigned i = 0; i < held; i++) {
+		if (big[i].tag != 2 || big[i].held < (2ULL << 20)) {
+			continue;
+		}
+		for (unsigned which = 0; which < 2; which++) {
+			unsigned char bytes[256];
+			mach_vm_size_t got = sizeof(bytes);
+			const mach_vm_address_t from = (mach_vm_address_t)
+				(big[i].at + (which == 0 ? 0x10000ULL : 0x180000ULL));
+
+			if (mach_vm_read_overwrite(task, from, sizeof(bytes),
+			                           (mach_vm_address_t)bytes,
+			                           &got) != KERN_SUCCESS) {
+				continue;
+			}
+			for (unsigned line = 0; line < 8; line++) {
+				char hex[96];
+				unsigned at_hex = 0;
+
+				for (unsigned b = 0; b < 32; b += 4) {
+					at_hex += (unsigned)snprintf(
+						hex + at_hex, sizeof(hex) - at_hex, "%02x%02x%02x%02x ",
+						bytes[line * 32 + b + 3], bytes[line * 32 + b + 2],
+						bytes[line * 32 + b + 1], bytes[line * 32 + b]);
+				}
+				(void)printf("mem: heap 0x%llx: %s\n",
+				             (unsigned long long)(from + line * 32), hex);
+			}
+			(void)fflush(stdout);
+		}
+		break;
+	}
+
 	(void)printf("mem: pid %d biggest single regions:\n", pid);
 	for (unsigned i = 0; i < held; i++) {
 		unsigned largest = i;
