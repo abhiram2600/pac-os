@@ -13345,3 +13345,44 @@ the accelerator and the IOGPU, so nothing can activate a Metal compositor. It
 is a boot argument rather than an edit because both answers are worth keeping:
 the stub plugin is the only route to real acceleration later, and a switch
 keeps it one reboot away instead of one rebuild.
+
+## `fbmetal=0` IS A DEAD END, AND THAT IS THE USEFUL ANSWER
+
+    renderer: fbmetal=0, so no Metal plugin is advertised and SkyLight must
+              composite in software
+    ...
+    E [SkyLight:default] No suitable Metal devices present after 30 seconds.
+    WindowServer[117] exit: code 0x6
+    WindowServer[191] exit: code 0x6
+
+The gate worked -- zero `Metal compositor activated` lines in the whole boot --
+and SkyLight's answer could not be plainer. It waits thirty seconds for a Metal
+device, does not find one, and aborts. **There is no software compositing path
+on this release.** The hypothesis that SkyLight would fall back to writing into
+the framebuffer directly is wrong, and it is wrong in a way no amount of
+further staring would have settled.
+
+That is worth as much as a success. It closes a whole direction:
+
+- Metal is **mandatory** for WindowServer on macOS 27.3.
+- Therefore `PacPrincipalDevice` is not a stepping stone to be bypassed -- it
+  is the thing that has to work.
+- And the earlier `SIGKILL` was not a sign the Metal route was wrong. With
+  Metal advertised, WindowServer *lived for forty-five seconds doing real
+  work*. With it withheld it dies in thirty with a clear complaint. The Metal
+  route is strictly further along.
+
+So `fbmetal` goes back to its default and the gate stays in the driver, with
+the dead end recorded beside it so it is not retried.
+
+### What the next instrument already is
+
+The forwarding fallback added two boots ago logs the name of every selector it
+answers zero to:
+
+    plugin: principal was asked for -%s and said zero
+
+That is exactly the list needed: what Metal asks a device for, in the order it
+asks. It was built to stop the aborts and it turns out to be the map. Reading
+it is the next step, and it costs one boot with the plugin advertised again --
+which is what is flashed.
