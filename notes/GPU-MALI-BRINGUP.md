@@ -16028,3 +16028,54 @@ makes no syscalls. The thread registers are the way to name it; the slide
 
 Trust cache 68 -> 69 modules, payload `69fb930f…` read back off `macosroot`
 and compared.
+
+## TWELVE THREAD `pc` VALUES, AND NO FRAME TO READ THEM IN
+
+The probe worked:
+
+    mem: pid 108 has 12 threads
+    mem:   thread 0  pc 0x1946835b4 lr 0x194683598 sp 0x16f87c3f0
+    mem:   thread 1  pc 0x180ad8c20 lr 0x180aeb964 sp 0x16fb22dc0
+    ... threads 2-6, 8-10 identical pc/lr ...
+    mem:   thread 7  pc 0x180ae6d9c lr 0x185b6caa0
+    mem:   thread 11 pc 0x180ada9ec lr 0x180b19fcc
+    mem: pid 108 threads unreadable (4)      <- a later, dead instance
+    mem: no inspect port either (-1)
+
+Nine of twelve threads share **one `pc` and one `lr`** -- a thread pool parked
+on the same primitive. One thread is somewhere else, one is in a third place,
+and the main thread is in a fourth.
+
+### And then every attempt to resolve them failed
+
+- **As unslid cache addresses:** the image map (built by scanning 4,140
+  Mach-O headers in the mounted cache) puts `0x180ad8c20` in
+  `libswiftCore.dylib` and `0x1946835b4` in `AVFCore`. Nine parked worker
+  threads in Swift is not credible, so I read the bytes instead of trusting
+  the attribution -- and they are `121f3612 12121212 24121212`, which is not
+  ARM64 code. Only one mapping claims that address and it is `r-x`, so the
+  file simply does not have code there.
+- **With the slide this process reported** (`0x19610000`): the addresses fall
+  *below* the cache base entirely.
+
+And the two caches disagree on size: the runtime reports **7361 MB**, the
+mounted file is **5738 MB**. The file may not be the cache that booted.
+
+One attribution did look right -- `0x185b6caa0` landing inside CarbonCore's
+independently-verified `__TEXT` range -- and on the evidence above that is
+**coincidence of ranges**, not confirmation. I nearly built on it.
+
+### Stop guessing the frame; ask the task
+
+Guessing has now cost two decodes: a "class pointer" that resolved to
+instructions, and these. So the probe now reads
+**`dyld_all_image_infos` out of WindowServer itself** --
+`task_info(TASK_DYLD_INFO)` for its address, then 320 bytes of it -- and prints
+the raw words. `sharedCacheBaseAddress`, `sharedCacheSlide` and dyld's own load
+address all live in there, and dumping the words means the layout can be
+checked against the struct's `version` field **offline** rather than assumed on
+the phone. The frame will then be a measured number from the same task the
+pointers came from, which is the one thing every failed attempt above lacked.
+
+Trust cache 69 -> 70 modules, payload `0bf7ce4a…` read back off `macosroot`
+and compared.

@@ -900,6 +900,53 @@ name_the_regions(mach_port_t task, int pid)
 	 * That is the whole reason `sample` and `spindump` were unusable: they
 	 * insisted on symbolicating on the phone.
 	 */
+	/*
+	 * The frame of reference, from the task whose pointers these are.
+	 *
+	 * Twelve thread `pc` values came back cleanly, and then resolving them
+	 * failed in every frame tried: as unslid cache addresses the bytes in
+	 * the cache file are not instructions, and with the slide this process
+	 * reported (`0x19610000`) they fall below the cache entirely. The two
+	 * caches do not even agree on size -- the runtime says 7361 MB, the
+	 * mounted file 5738 MB -- so the file may not be the cache that booted.
+	 *
+	 * Guessing the frame has now cost two decodes (a class pointer that
+	 * resolved to instructions, and these). So ask the task: dump its
+	 * `dyld_all_image_infos` and decode the fields offline, where the
+	 * struct layout can be checked against the version field instead of
+	 * assumed. `sharedCacheBaseAddress` and `sharedCacheSlide` live in
+	 * there, as does dyld's own load address, and all three are recognisable
+	 * by eye.
+	 */
+	{
+		struct task_dyld_info about;
+		mach_msg_type_number_t size = TASK_DYLD_INFO_COUNT;
+
+		if (task_info(task, TASK_DYLD_INFO, (task_info_t)&about,
+		              &size) == KERN_SUCCESS) {
+			unsigned long long words[40];
+			mach_vm_size_t got = sizeof(words);
+			const kern_return_t how =
+				mach_vm_read_overwrite(task,
+				                       (mach_vm_address_t)about.all_image_info_addr,
+				                       sizeof(words),
+				                       (mach_vm_address_t)words, &got);
+
+			(void)printf("mem: pid %d all_image_info at 0x%llx (%d)\n", pid,
+			             (unsigned long long)about.all_image_info_addr, how);
+			if (how == KERN_SUCCESS) {
+				for (unsigned i = 0; i < 40; i += 4) {
+					(void)printf("mem:   aii+0x%02x: %016llx %016llx "
+					             "%016llx %016llx\n", i * 8, words[i],
+					             words[i+1], words[i+2], words[i+3]);
+				}
+			}
+		} else {
+			(void)printf("mem: pid %d dyld info unreadable\n", pid);
+		}
+		(void)fflush(stdout);
+	}
+
 	{
 		thread_act_array_t threads = NULL;
 		mach_msg_type_number_t many = 0;
