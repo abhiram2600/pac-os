@@ -1498,6 +1498,61 @@ ask_the_log_about_windowserver(void)
 		}
 	}
 
+	/*
+	 * How many entries the handler asks for, and what became of disk1s1.
+	 *
+	 * The window around the uid-88 RPC is three lines and then a flood,
+	 * all in the same millisecond on the handler's own thread 336:
+	 *
+	 *   03:24:17.605 I  _scserver_SCSessionUniverseInitializeConnection...
+	 *                   (serverPort=1603 requestedUID=88 flags=0x7)
+	 *   03:24:17.605 I  received identityToken 383f, upgrade to client
+	 *                   task port 3303
+	 *   03:24:17.605 E  _SCUniverseGetEntryAddress: FSNode(108): asked for
+	 *                   zero entry ref        x many
+	 *
+	 * and nothing after. So the handler loops, logs once per failed entry,
+	 * and returns -- without replying. The **count** of that loop is the
+	 * one number in it that carries information: if it matches the number
+	 * of mounts, the handler is walking the mount list and finding no
+	 * entry for any of them, which says the new universe was created empty
+	 * rather than populated.
+	 *
+	 * Our captures have all been truncated by their own `head`, so the
+	 * count has never been visible. `grep -c` on the device gives it.
+	 *
+	 * And one line in the boot log turns out to matter after all:
+	 *
+	 *   Got boot device = ... AppleAPFSContainer/Macintosh HD@1
+	 *   BSD root: disk1s1, major 1, minor 2
+	 *
+	 * `disk1s1` is **the boot root**, "Macintosh HD" -- while the mount
+	 * table later shows `/dev/disk3s1 on /`, the seed-update system
+	 * cryptex. So the root moved, and `disk1s1` is the volume the kernel's
+	 * `attrlistbulk_iterator` complains about and that `mount` does not
+	 * list.
+	 *
+	 * (A line I nearly misread on the way: `disk1s1: device is not
+	 * readable` with `hfs_mountfs: buf_meta_bread failed with 13` is HFS
+	 * being probed before APFS succeeds. Benign, and not evidence of a
+	 * bad device. Likewise `failed to find named root snapshot: Need
+	 * authenticator` is the expected path when booting without a sealed
+	 * snapshot.)
+	 */
+	(void)write(2, "ws-log: how big the flood is, and where disk1s1 went\n", 53);
+	(void)system("echo -n 'flood lines: ' ; "
+	             "/usr/bin/log show --last 6m --info --debug "
+	             "--predicate 'process == \"coreservicesd\"' 2>/dev/null | "
+	             "/usr/bin/grep -c 'zero entry ref' ; "
+	             "echo -n 'mount count: ' ; /sbin/mount 2>&1 | "
+	             "/usr/bin/grep -c . ; "
+	             "echo '--- any disk1 mounted' ; "
+	             "/sbin/mount 2>&1 | /usr/bin/grep disk1 ; "
+	             "echo '--- device id of every mount point' ; "
+	             "/sbin/mount 2>&1 | /usr/bin/awk '{print $3}' | "
+	             "/usr/bin/xargs -I{} /usr/bin/stat -f '%d {}' {} 2>&1 | "
+	             "/usr/bin/head -12 ; echo '--- end'");
+
 	(void)write(2, "ws-log: the lines around the uid 88 request\n", 44);
 	(void)system("/usr/bin/log show --last 6m --info --debug --style compact "
 	             "--predicate 'process == \"coreservicesd\"' 2>&1 | "

@@ -14546,3 +14546,53 @@ samples, one child, seconds apart -- would have taken one command.
 
 Next capture: the lines **around** the uid-88 RPC rather than the first
 fourteen of the log, since that is where a handler bail-out would be recorded.
+
+## THE HANDLER'S WHOLE WINDOW IS THREE LINES AND A FLOOD
+
+    03:24:17.605 I  _scserver_SCSessionUniverseInitializeConnectionWithResult_rpc
+                    (serverPort=1603 requestedUID=88 flags=0x7 clientTask=383f)
+    03:24:17.605 I  received identityToken 383f, upgrade to client task
+                    port 3303
+    03:24:17.605 E  _SCUniverseGetEntryAddress: FSNode(108): asked for zero
+                    entry ref       (repeatedly)
+
+All in the same millisecond, all on the handler's own thread 336, and nothing
+after. So the handler loops, logs once per failed entry lookup, and returns
+without replying -- which is the mechanism already established, now seen
+end to end in one window.
+
+**The count of that loop is the one number in it that carries information.**
+If it equals the number of mounts, the handler is walking the mount list and
+finding no entry for any of them, which would mean the new universe was
+created *empty* rather than populated. Every capture so far has been truncated
+by its own `head`, so the count has never been visible; `grep -c` on the
+device gives it.
+
+### `disk1s1` is the boot root, and that reopens a retired line
+
+    Got boot device = ... AppleAPFSContainer/Macintosh HD@1
+    BSD root: disk1s1, major 1, minor 2
+
+`disk1s1` is **"Macintosh HD"**, the volume the kernel mounts as root -- while
+the later mount table shows `/dev/disk3s1 on /`, the seed-update system
+cryptex. So the root *moved*, and `disk1s1` is both the volume the kernel's
+`attrlistbulk_iterator` complains about and the one `mount` does not list.
+
+I retired that complaint two boots ago on the grounds that "disk1s1 is not
+mounted and not `/`". The first half may be true and the second is wrong: it
+was `/`, at boot. A volume that was the root, is iterated by something, and no
+longer appears in the mount table is a much better candidate for a half-built
+node universe than it looked.
+
+### And two lines I nearly misread as faults
+
+    disk1s1: device is not readable.
+    hfs_mountfs: buf_meta_bread failed with 13
+    apfs_vfsop_mount: disk1s1 failed to find named root snapshot:
+        Need authenticator (81)
+
+The first two are **HFS being probed before APFS succeeds** -- VFS tries
+filesystems in order, HFS fails, APFS mounts. Benign. The third is the expected
+path when booting without a sealed snapshot, which is this board's
+arrangement. Neither is evidence of a bad device, and both would have been easy
+to write up as the smoking gun.
