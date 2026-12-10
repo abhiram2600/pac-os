@@ -13834,3 +13834,35 @@ extra brace from my own text surgery. In both cases `clang` failed, the old
 `f04adf731030` -- *unchanged from the previous boot*. That is exactly the check
 CLAUDE.md prescribes, and it is the only thing that would have caught it: the
 payload digest moved both times, because the trust cache grew.
+
+### The early probe printed nothing, and that was the output channel again
+
+    ws-log: which volume cannot be identified (late, from the delayed child)
+    volume: / -> identified
+    ... all eight ...
+
+Only the **late** label appears. The early call, from `main`, produced no
+output at all -- and it was not a failure of the probe. The delayed child
+`dup2`s `/dev/console` onto its stdout and stderr before it does anything;
+`main` never has. Everything the function printed from `main` went to a
+descriptor nobody reads.
+
+This is the fourth variant of the same mistake, and the costume changes every
+time:
+
+1. `watchmatch=WindowServer` ate every `watchdogd` report.
+2. A `grep` for MobileGestalt frames discarded the wait primitive below them.
+3. A `tail -12` of a relaunching process showed the new instance starting
+   instead of the old one dying, and a `head -60` cut the stack above its
+   answer.
+4. And now a function given a second caller, in a context where its output
+   goes nowhere.
+
+The common shape: **the reporting path was arranged for the previous use and
+not re-checked for the new one.** Writing it down a fourth time because
+apparently four is the number it takes -- when adding a caller to an existing
+instrument, verify the channel from the *new* caller, not the old one.
+
+Fixed by having `ask_the_volumes` point itself at `/dev/console`, which is
+idempotent and works from either place. Addon digest moved from `3613c65d` to
+`a3b95a5f`, so the binary actually changed this time.

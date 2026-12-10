@@ -1200,6 +1200,30 @@ ask_the_log_about_windowserver(void)
 static void
 ask_the_volumes(const char *when)
 {
+	/*
+	 * Its own console, because `main`'s stderr goes nowhere.
+	 *
+	 * The early call produced **no output at all** last boot while the
+	 * late one printed all eight lines. Not a failure of the probe: the
+	 * delayed child does `dup2` of `/dev/console` onto its stdout and
+	 * stderr before anything else, and `main` never has. Everything this
+	 * function printed from `main` went to a descriptor nobody reads.
+	 *
+	 * Same mistake as `watchmatch` eating the reports, in a different
+	 * costume: the output channel was arranged for one caller and then a
+	 * second caller was added. So the function now points itself at the
+	 * console, which is idempotent and works from either place.
+	 */
+	{
+		const int console = open("/dev/console", O_WRONLY | O_NOCTTY);
+
+		if (console >= 0) {
+			(void)dup2(console, 2);
+			if (console > 2) {
+				(void)close(console);
+			}
+		}
+	}
 	fprintf(stderr, "ws-log: which volume cannot be identified (%s)\n", when);
 	{
 		static const char *const paths[] = {
