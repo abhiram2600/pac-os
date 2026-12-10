@@ -16428,3 +16428,53 @@ a log that carries thousands.
 
 Bundle cdhash `441466b8536a75c8a559d0040bdb7dc9afb0eba7`, trust cache
 75 -> 76 modules, payload `5b4c6252…` read back off `macosroot` and compared.
+
+## `_MTLDevice` IS A WRAPPER AROUND OUR DEVICE, NOT A RIVAL
+
+Neither queue override fired -- zero calls to `newCommandQueueWithDescriptor:`
+and zero to `newIOCommandQueueWithDescriptor:error:`. So the silence after
+`featureProfile` is now **established** rather than assumed: the two plausible
+invisible paths were made visible and stayed empty.
+
+And printing all 92 selectors settled what the backtrace meant. Two of them
+are:
+
+    -_deviceWrapper
+    -_setDeviceWrapper:
+
+**`_MTLDevice` is the wrapper Metal puts around an `IOGPUMetalDevice`.** So
+`-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` in the backtrace is
+not some other device -- it is the wrapper around **ours**, and the loop is
+calling into our device's own wrapper sixty-eight thousand times.
+
+Which locates the failure precisely: **the wrapper gives up before it reaches
+the device.** It allocates its `MTLCommandQueueDescriptorInternal`, asks our
+device something it does not like, and never calls either queue selector.
+
+That also retracts the reading from two sections ago, where I wrote that the
+queue call was "on some *other* device object". It was on ours all along, one
+layer up. Three readings of that same backtrace frame, and the third is the
+first to match the method list.
+
+### The candidates, from the method list rather than from imagination
+
+The same 92 selectors name everything a command queue is assembled from:
+
+    -numCommandBuffers                    -cmdBufArgsSize
+    -initialKernelCommandShmemSize        -initialSegmentListShmemSize
+    -initialSidebandShmemSize             -initialDebugBufferShmemSize
+    -initialIOKernelCommandListShmemSize  -hwResourcePoolCount
+    -sharedMemorySize                     -recommendedMaxWorkingSetSize
+    -maxBufferLength                      -registryID
+
+Every one is inherited from `IOGPUMetalDevice`, whose implementations talk to a
+real accelerator -- and ours is a stub. A zero from any of them is a plausible
+reason for the wrapper to stop.
+
+All twelve are now overridden by one macro: call `super`, log the number once,
+return it unchanged. **Nothing is fixed in this boot.** It produces the list of
+numbers the next decision rests on, and after three retracted readings of one
+backtrace that is the right order to do things in.
+
+Bundle cdhash `b4ab7f4cc6a613e90e07a9cf1f711f29f7d02382`, trust cache
+76 -> 77 modules, payload `f5d3b72f…` read back off `macosroot` and compared.

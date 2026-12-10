@@ -324,6 +324,66 @@ pac_new_io_queue_with_descriptor (id self, SEL selector, id descriptor,
 	return queue;
 }
 
+/*
+ * What the device answers for every size and count a command queue needs.
+ *
+ * The 92 selectors include `-_deviceWrapper` and `-_setDeviceWrapper:`, which
+ * settles what the backtrace meant: **`_MTLDevice` is a wrapper around an
+ * `IOGPUMetalDevice`, not a rival device.** So
+ * `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` is the wrapper's
+ * method, wrapping *ours* -- and since our overrides of
+ * `newCommandQueueWithDescriptor:` and `newIOCommandQueueWithDescriptor:error:`
+ * were never called, **the wrapper fails before it reaches the device.**
+ *
+ * What does it ask for first? The same method list names the candidates, and
+ * they are all the shapes a command queue is built out of:
+ *
+ *   -numCommandBuffers           -cmdBufArgsSize
+ *   -initialKernelCommandShmemSize     -initialSegmentListShmemSize
+ *   -initialSidebandShmemSize          -initialDebugBufferShmemSize
+ *   -initialIOKernelCommandListShmemSize
+ *   -hwResourcePoolCount         -sharedMemorySize
+ *   -recommendedMaxWorkingSetSize      -maxBufferLength
+ *
+ * Every one is inherited from `IOGPUMetalDevice`, whose implementations talk
+ * to a real accelerator -- and ours is a stub, so a zero or a failure from any
+ * of them is a plausible reason the wrapper gives up. Each override logs once:
+ * call `super`, print the number, return it unchanged. Nothing is fixed here;
+ * this is the list of numbers the next decision depends on.
+ */
+#define PAC_REPORT_NUMBER(fn, sel)                                            \
+static unsigned long long                                                     \
+fn (id self, SEL selector)                                                    \
+{                                                                             \
+	static BOOL said = NO;                                                \
+	struct objc_super up = { self,                                        \
+		class_getSuperclass(object_getClass(self)) };                 \
+	unsigned long long (*onward)(struct objc_super *, SEL) =               \
+		(unsigned long long (*)(struct objc_super *, SEL))            \
+			objc_msgSendSuper;                                    \
+	const unsigned long long value = onward(&up, selector);               \
+                                                                              \
+	if (!said) {                                                          \
+		said = YES;                                                   \
+		say([NSString stringWithFormat:@"principal %s = %llu",        \
+		     sel, value]);                                            \
+	}                                                                     \
+	return value;                                                         \
+}
+
+PAC_REPORT_NUMBER(pac_num_command_buffers, "numCommandBuffers")
+PAC_REPORT_NUMBER(pac_cmd_buf_args_size, "cmdBufArgsSize")
+PAC_REPORT_NUMBER(pac_kernel_cmd_shmem, "initialKernelCommandShmemSize")
+PAC_REPORT_NUMBER(pac_segment_list_shmem, "initialSegmentListShmemSize")
+PAC_REPORT_NUMBER(pac_sideband_shmem, "initialSidebandShmemSize")
+PAC_REPORT_NUMBER(pac_debug_shmem, "initialDebugBufferShmemSize")
+PAC_REPORT_NUMBER(pac_io_cmd_list_shmem, "initialIOKernelCommandListShmemSize")
+PAC_REPORT_NUMBER(pac_hw_pool_count, "hwResourcePoolCount")
+PAC_REPORT_NUMBER(pac_shared_memory_size, "sharedMemorySize")
+PAC_REPORT_NUMBER(pac_working_set, "recommendedMaxWorkingSetSize")
+PAC_REPORT_NUMBER(pac_max_buffer_length, "maxBufferLength")
+PAC_REPORT_NUMBER(pac_registry_id, "registryID")
+
 @interface PacBootstrap : NSObject
 @end
 
@@ -378,6 +438,18 @@ pac_new_io_queue_with_descriptor (id self, SEL selector, id descriptor,
 	                (IMP)pac_new_queue_with_descriptor, "@@:@");
 	class_addMethod(made, @selector(newIOCommandQueueWithDescriptor:error:),
 	                (IMP)pac_new_io_queue_with_descriptor, "@@:@^@");
+	class_addMethod(made, @selector(numCommandBuffers), (IMP)pac_num_command_buffers, "Q@:");
+	class_addMethod(made, @selector(cmdBufArgsSize), (IMP)pac_cmd_buf_args_size, "Q@:");
+	class_addMethod(made, @selector(initialKernelCommandShmemSize), (IMP)pac_kernel_cmd_shmem, "Q@:");
+	class_addMethod(made, @selector(initialSegmentListShmemSize), (IMP)pac_segment_list_shmem, "Q@:");
+	class_addMethod(made, @selector(initialSidebandShmemSize), (IMP)pac_sideband_shmem, "Q@:");
+	class_addMethod(made, @selector(initialDebugBufferShmemSize), (IMP)pac_debug_shmem, "Q@:");
+	class_addMethod(made, @selector(initialIOKernelCommandListShmemSize), (IMP)pac_io_cmd_list_shmem, "Q@:");
+	class_addMethod(made, @selector(hwResourcePoolCount), (IMP)pac_hw_pool_count, "Q@:");
+	class_addMethod(made, @selector(sharedMemorySize), (IMP)pac_shared_memory_size, "Q@:");
+	class_addMethod(made, @selector(recommendedMaxWorkingSetSize), (IMP)pac_working_set, "Q@:");
+	class_addMethod(made, @selector(maxBufferLength), (IMP)pac_max_buffer_length, "Q@:");
+	class_addMethod(made, @selector(registryID), (IMP)pac_registry_id, "Q@:");
 	objc_registerClassPair(made);
 	say(@"principal class registered");
 
