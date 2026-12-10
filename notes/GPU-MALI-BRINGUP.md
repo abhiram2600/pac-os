@@ -15009,3 +15009,75 @@ took effect (no `forUID=242`, no `uid=242`, no `_nsurlsessiond` in the boot,
 where the previous boot had all three) and it removes a daemon that wants a
 network this board has not got. It simply was not the problem, because there
 was never a wedge -- WindowServer was crashing, not hanging.
+
+## THE PORT FIX WORKED. THE NEW WALL IS A JETSAM STORM
+
+    EXC_GUARD occurrences:  0        (was 9, one per instance, every boot)
+    WindowServer instances: 3        (was 15)
+    surface: handed windowserver port name 0x411b for surface id 1
+
+`IOUserClient::copyPortNameForObjectInTask` gave WindowServer a name it could
+resolve, it stopped deallocating a right it never had, and the crash that had
+been in every boot for weeks is gone.
+
+**How much further it gets.** `WindowServer[264]` reached things never seen
+before:
+
+- `connectToCoreServicesD(): Instantiating server (coreservicesd based) SCSession` -- it talks to coreservicesd,
+- `Metal compositor activated` (twice over the boot),
+- its **own HID event system serving other processes**: `powerd`, `logd` and
+  `WindowServer` itself all add `IOHIDEventSystemConnection`s to it,
+- ColorSync and Metal preference domains,
+
+and `WindowServer[330]`, the last instance, logs `watchdog monitoring enabled,
+early initializing watchdog endpoint` where every previous boot said
+*not yet enabled*.
+
+### What kills it now, and it is not a watchdog either
+
+    memorystatus: killing due to "vm-compressor-space-shortage" - compression_ratio=6
+    memorystatus: killing process 264 [WindowServer] in high band EXECUTIVE (170)
+    memorystatus: killing_top_process pid 264 [WindowServer] (vm-compressor-space-shortage 170 78s rf:high type:daemon) 6516750KB
+
+**Jetsam.** And `exit: code 0x9, no user state to report` -- no user PC, no
+registers, because nothing faulted; the process was killed from outside. That
+is a different exit line from the `EXC_GUARD` one and says so.
+
+It is not WindowServer alone. **145 jetsam kills in the boot, every one for
+`vm-compressor-space-shortage`**, walking down the whole process list:
+`corebrightnessd`, `xprotectd`, `contextstored`, `kernelmanagerd`, `aslmanager`,
+`coreduetd`, `KernelEventAgent`, `autofsd`, `mds`, `lsd`, `airportd`,
+`endpointsecurityd`, `amfid`, `keybagd` ... each recovering one or two
+megabytes, which is futile.
+
+At the onset:
+
+    memorystatus: System is unhealthy! memorystatus_available_pages: 109295 compressor_size:164469
+    {"compressor_needs_to_swap": 0, "compressor_exhausted": 0, "compressor_is_thrashing": 0, ...}
+
+`compressor_size` 164469 pages is about 2.6 GB sitting compressed, and
+`compressor_needs_to_swap: 0` -- it does not even try, because **there is
+nowhere to swap to.** This board has no swap: the VM volume is created by
+`apfs_boot_util`, and this project replaces `apfs_boot_util` with one that
+deliberately does nothing, which is written down in
+`macos-apfs-boot-shim.patch` itself. So the compressor is the only backstop,
+it fills, and jetsam starts killing.
+
+This has presumably been true since the first boot that got this far. It only
+became visible now, because until this boot nothing lived long enough to use
+memory.
+
+### Two things, and they are separate
+
+1. **No swap.** Structural, ours, and it will cap everything that follows.
+2. **WindowServer's footprint is `6516750KB` -- 6.2 GiB.** Every other process
+   in those kill lines is one to seven megabytes. A compositor is normally a
+   few hundred megabytes. Whether that number is a real resident footprint or
+   an accounting artefact of Metal and IOSurface mappings is not yet
+   established, and the next measurement has to settle it rather than assume
+   it: there is no kernel-side loop driving it (only twelve
+   `IOSurfaceRootUserClient` selector-20 calls over the instance's whole life),
+   so whatever allocates is in userspace.
+
+First find out how much memory macOS thinks it has on this board, because the
+answer changes which of the two matters.
