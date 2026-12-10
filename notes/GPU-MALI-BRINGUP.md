@@ -13386,3 +13386,51 @@ That is exactly the list needed: what Metal asks a device for, in the order it
 asks. It was built to stop the aborts and it turns out to be the map. Reading
 it is the next step, and it costs one boot with the plugin advertised again --
 which is what is flashed.
+
+## With Metal advertised again: the compositor sets up and never swaps
+
+`Metal compositor activated` twice, **zero** `said zero` lines, SIGKILL after
+about fifty seconds of real work, and no complaint logged -- the watchdog
+simply kills a compositor that is not finishing frames.
+
+The zero `said zero` lines are themselves informative: the forwarding fallback
+is never reached, so every selector Metal asks of `PacPrincipalDevice` is
+answered by its superclass `IOGPUMetalDevice`. Our two overrides plus
+`featureProfile` are enough for Metal to accept the device. The stub is not
+being asked questions it cannot answer; it is being asked to *do work*.
+
+And the selector census for the boot says exactly what work:
+
+    24x  selector 20 on IOSurfaceRootUserClient
+     6x  selector 88 on IOMobileFramebufferUserClient   map_display_type
+     6x  selector  4 on IOHIDUserClient
+     4x  selector  9, 10, 0, 32 on IOSurfaceRootUserClient
+     4x  selector  8, 72, 74 on IOMobileFramebufferUserClient
+     2x  selector 28, 29, 33, 57, 79, 83 on IOMobileFramebufferUserClient
+     0,2,5 on StallionAcceleratorClient
+
+**No selector 4 and no selector 5 on the framebuffer.** Those are `swap_start`
+and `swap_submit`. WindowServer is creating IOSurfaces (twenty-four calls to
+one IOSurfaceRoot selector), interrogating the framebuffer thoroughly, and
+never submitting a frame. Which matches `swaps begun 1` -- still only the one
+`watchdogd` made by hand, boots ago.
+
+So the question is no longer "why does it not present" in the abstract. It is:
+what does a compositor need before it will call `swap_submit`? And the census
+points at a surface. Selector 83, `displayed_fb_surface`, is asked twice.
+Selector 3, `default_fb_surface`, is **not asked at all** -- which may mean the
+compositor gave up on getting a surface from the framebuffer before it got
+that far, or that it only asks when the first answer encourages it.
+
+The relevant slots, for the next boot:
+
+    0x8c0 98d3  IOMobileFramebufferShim::default_fb_surface(unsigned, unsigned)
+    0xe08 4c68  default_fb_surface_gated
+    0xc30 e967  deallocate_default_fb_surface
+    0xe30 37c1  resize_default_fb_surface_gated
+
+None of them are answered yet. Unlike every slot answered so far, these cannot
+be satisfied with a zero: a surface is an object, and the honest version is an
+`IOSurface` backed by the framebuffer this driver already owns at
+`0xfac00000`. That is the first real construction the shim has had to do, and
+it is the piece the whole presentation path has been missing.
