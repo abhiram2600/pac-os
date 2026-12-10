@@ -1645,6 +1645,38 @@ ask_the_volumes(const char *when)
 	 * never a hardcoded uid -- drops its group and then its uid, and does
 	 * the identical lookup with the same five-second alarm.
 	 */
+	/*
+	 * `coreservicesd` **while** WindowServer is blocked.
+	 *
+	 * Every sample of that daemon so far was taken from the delayed child,
+	 * around 280 seconds, by which time WindowServer has been killed and
+	 * relaunched several times -- so "all threads idle" described a daemon
+	 * with nothing to do, not a daemon serving the request that hangs.
+	 * That is a sampling-window mistake of the same family as the `tail`
+	 * that showed the wrong instance.
+	 *
+	 * This call runs early, around a hundred seconds, with `fsdelay=45`
+	 * putting WindowServer's start at roughly sixty -- so it should catch
+	 * the serving thread mid-checkin. If a thread is sitting in the
+	 * universe *creation* path, that names the step that fails; if every
+	 * thread is still idle while WindowServer waits, then the request was
+	 * never dispatched and the problem is the port, not the work.
+	 *
+	 * A caution against the obvious conclusion from the last boot: a real
+	 * Mac's WindowServer makes this same IOSurface connect long before any
+	 * user logs in, so "no Aqua session" cannot by itself be why the
+	 * universe is missing. The GUI-domain finding is solid; its causal
+	 * role is not, and this sample is aimed at the mechanism rather than
+	 * the correlation.
+	 */
+	if (when != NULL && when[0] == 'e') {
+		fprintf(stderr, "ws-log: coreservicesd while WindowServer is stuck\n");
+		(void)system("/usr/bin/sample coreservicesd 2 -file /dev/stdout 2>&1 | "
+		             "/usr/bin/grep -E 'Thread_|Universe|universe|SCClient|"
+		             "scserver|FileID|mach_msg|psynch|workq' | "
+		             "/usr/bin/head -30 ; echo '--- end of that sample'");
+	}
+
 	if (when != NULL && when[0] == 'e') {
 		const struct passwd *who = getpwnam("_windowserver");
 		const pid_t child = fork();

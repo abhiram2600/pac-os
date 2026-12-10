@@ -14370,3 +14370,37 @@ every boot, one log line in six minutes -- is the process whose job that is.
 full list of what is established and what is excluded by direct test, so that
 an auto-compacted session resumes here instead of re-litigating the
 framebuffer.
+
+### Sampling `coreservicesd` at the wrong moment, for five boots
+
+Every sample of that daemon so far was taken from the **delayed child**, around
+280 seconds. By then WindowServer has been killed and relaunched several times
+and there is no outstanding request. So "all threads idle" described a daemon
+with nothing to do -- it did not describe the daemon *serving the call that
+hangs*, which is what I took it to mean.
+
+That is the same family of mistake as the `tail` that showed the newest
+WindowServer instance instead of the dying one: the measurement was taken
+outside the window where the thing being measured happens. Five boots carried
+that reading forward.
+
+So the sample now also runs from the **early** caller, around a hundred
+seconds, with `fsdelay=45` putting WindowServer's start near sixty -- inside
+the window where it is blocked. Filtered to thread headers and the frames that
+matter, and terminated with its own marker.
+
+Two outcomes, both useful:
+
+- a thread sitting in the universe **creation** path names the step that
+  fails;
+- every thread still idle while WindowServer waits means the request was never
+  dispatched to it, and the problem is the port rather than the work.
+
+### And a caution against the obvious conclusion
+
+A real Mac's WindowServer makes this same IOSurface connect long before any
+user logs in, so **"no Aqua session" cannot by itself be why the session
+universe is missing.** The GUI-domain finding is solid as a fact; its causal
+role is not established, and treating the correlation as the cause is exactly
+the move that cost three boots on the timing theory. This sample is aimed at
+the mechanism instead.
