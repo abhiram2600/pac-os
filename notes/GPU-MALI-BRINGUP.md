@@ -14685,3 +14685,67 @@ addon does not ship (`ENOENT` -> `continue`). Adding a union over a system
 directory is one row in that table plus files in the addon. That stays
 available for when there is something worth putting there.
 
+
+## THE UID-88 ASYMMETRY WAS NEVER MEASURED
+
+I pulled CarbonCore's own diagnostic vocabulary for this code out of the
+target's shared cache -- the strings next to the flood's format string
+`"%s: FSNode(%d): asked for zero entry ref"` in subcache `.01` (VM base
+`0x180400000`, one r-x mapping). There are about forty of them, and they are
+specific:
+
+    _SCCreateUniverse() failed to allocate client memory for universe
+    _SCCreateUniverse() failed to construct client memory for universe, err=%d
+    FileIDTree: failed to create new universe.
+    _SCShareUniverse(%p), failed to allocate first entry, client task %x
+    _SCShareUniverse(%p), failed to map shared segment, domain %ld segment %ld...
+    _SCShareUniverse(), for universe %p theSessionSegmentAddresses was NULL
+    ### _SCUniverseCalcAmountOfEntriesForSize failed for size %d
+    ### _SCUniverseAllocateNewSegment - out of segment ids for domain %d
+    _SCSessionUniverseInitializeConnectionWithResult(), couldn't share universe with clientPid %d
+    _SCSessionUniverseInitializeConnectionWithResult(), couldn't acquire universe with clientPid %d uid %d
+    _SCSessionUniverseInitializeConnectionWithResult(), incorrect lookup, client_pid %d uid %d euid %d, requested_uid %d
+    Unable to initialize universe connection from client pid=%d because we do not have a valid port
+    ... and the rest
+
+Then I grepped the last boot's log for every one of them.
+
+**Not one of them fired.** The only universe lines in the whole log are the
+entry line of the RPC, its identity-token line, two `DestroyUniverse`, and the
+650-line flood. Nothing reports a failure to allocate, construct, share,
+acquire, map or look up.
+
+And then the thing that matters:
+
+    3327  requestedUID=0  flags=0x7 clientTask=485b   -> received identityToken 485b
+    3524  requestedUID=88 flags=0x7 clientTask=4ecb   -> received identityToken 4ecb
+    3534  requestedUID=88 flags=0x7 clientTask=475b   -> received identityToken 475b
+    3544  requestedUID=88 flags=0x7 clientTask=46db   -> received identityToken 46db
+    3551  requestedUID=0  flags=0x7 clientTask=37eb   -> received identityToken 37eb
+    3553  requestedUID=0  flags=0x7 clientTask=4733   -> received identityToken 4733
+
+**Every one of them stops at the identity-token line -- uid 0 exactly as much
+as uid 88.** The uid-0 calls are not followed by a completion line either,
+because this RPC has no success log line at all. There is nothing to be
+followed by.
+
+So the claim that has been steering this work for days -- "the same RPC for
+`requestedUID=0` succeeds, and uid 88 is the one that fails" -- was never
+measured. It was read off the *absence* of a following line for uid 88 while
+the uid 0 calls, which look identical, were not checked. An absence that is
+equally present in the control is not evidence.
+
+With no failure message anywhere, the most likely reading now is the opposite
+of the one I have been working from: **this RPC is succeeding**, for both uids,
+and the 650 "zero entry ref" lines are a fresh universe answering that nothing
+is allocated in it yet -- noise, not a fault.
+
+Which means the thing WindowServer is blocked in is not established either.
+Its stack named `_scclient_ServerCheckinWithResult_rpc`, and that is **a
+different function** from `SCSessionUniverseInitializeConnectionWithResult_rpc`
+-- I have been treating the two names as one call for days because both
+contain "checkin" and both are CoreServices. They are not the same RPC, and
+nothing in this log speaks to the one WindowServer is actually waiting on.
+
+That is the next thing to find: `ServerCheckin`'s own vocabulary, and whether
+anything in the log belongs to it.
