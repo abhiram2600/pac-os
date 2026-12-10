@@ -41,6 +41,10 @@
 #include <dlfcn.h>
 #include <signal.h>
 #include <stdio.h>
+#include <libproc.h>
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+#include <sys/proc_info.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -746,6 +750,82 @@ ask_the_shim_to_take_a_frame(void)
  *   0x07       the child could not be forked
  *   0x08       the child is running and will watch for the whole boot
  */
+/*
+ * Every region of a task, largest first, with the tag that says who made it.
+ *
+ * `mach_vm_region_recurse` walks the map without needing symbols, a shell or a
+ * corpse. The user tag is the whole point: `VM_MEMORY_MALLOC_LARGE`,
+ * `VM_MEMORY_MALLOC_NANO`, `VM_MEMORY_COREGRAPHICS*`, `VM_MEMORY_IOSURFACE`
+ * and the rest are set by whoever allocated, so a multi-gigabyte region's tag
+ * names the allocator outright.
+ */
+static void
+name_the_regions(mach_port_t task, int pid)
+{
+	struct { unsigned long long at, size; unsigned tag; } big[10];
+	unsigned held = 0;
+	mach_vm_address_t at = 0;
+	unsigned long long total = 0;
+
+	memset(big, 0, sizeof(big));
+	for (unsigned step = 0; step < 20000; step++) {
+		vm_region_submap_info_data_64_t about;
+		mach_msg_type_number_t size = VM_REGION_SUBMAP_INFO_COUNT_64;
+		natural_t depth = 0;
+		mach_vm_size_t span = 0;
+
+		if (mach_vm_region_recurse(task, &at, &span, &depth,
+		                           (vm_region_recurse_info_t)&about,
+		                           &size) != KERN_SUCCESS) {
+			break;
+		}
+		total += span;
+		if (held < 10) {
+			big[held].at = at;
+			big[held].size = span;
+			big[held].tag = about.user_tag;
+			held++;
+		} else {
+			unsigned least = 0;
+
+			for (unsigned i = 1; i < 10; i++) {
+				if (big[i].size < big[least].size) {
+					least = i;
+				}
+			}
+			if (span > big[least].size) {
+				big[least].at = at;
+				big[least].size = span;
+				big[least].tag = about.user_tag;
+			}
+		}
+		at += span;
+	}
+	(void)printf("mem: pid %d maps %llu MB in total; its biggest regions:\n",
+	             pid, total >> 20);
+	for (unsigned i = 0; i < held; i++) {
+		unsigned largest = i;
+
+		for (unsigned k = i + 1; k < held; k++) {
+			if (big[k].size > big[largest].size) {
+				largest = k;
+			}
+		}
+		if (largest != i) {
+			const unsigned long long a = big[i].at, s = big[i].size;
+			const unsigned g = big[i].tag;
+
+			big[i] = big[largest];
+			big[largest].at = a;
+			big[largest].size = s;
+			big[largest].tag = g;
+		}
+		(void)printf("mem:   %llu MB at 0x%llx tag %u\n",
+		             big[i].size >> 20, big[i].at, big[i].tag);
+	}
+	(void)fflush(stdout);
+}
+
 static void
 watch_what_windowserver_holds(void)
 {
@@ -789,147 +869,82 @@ watch_what_windowserver_holds(void)
 	 * then still carries the largest footprint the boot reached and which
 	 * pid reached it.
 	 */
-	unsigned long most = 0, last = 0;
-	int asked = 0, held_pid = 0;
-	unsigned held = 0;
-	int most_pid = 0, last_pid = 0;
-	unsigned seen = 0;
+	/*
+	 * In-process, with no shell and nothing to race.
+	 *
+	 * Five boots of `popen`-ing `ps` and `vmmap` produced five corpses: by
+	 * the time a shell has forked, exec'd and attached, the pid chosen from
+	 * a snapshot can be gone. And the answer is now known to be ordinary
+	 * anonymous memory -- the driver-side probe reported `graphics 0 KB`,
+	 * `iokit 48 KB`, `internal 2.4 GB`, `compressed 4.1 GB` -- so what is
+	 * wanted is the region list and its user tags, which
+	 * `mach_vm_region_recurse` gives directly.
+	 *
+	 * `proc_listpids` instead of `ps`, `task_for_pid` instead of attaching
+	 * a tool, `task_info` for the footprint jetsam actually kills on. The
+	 * whole check is microseconds, so the window between deciding and
+	 * looking is gone rather than merely smaller.
+	 */
+	unsigned long most = 0;
+	int most_pid = 0, told = 0;
 
 	for (unsigned round = 0; round < 1200; round++) {
-		/*
-		 * `state=` so corpses can be skipped.
-		 *
-		 * The first age-triggered run attached to a **corpse**:
-		 * `Target Type: corpse`, `Physical footprint (peak): 4291K`.
-		 * `ps` lists a zombie with its pid intact, so eight sightings
-		 * of the same pid were eight sightings of something already
-		 * dead, and the one `vmmap` of the boot was spent on it. A
-		 * zombie's state begins with `Z`.
-		 */
-		FILE *const listing = popen(
-			"/bin/ps ax -o pid=,rss=,state=,comm= 2>/dev/null"
-			" | /usr/bin/grep -i windowserver", "r");
+		pid_t pids[512];
+		const int bytes = proc_listpids(PROC_ALL_PIDS, 0, pids,
+		                                (int)sizeof(pids));
+		const int count = bytes > 0 ? bytes / (int)sizeof(pid_t) : 0;
 
-		if (listing != NULL) {
-			char line[512];
+		for (int i = 0; i < count; i++) {
+			struct proc_bsdinfo about;
+			mach_port_t task = MACH_PORT_NULL;
+			struct task_vm_info info;
+			mach_msg_type_number_t size = TASK_VM_INFO_COUNT;
 
-			while (fgets(line, sizeof(line), listing) != NULL) {
-				int pid = 0;
-				unsigned long rss = 0;
-				char state[16] = "";
+			if (pids[i] <= 0) {
+				continue;
+			}
+			if (proc_pidinfo(pids[i], PROC_PIDTBSDINFO, 0, &about,
+			                 sizeof(about)) <= 0) {
+				continue;
+			}
+			if (strncmp(about.pbi_comm, "WindowServer", 12) != 0) {
+				continue;
+			}
+			if (task_for_pid(mach_task_self(), pids[i], &task) !=
+			    KERN_SUCCESS) {
+				continue;
+			}
+			if (task_info(task, TASK_VM_INFO, (task_info_t)&info,
+			              &size) == KERN_SUCCESS) {
+				const unsigned long kb =
+					(unsigned long)(info.phys_footprint >> 10);
 
-				if (sscanf(line, "%d %lu %15s", &pid, &rss,
-				           state) != 3) {
-					continue;
+				if (kb > most) {
+					most = kb;
+					most_pid = pids[i];
 				}
-				if (state[0] == 'Z') {
-					continue;   /* a corpse, not a process */
-				}
-				seen++;
-				last = rss;
-				last_pid = pid;
-				if (rss > most) {
-					most = rss;
-					most_pid = pid;
-					/*
-					 * Report a new high water mark at once, but
-					 * only once it is past anything a healthy
-					 * compositor would hold. The instance that
-					 * stops early sits at five megabytes and
-					 * would otherwise print a line per sample;
-					 * the one that balloons goes to 6.2 GB and
-					 * is the only one whose curve is wanted.
-					 */
-					if (rss > 51200UL) {
-						(void)printf("mem: pid %d is at %lu KB\n",
-						             pid, rss);
-						(void)fflush(stdout);
-						/*
-						 * Size trigger, back alongside the
-						 * age one.
-						 *
-						 * Age alone has attached to a corpse
-						 * twice: the instance is alive for
-						 * the eight sightings and dead by the
-						 * time `vmmap` gets there, and the
-						 * footprint it reports is 4 MB -- the
-						 * small instance, not the one that
-						 * allocates. Size fires at a moment
-						 * when the memory provably exists, so
-						 * the two triggers fail differently
-						 * and that is the point of having
-						 * both.
-						 */
-						if (asked < 6) {
-							asked++;
-							if (fork() == 0) {
-								char cmd[256];
-
-								snprintf(cmd, sizeof(cmd),
-								         "/usr/bin/vmmap -summary %d 2>&1"
-								         " | /usr/bin/head -70"
-								         " | /usr/bin/sed 's/^/vmm: /'",
-								         pid);
-								(void)system(cmd);
-								(void)fflush(stdout);
-								_exit(0);
-							}
-						}
-					}
+				/*
+				 * Half a gigabyte is far past anything the
+				 * healthy instance reaches -- it holds
+				 * 1,426 KB -- and far below the six gigabytes
+				 * this one ends at, so the list is taken while
+				 * the memory is there and the process still is.
+				 */
+				if (kb > 512UL * 1024 && !told) {
+					told = 1;
+					(void)printf("mem: pid %d footprint %lu KB,"
+					             " naming its regions\n",
+					             pids[i], kb);
+					(void)fflush(stdout);
+					name_the_regions(task, pids[i]);
 				}
 			}
-			(void)pclose(listing);
-		}
-
-		/*
-		 * Ask what the memory *is*, per instance, on age -- not on size.
-		 *
-		 * The size trigger does not fire reliably. One boot caught
-		 * `pid 254 is at 2828152 KB`; the next boot jetsam again
-		 * reported 6.2 GB for an instance whose resident size never
-		 * passed 5208 KB. Both are true: jetsam charges
-		 * `phys_footprint`, which counts compressed pages, and under
-		 * memory pressure the allocation is compressed as fast as it is
-		 * made, so resident size never shows it. **A metric that can be
-		 * invisible is not a usable trigger.**
-		 *
-		 * Age always fires. Eight sightings of the same pid means the
-		 * instance is past startup, and `vmmap -summary` prints its
-		 * PHYSICAL FOOTPRINT -- the number jetsam actually uses --
-		 * alongside the region tags. Three instances at most, so this
-		 * cannot flood the ring buffer.
-		 */
-		if (last_pid != 0 && last_pid == held_pid) {
-			held++;
-		} else {
-			held_pid = last_pid;
-			held = 1;
-		}
-		if (held == 8 && asked < 6 && held_pid != 0) {
-			asked++;
-			if (fork() == 0) {
-				char cmd[256];
-
-				snprintf(cmd, sizeof(cmd),
-				         "/usr/bin/vmmap -summary %d 2>&1"
-				         " | /usr/bin/head -70"
-				         " | /usr/bin/sed 's/^/vmm: /'", held_pid);
-				(void)system(cmd);
-				(void)fflush(stdout);
-				_exit(0);
-			}
+			(void)mach_port_deallocate(mach_task_self(), task);
 		}
 
 		if (round % 30 == 0) {
-			(void)printf("mem: most %lu KB by pid %d; now %lu KB pid %d; "
-			             "%u samples\n", most, most_pid, last, last_pid,
-			             seen);
-			(void)fflush(stdout);
-			(void)system("/usr/bin/vm_stat 2>/dev/null"
-			             " | /usr/bin/grep -e 'Pages free' -e 'occupied by compressor'"
-			             " | /usr/bin/tr '\\n' ' '"
-			             " | /usr/bin/sed 's/^/mem: /'");
-			(void)printf("\n");
+			(void)printf("mem: most %lu KB by pid %d\n", most,
+			             most_pid);
 			(void)fflush(stdout);
 		}
 		sleep(1);

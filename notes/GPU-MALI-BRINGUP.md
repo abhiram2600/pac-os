@@ -15621,3 +15621,27 @@ Next: our own `watchdogd` already runs as root. `task_for_pid` plus
 `MALLOC_LARGE`, `VM_ALLOCATE`, and the rest -- in microseconds, with no
 `fork`, no `exec`, no symbolication and nothing to race. That is what `vmmap`
 was doing badly through a shell five boots in a row.
+
+### Naming the regions, in-process this time
+
+`watchdogd` no longer shells out. `proc_listpids` + `proc_pidinfo` to find
+WindowServer, `task_for_pid`, `task_info(TASK_VM_INFO)` for the footprint
+jetsam kills on, and when it passes **512 MB** -- far above the healthy
+instance's 1,426 KB and far below the six gigabytes this one reaches --
+`mach_vm_region_recurse` walks the whole map and prints the ten largest
+regions with each one's **user tag**.
+
+The tag is the point. `VM_MEMORY_MALLOC_LARGE`, `VM_MEMORY_MALLOC_NANO`,
+`VM_MEMORY_COREGRAPHICS_*`, `VM_MEMORY_IOSURFACE` and the rest are set by
+whoever allocated, so a multi-gigabyte region's tag names its allocator
+outright -- which is what five boots of `vmmap` through a shell never managed
+to deliver.
+
+No `fork`, no `exec`, no symbolication, no shell. The whole check is
+microseconds, so the gap between choosing a pid and inspecting it is **closed**
+rather than narrowed, which is the only thing that was ever wrong with the
+previous five attempts.
+
+Addon `129b755c…` -> `ebb6aa1b…` (`gpu_addon_sha256` matches), trust cache
+60 -> 61 modules, kernel unchanged at `b20e93c1…` as it should be, payload
+`abc9fedd…` read back off `macosroot` and compared.
