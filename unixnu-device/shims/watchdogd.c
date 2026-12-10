@@ -1767,6 +1767,34 @@ ask_the_log_about_windowserver(void)
 	(void)setsid();
 	sleep(180);
 
+	/*
+	 * Read WindowServer's crash reports.
+	 *
+	 * Two instances die `exit: code 0xb` at the identical `pc`,
+	 * `libobjc + 0xc7e8` = `_objc_rootAllocWithZone + 0x8` -- `alloc` on a
+	 * bad class, reproducible across boots. The `lr` masks to
+	 * `0x1a1413530`, which **no image in the log covers** -- because the
+	 * image table in the log came from a `sample` of a *different*
+	 * instance, and the main executable's ASLR differs per process. Only
+	 * shared-cache dylibs share addresses across processes, which is
+	 * exactly why the `pc` resolved and the `lr` did not.
+	 *
+	 * So the crashed process's **own** image list is needed, and that is
+	 * what a crash report contains, along with the full backtrace. With the
+	 * jetsam storm gone, `ReportCrash` runs properly -- it is in the
+	 * process lists every boot -- so the reports should exist. This is the
+	 * same reasoning that made `sample` work again, applied to the other
+	 * tool the storm was breaking.
+	 */
+	(void)system("/bin/ls -t /Library/Logs/DiagnosticReports/*.ips"
+	             " /Library/Logs/DiagnosticReports/*.crash 2>/dev/null"
+	             " | /usr/bin/head -6 | /usr/bin/sed 's/^/crash: have /'");
+	(void)system("/bin/ls -t /Library/Logs/DiagnosticReports/WindowServer*"
+	             " 2>/dev/null | /usr/bin/head -1"
+	             " | /usr/bin/xargs -I{} /usr/bin/head -c 6000 {}"
+	             " | /usr/bin/sed 's/^/crash: /'");
+	(void)fflush(stdout);
+
 	const int console = open("/dev/console", O_WRONLY | O_NOCTTY);
 
 	if (console < 0) {

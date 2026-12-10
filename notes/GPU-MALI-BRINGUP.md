@@ -16924,3 +16924,53 @@ the kernel (2 and 24 occurrences).
 explicitly: `profiles/os/macos-27.3-26C5035r/profile.toml`, `roots`, add
 `com.apple.iokit.IOHIDSystem` and `com.apple.iokit.IOHIDEventDriver` before the
 `!`-prefixed entries. Backup at `scratchpad/profile.toml.bak`.
+
+## THE TWO HID KEXTS CHANGED NOTHING, AND THE PROBE WAS NEVER MEASURING WINDOWSERVER
+
+With `IOHIDSystem` and `IOHIDEventDriver` prelinked, our probe's answers are
+**identical**: type 0 and 3 `NoMemory`, 1 `NotOpen`, 2/4/5 `Unsupported`, and
+still zero HID devices of every kind. Refuted.
+
+But the same boot contains the line that matters:
+
+    call: WindowServer calls selector 0 on IOHIDUserClient
+
+**WindowServer's type-0 open succeeded.** It got an `IOHIDUserClient` and
+called a method on it. So our probe's `kIOReturnNoMemory` was **never
+WindowServer's failure** -- I flagged that as a caveat when I first saw it,
+then spent three boots treating the two as one problem anyway. The caveat was
+correct and I overrode it with my own convenience.
+
+### Where WindowServer actually is, re-established rather than assumed
+
+    WindowServer[118] exit: code 0xb pc 0x18d7307e8     (SIGSEGV)
+    WindowServer[186] exit: code 0xb pc 0x18d7307e8     (SIGSEGV)
+    WindowServer[225] -- alive at 525 s, hung in IOServiceOpen
+
+Two instances get an `IOHIDUserClient`, proceed, and **crash at the identical
+pc**: `libobjc + 0xc7e8` = `_objc_rootAllocWithZone + 0x8`, `alloc` on a bad
+class, reproducible across boots and instances. The third hangs.
+
+So the **SIGSEGV is the live failure**, not the HID open.
+
+### And the address frame bit me again, in a way worth recording
+
+The crash `lr` masks to `0x1a1413530`, and **no image in the log covers it.**
+The reason: the binary-images table in the log came from a `sample` of
+instance 225, and the main executable's ASLR differs per process. Only
+shared-cache dylibs share addresses across processes -- which is exactly why
+the `pc` resolved to libobjc cleanly and the `lr` resolved to nothing. I had
+very nearly reported a library name for it.
+
+`0x1a1413530` being absent from 225's images, while 118 and 186 had loaded
+Metal and 225 never got that far, makes **our own Metal bundle** the leading
+candidate for the caller. That is a guess and labelled one.
+
+The crashed process's **own** image list and backtrace are in its crash
+report, and `ReportCrash` runs properly now the storm is gone -- the same
+reason `sample` started working. So the probe now reads
+`/Library/Logs/DiagnosticReports/WindowServer*`. That is the correct frame, by
+construction, from the process that actually crashed.
+
+Trust cache 83 -> 84 modules, payload `336d2f4a…` read back off `macosroot`
+and compared.
