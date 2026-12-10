@@ -16769,3 +16769,65 @@ evidence has to come from userspace.
 
 Trust cache 80 -> 81 modules, payload `3a3f819c…` read back off `macosroot`
 and compared.
+
+## THERE ARE NO HID DEVICES AT ALL, AND THAT MAY BE THE WHOLE CHAIN
+
+The connect-type map:
+
+    type 0  0xe00002bd  kIOReturnNoMemory
+    type 1  0xe00002cd  kIOReturnNotOpen
+    type 2  0xe00002c7  kIOReturnUnsupported
+    type 3  0xe00002bd  kIOReturnNoMemory
+    type 4  0xe00002c7  kIOReturnUnsupported
+    type 5  0xe00002c7  kIOReturnUnsupported
+    type 0 again  0xe00002bd  -- NoMemory, so **not exclusive**
+
+The repeat answers the same code, so the first attempt did **not** quietly take
+the slot. That reading is refuted.
+
+And the registry:
+
+    0 IOHIDEventService        0 IOHIDEventDriver
+    0 IOHIDInterface           0 IOHIDEventSystem
+    0 AppleMultitouchDevice    0 IOHIDPointing
+    0 IOHIDKeyboard            0 AppleEmbeddedHIDEventService
+    1 IODisplayWrangler
+
+**There is not a single HID device of any kind on this board.** `NotOpen` for
+type 1 fits: the parameter connection needs the server connection to exist
+first, and it does not.
+
+### A correction to something I wrote an hour ago
+
+I said "types 3, 1 and 1 opened fine" for WindowServer. **That was never
+measured.** Those lines come from our own `open:` hook, which logs *entry* into
+`newUserClient` -- it does not report the return value, which is exactly the
+thing I cannot add without editing XNU. Our probe gets `NoMemory` for type 3
+too. So WindowServer's earlier opens may have failed just as ours did, and
+"opened fine" was me reading a hook's entry trace as a success.
+
+### The chain this suggests, and the number that would confirm it
+
+`IOHIDSystem` sizes the shared memory for a server connection from its
+**screen** state. With no screens registered, the array it allocates has zero
+elements -- and `IOMalloc(0)` returns NULL, which a caller reports as
+`kIOReturnNoMemory`. That would make the chain:
+
+    our framebuffer never registers a screen with IOHIDSystem
+      -> IOHIDSystem has zero screens
+        -> the server connection allocation fails with NoMemory
+          -> WSInitialize cannot open the event driver
+            -> WindowServer never finishes starting
+              -> swap_start is never called
+                -> shown 0
+
+which, if true, is the single cause of the thing this entire file is about,
+and it is on **our** side of the display interface.
+
+It is a hypothesis. The confirming number is in `CursorState`, the data blob
+among `IOHIDSystem`'s properties -- the probe printed `<N bytes of data>` for
+it, which hid precisely this. It now prints the leading bytes. A zero screen
+count in there completes the chain; anything else breaks it.
+
+Trust cache 81 -> 82 modules, payload `e6f6a907…` read back off `macosroot`
+and compared.

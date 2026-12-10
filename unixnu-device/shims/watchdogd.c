@@ -1471,9 +1471,36 @@ try_the_event_driver(void)
 						               "true" : "false");
 					} else if (CFGetTypeID(values[i]) ==
 					           CFDataGetTypeID()) {
-						(void)snprintf(shown, sizeof(shown),
-						               "<%ld bytes of data>",
-						               (long)CFDataGetLength(values[i]));
+						/*
+						 * Show the bytes of the small blobs.
+						 *
+						 * `CursorState` is the one that matters:
+						 * `IOHIDSystem` sizes its server shared
+						 * memory from its **screen** state, the
+						 * registry holds **zero** HID devices of
+						 * every kind, and `IOMalloc(0)` returns
+						 * NULL -- which a caller reports as
+						 * `kIOReturnNoMemory`. If the screen
+						 * count in here is zero, the chain from
+						 * "our framebuffer never registers a
+						 * screen" to "WindowServer cannot
+						 * initialise" is complete. Saying
+						 * `<N bytes of data>` hid exactly this
+						 * once already.
+						 */
+						const CFIndex len = CFDataGetLength(values[i]);
+						const UInt8 *const raw = CFDataGetBytePtr(values[i]);
+						unsigned at = 0;
+
+						at += (unsigned)snprintf(shown + at,
+						                         sizeof(shown) - at,
+						                         "<%ld bytes>", (long)len);
+						for (CFIndex b = 0; b < len && b < 40 &&
+						     at + 3 < sizeof(shown); b++) {
+							at += (unsigned)snprintf(shown + at,
+							                         sizeof(shown) - at,
+							                         " %02x", raw[b]);
+						}
 					} else {
 						(void)snprintf(shown, sizeof(shown),
 						               "<other type>");
