@@ -5721,6 +5721,7 @@ stallion_shim_accept (void *self)
  * certainly registered by then, whereas the shim is built long before.
  */
 static uint32_t gSurfaceID;
+static OSObject *gSurface;
 
 static uint32_t
 stallion_surface_id (void *task)
@@ -5816,6 +5817,7 @@ stallion_surface_id (void *task)
 	if (surface == nullptr) {
 		stallion_log_text ("surface: IOSurfaceRoot would not make one");
 	} else {
+		gSurface = (OSObject *)surface;
 		gSurfaceID = named (surface);
 		snprintf (line, sizeof (line),
 		          "surface: WE MADE AN IOSURFACE in task %p, 1080x2424, and "
@@ -5825,6 +5827,68 @@ stallion_surface_id (void *task)
 	about->release ();
 	root->release ();
 	return gSurfaceID;
+}
+
+/*
+ * A mach port name for the surface, in the calling task.
+ *
+ * The slot's out-parameter is a uint32, and for weeks this file wrote the
+ * surface **id** into it, because that is what the slot returns on a real
+ * board as far as the kernel side can tell. The consumer says otherwise.
+ * `kern_CopyLayerDisplayedSurface` in the IOMobileFramebuffer framework takes
+ * the value straight to `-[IOSurface initWithMachPort:]`, which hands it to
+ * `IOSurfaceClientLookupFromMachPort`. It is a **mach port name**, and a
+ * surface id is not one.
+ *
+ * Our id was 1. So WindowServer looked up port name 1, found nothing, and
+ * then released the right it believed it had been given --
+ * `mach_port_deallocate(task, 1)` -- which the kernel answers with EXC_GUARD
+ * and a SIGKILL. That is the crash on every instance of every boot.
+ *
+ * `IOUserClient::copyPortNameForObjectInTask` is the matching half of the
+ * `copyObjectForPortNameInTask` that IOSurface's lookup uses, so a name made
+ * here is one that lookup can resolve.
+ *
+ * A fresh name every call, deliberately: the caller deallocates the right
+ * when it is done with it, so a cached name would be dead the second time and
+ * we would be back to deallocating something that is not there. The surface
+ * itself is cached; only the name is new.
+ */
+static uint32_t
+stallion_surface_port (void *task)
+{
+	mach_port_name_t name = 0;
+	IOReturn made;
+
+	if (stallion_surface_id (task) == 0 || gSurface == nullptr) {
+		return 0;
+	}
+	made = IOUserClient::copyPortNameForObjectInTask ((task_t)task, gSurface,
+	                                                  &name);
+	if (made != kIOReturnSuccess) {
+		char line[160];
+
+		snprintf (line, sizeof (line),
+		          "surface: no port name for the surface in task %p (0x%x)",
+		          task, made);
+		stallion_log_text (line);
+		return 0;
+	}
+
+	{
+		static unsigned said = 0;
+
+		if (said < 4) {
+			char line[160];
+
+			said++;
+			snprintf (line, sizeof (line),
+			          "surface: handed windowserver port name 0x%x for "
+			          "surface id %u (%u)", name, gSurfaceID, said);
+			stallion_log_text (line);
+		}
+	}
+	return (uint32_t)name;
 }
 
 uint32_t
@@ -5840,7 +5904,7 @@ stallion_shim_default_surface (void *self, void *task, uint32_t *which)
 		                   "surface");
 	}
 	if (which != nullptr) {
-		*which = stallion_surface_id (task);
+		*which = stallion_surface_port (task);
 	}
 	return 0;
 }
@@ -5860,7 +5924,7 @@ stallion_shim_displayed_surface (void *self, void *task, uint32_t *which,
 		                   "displayed");
 	}
 	if (which != nullptr) {
-		*which = stallion_surface_id (task);
+		*which = stallion_surface_port (task);
 	}
 	return 0;
 }

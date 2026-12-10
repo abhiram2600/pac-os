@@ -14958,3 +14958,54 @@ die of anything that names itself?*
 
 Identify `IOSurfaceRootUserClient` selectors 13 and 34 from the kernel's
 dispatch table, and find which of them can return a 1 where a port belongs.
+
+## THE FIX: A MACH PORT NAME, NOT A SURFACE ID
+
+The consumer side was in the log all along, in a stack our own probe printed:
+
+    CA::WindowServer::AppleDisplay::AppleDisplay(...)  (QuartzCore)
+      kern_CopyLayerDisplayedSurface                   (IOMobileFramebuffer)
+        -[IOSurface initWithMachPort:]                 (IOSurface)
+          IOSurfaceClientLookupFromMachPort            (IOSurface)
+            _ioSurfaceConnectInternal                  (IOSurface)
+
+and our own line two hundred lines above the crash:
+
+    surface: WE MADE AN IOSURFACE in task 0xfffffff392356790, 1080x2424, and its id is 1
+
+`kern_CopyLayerDisplayedSurface` takes the slot's out-parameter straight to
+`-[IOSurface initWithMachPort:]`. **The out-parameter is a mach port name, not
+a surface id.** We were writing the id. The id was 1. WindowServer looked up
+port name 1, found nothing, released the right it believed it had, and the
+kernel answered `mach_port_deallocate(task, 1)` with `EXC_GUARD`.
+
+So the earlier conclusion -- *"both `get_default_surface` and
+`get_displayed_surface` return a plain `uint32` surface id, not an object; the
+user client passes it back as scalarOutput"* -- was right that it is a uint32
+scalar and wrong about what the scalar means. Knowing the **width** of a value
+is not knowing its **type**, and I never asked the consumer, only the
+producer. The consumer's name says it: `initWithMachPort:`.
+
+`stallion_surface_port()` now calls
+
+    IOUserClient::copyPortNameForObjectInTask ((task_t)task, gSurface, &name)
+
+which is the matching half of the `copyObjectForPortNameInTask` that
+IOSurface's own lookup uses, so a name made here is one that lookup resolves.
+Both slots return that name.
+
+**A fresh name on every call, deliberately.** The caller deallocates the right
+when it is done -- that is what crashed us -- so a cached name would be dead on
+the second call and we would be back to releasing something that is not there.
+The surface object is cached in `gSurface`; only the name is new each time.
+
+Built: kernel `48aabdd8…` -> `c814ae24…`, payload `0c4ca30b…`, read back off
+`macosroot` and compared. Flashed.
+
+### Also settled this boot
+
+The `_nsurlsessiond` disable is **refuted as a fix** but is left in place: it
+took effect (no `forUID=242`, no `uid=242`, no `_nsurlsessiond` in the boot,
+where the previous boot had all three) and it removes a daemon that wants a
+network this board has not got. It simply was not the problem, because there
+was never a wedge -- WindowServer was crashing, not hanging.
