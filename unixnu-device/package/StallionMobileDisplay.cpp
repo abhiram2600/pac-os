@@ -127,6 +127,8 @@ uint32_t stallion_shim_no (void *self);
 uint32_t stallion_shim_color_remap (void *self, uint32_t *mode);
 uint32_t stallion_shim_display_size (void *self, uint32_t *wide,
                                     uint32_t *high);
+uint32_t stallion_shim_dot_pitch_float (void *self, float *pitch);
+uint32_t stallion_shim_dot_pitch (void *self, uint32_t *pitch);
 uint32_t stallion_shim_swap_submit (void *self, void *record,
                                     void *client, uint32_t *which);
 void *stallion_connection_capabilities (void *self);
@@ -1855,6 +1857,72 @@ stallion_display_sample (void)
 											ptrauth_key_asia,
 											ptrauth_blend_discriminator (
 												size, 0x6594));
+								}
+
+								/*
+								 * And the dot pitch, which panicked the
+								 * last boot rather than hanging it.
+								 *
+								 * Answering the display size moved
+								 * WindowServer on to the next question and
+								 * the board took a **kernel data abort**:
+								 *
+								 *   pc 0xfffffff00abf11d4
+								 *   x0 0x0000000000000000
+								 *   x3 0xfffffff00861e380
+								 *
+								 * `x3` is the user client's dispatch table
+								 * and `x4` was `0x65`, its 101 entries, so
+								 * this was a dispatched external method;
+								 * the pc is
+								 * `IOMobileFramebufferAP::
+								 * get_dot_pitch_float(float *) + 0x24`,
+								 * dereferencing a null `x0`.
+								 *
+								 * A panic is better news than a hang -- it
+								 * names its own address -- and it is the
+								 * same shape as everything before it:
+								 * inherited code reaching for a DCP. Both
+								 * dot-pitch calls get answers, since
+								 * `get_dot_pitch` sits right beside the
+								 * float one and nothing is gained by
+								 * waiting for it to be asked:
+								 *
+								 *   slot at vptr+0x938, div 0x1a3d  float
+								 *   slot at vptr+0x930, div 0x9cdc  integer
+								 *
+								 * 1080 x 2424 on a 6.3-inch panel is about
+								 * 422 pixels per inch, so the pitch is
+								 * ~0.0600 mm. The integer call wants it in
+								 * some fixed unit this code cannot know, so
+								 * it gets the same number in hundredths of
+								 * a millimetre, which is at least
+								 * self-consistent.
+								 */
+								{
+									uint64_t *const pitch_float =
+										&shim_table[2 + 0x938 / 8];
+									uint64_t *const pitch =
+										&shim_table[2 + 0x930 / 8];
+
+									*pitch_float = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_shim_dot_pitch_float,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												pitch_float, 0x1a3d));
+									*pitch = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_shim_dot_pitch,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												pitch, 0x9cdc));
 								}
 
 								{
@@ -4788,6 +4856,40 @@ stallion_shim_display_size (void *self, uint32_t *wide, uint32_t *high)
 	}
 	if (high != nullptr) {
 		*high = 2424;
+	}
+	return 0;
+}
+
+/*
+ * The panel's dot pitch, answered without a display controller.
+ *
+ * 1080 x 2424 across about 6.3 inches is roughly 422 pixels per inch, which
+ * is a pitch of about 0.060 mm.
+ */
+uint32_t
+stallion_shim_dot_pitch_float (void *self, float *pitch)
+{
+	static bool said = false;
+
+	(void)self;
+	if (!said) {
+		said = true;
+		stallion_log_text ("panel: WINDOWSERVER ASKED US FOR THE DOT "
+		                   "PITCH");
+	}
+	if (pitch != nullptr) {
+		*pitch = 0.060f;
+	}
+	return 0;
+}
+
+uint32_t
+stallion_shim_dot_pitch (void *self, uint32_t *pitch)
+{
+	(void)self;
+
+	if (pitch != nullptr) {
+		*pitch = 6;             // hundredths of a millimetre
 	}
 	return 0;
 }

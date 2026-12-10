@@ -12605,3 +12605,43 @@ WindowServer walks forward until it asks the framebuffer something only a real
 DCP could answer, and answering it ourselves moves it on. Clock manager,
 colour remap, display size -- and before them the five that unblocked shim
 matching.
+
+## Both answers landed, and the board panicked -- which is better news
+
+    panel: WINDOWSERVER ASKED US FOR THE COLOUR REMAP MODE
+    panel: WINDOWSERVER ASKED US HOW BIG THE PANEL IS
+
+Both of our answers were asked for and given, and WindowServer went straight
+on to the next question. Then:
+
+    stallion: panic: Kernel data abort. at pc 0xfffffff00abf11d4
+      x0 0x0000000000000000
+      x3 0xfffffff00861e380
+      x4 0x0000000000000065
+
+`x3` is the `IOMobileFramebufferUserClient` dispatch table and `x4` is `0x65`
+-- its 101 entries -- so this was a dispatched external method. The pc resolves
+to `IOMobileFramebufferAP::get_dot_pitch_float(float *) + 0x24`, dereferencing
+a null `x0`.
+
+A panic is better news than a hang: it names its own address, and the boot log
+is twice as long as the last one because WindowServer got that much further
+before it. Same shape as every wall before it -- inherited code reaching for a
+DCP -- so it gets the same treatment.
+
+Both dot-pitch calls are answered, not just the one that panicked, because
+`get_dot_pitch` sits beside the float version in the same table and nothing is
+gained by waiting for it to be asked:
+
+    slot at vptr+0x938, div 0x1a3d   get_dot_pitch_float
+    slot at vptr+0x930, div 0x9cdc   get_dot_pitch
+
+1080 x 2424 across about 6.3 inches is roughly 422 pixels per inch, so the
+pitch is about 0.060 mm. The integer call wants some fixed unit this code
+cannot know, so it gets the same figure in hundredths of a millimetre --
+self-consistent, and honest about being a guess at the unit rather than the
+number.
+
+Running tally of walls cleared by answering a question only a DCP could
+answer: five slots to unblock shim matching, the clock manager's publication,
+the colour remap, the display size, and now the dot pitch. Nine.
