@@ -130,6 +130,7 @@ uint32_t stallion_shim_display_size (void *self, uint32_t *wide,
 uint32_t stallion_shim_dot_pitch_float (void *self, float *pitch);
 uint32_t stallion_shim_dot_pitch (void *self, uint32_t *pitch);
 uint32_t stallion_shim_set_display_device (void *self, uint32_t which);
+uint32_t stallion_shim_display_area (void *self, float *area);
 uint32_t stallion_shim_swap_submit (void *self, void *record,
                                     void *client, uint32_t *which);
 void *stallion_connection_capabilities (void *self);
@@ -1964,6 +1965,51 @@ stallion_display_sample (void)
 											ptrauth_key_asia,
 											ptrauth_blend_discriminator (
 												device, 0xa299));
+								}
+
+								/*
+								 * And the panel's physical size.
+								 *
+								 * Accepting the display device moved
+								 * `update_framebuffer_locked` on another
+								 * 588 bytes, from `+4964` to `+5552`, and
+								 * into
+								 * `IOMFBDisplay::set_physical_and_canvas_sizes()`
+								 * -> `kern_GetDisplayArea`, selector 29,
+								 * whose handler calls the provider's
+								 * `vptr+0x940` --
+								 * `IOMobileFramebufferShim::
+								 * get_display_area(DisplayArea *)`, slot
+								 * 296, diversity `0x85a3`.
+								 *
+								 * The dispatch table sizes selector 29 at
+								 * **8 bytes out**, and the caller is
+								 * setting *physical* sizes, so two
+								 * `float`s -- width and height in
+								 * millimetres -- is the reading that fits.
+								 * That is an inference from a size and a
+								 * function name, not a decoded structure,
+								 * and it is written down as such: if the
+								 * canvas comes out absurd later, this is
+								 * the first thing to doubt.
+								 *
+								 * At the 0.060 mm pitch already given,
+								 * 1080 x 2424 is 64.8 mm x 145.4 mm, which
+								 * is about right for a 6.3-inch phone.
+								 */
+								{
+									uint64_t *const area =
+										&shim_table[2 + 0x940 / 8];
+
+									*area = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_shim_display_area,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												area, 0x85a3));
 								}
 
 								{
@@ -4956,6 +5002,33 @@ stallion_shim_set_display_device (void *self, uint32_t which)
 		snprintf (line, sizeof (line),
 		          "panel: WINDOWSERVER SET THE DISPLAY DEVICE TO %u", which);
 		stallion_log_text (line);
+	}
+	return 0;
+}
+
+/*
+ * The panel's physical area, in millimetres.
+ *
+ * Eight bytes out, read as two floats because the caller is
+ * `set_physical_and_canvas_sizes`. 1080 x 2424 at the 0.060 mm pitch this
+ * driver already reports is 64.8 mm by 145.4 mm -- about right for a
+ * 6.3-inch phone, and consistent with the pitch rather than a second
+ * independent guess.
+ */
+uint32_t
+stallion_shim_display_area (void *self, float *area)
+{
+	static bool said = false;
+
+	(void)self;
+	if (!said) {
+		said = true;
+		stallion_log_text ("panel: WINDOWSERVER ASKED US FOR THE PANEL'S "
+		                   "PHYSICAL AREA");
+	}
+	if (area != nullptr) {
+		area[0] = 64.8f;
+		area[1] = 145.4f;
 	}
 	return 0;
 }

@@ -12677,3 +12677,37 @@ one that lets `update_framebuffer_locked` finish, since it holds its own lock
 across the call.
 
 Slot 289 now returns success and logs which device it was told to use.
+
+## `SET THE DISPLAY DEVICE TO 0`, and 588 bytes further in
+
+    panel: WINDOWSERVER ASKED US FOR THE COLOUR REMAP MODE
+    panel: WINDOWSERVER ASKED US HOW BIG THE PANEL IS
+    panel: WINDOWSERVER SET THE DISPLAY DEVICE TO 0
+
+Accepted, and `update_framebuffer_locked` went from `+4964` to `+5552`:
+
+    IOMFBDisplay::update_framebuffer_locked(unsigned int) + 5552
+      IOMFBDisplay::set_physical_and_canvas_sizes() + 296
+        kern_GetDisplayArea  (in IOMobileFramebuffer) + 56
+          IOConnectCallStructMethod -> IOConnectCallMethod
+            io_connect_method -> mach_msg2_trap
+
+Selector 29, handler calls the provider's `vptr+0x940` --
+`IOMobileFramebufferShim::get_display_area(DisplayArea *)`, slot 296,
+diversity `0x85a3`.
+
+**A guess that is worth labelling as one.** The dispatch table sizes selector
+29 at eight bytes out, and the caller is `set_physical_and_canvas_sizes`, so
+two `float`s -- width and height in millimetres -- is the reading that fits.
+That is an inference from a structure *size* and a function *name*, not a
+decoded layout. At the 0.060 mm pitch this driver already reports, 1080 x 2424
+is 64.8 mm by 145.4 mm, which is about right for a 6.3-inch phone and is
+consistent with the pitch rather than being a second independent guess. If the
+canvas comes out absurd later, this is the first thing to doubt.
+
+Worth noting how the shape of the work has changed. Up to the clock manager
+every wall was a hang with no explanation. Since then every wall has been one
+named call, found by one sample, cleared by one answer, each one moving
+WindowServer a measurable number of bytes further into the constructor:
+`+2612` -> `+2808` -> `+2880`, then `update_framebuffer_locked` `+4964` ->
+`+5552`. The progress is now countable.
