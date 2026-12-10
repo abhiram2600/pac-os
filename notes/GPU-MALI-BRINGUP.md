@@ -12942,3 +12942,44 @@ attached panel. So the cluster goes in together:
 
 `swaps begun 1 ... done 1` still, and that 1 is still ours. The number to watch
 from here is `shown`.
+
+## `IOLockLock(NULL)` -- and the whole class of bug found at once
+
+The power cluster was accepted and the board aborted somewhere new:
+
+    panic: Kernel data abort. at pc 0xfffffff00b98fe6c, lr 0xfffffff00b98fe58
+      x0  0x0000000000000000
+      x16 0x7a9551700b98fe30
+      x19 0xfffffff25ff98368
+
+`0xfffffff00b98fe30` is `IOLockLock`, so the pc is `IOLockLock + 0x3c` and
+`x0 = 0` is the lock being taken: **a null mutex**. The `lr` is inside
+`IOLockLock` itself, so the dump cannot name the caller -- there is no frame to
+walk to.
+
+Guessing at which method it was would have been the obvious next move and the
+wrong one. The opposite question is cheap and complete: *which offsets does
+this family ever lock on?* Every `BL` to `IOLockLock` or `IOLockUnlock` in
+`IOMobileGraphicsFamily`'s text, paired with the `ldr x0, [xN, #off]` that
+feeds it, uses exactly three offsets inside an object of the shim's size:
+
+    +0x0f8    2 call sites
+    +0x0a08  29 call sites
+    +0x1a30   3 call sites
+
+Twenty-nine sites on `+0xa08` makes it the pipeline's main mutex and
+overwhelmingly the one that just panicked. All three are now allocated, not
+just that one, because the scan is complete and finding the other two by
+panicking twice more would cost two boots for information already in hand.
+
+`IOLockAlloc`, not `IORecursiveLockAlloc`: the call sites are the plain
+variants, and a recursive lock handed to `IOLockLock` would be a subtler fault
+than a null one.
+
+**Worth recording as a method, not just a fix.** The four recursive locks this
+driver already allocates were found by reading what the shim's *constructor*
+does. These three were found by reading what the *family* does to an object of
+that shape. The second question is better: it does not depend on guessing which
+constructor would have run, and it finds every field of a given kind in one
+pass. The same approach would answer "which fields does the family ever read as
+an object pointer", which is the shape of the `+0x198` bug from two boots ago.

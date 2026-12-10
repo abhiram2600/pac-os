@@ -1600,9 +1600,55 @@ stallion_display_sample (void)
 								                      kLockAt[which]) =
 									IORecursiveLockAlloc ();
 							}
+							/*
+							 * And the three plain mutexes the family
+							 * actually locks, which are not the same as
+							 * the recursive ones.
+							 *
+							 * The board aborted in `IOLockLock + 0x3c`
+							 * with `x0 = 0` -- locking a null mutex. The
+							 * four recursive locks above were found by
+							 * watching what the shim's own constructor
+							 * does; these were found by asking the
+							 * opposite question of the whole family.
+							 *
+							 * Every `BL` to `IOLockLock` or
+							 * `IOLockUnlock` in `IOMobileGraphicsFamily`'s
+							 * text, paired with the `ldr x0, [xN, #off]`
+							 * that feeds it, uses exactly three offsets
+							 * inside an object of the shim's size:
+							 *
+							 *   +0x0f8    2 call sites
+							 *   +0x0a08  29 call sites
+							 *   +0x1a30   3 call sites
+							 *
+							 * Twenty-nine sites on `+0xa08` makes it the
+							 * pipeline's main mutex, and overwhelmingly
+							 * the one that just panicked. All three are
+							 * allocated rather than only that one,
+							 * because the scan is cheap and complete and
+							 * discovering the other two by panicking
+							 * twice more would not be.
+							 *
+							 * `IOLockAlloc`, not `IORecursiveLockAlloc`:
+							 * the call sites are the plain variants, and
+							 * a recursive lock handed to `IOLockLock`
+							 * would be a subtler fault than a null one.
+							 */
+							static const unsigned kMutexAt[] = {
+								0x0f8, 0xa08, 0x1a30
+							};
+
+							for (unsigned which = 0;
+							     which < sizeof (kMutexAt) / sizeof (kMutexAt[0]);
+							     which++) {
+								*(IOLock **)((uint8_t *)shim +
+								             kMutexAt[which]) = IOLockAlloc ();
+							}
 							__asm__ volatile ("dsb sy" ::: "memory");
 							stallion_log_text ("panel: the shim has all four of its "
-							                   "recursive locks");
+							                   "recursive locks and all three of "
+							                   "its mutexes");
 
 							/*
 							 * And the shim's own gate, at `+0x1028`.
