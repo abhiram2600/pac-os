@@ -17603,3 +17603,29 @@ actually trying to drive.
 
 Trust cache 97 -> 98 modules, payload `54af49db…` read back off `macosroot`
 and compared.
+
+## THE SWAP PROBE'S OUTPUT WAS EVICTED
+
+The boot that should have been the first swap at **our** framebuffer came back
+with **no `swap:` lines at all** -- and no `shown`, no `panel:`, no `plugin:`
+either. The log is 181 KB, fresh, with **no panic and no truncation**, and it
+does contain `mem: most 35024 KB by pid 179`, so `watchdogd` ran fine.
+
+The probe runs from `main` at pid ~58. Everything the rest of the boot prints
+then pushes its lines out of the pstore ring buffer before the log is read.
+
+Same failure as the very first memory sampler: **output that existed and was
+gone by the time I looked.** I fixed it there by summarising late; I did not
+apply the same reasoning to the probe I had just spent four boots making
+audible. Making an instrument speak and making it *survive* are two different
+problems, and I have now solved each of them once for different instruments
+while leaving the other unsolved.
+
+So the swap is driven **again from the delayed child**, at 180 seconds, which
+lands its lines near the end of the buffer. That is also a better moment on its
+own terms: at pid 58 half the display stack is still matching, and by 180
+seconds it is fully up -- the earlier placement was wrong for two independent
+reasons and right for none.
+
+Trust cache 98 -> 99 modules, payload `4b6a39ec…` read back off `macosroot`
+and compared.

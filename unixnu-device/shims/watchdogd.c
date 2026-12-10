@@ -1861,6 +1861,8 @@ watch_what_windowserver_holds(void)
 	_exit(0);
 }
 
+static void ask_the_framebuffer_to_begin_a_swap(void);
+
 static void
 ask_the_log_about_windowserver(void)
 {
@@ -1882,6 +1884,24 @@ ask_the_log_about_windowserver(void)
 	 */
 	(void)setsid();
 	sleep(180);
+
+	/*
+	 * Drive the swap again, **here**, where the output survives.
+	 *
+	 * The probe runs from `main` at pid ~58, which is early, and its lines
+	 * were **evicted** from the pstore ring buffer by everything the rest
+	 * of the boot printed: this boot's log has `mem:` samples and no
+	 * `swap:` lines at all, from a 181 KB buffer with no panic and no
+	 * truncation. Same failure as the first memory sampler -- output that
+	 * exists and is gone by the time the log is read.
+	 *
+	 * Running it from the delayed child puts the lines near the end of the
+	 * buffer, and it is also a better moment: by 180 seconds the display
+	 * stack is fully up, where at pid 58 half of it is still matching.
+	 */
+	(void)printf("swap: driving it again, late, from the delayed child\n");
+	(void)fflush(stdout);
+	ask_the_framebuffer_to_begin_a_swap();
 
 	/*
 	 * Read WindowServer's crash reports.
