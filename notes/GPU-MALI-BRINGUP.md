@@ -12711,3 +12711,41 @@ named call, found by one sample, cleared by one answer, each one moving
 WindowServer a measurable number of bytes further into the constructor:
 `+2612` -> `+2808` -> `+2880`, then `update_framebuffer_locked` `+4964` ->
 `+5552`. The progress is now countable.
+
+## The canvas is set, and the colour cluster answered in one go
+
+    panel: WINDOWSERVER ASKED US FOR THE PANEL'S PHYSICAL AREA
+
+Accepted, and `update_framebuffer_locked` went from `+5552` to **`+7952`** --
+2400 bytes, the whole canvas setup, in one step. Then:
+
+    IOMFBDisplay::update_framebuffer_locked(unsigned int) + 7952
+      IOMFBDisplay::update_framebuffer_color_properties(unsigned int) + 52
+        kern_EnableDisableVideoPowerSavings + 68
+          IOConnectCallScalarMethod -> io_connect_method -> mach_msg2_trap
+
+One boot per call has been the rhythm and it has worked, but these are all the
+same kind of thing: instructions to a display controller to turn a feature on,
+off, or to a value -- every one inherited, every one reaching for hardware
+that is not there. There is nothing for this driver to do with any of them
+except say yes, and nothing to learn from meeting them one at a time. So the
+cluster is answered together, named rather than numbered:
+
+    0xae0 fd4f  enable_disable_video_power_savings
+    0xad8 72dd  enable_disable_dithering
+    0x9d0 15d0  setBrightnessCorrection
+    0x9c0 a9af  set_color_remap_mode
+    0x998 a6af  set_gamma_table
+    0x990 349e  get_gamma_table
+    0x9a0 8378  get_matrix
+    0x9a8 8901  set_matrix
+    0xb18 7be2  set_underrun_color
+
+**The risk in this, stated rather than buried:** the two *getters* return
+success without filling their output. Both are sized by the dispatcher (3084
+bytes for the gamma table, 72 for the matrix) and the user client zeroes its
+output buffer before the call, so a caller sees zeroes rather than stack
+rubbish -- but if a gamma or colour fault ever shows on the panel, this is
+where it came from. Waving nine calls through at once buys boots and spends
+certainty, and that is the trade being made deliberately at a point where the
+remaining questions are all of one kind.

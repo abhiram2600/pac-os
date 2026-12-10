@@ -131,6 +131,7 @@ uint32_t stallion_shim_dot_pitch_float (void *self, float *pitch);
 uint32_t stallion_shim_dot_pitch (void *self, uint32_t *pitch);
 uint32_t stallion_shim_set_display_device (void *self, uint32_t which);
 uint32_t stallion_shim_display_area (void *self, float *area);
+uint32_t stallion_shim_accept (void *self);
 uint32_t stallion_shim_swap_submit (void *self, void *record,
                                     void *client, uint32_t *which);
 void *stallion_connection_capabilities (void *self);
@@ -2010,6 +2011,89 @@ stallion_display_sample (void)
 											ptrauth_key_asia,
 											ptrauth_blend_discriminator (
 												area, 0x85a3));
+								}
+
+								/*
+								 * And the whole colour-properties cluster,
+								 * in one go.
+								 *
+								 * The physical area answer moved
+								 * `update_framebuffer_locked` 2400 bytes
+								 * on -- `+5552` to `+7952`, through the
+								 * entire canvas setup -- and into
+								 * `update_framebuffer_color_properties`
+								 * -> `kern_EnableDisableVideoPowerSavings`,
+								 * whose handler calls the provider's
+								 * `vptr+0xae0`.
+								 *
+								 * One boot per call has been the rhythm so
+								 * far and it has worked, but these are all
+								 * the same kind of thing: instructions to
+								 * a display controller to turn a feature
+								 * on, off or to a value, every one of them
+								 * inherited and every one of them reaching
+								 * for hardware that is not there. There is
+								 * nothing for this driver to do with any
+								 * of them except say yes, and nothing to
+								 * learn from discovering them one at a
+								 * time.
+								 *
+								 * So the cluster is answered together,
+								 * named rather than numbered so the next
+								 * reader can see what was waved through:
+								 *
+								 *   0xae0 fd4f  enable_disable_video_power_savings
+								 *   0xad8 72dd  enable_disable_dithering
+								 *   0x9d0 15d0  setBrightnessCorrection
+								 *   0x9c0 a9af  set_color_remap_mode
+								 *   0x998 a6af  set_gamma_table
+								 *   0x990 349e  get_gamma_table
+								 *   0x9a0 8378  get_matrix
+								 *   0x9a8 8901  set_matrix
+								 *   0xb18 7be2  set_underrun_color
+								 *
+								 * The two getters are the ones to watch:
+								 * they return success without filling
+								 * their output, so a caller that reads an
+								 * uninitialised gamma table or matrix will
+								 * see whatever was on its stack. Both are
+								 * sized by the dispatcher (3084 bytes and
+								 * 72 bytes) and both are zeroed by the
+								 * user client before the call, so the
+								 * caller sees zeroes rather than rubbish
+								 * -- but if a gamma or colour problem ever
+								 * appears on the panel, this is where it
+								 * will have come from.
+								 */
+								static const struct {
+									unsigned where;
+									unsigned diversity;
+								} agreeable[] = {
+									{ 0xae0, 0xfd4f },
+									{ 0xad8, 0x72dd },
+									{ 0x9d0, 0x15d0 },
+									{ 0x9c0, 0xa9af },
+									{ 0x998, 0xa6af },
+									{ 0x990, 0x349e },
+									{ 0x9a0, 0x8378 },
+									{ 0x9a8, 0x8901 },
+									{ 0xb18, 0x7be2 },
+								};
+
+								for (unsigned i = 0;
+								     i < sizeof (agreeable) / sizeof (agreeable[0]);
+								     i++) {
+									uint64_t *const slot =
+										&shim_table[2 + agreeable[i].where / 8];
+
+									*slot = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)&stallion_shim_accept,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												slot, agreeable[i].diversity));
 								}
 
 								{
@@ -5029,6 +5113,32 @@ stallion_shim_display_area (void *self, float *area)
 	if (area != nullptr) {
 		area[0] = 64.8f;
 		area[1] = 145.4f;
+	}
+	return 0;
+}
+
+/*
+ * Yes, to whatever was asked.
+ *
+ * Shared by the colour-properties cluster: dithering, video power savings,
+ * brightness correction, colour remap, gamma and matrix. Every one of them is
+ * an instruction to a display controller that does not exist, and the only
+ * useful answer is success.
+ */
+uint32_t
+stallion_shim_accept (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 12) {
+		char line[120];
+
+		said++;
+		snprintf (line, sizeof (line),
+		          "panel: windowserver set a colour property and we agreed "
+		          "(%u)", said);
+		stallion_log_text (line);
 	}
 	return 0;
 }
