@@ -14860,3 +14860,29 @@ second time the default python has cost a build.
 `--data-ramdisk $OUT/data-seed-role.img` straight to the payload builder, so a
 seed change means writing that file yourself before the build. There is no step
 that regenerates it.
+
+### The instrument to use next, whichever way this boot goes
+
+I will want to know *where* `coreservicesd`'s one thread is stuck, and the
+tools that answer that have all failed here for the same reason: `sample`,
+`spindump` and `leaks` symbolicate through CoreSymbolication, which uses the
+CoreServices path that is itself blocked, so `sample` hung and returned
+SIGALRM. Symbolication is the thing that cannot work, and it is the only part
+I do not need.
+
+So the probe to add to `shims/watchdogd.c` is a symbol-free one, which it is
+already privileged enough to do:
+
+- `task_for_pid` on `coreservicesd`,
+- `task_threads`,
+- `thread_get_state(ARM_THREAD_STATE64)` for each,
+- print `pc`, `lr` and `sp` as raw numbers, plus the shared-cache slide from
+  `task_info(..., TASK_DYLD_INFO, ...)`.
+
+Then resolve `pc - slide` against the cache offline on this machine, where
+there is all the time in the world and nothing is blocked. The cache is already
+mounted and its subcache bases are known (`.01` is VM `0x180400000` at file
+offset 0, one r-x mapping).
+
+`launchctl procinfo <pid>` exists on this release too and needs no symbols; it
+is the cheaper first look if the raw register probe is slow to get right.
