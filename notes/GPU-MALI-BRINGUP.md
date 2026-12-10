@@ -14435,3 +14435,34 @@ shown before, from the kernel side of the display manager:
 remembering: `IOMobileFramebufferTilingMgr` is the class whose `+0xa08` lock
 appeared in the very first lock scan, and the manager genuinely does not
 exist. And the timesync notifier is the clock manager we published, working.
+
+### The fd 1 redirect went in and changed nothing, so it was never the descriptor
+
+The early block printed its `fprintf(stderr, ...)` line and then nothing --
+no sample, and **no `--- end` marker**. The order in the source is right:
+`dup2(console, 1)` and `dup2(console, 2)` sit at the top of
+`ask_the_volumes` (lines 1625-1626), the block is well below them (line 1690).
+So fd 1 *is* the console by then, and the marker should have printed whether
+or not `sample` worked.
+
+Which means the suspect was never the descriptor. The remaining candidate is
+`system()` itself not running at a hundred seconds into this boot -- and I have
+now changed the plumbing twice on an assumption instead of measuring it once.
+
+So this boot measures it:
+
+- `system("/bin/echo '--- the shell runs' 1>&2")` and **print its return
+  code**. That distinguishes "no shell" from "shell ran, output lost" in one
+  line.
+- and `sample` is no longer run through a shell at all: `fork` + `execl`
+  directly, writing to `/dev/fd/2`, with the child's own `alarm(20)` and the
+  parent reporting `waitpid`'s status.
+
+The filtering through `grep` went with it. It was convenience; the data is the
+point, and an unfiltered sample costs some pstore space and answers the
+question -- a better trade than another boot spent on plumbing.
+
+**The lesson, and it is about me rather than the system:** two boots were spent
+"fixing" a channel on the theory that output was being dropped, without ever
+testing whether the producer ran. The marker was the right instrument and it
+said *channel failure or no producer* -- I read only the first half, twice.

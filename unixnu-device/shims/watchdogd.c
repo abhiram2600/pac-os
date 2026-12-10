@@ -1687,11 +1687,53 @@ ask_the_volumes(const char *when)
 	 * the correlation.
 	 */
 	if (when != NULL && when[0] == 'e') {
+		/*
+		 * Whether `system()` works here at all, and the sample written
+		 * straight to a descriptor we know reaches the console.
+		 *
+		 * The fd 1 redirect went in and the early block *still* printed
+		 * nothing but its `fprintf(stderr, ...)` line -- no sample, and
+		 * no `--- end` marker either. The order in the source is right
+		 * (`dup2` at the top of the function, the block well below it),
+		 * so fd 1 is the console by then and the marker should have
+		 * appeared regardless of whether `sample` succeeded.
+		 *
+		 * Which means the suspect is no longer the descriptor but
+		 * `system()` itself: at a hundred seconds, this early in the
+		 * boot, it may simply not be running. So stop assuming and
+		 * report its return code -- and stop depending on a shell at
+		 * all for the thing that matters, by having `sample` write to
+		 * `/dev/fd/2` directly instead of through a pipe to `grep`.
+		 *
+		 * The filtering was convenience; the data is the point. An
+		 * unfiltered sample costs pstore space and answers the
+		 * question, which is a better trade than another boot spent on
+		 * plumbing.
+		 */
 		fprintf(stderr, "ws-log: coreservicesd while WindowServer is stuck\n");
-		(void)system("/usr/bin/sample coreservicesd 2 -file /dev/stdout 2>&1 | "
-		             "/usr/bin/grep -E 'Thread_|Universe|universe|SCClient|"
-		             "scserver|FileID|mach_msg|psynch|workq' | "
-		             "/usr/bin/head -30 ; echo '--- end of that sample'");
+		{
+			const int probe = system("/bin/echo '--- the shell runs' 1>&2");
+
+			fprintf(stderr, "ws-log: system() returned %d\n", probe);
+		}
+		{
+			const pid_t child = fork();
+
+			if (child == 0) {
+				alarm(20);
+				execl("/usr/bin/sample", "sample", "coreservicesd", "2",
+				      "-file", "/dev/fd/2", (char *)NULL);
+				fprintf(stderr, "ws-log: could not exec sample (%s)\n",
+				        strerror(errno));
+				_exit(0);
+			}
+			if (child > 0) {
+				int how = 0;
+
+				(void)waitpid(child, &how, 0);
+				fprintf(stderr, "--- end of that sample (status %d)\n", how);
+			}
+		}
 	}
 
 	if (when != NULL && when[0] == 'e') {
