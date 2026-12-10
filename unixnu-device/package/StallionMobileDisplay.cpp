@@ -2104,6 +2104,43 @@ stallion_display_sample (void)
 									 */
 									{ 0x9d8, 0xa59b },      // add_notification
 									{ 0x9e0, 0x2a83 },      // remove_notification
+									/*
+									 * The notification bookkeeping
+									 * the AccelServer needs.
+									 *
+									 * Accepting `add_notification`
+									 * stopped the panic and the
+									 * prediction written last boot was
+									 * half right: WindowServer did not
+									 * wait for a notification. It
+									 * agreed twelve colour properties,
+									 * finished the display, and went
+									 * on to construct
+									 * `CA::WindowServer::AccelServer`
+									 * -- and a second thread,
+									 * `IOMFBServer::thread_body`, is
+									 * now alive and sitting in
+									 * `mach_msg`, which is what a
+									 * framebuffer server thread is
+									 * supposed to do.
+									 *
+									 * It stalls in
+									 * `kern_ChangeFrameInfo`, a
+									 * *scalar* call, which lands on
+									 * slot 443 --
+									 * `set_frame_info_notification_state_gated`
+									 * -- inherited from
+									 * `UnifiedPipeline2` and reaching
+									 * for the pipe. The tag-mask trio
+									 * beside it is the same kind of
+									 * bookkeeping and goes with it
+									 * rather than costing three more
+									 * boots.
+									 */
+									{ 0xdd8, 0x02d6 },      // set_frame_info_notification_state
+									{ 0x9e8, 0x729c },      // set_notify_tag_mask
+									{ 0x9f0, 0xb486 },      // set_notify_tag_mask_gated
+									{ 0x9f8, 0xcf2a },      // resend_notify_tag_mask_gated
 									{ 0xae0, 0xfd4f },
 									{ 0xad8, 0x72dd },
 									{ 0x9d0, 0x15d0 },

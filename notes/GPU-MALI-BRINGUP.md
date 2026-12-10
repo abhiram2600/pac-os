@@ -12778,3 +12778,43 @@ to have refused the registration. If instead WindowServer walks on to another
 framebuffer call, the registration was bookkeeping and nothing more.
 
 Either outcome is informative, which is the only reason to spend a boot on it.
+
+## THE DISPLAY IS BUILT, AND THE ACCELSERVER IS BEING CONSTRUCTED
+
+No panic. Twelve colour properties agreed. And the stack has left the
+constructor entirely:
+
+    CA::WindowServer::AccelServer::AccelServer(
+        CA::WindowServer::IOMFBDisplay *, __CFString const *) + 892
+      kern_ChangeFrameInfo  (in IOMobileFramebuffer) + 72
+        IOConnectCallScalarMethod -> io_connect_method -> mach_msg2_trap
+
+    CA::WindowServer::IOMFBServer::thread_body(void *) + 448
+      mach_msg -> mach_msg_overwrite -> mach_msg2_trap
+
+Two things in that worth saying plainly. `AppleDisplay::AppleDisplay` has
+**returned** -- the display object is built, `update_framebuffer` finished, the
+canvas and colour setup are done. And there is now a **second thread**,
+`IOMFBServer::thread_body`, sitting in `mach_msg`, which is exactly what a
+framebuffer server thread is supposed to be doing. Both of those are firsts.
+
+The prediction from last boot was half right and worth scoring honestly: I
+said accepting `add_notification` might leave WindowServer waiting forever for
+a notification it would never get. It did not -- it carried straight on. The
+caution was reasonable and the outcome was better than it.
+
+`kern_ChangeFrameInfo` is a *scalar* call, which rules out
+`supported_frame_info` (that one returns a 64-byte struct) and lands it on slot
+443, `set_frame_info_notification_state_gated`, inherited from
+`UnifiedPipeline2` and reaching for the pipe. The tag-mask trio at 317-319 is
+the same kind of bookkeeping and goes with it rather than costing three more
+boots:
+
+    0xdd8 02d6  set_frame_info_notification_state
+    0x9e8 729c  set_notify_tag_mask
+    0x9f0 b486  set_notify_tag_mask_gated
+    0x9f8 cf2a  resend_notify_tag_mask_gated
+
+The `AccelServer` is the object that drives presentation. Getting past its
+constructor is the last structural step before swaps are WindowServer's to
+make rather than ours to fake.
