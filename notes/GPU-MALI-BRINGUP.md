@@ -12858,3 +12858,42 @@ Its shim slot is 320, `vptr+0xa00`, div `0xbd70`, and that is what is answered.
 slot 320 was wrong, and the right move then is to find the pipe pointer the
 shim is missing -- not to keep guessing at slots. Nine walls have fallen to
 "answer the question"; the tenth may need the shim to own a pipeline instead.
+
+## Slot 320 was wrong, and reading the fault properly found the pointer
+
+The panic came back at exactly the same address, which is what the last note
+said would mean: **stop guessing at slots, find the pointer.** So the fault was
+read properly instead.
+
+    0x...dc48  ldr  x0, [x8, #0x198]
+    0x...dc4c  ldr  x16, [x0]          <- faults here
+    0x...dc54  movk x17, #0xcda1
+    0x...dc5c  mov  x17, #0x2d8
+    0x...dc64  ldr  x8, [x16]
+
+`read_edt_string` loads an object from `this + 0x198`, authenticates its vptr
+with the IOKit family blend `0xcda1`, and calls slot `+0x2d8` -- which
+`vtable-slots.py` names `IORegistryEntry::getProperty(const char *)`. So
+`pipeline + 0x198` is the pipeline's **registry entry**, the thing it reads its
+device tree out of, and on our zeroed shim it is null.
+
+**And a retraction.** Last note said `x0 = 0` in the panic was the null `this`
+of `read_edt_string`. It was not. `read_edt_string` does `mov w0, #0` four
+instructions in, to prepare its return value, so `x0` in the dump says nothing
+about its argument. The real null was `[this + 0x198]`, which only the
+instruction at the fault address could have shown -- and which was there to be
+read two boots ago. Reading registers out of a panic dump without reading the
+instruction that faulted is guessing with extra steps.
+
+The repair is one store: the framebuffer we attach to is an `IOService` and
+therefore an `IORegistryEntry`, so `shim + 0x198` now points at it.
+`getProperty("device_type")` on it is a legitimate question with a legitimate
+answer -- most likely none, which `read_edt_string` handles by returning false,
+which makes `pipe_is_dispext` answer "not an external display". That is both
+true and the outcome wanted.
+
+This is the first wall of the whole sequence that was not a slot to answer but
+a **field to fill**, and it is worth noticing why: everything up to here was
+Apple's code asking our object a question, and this is Apple's code asking our
+object for *another object*. The shim was built as a vtable with a body of
+zeroes; the body is now starting to matter.

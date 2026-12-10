@@ -2245,6 +2245,59 @@ stallion_display_sample (void)
 												slot, plain[i].diversity));
 								}
 								__asm__ volatile ("dsb sy" ::: "memory");
+								/*
+								 * The registry entry the pipeline reads
+								 * its device tree from.
+								 *
+								 * Slot 320 was the wrong guess and the
+								 * panic came back at exactly the same
+								 * address, which is what the note last
+								 * boot said would mean: stop guessing at
+								 * slots, find the pointer.
+								 *
+								 * Reading the fault properly this time:
+								 *
+								 *   0x...dc48  ldr x0, [x8, #0x198]
+								 *   0x...dc4c  ldr x16, [x0]      <- faults
+								 *   0x...dc54  movk x17, #0xcda1
+								 *   0x...dc5c  mov x17, #0x2d8
+								 *   0x...dc64  ldr x8, [x16]
+								 *
+								 * So `read_edt_string` loads an object
+								 * from `this + 0x198`, authenticates its
+								 * vptr with the IOKit family blend
+								 * `0xcda1`, and calls slot `+0x2d8` --
+								 * which `vtable-slots.py` names
+								 * `IORegistryEntry::getProperty(const
+								 * char *)`. The object at `+0x198` is the
+								 * pipeline's **registry entry**, and on
+								 * our zeroed shim it is null.
+								 *
+								 * (And `x0 = 0` in the panic was never
+								 * the null `this` I read it as:
+								 * `read_edt_string` does `mov w0, #0`
+								 * four instructions in, to prepare its
+								 * return value. The real null is
+								 * `[this + 0x198]`.)
+								 *
+								 * The framebuffer we attach to is an
+								 * `IOService`, so it is an
+								 * `IORegistryEntry`, and
+								 * `getProperty("device_type")` on it is a
+								 * legitimate question with a legitimate
+								 * answer -- most likely none, which
+								 * `read_edt_string` handles by returning
+								 * false, which makes `pipe_is_dispext`
+								 * answer "not an external display". That
+								 * is both true and the outcome we want.
+								 */
+								*(void **)((uint8_t *)shim + 0x198) =
+									(void *)gFramebufferService;
+								__asm__ volatile ("dsb sy" ::: "memory");
+								stallion_log_text ("panel: the shim's pipeline now "
+								                   "has a registry entry to read "
+								                   "its device tree from");
+
 								gShimObject = (void *)shim;
 								gShimTable = shim_table;
 								stallion_log_text ("panel: the shim now answers "
