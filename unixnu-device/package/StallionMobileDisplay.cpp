@@ -163,6 +163,10 @@ uint32_t stallion_shim_dot_pitch (void *self, uint32_t *pitch);
 uint32_t stallion_shim_set_display_device (void *self, uint32_t which);
 uint32_t stallion_shim_display_area (void *self, float *area);
 uint32_t stallion_shim_accept (void *self);
+uint32_t stallion_shim_default_surface (void *self, void *task,
+                                        uint32_t *which);
+uint32_t stallion_shim_displayed_surface (void *self, void *task,
+                                          uint32_t *which, uint32_t pipe);
 uint32_t stallion_shim_swap_submit (void *self, void *record,
                                     void *client, uint32_t *which);
 void *stallion_connection_capabilities (void *self);
@@ -2135,6 +2139,37 @@ stallion_display_sample (void)
 								 * 1080 x 2424 is 64.8 mm x 145.4 mm, which
 								 * is about right for a 6.3-inch phone.
 								 */
+								/*
+								 * The two surface calls, which are the
+								 * only unanswered ones left on the
+								 * presentation path.
+								 */
+								{
+									uint64_t *const def =
+										&shim_table[2 + 0xb38 / 8];
+									uint64_t *const shown =
+										&shim_table[2 + 0xb40 / 8];
+
+									*def = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_shim_default_surface,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												def, 0x7fcc));
+									*shown = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_shim_displayed_surface,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												shown, 0x7c09));
+								}
+
 								{
 									uint64_t *const area =
 										&shim_table[2 + 0x940 / 8];
@@ -5564,6 +5599,159 @@ stallion_shim_accept (void *self)
 		          "panel: windowserver set a colour property and we agreed "
 		          "(%u)", said);
 		stallion_log_text (line);
+	}
+	return 0;
+}
+
+
+/*
+ * A surface for the compositor to draw into.
+ *
+ * This is the first thing in the whole sequence that cannot be answered with
+ * a zero, and the selector census is what says so. Over a full boot
+ * WindowServer calls twenty-four IOSurfaceRoot selectors and ten distinct
+ * framebuffer ones -- and **never** selector 4 or 5, `swap_start` and
+ * `swap_submit`. It interrogates the framebuffer thoroughly and never submits
+ * a frame, because it has nowhere to put one.
+ *
+ * The two calls that would give it somewhere are:
+ *
+ *   selector  3 -> vptr+0xb38 div 0x7fcc
+ *                  IOMobileFramebufferAP::get_default_surface(task *, unsigned *)
+ *   selector 83 -> vptr+0xb40 div 0x7c09
+ *                  IOMobileFramebufferAP::get_displayed_surface(task *,
+ *                      unsigned *, unsigned)
+ *
+ * And the happy discovery from reading `s_displayed_fb_surface` is that
+ * neither returns an object. Both write a **surface id** -- a `uint32` --
+ * into their out-parameter, which the handler passes back as the scalar
+ * output. The compositor then looks that id up through IOSurfaceRoot, which
+ * is exactly what those twenty-four calls are for. So all this has to produce
+ * is a real IOSurface and its number.
+ *
+ * `IOSurfaceRoot::createSurface(task *, OSDictionary *)` makes one, and
+ * `IOSurface::getSurfaceID()` names it. Both are in the prelinked
+ * `com.apple.iokit.IOSurface`, so they are called by address plus slide the
+ * same way the display manager's own methods are.
+ *
+ * Created lazily on the first ask rather than at shim-build time, which
+ * sidesteps the ordering problem that has cost this project several boots:
+ * a user client call is ordinary thread context and IOSurfaceRoot is
+ * certainly registered by then, whereas the shim is built long before.
+ */
+static uint32_t gSurfaceID;
+
+static uint32_t
+stallion_surface_id (void)
+{
+	if (gSurfaceID != 0) {
+		return gSurfaceID;
+	}
+
+	OSDictionary *wanted = IOService::serviceMatching ("IOSurfaceRoot");
+	IOService *root = wanted != nullptr ?
+		IOService::copyMatchingService (wanted) : nullptr;
+
+	OSSafeReleaseNULL (wanted);
+	if (root == nullptr) {
+		stallion_log_text ("surface: there is no IOSurfaceRoot to ask");
+		return 0;
+	}
+
+	/*
+	 * The panel, described the way IOSurface expects: 1080 x 2424, four
+	 * bytes a pixel, 4320 bytes a row -- the same numbers the console info
+	 * gives and this driver has been reporting to the display manager
+	 * since the pairing worked. `BGRA` is what the framebuffer holds; the
+	 * GPU wrote `ffff00ff` into it and the panel showed magenta, which
+	 * fixes the channel order without having to trust a header.
+	 */
+	OSDictionary *about = OSDictionary::withCapacity (8);
+
+	if (about == nullptr) {
+		root->release ();
+		return 0;
+	}
+
+	struct { const char *key; uint64_t value; } numbers[] = {
+		{ "IOSurfaceWidth",       1080 },
+		{ "IOSurfaceHeight",      2424 },
+		{ "IOSurfaceBytesPerRow", 4320 },
+		{ "IOSurfaceBytesPerElement", 4 },
+		{ "IOSurfaceAllocSize",   4320ULL * 2424 },
+		{ "IOSurfacePixelFormat", 0x42475241 },   // 'BGRA'
+	};
+
+	for (unsigned i = 0; i < sizeof (numbers) / sizeof (numbers[0]); i++) {
+		OSNumber *number = OSNumber::withNumber (numbers[i].value, 64);
+
+		if (number != nullptr) {
+			about->setObject (numbers[i].key, number);
+			number->release ();
+		}
+	}
+
+	typedef void *(*Create) (void *, task_t, OSDictionary *);
+	typedef uint32_t (*Named) (const void *);
+
+	Create create = (Create)ptrauth_sign_unauthenticated (
+		(const void *)(0xfffffff00aef4218ULL + (uintptr_t)vm_kernel_slide),
+		ptrauth_key_asia, 0);
+	Named named = (Named)ptrauth_sign_unauthenticated (
+		(const void *)(0xfffffff00aee2750ULL + (uintptr_t)vm_kernel_slide),
+		ptrauth_key_asia, 0);
+
+	void *const surface = create ((void *)root, kernel_task, about);
+	char line[200];
+
+	if (surface == nullptr) {
+		stallion_log_text ("surface: IOSurfaceRoot would not make one");
+	} else {
+		gSurfaceID = named (surface);
+		snprintf (line, sizeof (line),
+		          "surface: WE MADE AN IOSURFACE, 1080x2424, and its id is %u",
+		          gSurfaceID);
+		stallion_log_text (line);
+	}
+	about->release ();
+	root->release ();
+	return gSurfaceID;
+}
+
+uint32_t
+stallion_shim_default_surface (void *self, void *task, uint32_t *which)
+{
+	static bool said = false;
+
+	(void)self;
+	(void)task;
+	if (!said) {
+		said = true;
+		stallion_log_text ("surface: windowserver asked for the default "
+		                   "surface");
+	}
+	if (which != nullptr) {
+		*which = stallion_surface_id ();
+	}
+	return 0;
+}
+
+uint32_t
+stallion_shim_displayed_surface (void *self, void *task, uint32_t *which,
+                                 uint32_t pipe)
+{
+	static bool said = false;
+
+	(void)self;
+	(void)task;
+	(void)pipe;
+	if (!said) {
+		said = true;
+		stallion_log_text ("surface: windowserver asked which surface is "
+		                   "displayed");
+	}
+	if (which != nullptr) {
+		*which = stallion_surface_id ();
 	}
 	return 0;
 }

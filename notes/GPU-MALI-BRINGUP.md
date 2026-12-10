@@ -13434,3 +13434,51 @@ be satisfied with a zero: a surface is an object, and the honest version is an
 `IOSurface` backed by the framebuffer this driver already owns at
 `0xfac00000`. That is the first real construction the shim has had to do, and
 it is the piece the whole presentation path has been missing.
+
+## A surface, which is the first answer that cannot be a zero
+
+Both calls that would give the compositor somewhere to draw were unanswered:
+
+    selector  3 -> vptr+0xb38 div 0x7fcc
+                   IOMobileFramebufferAP::get_default_surface(task *, unsigned *)
+    selector 83 -> vptr+0xb40 div 0x7c09
+                   IOMobileFramebufferAP::get_displayed_surface(task *,
+                       unsigned *, unsigned)
+
+**And reading `s_displayed_fb_surface` turned a hard problem into an easy
+one.** Neither call returns an object. Both write a **surface id** -- a plain
+`uint32` -- into their out-parameter, which the handler passes back as the
+scalar output:
+
+    blraa x8, x16            ; the provider's 0xb40
+    ldr   w8, [sp, #0xc]     ; the id it wrote
+    ldr   x9, [x19, #0x48]
+    str   x8, [x9]           ; -> scalarOutput[0]
+
+The compositor then looks that id up through IOSurfaceRoot, which is what
+those twenty-four IOSurfaceRoot calls per boot are for. So all the shim has to
+produce is a real IOSurface and its number -- not a constructed object handed
+across a vtable, which is what "a surface is an object" had led me to expect.
+
+`IOSurfaceRoot::createSurface(task *, OSDictionary *)` at
+`0xfffffff00aef4218` makes one and `IOSurface::getSurfaceID()` at
+`0xfffffff00aee2750` names it. Both are in the prelinked
+`com.apple.iokit.IOSurface` and are called by address plus slide, the same way
+the display manager's own methods are.
+
+The surface is described with the numbers this driver already reports from
+three other places: 1080 x 2424, 4320 bytes a row, four bytes an element,
+`BGRA`. The channel order is not guessed from a header -- the GPU wrote
+`ffff00ff` into this framebuffer and the panel showed **magenta**, which fixes
+it.
+
+**Created lazily on the first ask**, not at shim-build time. Ordering has cost
+this project several boots -- `get_disp_mapping` before the shim existed, the
+mapping ask before the notification, the watchdog timer deadlocks -- and a
+user client call is ordinary thread context with IOSurfaceRoot long since
+registered, whereas the shim is built far earlier. The lazy path has no
+ordering to get wrong.
+
+If this works the compositor has a destination, and selectors 4 and 5 --
+`swap_start` and `swap_submit`, absent from every census so far -- become the
+next thing to appear. `swap_submit` already lands in our own code.
