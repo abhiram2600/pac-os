@@ -762,7 +762,7 @@ ask_the_shim_to_take_a_frame(void)
 static void
 name_the_regions(mach_port_t task, int pid)
 {
-	struct { unsigned long long at, size; unsigned tag; } big[10];
+	struct { unsigned long long at, size, held; unsigned tag; } big[10];
 	unsigned held = 0;
 	mach_vm_address_t at = 0;
 	unsigned long long total = 0;
@@ -779,49 +779,74 @@ name_the_regions(mach_port_t task, int pid)
 		                           &size) != KERN_SUCCESS) {
 			break;
 		}
-		total += span;
+		/*
+		 * Rank by memory actually held, not by address space.
+		 *
+		 * The first run of this sorted by `span` and reported a 384 GB
+		 * region at 0x1000000000 and 7.6 GB of `tag 32` at
+		 * 0x180000000 -- the Metal address-space reservation and the
+		 * dyld shared cache. Both are virtual: nothing is charged for
+		 * either. Ranking by virtual size finds whatever reserved the
+		 * most, which is never the thing that allocated the most.
+		 *
+		 * `pages_resident + pages_swapped_out` is the quantity that
+		 * matches the footprint, and the swapped-out half is essential
+		 * here: 4.1 GB of the 6.3 GB is in the compressor, so a
+		 * resident-only ranking would miss two thirds of it -- the same
+		 * mistake that made the resident-size trigger unreliable.
+		 */
+		const unsigned long long mine =
+			((unsigned long long)about.pages_resident +
+			 about.pages_swapped_out) * 4096ULL;
+
+		total += mine;
 		if (held < 10) {
 			big[held].at = at;
 			big[held].size = span;
+			big[held].held = mine;
 			big[held].tag = about.user_tag;
 			held++;
 		} else {
 			unsigned least = 0;
 
 			for (unsigned i = 1; i < 10; i++) {
-				if (big[i].size < big[least].size) {
+				if (big[i].held < big[least].held) {
 					least = i;
 				}
 			}
-			if (span > big[least].size) {
+			if (mine > big[least].held) {
 				big[least].at = at;
 				big[least].size = span;
+				big[least].held = mine;
 				big[least].tag = about.user_tag;
 			}
 		}
 		at += span;
 	}
-	(void)printf("mem: pid %d maps %llu MB in total; its biggest regions:\n",
+	(void)printf("mem: pid %d holds %llu MB in total; biggest by memory held:\n",
 	             pid, total >> 20);
 	for (unsigned i = 0; i < held; i++) {
 		unsigned largest = i;
 
 		for (unsigned k = i + 1; k < held; k++) {
-			if (big[k].size > big[largest].size) {
+			if (big[k].held > big[largest].held) {
 				largest = k;
 			}
 		}
 		if (largest != i) {
-			const unsigned long long a = big[i].at, s = big[i].size;
+			const unsigned long long a = big[i].at, s = big[i].size,
+			    h = big[i].held;
 			const unsigned g = big[i].tag;
 
 			big[i] = big[largest];
 			big[largest].at = a;
 			big[largest].size = s;
+			big[largest].held = h;
 			big[largest].tag = g;
 		}
-		(void)printf("mem:   %llu MB at 0x%llx tag %u\n",
-		             big[i].size >> 20, big[i].at, big[i].tag);
+		(void)printf("mem:   %llu MB held (%llu MB mapped) at 0x%llx tag %u\n",
+		             big[i].held >> 20, big[i].size >> 20, big[i].at,
+		             big[i].tag);
 	}
 	(void)fflush(stdout);
 }
@@ -930,8 +955,15 @@ watch_what_windowserver_holds(void)
 				 * this one ends at, so the list is taken while
 				 * the memory is there and the process still is.
 				 */
-				if (kb > 512UL * 1024 && !told) {
-					told = 1;
+				/*
+				 * Twice, and later. The first run fired at
+				 * 715 MB, a tenth of the way up; the peak is
+				 * past six gigabytes. One telling at 1 GB and
+				 * one past 4 GB brackets the climb.
+				 */
+				if ((told == 0 && kb > 1024UL * 1024) ||
+				    (told == 1 && kb > 4096UL * 1024)) {
+					told++;
 					(void)printf("mem: pid %d footprint %lu KB,"
 					             " naming its regions\n",
 					             pids[i], kb);

@@ -15645,3 +15645,48 @@ previous five attempts.
 Addon `129b755c…` -> `ebb6aa1b…` (`gpu_addon_sha256` matches), trust cache
 60 -> 61 modules, kernel unchanged at `b20e93c1…` as it should be, payload
 `abc9fedd…` read back off `macosroot` and compared.
+
+## RANKED BY ADDRESS SPACE INSTEAD OF BY MEMORY
+
+The in-process walker worked -- no shell, no corpse, no race, fired on the
+first boot -- and I sorted it by the wrong column:
+
+    mem: pid 119 footprint 715929 KB, naming its regions
+    mem: pid 119 maps 427241 MB in total; its biggest regions:
+    mem:   393216 MB at 0x1000000000 tag 0
+    mem:    12296 MB at 0x744e000000 tag 0
+    mem:     6592 MB at 0x78b2000000 tag 0
+    mem:     2222 MB at 0x2f5200000  tag 32
+    mem:     1954 MB at 0x1ffc00000  tag 32
+    mem:     1832 MB at 0x180000000  tag 32
+    mem:     1606 MB at 0x286c00000  tag 32
+    mem:     1024 MB at 0xfc0000000  tag 0
+
+**427 gigabytes "in total"** is the giveaway. A 384 GB region at
+`0x1000000000` is Metal reserving address space, and `tag 32` is
+`VM_MEMORY_SHARED_PMAP` at `0x180000000` -- the dyld shared cache, which is
+exactly where this file already recorded CarbonCore living
+(`__TEXT 0x185962000`). Both are **virtual**: nothing is charged for either,
+and the earlier `vmmap` corpse already said so (`ReadOnly portion of
+Libraries: Total=1.9G ... 92% unallocated`).
+
+Ranking by virtual size finds whatever **reserved** the most. The question is
+what **allocated** the most. Those are different questions and I sorted on the
+one I was not asking -- the fourth time in this investigation that a
+measurement was aimed correctly and read on the wrong axis.
+
+### Fixed
+
+Regions are now ranked by `pages_resident + pages_swapped_out`, which is the
+quantity that matches the footprint. **The swapped-out half is not optional
+here:** 4.1 GB of the 6.3 GB sits in the compressor, so a resident-only
+ranking would miss two thirds of the thing -- the same oversight that made the
+resident-size trigger fire on one boot and not the next. Each line now prints
+memory held *and* bytes mapped, so a reservation is obvious at a glance
+instead of masquerading as the answer.
+
+And it fires twice, later: once past 1 GB and once past 4 GB. The first run
+triggered at 715 MB, a tenth of the way up the climb; two tellings bracket it.
+
+Addon `ebb6aa1b…` -> `39afeaed…`, trust cache 61 -> 62 modules, payload
+`d5ddcbdc…` read back off `macosroot` and compared.
