@@ -15827,3 +15827,56 @@ the boot has been spent and bought no information at all.
 
 Addon `2a7eca16…` -> rebuilt, trust cache 64 -> 65 modules, payload
 `72aa0a41…` read back off `macosroot` and compared.
+
+## IT IS AN AUTORELEASE POOL THAT IS NEVER DRAINED
+
+The no-silence fix paid for itself on the first boot. One instance printed
+`mem: no small-zone region among the ten largest to read from` -- which is
+information, where the previous boot gave none -- and another printed the
+bytes:
+
+    mem: heap 0x7adf801000: a1a1a1a1 4f545541 454c4552 21455341 df802000 0000007a f83e8f40 00000001
+    mem: heap 0x7adf801020: df800000 0000007a df802000 0000007a 00010bff 00000000 d8eb9650 0000007b
+    mem: heap 0x7adf801040: d8eb96c0 0000007b d8eb9730 0000007b d8eb97a0 0000007b d8eb9810 0000007b
+
+Those four words after `a1a1a1a1`, byte-reversed, are **`AUTO` `RELE` `ASE!`**.
+
+`0xA1A1A1A1` followed by the ASCII `"AUTORELEASE!"` is objc's
+`AutoreleasePoolPage::magic_t`. **Every one of the 1,271 four-megabyte
+small-zone regions is full of autorelease pool pages**, and the layout after
+the magic confirms it: `next` (`0x7adf802000`, inside the page), `thread`
+(`0x1f83e8f40`), `parent` (`0x7adf800000`), `child` (`0x7adf802000`), then
+`depth`/`hiwat`, then pooled object pointers from `page + 0x38`.
+
+Two numbers settle the shape:
+
+- **`depth` is 0x10bff, 0x10c0e, 0x10cfe -- 68,607 / 68,622 / 68,862.** The
+  pool is sixty-eight *thousand* pages deep and still growing between samples.
+- The pooled object pointers are spaced **exactly 0x70 = 112 bytes**:
+  `0x7bd8eb9650`, `…96c0`, `…9730`, `…97a0`, … Consecutive 112-byte objects,
+  one per iteration.
+
+So this is not a leak in the ordinary sense. **WindowServer is in a loop that
+autoreleases one 112-byte object per pass into a pool that is never popped.**
+A top-level autorelease pool is drained once per run-loop iteration, so a pool
+this deep means a thread that **entered a loop before reaching its run loop and
+has not come out** -- which is exactly consistent with everything else here:
+startup never completes, `shown 0`, no `swap_start`, no repeated IOKit
+selectors (the loop makes no syscalls, which is why the kernel-side selector
+census saw nothing).
+
+The 5 GB is therefore a *symptom with a precise cause*, and the question is
+finally a single one: **what is that loop, and what is the 112-byte object?**
+
+### The next word answers it
+
+An Objective-C object begins with its `isa`, and the target's shared cache is
+**already mounted on this machine**. So the probe now follows the pointer at
+`page + 0x38`, reads the first 64 bytes of that object, and prints its `isa` --
+and that one word resolves to a class name offline, with nothing symbolicated
+on the phone. That constraint is what made `sample`, `spindump`, `vmmap` and
+`malloc_history` all unusable here; reading a pointer and resolving it on the
+build machine sidesteps every one of them.
+
+Addon rebuilt, trust cache 65 -> 66 modules, payload `df6b485f…` read back off
+`macosroot` and compared.

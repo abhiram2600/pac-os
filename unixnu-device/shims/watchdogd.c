@@ -914,6 +914,55 @@ name_the_regions(mach_port_t task, int pid)
 				(void)printf("mem: heap 0x%llx: %s\n",
 				             (unsigned long long)(from + line * 32), hex);
 			}
+			/*
+			 * Follow the first pooled object to its class.
+			 *
+			 * The header is objc's `AutoreleasePoolPage::magic_t`
+			 * -- `0xA1A1A1A1` then the ASCII "AUTORELEASE!" -- so
+			 * the layout after it is known: `next`, `thread`,
+			 * `parent`, `child`, `depth`/`hiwat`, and then the
+			 * pooled object pointers from `page + 0x38`. The ones
+			 * seen are spaced exactly 0x70 apart, which is one
+			 * 112-byte object per iteration of whatever is
+			 * looping.
+			 *
+			 * An Objective-C object begins with its `isa`, and the
+			 * target's shared cache is mounted on the build
+			 * machine, so printing that one word names the class
+			 * offline -- no symbolication on the phone, which is
+			 * the whole reason the earlier tools were unusable.
+			 */
+			if (which == 0 && bytes[0] == 0xa1 && bytes[4] == 'A') {
+				unsigned long long first = 0;
+				mach_vm_size_t two = sizeof(first);
+
+				if (mach_vm_read_overwrite(task, from + 0x38,
+				                           sizeof(first),
+				                           (mach_vm_address_t)&first,
+				                           &two) == KERN_SUCCESS &&
+				    first > 0x1000) {
+					unsigned long long head[8] = {0};
+					mach_vm_size_t three = sizeof(head);
+					const kern_return_t how2 =
+						mach_vm_read_overwrite(task, first,
+						                       sizeof(head),
+						                       (mach_vm_address_t)head,
+						                       &three);
+
+					if (how2 == KERN_SUCCESS) {
+						(void)printf("mem: pooled object at 0x%llx:"
+						             " isa 0x%llx then 0x%llx 0x%llx"
+						             " 0x%llx 0x%llx 0x%llx 0x%llx\n",
+						             first, head[0], head[1], head[2],
+						             head[3], head[4], head[5],
+						             head[6]);
+					} else {
+						(void)printf("mem: pooled object at 0x%llx"
+						             " unreadable (%d)\n", first, how2);
+					}
+					(void)fflush(stdout);
+				}
+			}
 			(void)fflush(stdout);
 		}
 		break;
