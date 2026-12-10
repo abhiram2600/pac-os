@@ -1358,6 +1358,55 @@ ask_the_log_about_windowserver(void)
 	 * refused somewhere else; if one fails, that is the hole, and it is in
 	 * a directory this project writes into.
 	 */
+	/*
+	 * It is the **session**, not the uid -- and the proof was already in
+	 * hand two boots ago.
+	 *
+	 * The folder test passed completely:
+	 *
+	 *   folder: uid 88 dir /var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/T/
+	 *   folder: created a file
+	 *   folder: mapped it shared and wrote to it -- the folder is usable
+	 *
+	 * So uid 88 can create and map a shared region. The per-user folder
+	 * theory is dead in all its forms.
+	 *
+	 * And here is the part I under-weighted when I had it: two boots ago
+	 * `volume: / as uid 88 -> identified` succeeded. That is the **same**
+	 * `CFURLCopyResourcePropertyForKey` call, down the same CarbonCore
+	 * path, through the same `FileIDTreeGetCachedPort` `dispatch_once`,
+	 * at uid 88 -- and it returned. I read it only as "not the uid" and
+	 * moved on, when it also said the whole CoreServices path works for a
+	 * uid-88 process.
+	 *
+	 * What `watchdogd`'s child does *not* have is a session.
+	 * `coreservicesd` logged WindowServer's checkin as
+	 * `noteTaskAdd(sessionID=102 ...)` and `noteTaskAdd(sessionID=100
+	 * ...)`; a launchd daemon's child sits in session 0. Root's two
+	 * successful session-universe RPCs were for root's session. Nothing in
+	 * any capture shows a session universe ever being **created** for
+	 * session 100.
+	 *
+	 * So the sharpened claim: there is no session universe for
+	 * WindowServer's audit session, and `_SCUniverseGetEntryAddress`
+	 * returning zero is that absence. Which puts the thing that creates
+	 * GUI sessions next -- `loginwindow`, which is up in every boot and
+	 * has never once been looked at.
+	 */
+	(void)write(2, "ws-log: what loginwindow has been saying\n", 41);
+	(void)system("/usr/bin/log show --last 6m --info --debug --style compact "
+	             "--predicate 'process == \"loginwindow\"' 2>&1 | "
+	             "/usr/bin/head -20");
+
+	(void)write(2, "ws-log: and what sessions exist\n", 32);
+	(void)system("/usr/bin/id -p 2>&1 | /usr/bin/head -6 ; "
+	             "echo '--- launchd session list' ; "
+	             "/bin/launchctl list 2>&1 | /usr/bin/grep -ci . ; "
+	             "echo '--- loginwindow and WindowServer sessions' ; "
+	             "/bin/ps -axo pid=,user=,comm= 2>&1 | "
+	             "/usr/bin/grep -E 'loginwindow|WindowServer' | "
+	             "/usr/bin/head -4");
+
 	(void)write(2, "ws-log: can uid 88 use its own folder\n", 38);
 	{
 		const struct passwd *who = getpwnam("_windowserver");

@@ -14245,3 +14245,44 @@ through the mapping. Four steps, each reporting separately, so a failure names
 which one. All four succeeding means the folder is fine and the region is
 refused somewhere else; one failing means the hole is found, in a directory
 this project already writes into.
+
+## THE FOLDER IS USABLE. IT IS THE SESSION, NOT THE UID.
+
+    folder: uid 88 dir /var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/T/
+    folder: created a file
+    folder: mapped it shared and wrote to it -- the folder is usable
+
+All four steps. uid 88 can create and map a shared region in its own folder,
+so the per-user folder theory is dead in every form it took.
+
+**And the decisive evidence was already in hand two boots ago, under-weighted.**
+`volume: / as uid 88 -> identified` succeeded. That is the *same*
+`CFURLCopyResourcePropertyForKey` call, down the same CarbonCore path, through
+the same `FileIDTreeGetCachedPort` `dispatch_once`, at uid 88 -- and it
+returned. I recorded it as "not the uid" and moved on, when it said something
+stronger: **the entire CoreServices file path works for a uid-88 process.**
+
+What `watchdogd`'s child does not have is a *session*. `coreservicesd` logged
+WindowServer's checkin as `noteTaskAdd(sessionID=102 ...)` and
+`noteTaskAdd(sessionID=100 ...)`; a launchd daemon's forked child sits in
+session 0. Root's two successful session-universe RPCs were for root's own
+session. And nothing in any capture shows a session universe ever being
+**created** for session 100.
+
+So the claim, as sharp as the evidence allows: there is no session universe for
+WindowServer's audit session, and `_SCUniverseGetEntryAddress` returning zero
+is that absence rather than a failure.
+
+A note on method, since this is the second time in three boots that an answer
+was sitting in an earlier capture: a probe that eliminates one hypothesis
+usually constrains several others, and reading it only against the hypothesis
+that prompted it wastes the rest. Both the uid-88 volume success and the
+root-vs-88 RPC contrast were more informative than the use I first made of
+them.
+
+### What has never been looked at
+
+`loginwindow`. It is up in every single boot, it is what creates a GUI audit
+session, and in forty-odd boots not one capture has included it. So: its whole
+log, `id -p` for the session of a daemon child, and the user and command of
+both `loginwindow` and `WindowServer`.
