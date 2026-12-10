@@ -129,6 +129,7 @@ uint32_t stallion_shim_display_size (void *self, uint32_t *wide,
                                     uint32_t *high);
 uint32_t stallion_shim_dot_pitch_float (void *self, float *pitch);
 uint32_t stallion_shim_dot_pitch (void *self, uint32_t *pitch);
+uint32_t stallion_shim_set_display_device (void *self, uint32_t which);
 uint32_t stallion_shim_swap_submit (void *self, void *record,
                                     void *client, uint32_t *which);
 void *stallion_connection_capabilities (void *self);
@@ -1923,6 +1924,46 @@ stallion_display_sample (void)
 											ptrauth_key_asia,
 											ptrauth_blend_discriminator (
 												pitch, 0x9cdc));
+								}
+
+								/*
+								 * And the call that sets the framebuffer
+								 * up for display.
+								 *
+								 * The dot-pitch answers moved the
+								 * constructor from `+2808` to `+2880` and
+								 * on into
+								 * `IOMFBDisplay::update_framebuffer` ->
+								 * `update_framebuffer_locked` ->
+								 * `kern_SetDisplayDevice`, selector 22,
+								 * whose handler calls the provider's
+								 * `vptr+0x908` --
+								 * `IOMobileFramebufferShim::
+								 * set_display_device(unsigned)`, slot 289,
+								 * diversity `0xa299`.
+								 *
+								 * This is a different kind of call from
+								 * the ones before it: not a question about
+								 * the panel but an instruction to attach
+								 * to a device. There is nothing to attach
+								 * to, and nothing for us to do, so
+								 * accepting it is the honest answer -- and
+								 * the only one that lets
+								 * `update_framebuffer_locked` finish.
+								 */
+								{
+									uint64_t *const device =
+										&shim_table[2 + 0x908 / 8];
+
+									*device = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)
+												&stallion_shim_set_display_device,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												device, 0xa299));
 								}
 
 								{
@@ -4890,6 +4931,31 @@ stallion_shim_dot_pitch (void *self, uint32_t *pitch)
 
 	if (pitch != nullptr) {
 		*pitch = 6;             // hundredths of a millimetre
+	}
+	return 0;
+}
+
+/*
+ * Told to attach to a display device, with nothing to attach to.
+ *
+ * `update_framebuffer_locked` calls this while holding its own lock and will
+ * not go on until it returns, so returning success is both the honest answer
+ * -- there is one panel and it is already lit -- and the only one that lets
+ * the framebuffer finish being set up.
+ */
+uint32_t
+stallion_shim_set_display_device (void *self, uint32_t which)
+{
+	static bool said = false;
+
+	(void)self;
+	if (!said) {
+		char line[120];
+
+		said = true;
+		snprintf (line, sizeof (line),
+		          "panel: WINDOWSERVER SET THE DISPLAY DEVICE TO %u", which);
+		stallion_log_text (line);
 	}
 	return 0;
 }

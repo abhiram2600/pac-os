@@ -12645,3 +12645,35 @@ number.
 Running tally of walls cleared by answering a question only a DCP could
 answer: five slots to unblock shim matching, the clock manager's publication,
 the colour remap, the display size, and now the dot pitch. Nine.
+
+## Past the panic, and into `update_framebuffer`
+
+No panic this boot, and the dot pitch was not even asked -- so the slot was
+answered before the one-shot line could fire, or the constructor took the
+other branch. Either way it is through, and the constructor advanced from
+`+2808` to `+2880`:
+
+    CA::WindowServer::AppleDisplay::AppleDisplay(...) + 2880
+      CA::WindowServer::IOMFBDisplay::update_framebuffer(unsigned int) + 52
+        CA::WindowServer::IOMFBDisplay::update_framebuffer_locked(unsigned int) + 4964
+          kern_SetDisplayDevice  (in IOMobileFramebuffer) + 128
+            IOConnectCallScalarMethod -> io_connect_method -> mach_msg2_trap
+
+**`update_framebuffer`.** That is the function whose whole job is to set the
+framebuffer up for display, and WindowServer is nearly five thousand bytes
+into its locked half.
+
+`kern_SetDisplayDevice` is selector 22, whose handler calls the provider's
+`vptr+0x908` -- `IOMobileFramebufferShim::set_display_device(unsigned)`, slot
+289, diversity `0xa299`.
+
+This one is a different kind of call from the eight before it, and the
+difference is worth stating: every previous wall was a *question* about the
+panel -- how big, what pitch, which colour mode -- that we could answer from
+what we already knew. This is an *instruction*: attach to a display device.
+There is nothing to attach to and nothing for us to do, so accepting it is
+both the honest answer (there is one panel and it is already lit) and the only
+one that lets `update_framebuffer_locked` finish, since it holds its own lock
+across the call.
+
+Slot 289 now returns success and logs which device it was told to use.
