@@ -15318,3 +15318,57 @@ once, but nothing is gated on it any more.
 
 Addon `129b755c…` -> `4caada43…` (`gpu_addon_sha256` matches), trust cache
 57 -> 58 modules, payload `129356b7…` read back off `macosroot` and compared.
+
+## THE ALLOCATION IS REAL: 3.0 GB FREED BY ONE KILL
+
+Before trusting the jetsam footprint any further, I checked it against
+something independent -- the free-page count on either side of the same kill:
+
+    memorystatus: killing process 230 [WindowServer] in high band EXECUTIVE (170) - memorystatus_available_pages: 156391
+    WindowServer[230] exit: code 0x9, no user state to report
+    memorystatus: killing_top_process pid 230 [WindowServer] (... 76s ...) 6379750KB - memorystatus_available_pages: 888175 compressor_size:274
+
+156391 pages before, 888175 after: **731,784 pages, 3.0 GB, released by killing
+one process.** And `compressor_size` fell to 274 pages, so the compressed side
+emptied with it.
+
+So the allocation is **real**, it is about three gigabytes, and the single
+`mem: pid 254 is at 2828152 KB` sample from two boots ago was measuring the
+same thing. The 6.2 GB footprint figure double-counts something, but the
+underlying memory is there and I no longer need to argue about which number is
+right: the free-page delta is not an accounting metric, it is memory that came
+back.
+
+### And the vmmap attached to a corpse
+
+    vmm: Process:    WindowServer [338]
+    vmm: Target Type:                corpse
+    vmm: Physical footprint:         4270K
+    vmm: Physical footprint (peak):  4291K
+
+`ps` lists a zombie with its pid intact and its `comm` in parentheses, so
+"eight sightings of the same pid" were eight sightings of something already
+dead, and the single `vmmap` the boot allowed was spent on it. Peak footprint
+4,291 K -- this instance never allocated anything.
+
+The one genuinely useful line it did print:
+
+    ReadOnly portion of Libraries: Total=1.9G resident=160.7M(8%) swapped_out_or_unallocated=1.7G(92%)
+
+1.9 GB of read-only library mapping, 92% of it never touched. That is the dyld
+shared cache and is normal, but it is worth having on record as a thing that is
+*not* the 3 GB: it is read-only, shared, and mostly unallocated.
+
+Notably absent from the region table: **no `IOAccelerator`, no `IOSurface`, no
+`MALLOC_LARGE` rows at all.** On the corpse, at least, nothing GPU-shaped was
+mapped.
+
+### Flashed
+
+- `ps ax -o pid=,rss=,state=,comm=` and skip any entry whose state begins with
+  `Z`, so the age trigger counts sightings of a living process;
+- `head -70` instead of `-40`, so the region table reaches its `TOTAL` row --
+  the previous run was cut off at `__AUTH`, four rows short of the summary.
+
+Addon `4caada43…` -> `624be798…` (`gpu_addon_sha256` matches), trust cache
+58 -> 59 modules, payload `848ab97f…` read back off `macosroot` and compared.

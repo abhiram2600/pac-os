@@ -796,8 +796,18 @@ watch_what_windowserver_holds(void)
 	unsigned seen = 0;
 
 	for (unsigned round = 0; round < 1200; round++) {
+		/*
+		 * `state=` so corpses can be skipped.
+		 *
+		 * The first age-triggered run attached to a **corpse**:
+		 * `Target Type: corpse`, `Physical footprint (peak): 4291K`.
+		 * `ps` lists a zombie with its pid intact, so eight sightings
+		 * of the same pid were eight sightings of something already
+		 * dead, and the one `vmmap` of the boot was spent on it. A
+		 * zombie's state begins with `Z`.
+		 */
 		FILE *const listing = popen(
-			"/bin/ps ax -o pid=,rss=,comm= 2>/dev/null"
+			"/bin/ps ax -o pid=,rss=,state=,comm= 2>/dev/null"
 			" | /usr/bin/grep -i windowserver", "r");
 
 		if (listing != NULL) {
@@ -806,9 +816,14 @@ watch_what_windowserver_holds(void)
 			while (fgets(line, sizeof(line), listing) != NULL) {
 				int pid = 0;
 				unsigned long rss = 0;
+				char state[16] = "";
 
-				if (sscanf(line, "%d %lu", &pid, &rss) != 2) {
+				if (sscanf(line, "%d %lu %15s", &pid, &rss,
+				           state) != 3) {
 					continue;
+				}
+				if (state[0] == 'Z') {
+					continue;   /* a corpse, not a process */
 				}
 				seen++;
 				last = rss;
@@ -866,7 +881,7 @@ watch_what_windowserver_holds(void)
 
 				snprintf(cmd, sizeof(cmd),
 				         "/usr/bin/vmmap -summary %d 2>&1"
-				         " | /usr/bin/head -40"
+				         " | /usr/bin/head -70"
 				         " | /usr/bin/sed 's/^/vmm: /'", held_pid);
 				(void)system(cmd);
 				(void)fflush(stdout);
