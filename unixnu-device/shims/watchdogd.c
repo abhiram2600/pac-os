@@ -46,6 +46,7 @@
 #include <fcntl.h>
 #include <time.h>
 #include <pwd.h>
+#include <sys/mman.h>
 #include <string.h>
 #include <errno.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -1328,6 +1329,96 @@ ask_the_log_about_windowserver(void)
 	 * So ask for every universe line in the whole window, from its start,
 	 * rather than the fourteen nearest WindowServer's death.
 	 */
+	/*
+	 * Whether uid 88 can actually use its own folder.
+	 *
+	 * The universe lines gave a clean discriminator. Early in the boot the
+	 * same RPC runs twice for root and finishes without complaint:
+	 *
+	 *   [sharedcache] _scserver_SCSessionUniverseInitializeConnectionWithResult_rpc
+	 *       (serverPort=1303 requestedUID=0 flags=0x7 clientTask=1443)
+	 *   [sharedcache] received identityToken 1443, upgrade to client task
+	 *       port 2e03
+	 *   ... again for another root client, no errors after either ...
+	 *
+	 * and at WindowServer's checkin the identical RPC with
+	 * `requestedUID=88`, same `flags=0x7`, is followed immediately by the
+	 * flood of `asked for zero entry ref`.
+	 *
+	 * So the system universe is built and fine; it is the **per-uid**
+	 * session universe for 88 that cannot be made. That brings the
+	 * per-user folder back -- not as "there is no user record", which was
+	 * wrong, but as "the shared region for this uid cannot be created".
+	 *
+	 * A session universe is a shared memory region in that folder, so the
+	 * test is the thing itself rather than another inference: as uid 88,
+	 * ask for the folder, create a file in it, write to it, and map it.
+	 * Each step reports separately, so a failure names which one. If all
+	 * four succeed the folder is not the problem and the region is being
+	 * refused somewhere else; if one fails, that is the hole, and it is in
+	 * a directory this project writes into.
+	 */
+	(void)write(2, "ws-log: can uid 88 use its own folder\n", 38);
+	{
+		const struct passwd *who = getpwnam("_windowserver");
+		const pid_t child = fork();
+
+		if (child == 0) {
+			char dir[1024] = {};
+			char path[1200] = {};
+
+			alarm(10);
+			if (who != NULL) {
+				(void)setgid(who->pw_gid);
+				(void)setuid(who->pw_uid);
+			}
+			if (confstr(_CS_DARWIN_USER_TEMP_DIR, dir, sizeof(dir)) == 0) {
+				fprintf(stderr, "folder: uid %u cannot be told its dir (%s)\n",
+				        (unsigned)getuid(), strerror(errno));
+				_exit(0);
+			}
+			fprintf(stderr, "folder: uid %u dir %s\n", (unsigned)getuid(), dir);
+			snprintf(path, sizeof(path), "%sstallion-region-test", dir);
+
+			const int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600);
+
+			if (fd < 0) {
+				fprintf(stderr, "folder: cannot create a file there (%s)\n",
+				        strerror(errno));
+				_exit(0);
+			}
+			fprintf(stderr, "folder: created a file\n");
+			if (ftruncate(fd, 4096) != 0) {
+				fprintf(stderr, "folder: cannot size it (%s)\n",
+				        strerror(errno));
+				_exit(0);
+			}
+			void *where = mmap(NULL, 4096, PROT_READ | PROT_WRITE,
+			                   MAP_SHARED, fd, 0);
+
+			if (where == MAP_FAILED) {
+				fprintf(stderr, "folder: cannot map it shared (%s)\n",
+				        strerror(errno));
+				_exit(0);
+			}
+			*(volatile unsigned *)where = 0x5747;
+			fprintf(stderr, "folder: mapped it shared and wrote to it -- the "
+			        "folder is usable\n");
+			(void)munmap(where, 4096);
+			(void)close(fd);
+			(void)unlink(path);
+			_exit(0);
+		}
+		if (child > 0) {
+			int how = 0;
+
+			(void)waitpid(child, &how, 0);
+			if (WIFSIGNALED(how)) {
+				fprintf(stderr, "folder: the test HUNG\n");
+			}
+		}
+	}
+
 	(void)write(2, "ws-log: every universe line coreservicesd logged\n", 49);
 	(void)system("/usr/bin/log show --last 6m --info --debug --style compact "
 	             "--predicate 'process == \"coreservicesd\" AND "

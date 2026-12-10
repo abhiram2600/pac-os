@@ -14200,3 +14200,48 @@ WindowServer's death.
 
 So: every universe, sharedcache and FSNode line in a six-minute window, plus
 `coreservicesd`'s first ten lines of all.
+
+## ROOT GETS A SESSION UNIVERSE. uid 88 DOES NOT.
+
+The universe lines gave the cleanest discriminator of this whole
+investigation. Early in the boot, the **same** RPC runs twice for root and
+finishes silently:
+
+    03:24:13.371 [sharedcache] _scserver_SCSessionUniverseInitializeConnectionWithResult_rpc
+                   (serverPort=1303 requestedUID=0 flags=0x7 clientTask=1443)
+    03:24:13.371 [sharedcache] received identityToken 1443, upgrade to client
+                   task port 2e03
+    03:24:13.450 ... again, requestedUID=0, clientTask=3903 ...
+    03:24:13.480 ... upgrade to client task port 3803 ...
+
+No `zero entry ref` after either. And at WindowServer's checkin the identical
+RPC with `requestedUID=88`, same `flags=0x7`, is followed immediately by the
+flood.
+
+So the **system** universe is built and healthy -- `FileIDTreeServerInitSystemUniverseCallbacks`
+registers for mount, unmount and update events at 03:24:11 and never
+complains. What cannot be made is the **per-uid session universe for 88**.
+
+That is also exactly why `watchdogd` succeeds at everything: it is root, and
+root's session universe works.
+
+Two other lines from the same window worth keeping:
+
+    s_map_display_type: UserClient display type is 0
+    Process[456] crashed: WindowServer. Too many corpses being created.
+
+The second one is new and says the relaunch loop has been going long enough
+for the kernel to start refusing corpses.
+
+### The per-user folder is back, but as a different claim
+
+Not "there is no user record" -- that was wrong and is retracted. The claim
+now is narrower and testable: **a shared memory region for uid 88 cannot be
+created**. A session universe *is* such a region, in that uid's folder.
+
+So the next boot tests the thing itself rather than inferring it. As uid 88:
+ask for the folder, create a file in it, size it, map it `MAP_SHARED`, write
+through the mapping. Four steps, each reporting separately, so a failure names
+which one. All four succeeding means the folder is fine and the region is
+refused somewhere else; one failing means the hole is found, in a directory
+this project already writes into.
