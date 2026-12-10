@@ -121,31 +121,57 @@ implicated in the current failure. Established, each by its own measurement:
 - SkyLight logs `initialization complete`, applies a display configuration and
   runs `process_presentation_displays`.
 
-**What kills it:** WindowServer blocks forever in
-`-[IOSurface initWithMachPort:]` -> IOSurface's one-time connect -> a `CFURL`
-property lookup -> CarbonCore's mount layer -> `FileIDTreeGetCachedPort` ->
-`SCClientSession::checkinWithServer` -> `mach_msg`, and its own watchdog
-`SIGKILL`s it. `coreservicesd` accepts the checkin and then
-`_SCUniverseGetEntryAddress` returns a **zero entry ref** for
-`requestedUID=88`, repeatedly, and never replies. The same RPC for
-`requestedUID=0` succeeds.
+**What kills it:** `coreservicesd` has **exactly one thread** (every one of
+its log lines is `coreservicesd[113:3a9]`), and that thread **wedges and never
+comes back.** Its last line is creating `SCSession id=106 forUID=242` --
+`_nsurlsessiond` -- at 03:29:00.828. After that, silence for the rest of the
+boot.
 
-**And the reason there is no session universe for uid 88:**
+WindowServer then launches **eight times, about every ten seconds**, and each
+instance logs exactly one line:
 
-    launchctl print gui/88   -> Could not find domain for user gui: 88
-    launchctl print user/88  -> session = Background
+    connectToCoreServicesD(): Instantiating server (coreservicesd based) SCSession, port=0x5303 ...
 
-There is **no GUI (Aqua) session**. `loginwindow` is up in every boot and logs
-exactly one line in six minutes, so nothing has established one. (Note the
-`user/88` domain shown above was created on demand by our own `launchctl`
-call -- `creator = launchctl[531]` -- so it does not count as pre-existing.)
+and dies silently, drawing nothing out of `coreservicesd`. Earlier connects
+*did* draw lines, so the daemon was answering and stopped. WindowServer is
+**downstream of the fault, not the fault.**
 
-**Excluded, each by direct test, not argument:** the clock (`fsdelay=45` put
-WindowServer after a successful lookup and changed nothing), the root volume,
-the mount shapes including our three `bindfs` unions, `coreservicesd` itself
-(all threads idle), uid 88 (it identifies volumes and maps shared regions in
-its own folder fine), the user record (uid 88 resolves, 133 users known), and
-`opendirectoryd`.
+**In flight:** a launchd disable database in the Data seed at
+`private/var/db/com.apple.xpc.launchd/disabled.plist` naming
+`com.apple.nsurlsessiond_privileged` (the daemon whose `UserName` is
+`_nsurlsessiond` = uid 242). It wants a network this board has not got, so
+disabling it costs nothing. If serving it is what wedges the daemon, this
+leaves `coreservicesd` alive and WindowServer's checkin answered.
+
+### Three things to stop believing
+
+- **The uid-88 asymmetry was never measured.** "The same RPC for
+  `requestedUID=0` succeeds" was read off the absence of a following log line
+  for uid 88 -- but the uid 0 calls stop at the same line, because that RPC has
+  **no success log line at all**. An absence equally present in the control is
+  not evidence.
+- **The 650 `zero entry ref` lines are noise.** They are timestamped minutes
+  before the wedge and each burst completes inside one millisecond. `FSNode(113)`
+  is just `coreservicesd`'s own pid.
+- **Two different RPCs were treated as one.**
+  `_scclient_ServerCheckinWithResult_rpc` (what WindowServer's stack named) is
+  not `SCSessionUniverseInitializeConnectionWithResult_rpc` (what the universe
+  logs are about). Nothing in the universe logs speaks to what WindowServer
+  waits on.
+
+CarbonCore's ~40 specific failure strings for the universe code were pulled out
+of the target's shared cache and grepped against the boot: **not one fired.**
+No failure to allocate, construct, share, acquire, map or look up. The list is
+in `notes/GPU-MALI-BRINGUP.md`.
+
+**Also dead, cheaply:** `/System/Library/LaunchDaemons/com.apple.WindowServer.plist`
+has **no `UserName` key** and the cryptex ships no override, so launchd already
+starts WindowServer as root and uid 88 is SkyLight dropping privileges itself.
+No union mount changes that.
+
+**Excluded, each by direct test:** the clock (`fsdelay=45`), the root volume,
+the mount shapes including our three `bindfs` unions, uid 88's folder and user
+record, and `opendirectoryd`.
 
 **`fbmetal=0` is a dead end:** SkyLight answers `No suitable Metal devices
 present after 30 seconds.` and aborts. There is no software compositing path
