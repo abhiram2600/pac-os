@@ -16238,3 +16238,33 @@ being a fact: wrap `newCommandQueueWithMaxCommandBufferCount:` on
 `PacPrincipalDevice`, log the argument, call `super`, log what comes back. If
 it returns nil the retry loop is explained outright; if it returns an object,
 then `new_compositor` is failing later and the next frame up is where to look.
+
+### Measuring the command-queue call, not fixing it yet
+
+`pac_new_command_queue` overrides
+`newCommandQueueWithMaxCommandBufferCount:` on `PacPrincipalDevice` and
+**changes nothing**: it logs the count asked for, calls the inherited
+implementation through `objc_msgSendSuper`, logs what came back (`NIL` or the
+class name), and returns it unchanged. Logged for the first four calls and
+every 4096th after that, because the caller has run sixty-eight thousand times.
+
+If it answers nil, the retry loop is explained outright and the next change is
+a working queue. If it answers an object, then `new_compositor` is failing
+further up and this entire reading is wrong -- which is exactly why the
+override does not try to fix anything yet. Two decodes have already been
+retracted in this investigation for being plausible rather than verified.
+
+**The Metal bundle lives in two places and both had to be rebuilt.** The addon
+carries `GPUBundles/NativeMaliMetal.bundle`, and the Data seed carries
+`private/var/ngpu/addons/NativeMaliMetal.bundle` -- the seed copy exists
+because the boot-time union mount looks before the addon has finished
+unpacking, which is written down in `seed-add-metal-plugin.py` itself. Updating
+only the addon would have shown the **old** bundle through the union and tested
+nothing.
+
+Built arm64e (`clang -arch arm64e -bundle`, matching the existing binary's
+architecture), `codesign --force --deep`, cdhash
+`bc8007099e76096bea8a23b46faf3dd1c16f8dd0` appended to the trust cache
+(72 -> 73 modules). Verified: `gpu_addon_sha256` `20fe3778…` equals the addon
+file, `data_ramdisk_sha256` moved `988d627a…` -> `3d68378a…`, payload
+`c65d6ebe…` read back off `macosroot` and compared.

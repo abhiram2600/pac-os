@@ -216,6 +216,54 @@ pac_feature_profile (id self, SEL selector)
 	return 0;
 }
 
+/*
+ * What `newCommandQueueWithMaxCommandBufferCount:` actually returns.
+ *
+ * A frame-pointer unwind of WindowServer's main thread, with every frame named
+ * from the shared cache's symbol tables, lands here:
+ *
+ *   _PKGForEachManagedMenuSpace
+ *     _WSCaptureMenuResolveDesktopChanges_block_invoke
+ *       _WSGetCompositorMetal
+ *         CompositorMetal::new_compositor
+ *           MetalContext::InitCommandQueue_block_invoke
+ *             -[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]
+ *               -[MTLCommandQueueDescriptorInternal init]
+ *
+ * SkyLight asks for a compositor per menu space, each needs a command queue
+ * from this device, and the loop never stops -- 68,000 autorelease pool pages
+ * and 5.5 GB of 112-byte `MTLCommandQueueDescriptorInternal` before jetsam
+ * ends it. The descriptor is exactly the object the heap spacing measured.
+ *
+ * The hypothesis is that this call returns nil. **Do not fix it on a
+ * hypothesis.** This override changes nothing: it logs the count asked for,
+ * calls the inherited implementation, logs what came back, and returns it
+ * unchanged. If the answer is nil, the retry loop is explained and the next
+ * change is a real queue. If it is an object, `new_compositor` fails further
+ * up and this whole reading is wrong.
+ *
+ * Counted and logged sparsely, because the caller is a loop that has run
+ * sixty-eight thousand times: the first four, then every 4096th.
+ */
+static id
+pac_new_command_queue (id self, SEL selector, unsigned long long most)
+{
+	static unsigned long long asked = 0;
+	struct objc_super up = { self, class_getSuperclass(object_getClass(self)) };
+	id (*onward)(struct objc_super *, SEL, unsigned long long) =
+		(id (*)(struct objc_super *, SEL, unsigned long long))objc_msgSendSuper;
+	const id queue = onward(&up, selector, most);
+
+	asked++;
+	if (asked <= 4 || asked % 4096 == 0) {
+		say([NSString stringWithFormat:
+		     @"principal asked for a command queue (max %llu, call %llu) and "
+		     @"answered %@", most, asked,
+		     queue == nil ? @"NIL" : NSStringFromClass([queue class])]);
+	}
+	return queue;
+}
+
 @interface PacBootstrap : NSObject
 @end
 
@@ -255,6 +303,8 @@ pac_feature_profile (id self, SEL selector)
 	class_addMethod(made, @selector(methodSignatureForSelector:),
 	                (IMP)pac_signature_for, "@@::");
 	class_addMethod(made, @selector(forwardInvocation:), (IMP)pac_forward, "v@:@");
+	class_addMethod(made, @selector(newCommandQueueWithMaxCommandBufferCount:),
+	                (IMP)pac_new_command_queue, "@@:Q");
 	objc_registerClassPair(made);
 	say(@"principal class registered");
 }
