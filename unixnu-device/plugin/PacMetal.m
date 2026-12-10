@@ -21,6 +21,30 @@
 #include <objc/message.h>
 #include <dlfcn.h>
 
+/*
+ * The real superclass, captured once.
+ *
+ * Every `objc_msgSendSuper` here used `gBase`,
+ * and that is **wrong whenever `self` is not exactly a `PacPrincipalDevice`.**
+ * Metal subclasses device classes at runtime, so for such an instance
+ * `object_getClass(self)` is Metal's subclass and its superclass is
+ * `PacPrincipalDevice` -- which means `objc_msgSendSuper` re-enters **our own
+ * implementation** and recurses to the stack guard page. That is precisely the
+ * SIGSEGV the crash report showed, with six `pac_new_queue_with_descriptor`
+ * frames stacked up.
+ *
+ * I noticed this pattern earlier, reasoned that it was "fine in practice
+ * because `pac_init_with_port` has always used it", and moved on. It was fine
+ * for that one because at `init` time the instance really is a
+ * `PacPrincipalDevice`. It is not fine in general, and the difference cost a
+ * crash plus several boots of investigating it as though it were Apple's.
+ *
+ * The superclass is fixed at registration and never changes, so storing it is
+ * both correct and simpler than asking at every call.
+ */
+static Class gBase;
+
+
 static io_service_t gAccelerator = IO_OBJECT_NULL;
 
 // Everything this plugin learns has to leave the process somehow, and the
@@ -127,7 +151,7 @@ pac_init_with_port (id self, SEL selector, io_service_t port, id options)
 	if (port != IO_OBJECT_NULL) {
 		gAccelerator = port;
 	}
-	struct objc_super up = { self, class_getSuperclass (object_getClass (self)) };
+	struct objc_super up = { self, gBase };
 	id (*send) (struct objc_super *, SEL, io_service_t, id) =
 		(id (*) (struct objc_super *, SEL, io_service_t, id))objc_msgSendSuper;
 	id result = send(&up, selector, port, options);
@@ -309,6 +333,46 @@ pac_feature_profile (id self, SEL selector)
  */
 
 /*
+ * The queue call again -- correctly this time, and saying so before it goes.
+ *
+ * The previous version of this recursed to death because it took `super` from
+ * `object_getClass(self)`; with `gBase` that cannot happen. And the log line
+ * now comes **before** the call as well as after, because last time the only
+ * `say()` was afterwards, the call never returned, and thousands of
+ * invocations produced no output -- from which I concluded the selector was
+ * never sent. An absence of output has to be impossible, not merely unlikely.
+ *
+ * This is still a probe and still changes nothing: log, call the inherited
+ * implementation, log the result, return it. The 6.3 GB retry loop is back now
+ * that the crash is gone, so this is the call that is failing, and its return
+ * value is the next fact needed.
+ */
+static id
+pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
+{
+	static unsigned long long asked = 0;
+	struct objc_super up = { self, gBase };
+	id (*onward)(struct objc_super *, SEL, id) =
+		(id (*)(struct objc_super *, SEL, id))objc_msgSendSuper;
+
+	asked++;
+	if (asked <= 3) {
+		say([NSString stringWithFormat:
+		     @"principal asked for a queue by descriptor (call %llu), "
+		     @"going into the superclass now", asked]);
+	}
+
+	const id queue = onward(&up, selector, descriptor);
+
+	if (asked <= 3) {
+		say([NSString stringWithFormat:
+		     @"principal queue call %llu came back with %@", asked,
+		     queue == nil ? @"NIL" : NSStringFromClass([queue class])]);
+	}
+	return queue;
+}
+
+/*
  * `maxBufferLength`: answer 256 MB, because the inherited one answers **0**.
  *
  * The twelve numbers came back and eleven of them are fine. Metal asks our
@@ -351,7 +415,7 @@ static unsigned long long
 pac_max_buffer_length (id self, SEL selector)
 {
 	static BOOL said = NO;
-	struct objc_super up = { self, class_getSuperclass(object_getClass(self)) };
+	struct objc_super up = { self, gBase };
 	unsigned long long (*onward)(struct objc_super *, SEL) =
 		(unsigned long long (*)(struct objc_super *, SEL))objc_msgSendSuper;
 	const unsigned long long inherited = onward(&up, selector);
@@ -392,6 +456,7 @@ pac_max_buffer_length (id self, SEL selector)
 		base = objc_getClass("IOGPUMetalDevice");
 	}
 	say(base != Nil ? @"IOGPUMetalDevice is here" : @"IOGPUMetalDevice is missing");
+	gBase = base != Nil ? base : [NSObject class];
 	Class made = objc_allocateClassPair(base != Nil ? base : [NSObject class],
 	                                    "PacPrincipalDevice", 0);
 	if (made == Nil) {
@@ -417,6 +482,8 @@ pac_max_buffer_length (id self, SEL selector)
 	 * Metal must come down to. Inherited, so invisible until overridden.
 	 */
 	class_addMethod(made, @selector(maxBufferLength), (IMP)pac_max_buffer_length, "Q@:");
+	class_addMethod(made, @selector(newCommandQueueWithDescriptor:),
+	                (IMP)pac_new_queue_with_descriptor, "@@:@");
 	objc_registerClassPair(made);
 	say(@"principal class registered");
 

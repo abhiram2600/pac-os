@@ -17034,3 +17034,63 @@ overrides: the four that were always there, plus `featureProfile` and
 
 Bundle cdhash `54f42aec2915723cb36e3cb439a00b59b6bcf1f3`, trust cache
 84 -> 85 modules, payload `b591bd24…` read back off `macosroot` and compared.
+
+## RETRACTED: `maxBufferLength` DID NOT FIX THE LEAK
+
+With my recursing override removed, the `0xb` crashes are gone -- exits are
+`0x9` now -- **and the 6.3 GB retry loop is back:**
+
+    jetsam kills:  144
+    killing_top_process pid 121 [WindowServer] ... 6334312KB
+    killing_top_process pid 221 [WindowServer] ... 6334436KB
+    mem: most 2471666 KB by pid 221
+
+So the boot I celebrated -- 180 jetsam kills to zero, 6.2 GB to 36 MB -- was
+**not** `maxBufferLength` working. It was my own stack-overflow crash killing
+WindowServer *before the loop could run*. The queue overrides were already in
+the build by then and I did not consider them as a cause of the improvement,
+only of problems.
+
+I wrote at the time: *"I judged the fix by whether our selector was called and
+concluded it had failed, while the thing it was supposed to fix had stopped."*
+That was the right correction to make and I made it for the wrong reason. The
+loop stopped because the process died sooner, and the outcome measure I
+congratulated myself for checking -- footprint and kill count -- was
+**confounded by a second change I had made in the same build.** Two changes,
+one boot, and I attributed the result to the one I was thinking about.
+
+`maxBufferLength` stays at 256 MB: the inherited value really is 0, which is
+not a legal answer. But it is **not** a fix for anything observed, and
+`CLAUDE.md` has been corrected.
+
+### What is actually true now
+
+- `EXC_GUARD` fixed, for real -- the mach-port-name fix stands on its own
+  evidence and has survived every boot since.
+- The 6.3 GB retry loop in `WSGetCompositorMetal` -> `new_compositor` ->
+  `InitCommandQueue` is **live and unexplained**.
+- WindowServer *does* get an `IOHIDUserClient` (`selector 0` is called twice),
+  so the HID path is not the blocker.
+- The last instance survives to 525 s; the two that reach Metal are jetsammed.
+
+### And the real bug behind the recursion, now fixed properly
+
+`objc_msgSendSuper` was taking its superclass from
+`class_getSuperclass(object_getClass(self))`. **Metal subclasses device classes
+at runtime**, so for such an instance that expression yields
+`PacPrincipalDevice` itself -- and the "super" call re-enters our own
+implementation for ever. `gBase`, captured once at registration, cannot do
+that. All three super sites now use it.
+
+I had spotted this exact expression earlier, reasoned it was "fine in practice
+because `pac_init_with_port` has always used it", and moved on. It was fine
+*there* because at `init` time the instance really is a `PacPrincipalDevice`.
+Dismissing a latent bug because one caller happens to be safe is how it became
+a crash.
+
+The queue probe is back with the correct super, and **logging before the call
+as well as after** -- last time the only `say()` was afterwards, the call never
+returned, and thousands of invocations produced no output at all.
+
+Bundle cdhash `cd454e2f5a352ae0fa0414acddd9815407d02dcc`, trust cache
+85 -> 86 modules, payload `f72f9f74…` read back off `macosroot` and compared.

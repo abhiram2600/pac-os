@@ -146,37 +146,30 @@ implicated in the current failure. Established, each by its own measurement:
 - SkyLight logs `initialization complete`, applies a display configuration and
   runs `process_presentation_displays`.
 
-**Nothing kills it any more.** As of the `maxBufferLength` fix:
+**Jetsam kills it: the 6.3 GB retry loop is live.** 144 kills a boot,
+WindowServer at `6334312KB`, and our sampler sees 2.4 GB resident.
 
-                       before          now
-    jetsam kills         180             0
-    WindowServer peak   6.2 GB        36 MB
-    EXC_GUARD              0             0
-    WindowServer        killed      up at 525 s
+**A boot that showed 0 kills and 36 MB was a confound, not a fix.** A
+stack-overflow crash in our own Metal override was killing WindowServer before
+the loop could run. `maxBufferLength = 256 MB` is kept (the inherited value is
+genuinely 0, which is not legal) but it fixed nothing observed.
 
-**The blocker is `IOServiceOpen(IOHIDSystem, 0)`, which never returns.**
-`sample` works again now the storm is gone, and it is unambiguous -- 692 of 692
-samples:
+The loop: `PKGForEachManagedMenuSpace` -> `WSCaptureMenuResolveDesktopChanges`
+-> `WSGetCompositorMetal` -> `CompositorMetal::new_compositor` ->
+`MetalContext::InitCommandQueue` -> `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]`,
+retried for ever, autoreleasing a 112-byte `MTLCommandQueueDescriptorInternal`
+per pass into a pool that is never drained.
 
-    ws_main_thread -> SLXServer (SkyLight) -> WSInitialize (SkyLight)
-      -> IOServiceOpen (IOKit) -> io_service_open_extended -> mach_msg2_trap
+**The HID path is NOT the blocker.** WindowServer gets an `IOHIDUserClient` and
+calls `selector 0` on it. Our own probe's `kIOReturnNoMemory` on
+`IOServiceOpen(IOHIDSystem, 0)` is a *different* failure from an unprivileged
+process, and three boots were wasted treating them as one.
 
-Our driver's log names the service: the opens in order end with
-`IOHIDSystem (type 0)` and it never comes back. Types 3, 1 and 1 opened fine.
-`IOHIDSystem` is the "event driver" of the earlier
-`IOServiceWaitQuiet for open_event_driver` error.
-
-**Not one of ours:** `renderer: the client started/closed` and
-`AppleDisplayManagerUserClient clientClose` are 3/3/3 -- balanced.
-
-Also unexplained, and kept separate so the two readings do not contaminate each
-other: two earlier instances died `exit: code 0xb` (SIGSEGV) in
-`_objc_rootAllocWithZone` / `objc_class::realizeIfNeeded()` -- `alloc` on a
-garbage class pointer.
-
-Still true: `shown 0`, and WindowServer never calls framebuffer selector 4 or 5
-(`swap_start`, `swap_submit`). SkyLight logs
-`process_presentation_displays: no_config = true`.
+**`objc_msgSendSuper` must take its superclass from `gBase`,** captured at
+registration -- never from `class_getSuperclass(object_getClass(self))`. Metal
+subclasses device classes at runtime, so that expression returns
+`PacPrincipalDevice` itself and "super" re-enters our own implementation until
+the stack guard page. That was the SIGSEGV.
 
 ### How it got here (two fixes, both in files we own)
 
