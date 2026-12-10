@@ -139,8 +139,8 @@ whose arguments are `x0` the task port and `x1` the name. So WindowServer called
 `IOSurfaceClientLookupFromMachPort`. The slot's `uint32` out-parameter is a
 **mach port name**, not a surface id -- and we were writing the id, which was 1.
 `stallion_surface_port()` now returns
-`IOUserClient::copyPortNameForObjectInTask(task, gSurface, &name)`, a fresh name
-每 call (the caller deallocates the right, so a cached one would be dead the
+`IOUserClient::copyPortNameForObjectInTask(task, gSurface, &name)`, a fresh name every
+call (the caller deallocates the right, so a cached one would be dead the
 second time). Kernel `c814ae24…`, payload `0c4ca30b…`, flashed.
 
 ### Four things to stop believing
