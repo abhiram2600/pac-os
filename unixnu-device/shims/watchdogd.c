@@ -1802,6 +1802,25 @@ ask_the_log_about_windowserver(void)
 	 * the exception's **reason**, which for an unrecognised selector names
 	 * the class and the selector outright, and that name is the fix.
 	 */
+	/*
+	 * **Say something on every look**, and finish inside the board's life.
+	 *
+	 * The previous version printed only on success or at `look == 19`.
+	 * Starting at 180 seconds and sleeping 30 between looks, that last
+	 * line lands at about 750 seconds -- and the board resets itself around
+	 * 525. So the one branch that would have reported failure was
+	 * **unreachable in time**, and the boot came back with no `crash:`
+	 * lines at all: not a result, not an error, nothing.
+	 *
+	 * That is the no-silence rule broken in a third new way. The first was
+	 * a branch with no print; the second a print after a call that never
+	 * returned; this is a print scheduled after the machine stops
+	 * existing. A probe has to be audible **within the window it runs in**.
+	 *
+	 * Fifteen seconds, twenty looks, a line each time: ends at 480
+	 * seconds, inside the window, and the count itself says how long the
+	 * report took to appear or that it never did.
+	 */
 	for (unsigned look = 0; look < 20; look++) {
 		FILE *const found = popen(
 			"/usr/bin/find /Library/Logs/DiagnosticReports -name 'WindowServer*'"
@@ -1831,12 +1850,9 @@ ask_the_log_about_windowserver(void)
 			(void)fflush(stdout);
 			break;
 		}
-		if (look == 19) {
-			(void)printf("crash: no WindowServer report after ten minutes "
-			             "of looking\n");
-			(void)fflush(stdout);
-		}
-		sleep(30);
+		(void)printf("crash: look %u found nothing yet\n", look + 1);
+		(void)fflush(stdout);
+		sleep(15);
 	}
 
 	const int console = open("/dev/console", O_WRONLY | O_NOCTTY);

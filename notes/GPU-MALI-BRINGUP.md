@@ -17285,3 +17285,41 @@ spent on a question one string answers.
 
 Trust cache 90 -> 91 modules, payload `124c6c8b…` read back off `macosroot`
 and compared.
+
+## A PRINT SCHEDULED AFTER THE MACHINE STOPS EXISTING
+
+The polling probe returned **nothing at all** -- no `crash:` line of any kind.
+And the reason is arithmetic I did not do:
+
+- the delayed child sleeps 180 s before anything;
+- the poll then looked twenty times with 30 s between looks;
+- its only failure report was at `look == 19`, i.e. about **750 s**;
+- **the board resets itself around 525 s.**
+
+So the one branch that would have said "no report appeared" was **unreachable
+in time**. The boot came back silent, and silence was the one outcome the probe
+was rewritten to make impossible.
+
+That is the no-silence rule broken in a **third** distinct way this session:
+
+1. a branch with no print at all (`threads unreadable`, no code);
+2. a print placed *after* a call that never returned (the recursing override);
+3. a print scheduled *after the machine stops existing* (this one).
+
+The rule needs the stronger form, and it is now written down: **a probe must be
+audible within the window it actually runs in.** "It would have printed
+eventually" is not a property of a machine that reboots itself every nine
+minutes.
+
+Also checked rather than assumed: the hook noise is **not** the problem.
+`poke:`/`call:`/`match:`/`open:` are 492 of 2,683 lines -- 18% -- so quieting
+`watchmatch` would not have bought the room, and I nearly spent a boot doing
+that. The `ws-log` section count falling from 20 to 1 was the real signal that
+the child was being cut short, not that the buffer was full.
+
+Now: fifteen seconds, twenty looks, **a line on every look**, finishing at
+about 480 s -- inside the window. The count itself then says how long the
+report took to appear, or states plainly that it never did.
+
+Trust cache 91 -> 92 modules, payload `00873e36…` read back off `macosroot`
+and compared.
