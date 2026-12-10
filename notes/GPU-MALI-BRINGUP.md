@@ -15278,3 +15278,43 @@ by then, so the hang would cost nothing already earned.
 
 Addon `7e43a968…` -> `129b755c…` (`gpu_addon_sha256` matches), trust cache
 56 -> 57 modules, payload `af0ecdbe…` read back off `macosroot` and compared.
+
+## RESIDENT SIZE IS NOT A USABLE TRIGGER
+
+The `vmmap` probe did not fire, and the reason matters more than the miss.
+
+    mem: most 1612 KB by pid 116; now 1612 KB pid 116; 1 samples
+    mem: most 5208 KB by pid 343; now 5192 KB pid 343; 31 samples
+    ...
+    jetsam:  6483209 KB  WindowServer
+
+**Jetsam reported 6.2 GB for an instance whose resident size never passed
+5,208 KB.** No growth line, so the 50 MB threshold was never crossed, so the
+`vmmap` grandchild never ran.
+
+And the boot before, the same instrument printed `pid 254 is at 2828152 KB`.
+Both boots are telling the truth. Jetsam charges **`phys_footprint`**, which
+counts compressed pages; `ps` reports resident size, which does not. Under this
+much memory pressure the allocation is compressed about as fast as it is made,
+so whether any of it is resident when a one-second sample lands is luck.
+
+So the measurement I built reports a quantity that can be **invisible while the
+thing it measures is happening**. Three boots were spent on where and when to
+sample before noticing the metric itself was wrong. The earlier instrument
+failures were about aim and timing; this one is about choosing a proxy without
+checking that the proxy is always present.
+
+### The probe now triggers on age
+
+Eight sightings of the same pid -- that always happens for any instance that
+lives past startup, and it cannot be compressed away. Then `vmmap -summary`
+runs once for that instance, in a grandchild, at most three instances per boot
+so it cannot flood the ring buffer. Its output carries **PHYSICAL FOOTPRINT**,
+which is the number jetsam actually uses, alongside the region tags that say
+what the memory is.
+
+The resident-size line is kept, since it costs nothing and did catch the 2.7 GB
+once, but nothing is gated on it any more.
+
+Addon `129b755c…` -> `4caada43…` (`gpu_addon_sha256` matches), trust cache
+57 -> 58 modules, payload `129356b7…` read back off `macosroot` and compared.

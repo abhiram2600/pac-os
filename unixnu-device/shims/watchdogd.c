@@ -790,7 +790,8 @@ watch_what_windowserver_holds(void)
 	 * pid reached it.
 	 */
 	unsigned long most = 0, last = 0;
-	int asked = 0;
+	int asked = 0, held_pid = 0;
+	unsigned held = 0;
 	int most_pid = 0, last_pid = 0;
 	unsigned seen = 0;
 
@@ -828,41 +829,49 @@ watch_what_windowserver_holds(void)
 						(void)printf("mem: pid %d is at %lu KB\n",
 						             pid, rss);
 						(void)fflush(stdout);
-						/*
-						 * And ask what the memory *is*, once.
-						 *
-						 * pid 254 went from under fifty
-						 * megabytes to 2,828,152 KB between
-						 * two one-second samples: one
-						 * allocation of 2.7 GB, not a leak.
-						 * A curve cannot say what it is; the
-						 * region list can, and `vmmap
-						 * -summary` prints tags -- IOSurface,
-						 * IOAccelerator, MALLOC -- without
-						 * symbolicating anything.
-						 *
-						 * In a grandchild, because `sample`
-						 * hung here once and took its probe
-						 * with it. If vmmap hangs, it hangs
-						 * alone and the sampler keeps going.
-						 */
-						if (!asked && fork() == 0) {
-							char cmd[256];
-
-							snprintf(cmd, sizeof(cmd),
-							         "/usr/bin/vmmap -summary %d 2>&1"
-							         " | /usr/bin/head -45"
-							         " | /usr/bin/sed 's/^/vmm: /'",
-							         pid);
-							(void)system(cmd);
-							(void)fflush(stdout);
-							_exit(0);
-						}
-						asked = 1;
 					}
 				}
 			}
 			(void)pclose(listing);
+		}
+
+		/*
+		 * Ask what the memory *is*, per instance, on age -- not on size.
+		 *
+		 * The size trigger does not fire reliably. One boot caught
+		 * `pid 254 is at 2828152 KB`; the next boot jetsam again
+		 * reported 6.2 GB for an instance whose resident size never
+		 * passed 5208 KB. Both are true: jetsam charges
+		 * `phys_footprint`, which counts compressed pages, and under
+		 * memory pressure the allocation is compressed as fast as it is
+		 * made, so resident size never shows it. **A metric that can be
+		 * invisible is not a usable trigger.**
+		 *
+		 * Age always fires. Eight sightings of the same pid means the
+		 * instance is past startup, and `vmmap -summary` prints its
+		 * PHYSICAL FOOTPRINT -- the number jetsam actually uses --
+		 * alongside the region tags. Three instances at most, so this
+		 * cannot flood the ring buffer.
+		 */
+		if (last_pid != 0 && last_pid == held_pid) {
+			held++;
+		} else {
+			held_pid = last_pid;
+			held = 1;
+		}
+		if (held == 8 && asked < 3 && held_pid != 0) {
+			asked++;
+			if (fork() == 0) {
+				char cmd[256];
+
+				snprintf(cmd, sizeof(cmd),
+				         "/usr/bin/vmmap -summary %d 2>&1"
+				         " | /usr/bin/head -40"
+				         " | /usr/bin/sed 's/^/vmm: /'", held_pid);
+				(void)system(cmd);
+				(void)fflush(stdout);
+				_exit(0);
+			}
 		}
 
 		if (round % 30 == 0) {
