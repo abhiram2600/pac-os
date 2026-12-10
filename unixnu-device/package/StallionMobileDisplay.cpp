@@ -112,6 +112,37 @@ IOService *build_using (const struct StallionClass &which, uint64_t constructor,
  */
 extern OSObject *gConnection;
 uint32_t stallion_connection_mapping (void *self, OSArray *array);
+/*
+ * Whether to advertise the Metal plugin at all.
+ *
+ * WindowServer now says `Metal compositor activated.` -- twice -- which means
+ * it found our bundle, loaded `PacPrincipalDevice`, and chose to composite
+ * through it. That is a real milestone and also a problem: the plugin is a
+ * stub that answers zero to everything, so every frame SkyLight renders
+ * through it goes nowhere, and the process is eventually `SIGKILL`ed by its
+ * own watchdog for making no progress.
+ *
+ * SkyLight has a software path for displays with no accelerator, and that
+ * path writes into the framebuffer this driver already owns and already
+ * draws to. For first pixels that is the shorter road by a long way.
+ *
+ * `fbmetal=0` withholds `MetalPluginName` and `MetalPluginClassName` so
+ * nothing can activate a Metal compositor. A boot argument rather than an
+ * edit, because both answers are worth having: the stub plugin is the only
+ * route to real acceleration later, and this switch keeps it one reboot away
+ * instead of one rebuild.
+ */
+static bool
+stallion_metal_wanted (void)
+{
+	unsigned wanted = 1;
+
+	if (PE_parse_boot_argn ("fbmetal", &wanted, sizeof (wanted)) && wanted == 0) {
+		return false;
+	}
+	return true;
+}
+
 extern IOService *gDisplayManager;
 void *gShimObject;
 uint64_t *gShimTable;
@@ -3033,8 +3064,14 @@ stallion_accelerator_publish (IOService *platform)
 	 * bundle on this board yet, so what this buys is the discovery, not the
 	 * rendering.
 	 */
-	accelerator->setProperty ("MetalPluginName", "NativeMaliMetal");
-	accelerator->setProperty ("MetalPluginClassName", "PacPrincipalDevice");
+	if (stallion_metal_wanted ()) {
+		accelerator->setProperty ("MetalPluginName", "NativeMaliMetal");
+		accelerator->setProperty ("MetalPluginClassName", "PacPrincipalDevice");
+	} else {
+		stallion_log_text ("renderer: fbmetal=0, so no Metal plugin is "
+		                   "advertised and SkyLight must composite in "
+		                   "software");
+	}
 
 	if (!accelerator->attach (platform)) {
 		stallion_log_text ("renderer: the accelerator would not attach");
@@ -12445,8 +12482,10 @@ stallion_mobile_display_publish (IOService *platform)
 		stallion_log_text ("renderer: the IOGPU would not initialise");
 	} else {
 		gpu->setName ("accelerator");
-		gpu->setProperty ("MetalPluginName", "NativeMaliMetal");
-		gpu->setProperty ("MetalPluginClassName", "PacPrincipalDevice");
+		if (stallion_metal_wanted ()) {
+			gpu->setProperty ("MetalPluginName", "NativeMaliMetal");
+			gpu->setProperty ("MetalPluginClassName", "PacPrincipalDevice");
+		}
 		gpu->setProperty ("IOAccelRevision", 2ULL, 32);
 		gpu->setProperty ("IOAccelIndex", 0ULL, 32);
 		gpu->setProperty ("IOAccelTypes", 0ULL, 32);

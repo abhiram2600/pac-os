@@ -13297,3 +13297,51 @@ do not depend on the gate at all.
 swallowing the TOML list's comma. `rebuild.sh` exited 1 and the payload digest
 did not move, which is exactly the check CLAUDE.md prescribes for this and the
 reason it caught it immediately.)
+
+## METAL COMPOSITOR ACTIVATED
+
+    2026-11-24 03:26:18.154 [SkyLight:default] Metal compositor activated.
+    2026-11-24 03:26:18.154 [SkyLight:default] Metal compositor activated.
+
+And the opens in the same boot:
+
+    open: WindowServer opens IOHIDSystem (type 1)
+    open: WindowServer opens IOPMrootDomain (type 0)
+    open: WindowServer opens IOMobileFramebufferShim (type 0)
+    open: WindowServer opens IOSurfaceRoot (type 0)
+    open: WindowServer opens StallionAccelerator (type 5)
+
+WindowServer opened **our framebuffer shim**, **IOSurfaceRoot** and **our Mali
+accelerator**, loaded the bundle, instantiated `PacPrincipalDevice`, and
+activated a Metal compositor on it. It then ran for forty-five seconds adding
+HID connections and starting IOAnalytics before being killed.
+
+That is the whole display and GPU discovery chain working end to end. It is
+also the problem.
+
+### Why "working" is the problem
+
+`exit: code 0x9` is `SIGKILL` and the plugin is a stub: it answers zero to
+every selector it does not implement, which is now *every* selector, because
+the forwarding fallback stops the exception without doing the work. So
+SkyLight composites each frame through a device that accepts everything and
+renders nothing, makes no progress, and its own watchdog kills it. Two
+instances, forty-five seconds apart -- a watchdog timeout, not a crash.
+
+The follow-on is self-inflicted: the next instance blocks forever in
+`IOServiceOpen` on `IOHIDSystem (type 0)` -- the exclusive event-driver client
+the killed instance never released. That explains the backwards-moving stack
+from the last boot (`WSInitialize + 1112`): it was a *consequence* of the
+first instance dying, not a new fault. Recorded because I nearly chased it.
+
+### `fbmetal=0`
+
+SkyLight has a software compositing path for a display with no accelerator,
+and that path writes into the framebuffer this driver already owns and has
+already drawn to with the GPU. For first pixels that is much the shorter road.
+
+`fbmetal=0` withholds `MetalPluginName` and `MetalPluginClassName` from both
+the accelerator and the IOGPU, so nothing can activate a Metal compositor. It
+is a boot argument rather than an edit because both answers are worth keeping:
+the stub plugin is the only route to real acceleration later, and a switch
+keeps it one reboot away instead of one rebuild.

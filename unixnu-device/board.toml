@@ -184,6 +184,10 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
                 # poke lines on early-boot daemons once already.
                 # Pointed at WindowServer: which service WSInitialize blocks opening.
                 "watchmatch=WindowServer",
+                # No Metal plugin: SkyLight must composite in software, into the
+                # framebuffer this driver owns, instead of through a stub that
+                # answers zero and leaves its watchdog to kill the process.
+                "fbmetal=0",
 #
 # How long the kernel keeps feeding the firmware's watchdog.
 #
