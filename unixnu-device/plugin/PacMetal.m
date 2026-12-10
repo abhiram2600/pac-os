@@ -212,7 +212,24 @@ pac_feature_profile (id self, SEL selector)
 {
 	(void)self;
 	(void)selector;
-	say(@"principal asked for its feature profile");
+	/*
+	 * Log the **value**, not just the fact.
+	 *
+	 * The boot that changed this from 0 to 8 produced a log identical to the
+	 * boot before it -- same twelve plugin lines -- because the message said
+	 * only "asked for its feature profile" and never what was answered. So
+	 * the change could not be distinguished from the bundle not having
+	 * loaded at all, and a boot was spent on an unverifiable fix. A probe
+	 * that cannot show its own effect is as useless as one that is silent.
+	 */
+	{
+		static unsigned long long asked = 0;
+
+		asked++;
+		say([NSString stringWithFormat:
+		     @"principal asked for its feature profile (call %llu) and "
+		     @"answered 8", asked]);
+	}
 	/*
 	 * **8, not 0.** Zero is not a value this enum has.
 	 *
@@ -341,6 +358,43 @@ pac_new_command_queue (id self, SEL selector, unsigned long long most)
 	                (IMP)pac_new_command_queue, "@@:Q");
 	objc_registerClassPair(made);
 	say(@"principal class registered");
+
+	/*
+	 * What the superclass implements, so the silence can be interpreted.
+	 *
+	 * Metal asks our device three things and then stops. Nothing logs after
+	 * that -- but an inherited method does not log: `forwardInvocation:`
+	 * only fires for selectors **nobody** implements, and
+	 * `IOGPUMetalDevice` implements a great many. So "Metal stopped talking
+	 * to us" and "Metal is talking to us through methods we cannot see" are
+	 * indistinguishable from the log alone, and I have been reading it as
+	 * the first without ruling out the second.
+	 *
+	 * Printing the superclass's own selector list says which calls could be
+	 * happening invisibly. Just the count and the ones whose names matter
+	 * here, so this cannot flood the ring buffer.
+	 */
+	{
+		unsigned int many = 0;
+		Method *list = class_copyMethodList(base != Nil ? base : [NSObject class],
+		                                    &many);
+
+		say([NSString stringWithFormat:@"superclass implements %u methods", many]);
+		if (list != NULL) {
+			for (unsigned int i = 0; i < many; i++) {
+				const char *const nm = sel_getName(method_getName(list[i]));
+
+				if (strstr(nm, "ommandQueue") != NULL ||
+				    strstr(nm, "upportsFamily") != NULL ||
+				    strstr(nm, "eatureProfile") != NULL ||
+				    strstr(nm, "egistryID") != NULL ||
+				    strstr(nm, "ewBuffer") != NULL) {
+					say([NSString stringWithFormat:@"superclass has -%s", nm]);
+				}
+			}
+			free(list);
+		}
+	}
 }
 
 @end

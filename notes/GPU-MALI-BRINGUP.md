@@ -16333,3 +16333,48 @@ Bundle rebuilt (arm64e, signed deep, cdhash
 `8d7f7f91…`, trust cache 73 -> 74 modules, seed `3d68378a…` -> `dc96db55…`
 (**both** copies of the bundle again), payload `c45ed640…` read back off
 `macosroot` and compared.
+
+## THE FIX WAS UNVERIFIABLE, AND THE SILENCE WAS UNINTERPRETED
+
+The boot with `featureProfile` returning 8 produced a log **identical** to the
+boot before it -- the same twelve plugin lines, the same three feature-profile
+calls, the same silence after. And I cannot tell from it whether the change
+took effect, because the message said only *"principal asked for its feature
+profile"* and never what was answered.
+
+So that boot could not distinguish "returning 8 did not help" from "the new
+bundle never loaded". **A probe that cannot show its own effect is as useless
+as one that is silent**, and this is the second kind of blindness in two boots:
+the first was a branch with no error code, this is a fix with no fingerprint.
+
+Fixed: the message now carries the value and a call counter.
+
+### And a worse one: the silence was never actually established
+
+I have been reading "Metal asks three things and then stops" as *Metal stopped
+talking to our device*. That does not follow. **`forwardInvocation:` only fires
+for selectors nobody implements**, and `IOGPUMetalDevice` -- the superclass our
+device is built on -- implements a great many. Any call Metal makes that the
+superclass handles is served without logging a thing.
+
+So two very different situations produce exactly the log I have:
+
+1. Metal gave up on our device after `featureProfile`, or
+2. Metal is still using our device, through inherited methods that are
+   invisible to every probe in the plugin.
+
+Fifteen boots of reasoning assumed the first and never tested the second. The
+backtrace showing `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` was
+read as "a different object" partly because our override never fired -- but our
+override is on `PacPrincipalDevice`, and if Metal holds the device as its own
+`_MTLDevice`-derived wrapper, or calls the superclass's implementation
+directly, the override would not fire either way.
+
+So this boot prints the superclass's own selector list -- the count, and the
+names matching `commandQueue`, `supportsFamily`, `featureProfile`, `registryID`
+and `newBuffer`. That says which calls *could* be happening invisibly, which is
+the prerequisite for reading the silence at all.
+
+Bundle cdhash `5408fa31392910d8a0e23b31f77b69807b13fe71`, addon `8d7f7f91…` ->
+`c631e8f4…`, trust cache 74 -> 75 modules, seed `dc96db55…` -> `2299f23c…`,
+payload `e9706090…` read back off `macosroot` and compared.
