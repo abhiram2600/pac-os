@@ -44,6 +44,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <time.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <stdlib.h>
 #include <IOKit/IOKitLib.h>
@@ -1225,6 +1226,78 @@ ask_the_volumes(const char *when)
 		}
 	}
 	fprintf(stderr, "ws-log: which volume cannot be identified (%s)\n", when);
+
+	/*
+	 * And *when* the root volume becomes identifiable, which is the whole
+	 * question now.
+	 *
+	 * The two probes answered it between them. Early, from `main` at
+	 * roughly a hundred seconds:
+	 *
+	 *   volume: /                  -> HUNG (killed after 5s)
+	 *   volume: /usr               -> identified
+	 *   volume: /usr/libexec       -> identified
+	 *   ... every other path       -> identified
+	 *
+	 * Late, from the delayed child at roughly 280 seconds: **all eight
+	 * identified, including `/`.**
+	 *
+	 * So it is a race, and it is one volume: the root. `/` is
+	 * `/dev/disk3s1`, apfs, sealed, read-only and `union`. Every other
+	 * mount answers immediately from the first moment this program runs;
+	 * `/` answers only later. WindowServer asks at about forty seconds,
+	 * long before even the early probe, and a path on `/` is what IOSurface
+	 * hands to `CFURLCopyResourcePropertyForKey`.
+	 *
+	 * That is why `coreservicesd` says `asked for zero entry ref`: the
+	 * universe has no entry for the root device yet. It is not broken and
+	 * the unions are not malformed -- the entry simply is not there when
+	 * the compositor needs it.
+	 *
+	 * What decides the next move is **how late** it arrives. If `/`
+	 * becomes identifiable a few seconds after this point, delaying
+	 * WindowServer is viable. If it takes a hundred seconds, nothing short
+	 * of fixing the root volume's registration will do. So the early
+	 * caller polls `/` every two seconds and reports the first moment it
+	 * answers, with the elapsed time attached.
+	 */
+	if (when != NULL && when[0] == 'e') {
+		const time_t began = time(NULL);
+
+		for (unsigned tries = 0; tries < 90; tries++) {
+			const pid_t child = fork();
+
+			if (child == 0) {
+				alarm(3);
+
+				CFURLRef url = CFURLCreateWithFileSystemPath(
+					NULL, CFSTR("/"), kCFURLPOSIXPathStyle, true);
+				CFTypeRef answer = NULL;
+
+				_exit(url != NULL &&
+				      CFURLCopyResourcePropertyForKey(
+					      url, kCFURLVolumeIdentifierKey, &answer, NULL)
+				      ? 0 : 1);
+			}
+			if (child < 0) {
+				break;
+			}
+
+			int how = 0;
+
+			(void)waitpid(child, &how, 0);
+			if (WIFEXITED(how) && WEXITSTATUS(how) == 0) {
+				fprintf(stderr, "volume: / became identifiable after %ld "
+				        "seconds of waiting\n", (long)(time(NULL) - began));
+				break;
+			}
+			if (tries == 89) {
+				fprintf(stderr, "volume: / never became identifiable in "
+				        "%ld seconds\n", (long)(time(NULL) - began));
+			}
+			sleep(2);
+		}
+	}
 	{
 		static const char *const paths[] = {
 			"/", "/usr", "/usr/libexec", "/private/var",

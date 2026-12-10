@@ -13866,3 +13866,47 @@ instrument, verify the channel from the *new* caller, not the old one.
 Fixed by having `ask_the_volumes` point itself at `/dev/console`, which is
 idempotent and works from either place. Addon digest moved from `3613c65d` to
 `a3b95a5f`, so the binary actually changed this time.
+
+## IT IS A RACE, AND IT IS ONE VOLUME: THE ROOT
+
+Early, from `main` at roughly a hundred seconds:
+
+    volume: /                                                      -> HUNG (killed after 5s)
+    volume: /usr                                                   -> identified
+    volume: /usr/libexec                                           -> identified
+    volume: /private/var                                           -> identified
+    volume: /System/Volumes/Data                                   -> identified
+    volume: /System/Volumes/Preboot                                -> identified
+    volume: /System/Library/Filesystems/apfs.fs/Contents/Resources -> identified
+    volume: /System/Library/PrivateFrameworks                      -> identified
+
+Late, from the delayed child at roughly 280 seconds: **all eight identified,
+`/` among them.**
+
+One path differs, and it is the root. `/` is `/dev/disk3s1` -- apfs, sealed,
+read-only, `union`. Every other mount answers from the first moment this
+program can ask; `/` answers only later. And WindowServer asks at about
+**forty** seconds, long before even the early probe, with a path on `/`.
+
+So `coreservicesd`'s flood is exactly literal: `asked for zero entry ref`
+means the universe has no entry for the root device **yet**. The daemon is not
+broken, the unions are not malformed, the mount shapes are fine -- the entry
+simply is not there when the compositor needs it. Every previous hypothesis
+about this failure was about something being *wrong*; the answer is that
+something is *late*.
+
+This also retires the `attrlistbulk_iterator` lead for good. That complaint is
+about `disk1s1`, which is not mounted and not `/`; it has nothing to do with
+this.
+
+### What decides the next move
+
+How late. If `/` becomes identifiable a few seconds after the early probe,
+delaying WindowServer is viable and worth engineering. If it takes a hundred
+seconds, nothing short of fixing the root volume's registration will do -- and
+"wait for the filesystem" stops being a workaround and becomes the thing to
+fix.
+
+So the early caller now polls `/` every two seconds for up to three minutes and
+prints the first moment it answers, with the elapsed time. One number, and it
+chooses between two quite different pieces of work.
