@@ -15935,3 +15935,56 @@ else should be believed.
 
 Trust cache 66 -> 67 modules, payload `d0f4616c…` read back off `macosroot`
 and compared.
+
+## RETRACTED: THE "PACKED `isa`" WAS NOT AN `isa`
+
+The slide came back, and it refutes the reading I built on it one section ago:
+
+    mem: shared cache at 0x199610000, 7361 MB, slide 0x19610000
+
+So the supposed class pointer `0x1f3c61b08` is file address
+`0x1f3c61b08 - 0x19610000 = 0x1da651b08`, and reading there gives:
+
+    isa 0xdac10230d29f9fd1   super 0xf900181aa9016810   data 0x52800028aa0003fb
+
+Those are **ARM64 instructions**, not a class structure -- `0xdac10230`,
+`0xf900181a`, `0x52800028` are plausible opcodes and nothing like the
+`isa`/`superclass`/`cache`/`data` of an Objective-C class. `instanceSize`, the
+cross-check I wrote down specifically to catch this, could not even be read.
+
+**So the word pair was not an `isa` and those blocks are not Objective-C
+objects.** The reading was: `0x01120001f3c61b09`, non-pointer bit set, mask off
+the low bits, get a class. It decoded *plausibly* -- bit 0 was set, the "class"
+part was identical across two samples, the "retain count" was 1 -- and it was
+wrong. A decode that produces self-consistent, sensible-looking values is not
+thereby correct; `0xf3c61b09` with bit 0 set is just an odd number.
+
+What the two words more likely are: a constant `0xf3c61b09` and a counter --
+the second word reads `0x01120001` then `0x01570001`, i.e. a fixed `0x0001` and
+an incrementing `0x0112` -> `0x0157`. Which is what the pool pages' `depth`
+also did (`0x10bff` -> `0x10c0e` -> `0x10cfe`). But that is a guess and it is
+labelled as one.
+
+**What survives, because it was measured and not decoded:** the
+`0xA1A1A1A1`/`AUTORELEASE!` magic, the pool sixty-eight thousand pages deep,
+the 0x70 spacing, `tag 2` at 97-99% of the footprint on five separate
+instances. None of that depended on interpreting a bit field.
+
+### The measurement that should have come first
+
+The pooled object's identity was always a **proxy** for the real question --
+*what loop is running* -- and I spent two boots on the proxy. The direct
+question is answerable now that the slide is known:
+
+`task_threads` + `thread_get_state(ARM_THREAD_STATE64)` for every thread,
+printing raw `pc`, `lr`, `sp`, `fp`, `x0`. No symbols on the phone; subtract
+`0x19610000` and resolve against the mounted cache here. This is the probe I
+wrote down as "the instrument to use next" many sections ago and then did not
+build, taking the scenic route through `vmmap`, tags, heap bytes and a bit
+field instead.
+
+(The failed heap reads in this boot printed `unreadable (4)` rather than
+nothing -- the no-silence rule working as intended.)
+
+Trust cache 67 -> 68 modules, payload `6706a5e0…` read back off `macosroot`
+and compared.

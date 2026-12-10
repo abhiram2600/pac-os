@@ -879,6 +879,57 @@ name_the_regions(mach_port_t task, int pid)
 	 * failed read from a loop that never ran from a candidate that was
 	 * never found. Every branch below now reports itself.
 	 */
+	/*
+	 * Where every thread is, as raw register values.
+	 *
+	 * This is the measurement that matters and it was deferred too long.
+	 * The autorelease pool is reproducible and unambiguous -- the
+	 * `AUTORELEASE!` magic, sixty-eight thousand pages deep -- and it says
+	 * a thread entered a loop before reaching its run loop and never came
+	 * out. **Which loop** is the actual question; the class of the pooled
+	 * object was only ever a proxy for it, and the attempt to decode one
+	 * failed (see the retraction in the notes).
+	 *
+	 * `thread_get_state` needs no symbols, and the shared-cache slide is
+	 * now known -- `0x19610000`, printed just above from this process,
+	 * which shares the cache -- so a `pc` printed here subtracts to a file
+	 * address and resolves in the mounted cache on the build machine.
+	 * That is the whole reason `sample` and `spindump` were unusable: they
+	 * insisted on symbolicating on the phone.
+	 */
+	{
+		thread_act_array_t threads = NULL;
+		mach_msg_type_number_t many = 0;
+
+		if (task_threads(task, &threads, &many) == KERN_SUCCESS) {
+			(void)printf("mem: pid %d has %u threads\n", pid, many);
+			for (unsigned i = 0; i < many && i < 24; i++) {
+				arm_thread_state64_t regs;
+				mach_msg_type_number_t size = ARM_THREAD_STATE64_COUNT;
+
+				if (thread_get_state(threads[i], ARM_THREAD_STATE64,
+				                     (thread_state_t)&regs,
+				                     &size) == KERN_SUCCESS) {
+					(void)printf("mem:   thread %u pc 0x%llx lr 0x%llx "
+					             "sp 0x%llx fp 0x%llx x0 0x%llx\n", i,
+					             (unsigned long long)arm_thread_state64_get_pc(regs),
+					             (unsigned long long)arm_thread_state64_get_lr(regs),
+					             (unsigned long long)arm_thread_state64_get_sp(regs),
+					             (unsigned long long)arm_thread_state64_get_fp(regs),
+					             (unsigned long long)regs.__x[0]);
+				} else {
+					(void)printf("mem:   thread %u state unreadable\n", i);
+				}
+				(void)mach_port_deallocate(mach_task_self(), threads[i]);
+			}
+			(void)vm_deallocate(mach_task_self(), (vm_address_t)threads,
+			                    many * sizeof(thread_act_t));
+		} else {
+			(void)printf("mem: pid %d threads unreadable\n", pid);
+		}
+		(void)fflush(stdout);
+	}
+
 	unsigned tried = 0;
 
 	/*
