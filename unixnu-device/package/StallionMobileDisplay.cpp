@@ -2137,6 +2137,52 @@ stallion_display_sample (void)
 									 * rather than costing three more
 									 * boots.
 									 */
+									/*
+									 * `supported_frame_info`, which
+									 * panicked inside a null pipeline.
+									 *
+									 * The frame-info and tag-mask
+									 * answers moved the AccelServer on,
+									 * and the board aborted at
+									 * `UnifiedPipeline2::read_edt_string
+									 * (const char *, char *, unsigned *)
+									 * + 0x40`, called from
+									 * `IOMFB::UPPipeAP_H17GSCD::
+									 * pipe_is_dispext() + 0xd4`. `x0`
+									 * was **zero** -- the `this` of
+									 * `read_edt_string` -- and `x1`
+									 * pointed at the string
+									 * `"device_type"`. So a pipe method
+									 * went looking for its own
+									 * device-tree node to read
+									 * `device_type` from, and our shim
+									 * has no pipe at all.
+									 *
+									 * `pipe_is_dispext` is virtual and
+									 * has no direct callers anywhere in
+									 * the kernel, so the slot that
+									 * reaches it cannot be found by
+									 * scanning. But `x2` and `x3` were
+									 * two stack addresses and `x4` was
+									 * `0x65`, the user client's 101
+									 * methods, so this was a dispatched
+									 * external method with two output
+									 * pointers -- and selector 74,
+									 * `supported_frame_info` (one scalar
+									 * in, two scalars and 64 bytes out),
+									 * is the only method of that shape
+									 * the AccelServer would ask for
+									 * next. Its shim slot is 320.
+									 *
+									 * That is a shape argument, not a
+									 * proof. If the next boot panics in
+									 * the same place, slot 320 was the
+									 * wrong guess and the right move is
+									 * to find the pipe pointer the
+									 * shim is missing rather than to
+									 * keep guessing at slots.
+									 */
+									{ 0xa00, 0xbd70 },      // supported_frame_info
 									{ 0xdd8, 0x02d6 },      // set_frame_info_notification_state
 									{ 0x9e8, 0x729c },      // set_notify_tag_mask
 									{ 0x9f0, 0xb486 },      // set_notify_tag_mask_gated

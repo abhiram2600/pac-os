@@ -12818,3 +12818,43 @@ boots:
 The `AccelServer` is the object that drives presentation. Getting past its
 constructor is the last structural step before swaps are WindowServer's to
 make rather than ours to fake.
+
+## A null pipeline, reading `device_type`
+
+The frame-info and tag-mask answers moved the AccelServer on, and the board
+aborted three times at the same address:
+
+    panic: Kernel data abort. at pc 0xfffffff00980dc4c
+           lr 0x...009808a2c
+      x0 0x0000000000000000
+      x1 0xfffffff0072d93d9
+      x4 0x0000000000000065
+
+    pc -> UnifiedPipeline2::read_edt_string(const char *, char *, unsigned *) + 0x40
+    lr -> IOMFB::UPPipeAP_H17GSCD::pipe_is_dispext() + 0xd4
+    x1 -> "device_type"
+
+So a pipe method went looking for its own device-tree node to read
+`device_type` out of, and `x0` -- the `this` of `read_edt_string` -- was
+**zero**. Our shim has no pipe at all, so `pipe_is_dispext` loaded a null
+pipeline pointer and called a method on it.
+
+**Which slot reaches it cannot be found by scanning.** `pipe_is_dispext` is
+virtual and a sweep of every `BL` in every executable segment of the kernel
+found *no* direct callers of it anywhere. So this one is argued from shape
+rather than proved:
+
+- `x4` is `0x65`, the user client's 101 methods, so this is a dispatched
+  external method -- the same signature every one of these walls has had.
+- `x2` and `x3` are two stack addresses, so the method has two output
+  pointers.
+- Selector 74, `supported_frame_info` (one scalar in, two scalars and 64 bytes
+  out), is the only method of that shape the AccelServer would ask for after
+  `kern_ChangeFrameInfo`.
+
+Its shim slot is 320, `vptr+0xa00`, div `0xbd70`, and that is what is answered.
+
+**Stated as the guess it is:** if the next boot panics at the same address,
+slot 320 was wrong, and the right move then is to find the pipe pointer the
+shim is missing -- not to keep guessing at slots. Nine walls have fallen to
+"answer the question"; the tenth may need the shim to own a pipeline instead.
