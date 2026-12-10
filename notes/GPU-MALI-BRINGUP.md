@@ -16079,3 +16079,47 @@ pointers came from, which is the one thing every failed attempt above lacked.
 
 Trust cache 69 -> 70 modules, payload `0bf7ce4a…` read back off `macosroot`
 and compared.
+
+## THE READS WERE FAILING BECAUSE THEY RAN LAST
+
+    mem: pid 112 holds 5611 MB in total; by allocator tag:
+    mem:   tag 2: 5547 MB in 1390 regions
+    mem: pid 112 dyld info unreadable
+    mem: pid 112 threads unreadable (4)
+
+The previous boot read twelve threads from pid 108 successfully; this one could
+read neither. Same code, same board, opposite result -- so it is not a rights
+problem, which was my first thought and would have sent me after entitlements.
+
+The order is the cause. `name_the_regions` walked the region map **first** --
+thousands of `mach_vm_region_recurse` calls on a five-gigabyte process -- and
+only then read the dyld info and threads. On an instance already past a
+gigabyte, the jetsam kill lands during the walk, and every call after it
+reports `(4)` against a task that no longer exists. The one boot that worked
+got lucky with timing.
+
+**Cheap, time-critical reads go first; the expensive survey goes last**, where
+failing on a dying process costs nothing already earned. And the trigger drops
+from 1 GB to 256 MB -- still two hundred times the healthy instance's 1.4 MB,
+but with the whole climb still ahead of it instead of moments from the kill.
+
+### And a resolver that needs no outside reference at all
+
+Three frames were tried for those `pc` values and all three failed, each
+needing something external: the cache file (whose bytes are not code there),
+the slide this process reports (which puts them below the cache), a cache whose
+size does not even match the running one.
+
+`dyld_all_image_infos.infoArray` needs nothing external. It is a list of
+`{load address, path}` pairs **inside the task being measured**, so the image
+with the greatest load address at or below a `pc` is the image that `pc` is in,
+and the path is read out of the same process. That is what `dladdr` does, done
+across tasks, and it cannot be defeated by a slide or by the wrong cache file
+on the build machine.
+
+So each thread's `pc` and `lr` now print as `<path> + 0x<offset>` directly from
+the phone. The library name is the answer to "what loop is this"; the offset
+can be resolved further later, or not at all if the name is enough.
+
+Trust cache 70 -> 71 modules, payload `6afd9a3c…` read back off `macosroot`
+and compared.

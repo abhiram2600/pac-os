@@ -765,6 +765,79 @@ ask_the_shim_to_take_a_frame(void)
  * and the rest are set by whoever allocated, so a multi-gigabyte region's tag
  * names the allocator outright.
  */
+/*
+ * Name an address using the target's **own** image list.
+ *
+ * Three frames were tried for the twelve thread `pc` values and all three
+ * failed: unslid cache addresses give bytes that are not code, the slide this
+ * process reports puts them below the cache, and the runtime and on-disk
+ * caches do not even agree on size. Every one of those attempts needed an
+ * outside reference.
+ *
+ * `dyld_all_image_infos.infoArray` needs none. It is a list of
+ * {load address, path} pairs **in the task being measured**, so the image with
+ * the greatest load address at or below the `pc` is the one the `pc` is in,
+ * and its path comes out of the same process. This is what `dladdr` does, done
+ * across tasks, and it is immune to slides and to having the wrong cache file.
+ */
+static unsigned long long gImageInfos;
+
+static void
+name_an_address(mach_port_t task, unsigned long long aii,
+                unsigned long long where, const char *what)
+{
+	unsigned long long head[2];
+	mach_vm_size_t got = sizeof(head);
+	unsigned long long best = 0, array = 0;
+	unsigned count = 0;
+	char name[128] = "";
+
+	if (mach_vm_read_overwrite(task, (mach_vm_address_t)aii, sizeof(head),
+	                           (mach_vm_address_t)head, &got) != KERN_SUCCESS) {
+		(void)printf("mem:   %s 0x%llx: image list unreadable\n", what, where);
+		return;
+	}
+	count = (unsigned)(head[0] >> 32);          /* infoArrayCount */
+	array = head[1];                            /* infoArray */
+	if (count == 0 || count > 4096 || array == 0) {
+		(void)printf("mem:   %s 0x%llx: %u images, array 0x%llx\n", what,
+		             where, count, array);
+		return;
+	}
+	for (unsigned i = 0; i < count; i++) {
+		unsigned long long entry[3];
+		mach_vm_size_t three = sizeof(entry);
+
+		if (mach_vm_read_overwrite(task, (mach_vm_address_t)(array + i * 24),
+		                           sizeof(entry), (mach_vm_address_t)entry,
+		                           &three) != KERN_SUCCESS) {
+			continue;
+		}
+		if (entry[0] <= where && entry[0] > best) {
+			char path[128];
+			mach_vm_size_t four = sizeof(path);
+
+			best = entry[0];
+			path[0] = '\0';
+			if (mach_vm_read_overwrite(task, (mach_vm_address_t)entry[1],
+			                           sizeof(path),
+			                           (mach_vm_address_t)path,
+			                           &four) == KERN_SUCCESS) {
+				path[sizeof(path) - 1] = '\0';
+				(void)strncpy(name, path, sizeof(name) - 1);
+				name[sizeof(name) - 1] = '\0';
+			}
+		}
+	}
+	if (best == 0) {
+		(void)printf("mem:   %s 0x%llx: below every image (%u checked)\n",
+		             what, where, count);
+	} else {
+		(void)printf("mem:   %s 0x%llx = %s + 0x%llx\n", what, where,
+		             name[0] ? name : "(unnamed)", where - best);
+	}
+}
+
 static void
 name_the_regions(mach_port_t task, int pid)
 {
@@ -778,6 +851,177 @@ name_the_regions(mach_port_t task, int pid)
 	memset(big, 0, sizeof(big));
 	memset(per_tag, 0, sizeof(per_tag));
 	memset(tag_count, 0, sizeof(tag_count));
+
+	/*
+	 * Threads first, region walk second.
+	 *
+	 * This block used to run *after* the walk, and on a 5 GB process the
+	 * walk visits thousands of regions -- long enough that the task was
+	 * gone by the time these calls ran, which is exactly what
+	 * `dyld info unreadable` and `threads unreadable (4)` were reporting.
+	 * The cheap, time-critical reads go first; the expensive survey can
+	 * fail on a dying process without costing anything.
+	 */
+	/*
+	 * The frame of reference, from the task whose pointers these are.
+	 *
+	 * Twelve thread `pc` values came back cleanly, and then resolving them
+	 * failed in every frame tried: as unslid cache addresses the bytes in
+	 * the cache file are not instructions, and with the slide this process
+	 * reported (`0x19610000`) they fall below the cache entirely. The two
+	 * caches do not even agree on size -- the runtime says 7361 MB, the
+	 * mounted file 5738 MB -- so the file may not be the cache that booted.
+	 *
+	 * Guessing the frame has now cost two decodes (a class pointer that
+	 * resolved to instructions, and these). So ask the task: dump its
+	 * `dyld_all_image_infos` and decode the fields offline, where the
+	 * struct layout can be checked against the version field instead of
+	 * assumed. `sharedCacheBaseAddress` and `sharedCacheSlide` live in
+	 * there, as does dyld's own load address, and all three are recognisable
+	 * by eye.
+	 */
+	{
+		struct task_dyld_info about;
+		mach_msg_type_number_t size = TASK_DYLD_INFO_COUNT;
+
+		if (task_info(task, TASK_DYLD_INFO, (task_info_t)&about,
+		              &size) == KERN_SUCCESS) {
+			unsigned long long words[40];
+			mach_vm_size_t got = sizeof(words);
+			const kern_return_t how =
+				mach_vm_read_overwrite(task,
+				                       (mach_vm_address_t)about.all_image_info_addr,
+				                       sizeof(words),
+				                       (mach_vm_address_t)words, &got);
+
+			(void)printf("mem: pid %d all_image_info at 0x%llx (%d)\n", pid,
+			             (unsigned long long)about.all_image_info_addr, how);
+			if (how == KERN_SUCCESS) {
+				for (unsigned i = 0; i < 40; i += 4) {
+					(void)printf("mem:   aii+0x%02x: %016llx %016llx "
+					             "%016llx %016llx\n", i * 8, words[i],
+					             words[i+1], words[i+2], words[i+3]);
+				}
+			}
+		} else {
+			(void)printf("mem: pid %d dyld info unreadable\n", pid);
+		}
+		(void)fflush(stdout);
+	}
+
+	{
+		thread_act_array_t threads = NULL;
+		mach_msg_type_number_t many = 0;
+		/*
+		 * Report the code. The first version of this branch printed
+		 * "threads unreadable" and no reason -- in the same function
+		 * whose other branches were rewritten precisely to make silence
+		 * impossible. The rule was applied to the code I was thinking
+		 * about and not to the code I added next to it.
+		 *
+		 * The distinction matters here: `task_info` and
+		 * `mach_vm_read_overwrite` both succeed on this port, so it
+		 * carries read rights. If `task_threads` still refuses, the code
+		 * says whether that is a rights problem (`KERN_INVALID_ARGUMENT`
+		 * / `MACH_SEND_INVALID_DEST` on a read-only port) or something
+		 * else entirely, and those lead to different fixes.
+		 */
+		const kern_return_t listed = task_threads(task, &threads, &many);
+
+		if (listed == KERN_SUCCESS) {
+			(void)printf("mem: pid %d has %u threads\n", pid, many);
+			{
+				struct task_dyld_info d2;
+				mach_msg_type_number_t s2 = TASK_DYLD_INFO_COUNT;
+
+				if (task_info(task, TASK_DYLD_INFO, (task_info_t)&d2,
+				              &s2) == KERN_SUCCESS) {
+					gImageInfos = (unsigned long long)d2.all_image_info_addr;
+				}
+			}
+			for (unsigned i = 0; i < many && i < 24; i++) {
+				arm_thread_state64_t regs;
+				mach_msg_type_number_t size = ARM_THREAD_STATE64_COUNT;
+
+				if (thread_get_state(threads[i], ARM_THREAD_STATE64,
+				                     (thread_state_t)&regs,
+				                     &size) == KERN_SUCCESS) {
+					if (gImageInfos != 0) {
+						name_an_address(task, gImageInfos,
+						                (unsigned long long)arm_thread_state64_get_pc(regs),
+						                "pc");
+						name_an_address(task, gImageInfos,
+						                (unsigned long long)arm_thread_state64_get_lr(regs),
+						                "lr");
+					}
+					(void)printf("mem:   thread %u pc 0x%llx lr 0x%llx "
+					             "sp 0x%llx fp 0x%llx x0 0x%llx\n", i,
+					             (unsigned long long)arm_thread_state64_get_pc(regs),
+					             (unsigned long long)arm_thread_state64_get_lr(regs),
+					             (unsigned long long)arm_thread_state64_get_sp(regs),
+					             (unsigned long long)arm_thread_state64_get_fp(regs),
+					             (unsigned long long)regs.__x[0]);
+				} else {
+					(void)printf("mem:   thread %u state unreadable\n", i);
+				}
+				(void)mach_port_deallocate(mach_task_self(), threads[i]);
+			}
+			(void)vm_deallocate(mach_task_self(), (vm_address_t)threads,
+			                    many * sizeof(thread_act_t));
+		} else {
+			(void)printf("mem: pid %d threads unreadable (%d)\n", pid,
+			             listed);
+			/*
+			 * And try again on a port asked for specifically as an
+			 * inspect port, which is the one documented to answer
+			 * thread enumeration without task control rights.
+			 */
+			mach_port_t inspect = MACH_PORT_NULL;
+			const kern_return_t got =
+				task_inspect_for_pid(mach_task_self(), pid, &inspect);
+
+			if (got == KERN_SUCCESS) {
+				const kern_return_t again =
+					task_threads(inspect, &threads, &many);
+
+				(void)printf("mem: inspect port gave %u threads (%d)\n",
+				             many, again);
+				if (again == KERN_SUCCESS) {
+					for (unsigned i = 0; i < many && i < 24; i++) {
+						arm_thread_state64_t regs;
+						mach_msg_type_number_t size =
+							ARM_THREAD_STATE64_COUNT;
+						const kern_return_t state =
+							thread_get_state(threads[i],
+							                 ARM_THREAD_STATE64,
+							                 (thread_state_t)&regs,
+							                 &size);
+
+						if (state == KERN_SUCCESS) {
+							(void)printf("mem:   thread %u pc 0x%llx "
+							             "lr 0x%llx sp 0x%llx\n", i,
+							             (unsigned long long)arm_thread_state64_get_pc(regs),
+							             (unsigned long long)arm_thread_state64_get_lr(regs),
+							             (unsigned long long)arm_thread_state64_get_sp(regs));
+						} else {
+							(void)printf("mem:   thread %u state "
+							             "unreadable (%d)\n", i, state);
+						}
+						(void)mach_port_deallocate(mach_task_self(),
+						                           threads[i]);
+					}
+					(void)vm_deallocate(mach_task_self(),
+					                    (vm_address_t)threads,
+					                    many * sizeof(thread_act_t));
+				}
+				(void)mach_port_deallocate(mach_task_self(), inspect);
+			} else {
+				(void)printf("mem: no inspect port either (%d)\n", got);
+			}
+		}
+		(void)fflush(stdout);
+	}
+
 	for (unsigned step = 0; step < 20000; step++) {
 		vm_region_submap_info_data_64_t about;
 		mach_msg_type_number_t size = VM_REGION_SUBMAP_INFO_COUNT_64;
@@ -900,149 +1144,6 @@ name_the_regions(mach_port_t task, int pid)
 	 * That is the whole reason `sample` and `spindump` were unusable: they
 	 * insisted on symbolicating on the phone.
 	 */
-	/*
-	 * The frame of reference, from the task whose pointers these are.
-	 *
-	 * Twelve thread `pc` values came back cleanly, and then resolving them
-	 * failed in every frame tried: as unslid cache addresses the bytes in
-	 * the cache file are not instructions, and with the slide this process
-	 * reported (`0x19610000`) they fall below the cache entirely. The two
-	 * caches do not even agree on size -- the runtime says 7361 MB, the
-	 * mounted file 5738 MB -- so the file may not be the cache that booted.
-	 *
-	 * Guessing the frame has now cost two decodes (a class pointer that
-	 * resolved to instructions, and these). So ask the task: dump its
-	 * `dyld_all_image_infos` and decode the fields offline, where the
-	 * struct layout can be checked against the version field instead of
-	 * assumed. `sharedCacheBaseAddress` and `sharedCacheSlide` live in
-	 * there, as does dyld's own load address, and all three are recognisable
-	 * by eye.
-	 */
-	{
-		struct task_dyld_info about;
-		mach_msg_type_number_t size = TASK_DYLD_INFO_COUNT;
-
-		if (task_info(task, TASK_DYLD_INFO, (task_info_t)&about,
-		              &size) == KERN_SUCCESS) {
-			unsigned long long words[40];
-			mach_vm_size_t got = sizeof(words);
-			const kern_return_t how =
-				mach_vm_read_overwrite(task,
-				                       (mach_vm_address_t)about.all_image_info_addr,
-				                       sizeof(words),
-				                       (mach_vm_address_t)words, &got);
-
-			(void)printf("mem: pid %d all_image_info at 0x%llx (%d)\n", pid,
-			             (unsigned long long)about.all_image_info_addr, how);
-			if (how == KERN_SUCCESS) {
-				for (unsigned i = 0; i < 40; i += 4) {
-					(void)printf("mem:   aii+0x%02x: %016llx %016llx "
-					             "%016llx %016llx\n", i * 8, words[i],
-					             words[i+1], words[i+2], words[i+3]);
-				}
-			}
-		} else {
-			(void)printf("mem: pid %d dyld info unreadable\n", pid);
-		}
-		(void)fflush(stdout);
-	}
-
-	{
-		thread_act_array_t threads = NULL;
-		mach_msg_type_number_t many = 0;
-		/*
-		 * Report the code. The first version of this branch printed
-		 * "threads unreadable" and no reason -- in the same function
-		 * whose other branches were rewritten precisely to make silence
-		 * impossible. The rule was applied to the code I was thinking
-		 * about and not to the code I added next to it.
-		 *
-		 * The distinction matters here: `task_info` and
-		 * `mach_vm_read_overwrite` both succeed on this port, so it
-		 * carries read rights. If `task_threads` still refuses, the code
-		 * says whether that is a rights problem (`KERN_INVALID_ARGUMENT`
-		 * / `MACH_SEND_INVALID_DEST` on a read-only port) or something
-		 * else entirely, and those lead to different fixes.
-		 */
-		const kern_return_t listed = task_threads(task, &threads, &many);
-
-		if (listed == KERN_SUCCESS) {
-			(void)printf("mem: pid %d has %u threads\n", pid, many);
-			for (unsigned i = 0; i < many && i < 24; i++) {
-				arm_thread_state64_t regs;
-				mach_msg_type_number_t size = ARM_THREAD_STATE64_COUNT;
-
-				if (thread_get_state(threads[i], ARM_THREAD_STATE64,
-				                     (thread_state_t)&regs,
-				                     &size) == KERN_SUCCESS) {
-					(void)printf("mem:   thread %u pc 0x%llx lr 0x%llx "
-					             "sp 0x%llx fp 0x%llx x0 0x%llx\n", i,
-					             (unsigned long long)arm_thread_state64_get_pc(regs),
-					             (unsigned long long)arm_thread_state64_get_lr(regs),
-					             (unsigned long long)arm_thread_state64_get_sp(regs),
-					             (unsigned long long)arm_thread_state64_get_fp(regs),
-					             (unsigned long long)regs.__x[0]);
-				} else {
-					(void)printf("mem:   thread %u state unreadable\n", i);
-				}
-				(void)mach_port_deallocate(mach_task_self(), threads[i]);
-			}
-			(void)vm_deallocate(mach_task_self(), (vm_address_t)threads,
-			                    many * sizeof(thread_act_t));
-		} else {
-			(void)printf("mem: pid %d threads unreadable (%d)\n", pid,
-			             listed);
-			/*
-			 * And try again on a port asked for specifically as an
-			 * inspect port, which is the one documented to answer
-			 * thread enumeration without task control rights.
-			 */
-			mach_port_t inspect = MACH_PORT_NULL;
-			const kern_return_t got =
-				task_inspect_for_pid(mach_task_self(), pid, &inspect);
-
-			if (got == KERN_SUCCESS) {
-				const kern_return_t again =
-					task_threads(inspect, &threads, &many);
-
-				(void)printf("mem: inspect port gave %u threads (%d)\n",
-				             many, again);
-				if (again == KERN_SUCCESS) {
-					for (unsigned i = 0; i < many && i < 24; i++) {
-						arm_thread_state64_t regs;
-						mach_msg_type_number_t size =
-							ARM_THREAD_STATE64_COUNT;
-						const kern_return_t state =
-							thread_get_state(threads[i],
-							                 ARM_THREAD_STATE64,
-							                 (thread_state_t)&regs,
-							                 &size);
-
-						if (state == KERN_SUCCESS) {
-							(void)printf("mem:   thread %u pc 0x%llx "
-							             "lr 0x%llx sp 0x%llx\n", i,
-							             (unsigned long long)arm_thread_state64_get_pc(regs),
-							             (unsigned long long)arm_thread_state64_get_lr(regs),
-							             (unsigned long long)arm_thread_state64_get_sp(regs));
-						} else {
-							(void)printf("mem:   thread %u state "
-							             "unreadable (%d)\n", i, state);
-						}
-						(void)mach_port_deallocate(mach_task_self(),
-						                           threads[i]);
-					}
-					(void)vm_deallocate(mach_task_self(),
-					                    (vm_address_t)threads,
-					                    many * sizeof(thread_act_t));
-				}
-				(void)mach_port_deallocate(mach_task_self(), inspect);
-			} else {
-				(void)printf("mem: no inspect port either (%d)\n", got);
-			}
-		}
-		(void)fflush(stdout);
-	}
-
 	unsigned tried = 0;
 
 	/*
@@ -1305,8 +1406,18 @@ watch_what_windowserver_holds(void)
 				 * past six gigabytes. One telling at 1 GB and
 				 * one past 4 GB brackets the climb.
 				 */
-				if ((told == 0 && kb > 1024UL * 1024) ||
-				    (told == 1 && kb > 4096UL * 1024)) {
+				/*
+				 * Earlier, because the walk itself takes time.
+				 * At 1 GB the instance is already close to the
+				 * jetsam kill, and the 5 GB region walk runs
+				 * long enough that the dyld and thread reads
+				 * after it returned `(4)` on a task that had
+				 * died meanwhile. 256 MB is far above the
+				 * healthy instance's 1.4 MB and leaves the
+				 * climb ahead of it.
+				 */
+				if ((told == 0 && kb > 256UL * 1024) ||
+				    (told == 1 && kb > 2048UL * 1024)) {
 					told++;
 					(void)printf("mem: pid %d footprint %lu KB,"
 					             " naming its regions\n",
