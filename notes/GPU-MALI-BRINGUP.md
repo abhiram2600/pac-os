@@ -14149,3 +14149,54 @@ The chain as it now stands, from the panel backwards:
 Every link in that is now evidenced except the first, which is what the next
 boot asks: `id 88`, `dscl . -read /Users/_windowserver`, how many users the
 directory knows at all, and what `opendirectoryd` has been saying.
+
+## TWO RETRACTIONS, IN OPPOSITE DIRECTIONS
+
+    uid=88(_windowserver) gid=88(_windowserver) groups=88,12,61,100
+    RecordName: _windowserver windowserver
+    UniqueID: 88     NFSHomeDirectory: /var/empty
+    133 users known
+
+**The user record is fine.** `opendirectoryd` resolves uid 88 perfectly and
+knows 133 users. The whole "no user record" link is struck out, and with it the
+reading of `opendirectoryd crossed thread count high watermark` as evidence of
+anything -- that line is a resource note, not a failure.
+
+**And the temp directory is probably not a placeholder either.**
+`/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/` encodes the uid in its second
+component -- stock macOS gives uid 0 `zz/zyxvpxvq6csfxvn_n0000gn` -- so
+`_n00000b000002r` is most likely uid 88's own legitimate folder under the `zz`
+prefix that daemon users share. Calling it "the placeholder" was a guess
+dressed as a finding.
+
+**Worse: the probe could not have answered the question anyway.** The child
+`setuid`s from root, and `dirhelper` attributes requests by **audit token**,
+which still says root. So it very likely reported root's folder under a label
+claiming uid 88. A probe that changes credentials *after* the process starts
+cannot answer a question about credentials -- and that is a new entry for the
+instrument-design list, distinct from the four filter mistakes: not a channel
+that drops the answer, but a *subject* that is not the one named.
+
+### What is actually left standing
+
+One sentence, and it is specific: `coreservicesd` accepts WindowServer's
+checkin, runs session universe initialisation, and
+`_SCUniverseGetEntryAddress` returns a **zero entry ref**.
+
+Static analysis did not get further this round. CarbonCore's `__TEXT` runs
+`0x185962000`-`0x185C52F6C` in the target's own cache, the format string
+`"%s: FSNode(%d): asked for zero entry ref"` sits at `0x185c4c95b` inside that
+range -- and a full scan of every `adrp` in that text found **no reference to
+its page at all**, so the logging site is reached some other way (an
+`__os_log` section, or a pointer materialised through data). Worth recording
+as a dead end rather than repeating.
+
+The string next to it in the binary is `_SCCreateUn...`, which says the
+universe has creation logging of its own. If it failed to build when
+`coreservicesd` started, the zero ref at WindowServer's checkin is a symptom
+and the cause is minutes earlier in the same log -- which the last capture's
+`head -14` could not see, because it showed the fourteen lines nearest
+WindowServer's death.
+
+So: every universe, sharedcache and FSNode line in a six-minute window, plus
+`coreservicesd`'s first ten lines of all.

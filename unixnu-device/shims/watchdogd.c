@@ -1287,10 +1287,58 @@ ask_the_log_about_windowserver(void)
 	             "echo '--- how many users are known' ; "
 	             "/usr/bin/dscl . -list /Users 2>&1 | /usr/bin/wc -l");
 
-	(void)write(2, "ws-log: what opendirectoryd has been saying\n", 44);
-	(void)system("/usr/bin/log show --last 5m --info --debug --style compact "
-	             "--predicate 'process == \"opendirectoryd\"' 2>&1 | "
-	             "/usr/bin/head -14");
+	/*
+	 * Everything about the universe, from `coreservicesd`'s own startup.
+	 *
+	 * Two corrections first, because both of last boot's readings were
+	 * wrong and in opposite directions.
+	 *
+	 * The user record is **fine**:
+	 *
+	 *   uid=88(_windowserver) gid=88(_windowserver) groups=88,12,61,100
+	 *   RecordName: _windowserver windowserver
+	 *   UniqueID: 88     NFSHomeDirectory: /var/empty
+	 *   133 users known
+	 *
+	 * So `opendirectoryd` resolves uid 88 perfectly and the directory
+	 * service is not in the chain. That whole link is struck out.
+	 *
+	 * And the temp directory is probably **not** a placeholder either.
+	 * `/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/` encodes the uid in
+	 * its second component -- stock macOS gives uid 0
+	 * `zz/zyxvpxvq6csfxvn_n0000gn` -- so `_n00000b000002r` is most likely
+	 * uid 88's own legitimate folder under the `zz` prefix that daemon
+	 * users share. Calling it "the placeholder" was a guess dressed as a
+	 * finding.
+	 *
+	 * Worse, the probe could not have told me: the child `setuid`s from
+	 * root, and `dirhelper` attributes requests by **audit token**, which
+	 * still says root. So it very likely reported root's folder under a
+	 * label claiming uid 88. A probe that changes credentials after the
+	 * process starts cannot answer a question about credentials.
+	 *
+	 * What is left standing, and it is specific: `coreservicesd` accepts
+	 * the checkin, runs session universe initialisation, and
+	 * `_SCUniverseGetEntryAddress` returns a zero entry ref. The string
+	 * beside that one in the binary is `_SCCreateUn...`, so the universe
+	 * has creation logging of its own -- and if it failed to build at
+	 * `coreservicesd` startup, the zero ref at WindowServer's checkin is a
+	 * symptom and the cause is minutes earlier.
+	 *
+	 * So ask for every universe line in the whole window, from its start,
+	 * rather than the fourteen nearest WindowServer's death.
+	 */
+	(void)write(2, "ws-log: every universe line coreservicesd logged\n", 49);
+	(void)system("/usr/bin/log show --last 6m --info --debug --style compact "
+	             "--predicate 'process == \"coreservicesd\" AND "
+	             "(eventMessage CONTAINS \"niverse\" OR eventMessage "
+	             "CONTAINS \"sharedcache\" OR eventMessage CONTAINS "
+	             "\"FSNode\")' 2>&1 | /usr/bin/head -18");
+
+	(void)write(2, "ws-log: and its first words of all\n", 35);
+	(void)system("/usr/bin/log show --last 6m --info --debug --style compact "
+	             "--predicate 'process == \"coreservicesd\"' 2>&1 | "
+	             "/usr/bin/head -10");
 
 	(void)write(2, "ws-log: how coreservicesd is registered\n", 40);
 	(void)system("/bin/launchctl print system/com.apple.coreservicesd 2>&1 | "
