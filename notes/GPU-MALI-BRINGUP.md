@@ -13083,3 +13083,39 @@ swap queue, which needs a DCP. So it is answered, along with
 
 This is the closest the project has been to a frame: the next thing after "the
 client is about to start swapping" is the client swapping.
+
+## The power change went through; now the server reads the current mode
+
+No panic, and the stack moved again:
+
+    IOMFBDisplay::fetch_current_iomfb_mode() + 64
+      kern_GetBlock + 308
+        IOConnectCallMethod -> io_connect_method -> mach_msg2_trap
+
+So `swapping_client_did_start` and `get_second_external_state` were the right
+two slots: `kern_RequestPowerChange` returned and
+`IOMFBDisplay::set_power_state_locked` got what it wanted. Both other display
+threads are still alive, the run loop is still servicing its port.
+
+Read the way the last mislabel taught -- table entry first, then the target,
+then every slot it calls. Selector 79's `s_get_block` validates its arguments
+and **tail-calls** the provider's `vptr+0xa68`, div `0x9f0`:
+`IOMobileFramebufferAP::get_block(task *, unsigned, unsigned, const unsigned
+long long *, unsigned, unsigned char *, unsigned long) const`, slot 333. It
+locks `+0x268` -- which now exists -- and then reads from a controller that
+does not.
+
+Had I pattern-matched the first offset in `s_get_block`'s body instead, I would
+have got nothing: its body is nine instructions of argument checking and the
+offset is in the tail-call target. The rule is already earning its keep.
+
+**And a limit worth stating:** answering `get_block` with success leaves the
+block as the user client zeroed it, so `fetch_current_iomfb_mode` will read a
+mode of all zeroes. That may be accepted as "no mode set yet" or rejected
+outright. If it is rejected, the next move is to decode the block's layout and
+fill it -- not to wave another slot through. Nineteen slots have been answered
+with success so far and each one has been honest; a mode structure is the first
+one where "success, and here are zeroes" may be a lie the caller can detect.
+
+Also noted: the pixel sum CHANGED at 495 s and 510 s. Something is writing the
+framebuffer again, as it did in earlier boots. Not attributed yet.

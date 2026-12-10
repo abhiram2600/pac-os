@@ -2356,6 +2356,41 @@ stallion_display_sample (void)
 									 * `enable_stats` stays on the list;
 									 * it is harmless and it is asked.
 									 */
+									/*
+									 * `get_block`, which the server
+									 * reads the current mode out of.
+									 *
+									 * The power change went through and
+									 * the stack moved to
+									 * `IOMFBDisplay::fetch_current_iomfb_mode()`
+									 * -> `kern_GetBlock`. Read the way
+									 * the last mislabel taught:
+									 * selector 79's handler
+									 * `s_get_block` validates its
+									 * arguments and then **tail-calls**
+									 * the provider's `vptr+0xa68` with
+									 * div `0x9f0` --
+									 * `IOMobileFramebufferAP::get_block
+									 * (task *, unsigned, unsigned,
+									 * const unsigned long long *,
+									 * unsigned, unsigned char *,
+									 * unsigned long) const`, slot 333.
+									 * It locks `+0x268`, which now
+									 * exists, and then reads from the
+									 * controller, which does not.
+									 *
+									 * Answering success leaves the block
+									 * as the user client zeroed it, so
+									 * `fetch_current_iomfb_mode` will
+									 * read a mode of all zeroes. That
+									 * may be accepted as "no mode set
+									 * yet" or it may be rejected; the
+									 * boot will say which, and if it is
+									 * rejected the block's layout is the
+									 * next thing to decode rather than
+									 * another slot to wave through.
+									 */
+									{ 0xa68, 0x09f0 },      // get_block
 									{ 0x898, 0x3833 },      // swapping_client_did_start
 									{ 0xb90, 0x49d6 },      // get_second_external_state
 									{ 0xa18, 0xfb26 },      // enable_stats
