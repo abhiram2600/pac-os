@@ -16583,3 +16583,66 @@ exactly where this file began, except that everything between has been removed:
 no crash, no leak, no storm, no dying process. The next question is the one
 that was always underneath -- what does SkyLight require before it will call
 `swap_start`.
+
+## THE NEW BLOCKER: `IOServiceOpen(IOHIDSystem, 0)` NEVER RETURNS
+
+With the jetsam storm gone, **`sample` works** -- the tool that returned
+SIGALRM for a dozen boots because CoreSymbolication needed the CoreServices
+path that the storm was starving. Its output is in the log, and it is
+unambiguous:
+
+    692 Thread_1286: ws_main_thread
+      692 start  (in dyld) + 6652
+        692 ???  (in WindowServer)  load address 0x1007cc000 + 0x7c8
+          692 SLXServer  (in SkyLight) + 1088
+            692 WSInitialize  (in SkyLight) + 1112
+              692 IOServiceOpen  (in IOKit) + 52
+                692 io_service_open_extended  (in IOKit) + 176
+                  692 mach_msg2_trap  (in libsystem_kernel.dylib) + 8
+
+**692 of 692 samples.** The main thread is blocked inside
+`IOServiceOpen` -- an IOKit user-client open that the kernel never answers --
+called from `WSInitialize`, which is startup.
+
+And our own driver's log names the service. The opens, in order:
+
+    AppleDisplayManager (type 0)
+    IOMobileFramebufferShim (type 0)
+    IOSurfaceRoot (type 0)
+    IOMobileFramebufferShim (type 0) x2
+    IOHIDSystem (type 3)
+    IOHIDSystem (type 1)
+    IOPMrootDomain (type 0)
+    IOMobileFramebufferShim (type 0)
+    IOHIDSystem (type 1)
+    StallionAccelerator (type 5)
+    IOHIDSystem (type 0)            <- last, and never returns
+
+`IOHIDSystem` is the "event driver" -- the same one the earlier error named,
+`IOServiceWaitQuiet for open_event_driver: (ipc/send) invalid destination
+port`. Types 3, 1 and 1 all opened fine; **type 0 hangs.**
+
+Our three user clients are healthy by the same log: `renderer: the client
+started` 3, `renderer: the client closed` 3, `AppleDisplayManagerUserClient
+clientClose` 3 -- balanced, so this is not one of ours deadlocking.
+
+### Where this sits
+
+Two crashes also appeared, in the instances that got further before the final
+one hung -- `exit: code 0xb`, SIGSEGV, resolved through the log's own binary
+images table:
+
+    pid 114 pc libobjc + 0xc7e8  -> _objc_rootAllocWithZone + 0x8
+    pid 162 pc libobjc + 0x2310c -> objc_class::realizeIfNeeded() + 0x4
+    pid 162 lr libobjc + 0xc7fc  -> _objc_rootAllocWithZone + 0x1c
+
+`alloc` sent to a garbage class pointer. Not yet explained, and **not** assumed
+to be the same problem as the hang; recorded separately so neither reading
+contaminates the other.
+
+So the state is: nothing leaks, nothing is jetsammed, WindowServer survives,
+`sample` works again, SkyLight reaches `process_presentation_displays` with
+`no_config = true` -- and startup blocks in the kernel on
+`IOServiceOpen(IOHIDSystem, 0)`. That is a specific, kernel-side question about
+Apple's `IOHIDFamily` as prelinked into our kernel, and it is the next thing to
+instrument.

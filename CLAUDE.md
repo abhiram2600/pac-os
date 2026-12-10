@@ -154,11 +154,29 @@ implicated in the current failure. Established, each by its own measurement:
     EXC_GUARD              0             0
     WindowServer        killed      up at 525 s
 
-**The blocker is back to the original one: `shown 0`.** WindowServer
-interrogates the framebuffer thoroughly (selectors 8, 12, 15, 22, 25, 28, 29,
-33, 57, 72, 74, 79, 83, 88), takes our surface port twice, and **never calls
-selector 4 or 5** -- `swap_start` and `swap_submit`. SkyLight reaches
-`Metal compositor activated` and `process_presentation_displays`.
+**The blocker is `IOServiceOpen(IOHIDSystem, 0)`, which never returns.**
+`sample` works again now the storm is gone, and it is unambiguous -- 692 of 692
+samples:
+
+    ws_main_thread -> SLXServer (SkyLight) -> WSInitialize (SkyLight)
+      -> IOServiceOpen (IOKit) -> io_service_open_extended -> mach_msg2_trap
+
+Our driver's log names the service: the opens in order end with
+`IOHIDSystem (type 0)` and it never comes back. Types 3, 1 and 1 opened fine.
+`IOHIDSystem` is the "event driver" of the earlier
+`IOServiceWaitQuiet for open_event_driver` error.
+
+**Not one of ours:** `renderer: the client started/closed` and
+`AppleDisplayManagerUserClient clientClose` are 3/3/3 -- balanced.
+
+Also unexplained, and kept separate so the two readings do not contaminate each
+other: two earlier instances died `exit: code 0xb` (SIGSEGV) in
+`_objc_rootAllocWithZone` / `objc_class::realizeIfNeeded()` -- `alloc` on a
+garbage class pointer.
+
+Still true: `shown 0`, and WindowServer never calls framebuffer selector 4 or 5
+(`swap_start`, `swap_submit`). SkyLight logs
+`process_presentation_displays: no_config = true`.
 
 ### How it got here (two fixes, both in files we own)
 
