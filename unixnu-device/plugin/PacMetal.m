@@ -200,15 +200,51 @@ pac_conforms (id self, SEL selector, Protocol *protocol)
 static NSMethodSignature *
 pac_signature_for (id self, SEL selector, SEL wanted)
 {
-	(void)self;
-	(void)selector;
-	(void)wanted;
 	/*
-	 * `Q@:` is "returns unsigned long long, takes self and a selector".
-	 * A call with arguments is still unpacked safely; the handler below
-	 * never reads them.
+	 * **Ask the superclass first.** The old version answered `"Q@:"` for
+	 * every selector it was asked about, which was wrong twice over:
+	 *
+	 *   - it fabricated a signature even for selectors `IOGPUMetalDevice`
+	 *     knows perfectly well, so ordinary dispatch was diverted into
+	 *     forwarding; and
+	 *   - `"Q@:"` describes a two-argument call, so for a selector with
+	 *     arguments the `NSInvocation` built from it describes the wrong
+	 *     frame, and CoreFoundation's forwarding machinery re-entered --
+	 *     the nine repeated return addresses in the kernel's
+	 *     `exit frames` line, and the stack overflow.
+	 *
+	 * Removing the pair proved it was the recursion, and also proved the
+	 * pair was **needed**: without it the next boot aborted on an uncaught
+	 * `objc_exception_throw` through CoreFoundation's forwarding path --
+	 * an unrecognised selector. So the net is real and the net was broken.
+	 *
+	 * This version only answers for selectors nobody implements, and
+	 * **says which one**, because that name is the actual fix: a selector
+	 * worth implementing properly rather than absorbing.
 	 */
-	return [NSMethodSignature signatureWithObjCTypes:"Q@:"];
+	struct objc_super up = { self, gBase };
+	id (*onward)(struct objc_super *, SEL, SEL) =
+		(id (*)(struct objc_super *, SEL, SEL))objc_msgSendSuper;
+	const id known = onward(&up, selector, wanted);
+
+	if (known != nil) {
+		return known;
+	}
+
+	static unsigned long long unknowns = 0;
+
+	unknowns++;
+	if (unknowns <= 12) {
+		say([NSString stringWithFormat:@"principal has no -%s (unknown %llu)",
+		     sel_getName(wanted), unknowns]);
+	}
+	/*
+	 * `v@:` -- void, self and selector only. The old `"Q@:"` promised a
+	 * return value the forwarder then had to invent; void promises
+	 * nothing, and a caller expecting a value gets whatever the register
+	 * already held rather than a fabricated frame.
+	 */
+	return [NSMethodSignature signatureWithObjCTypes:"v@:"];
 }
 
 static void
@@ -467,36 +503,9 @@ pac_max_buffer_length (id self, SEL selector)
 	                (IMP)pac_init_with_port, "@@:I@");
 	class_addMethod(made, @selector(conformsToProtocol:), (IMP)pac_conforms, "c@:@");
 	class_addMethod(made, @selector(featureProfile), (IMP)pac_feature_profile, "Q@:");
-	/*
-	 * The forwarding pair is **out for this boot**, as a bisection.
-	 *
-	 * The kernel's own exit hook has been printing frames all along and I
-	 * had never read them:
-	 *
-	 *   exit frames: ...19ae6b530 ...1871b875c ...19af70068
-	 *                ...106bb23c0 ...106bb23c0 ...106bb23c0  (and on)
-	 *
-	 * One return address repeated nine times is recursion, and the stack
-	 * overflow follows from it. `0x106bb23c0` is in the loaded-bundle
-	 * range, not the shared cache, and the hook prints only 48 of 528
-	 * images so it is not among them -- raising that limit means editing
-	 * XNU, which shifts every kext and is forbidden here.
-	 *
-	 * So: elimination instead of resolution. `methodSignatureForSelector:`
-	 * answers **`"Q@:"` for every selector it is asked about**, whatever
-	 * that selector's real signature is, and `forwardInvocation:` then
-	 * zero-fills. For a selector that takes arguments, that is a lie about
-	 * the frame layout, and `NSInvocation` acting on it can re-dispatch --
-	 * which is a recursion candidate hiding in plain sight. It was added as
-	 * a safety net so no unknown selector could kill the process; it may be
-	 * the thing killing the process.
-	 *
-	 * If the recursion stops without it, the net is the culprit and the
-	 * right version answers only for selectors it actually knows. If the
-	 * recursion continues, this pair is exonerated and the next suspect is
-	 * the `maxBufferLength` override, which logs once and so could be
-	 * recursing silently after its first call.
-	 */
+	class_addMethod(made, @selector(methodSignatureForSelector:),
+	                (IMP)pac_signature_for, "@@::");
+	class_addMethod(made, @selector(forwardInvocation:), (IMP)pac_forward, "v@:@");
 	/*
 	 * The two the superclass actually has.
 	 *

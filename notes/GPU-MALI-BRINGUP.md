@@ -17189,3 +17189,56 @@ blindness as before, which I should have seen when I wrote it.
 
 Bundle cdhash `dcd1feacf8a0cd728cbf2b490d77b017fcdd827a`, trust cache
 88 -> 89 modules, payload `b5485995…` read back off `macosroot` and compared.
+
+## THE BISECTION ANSWERED, AND BOTH HALVES WERE TRUE
+
+Removing `methodSignatureForSelector:`/`forwardInvocation:`:
+
+    exit: code 0xb -> code 0x6        (SIGSEGV -> SIGABRT)
+    exit frames: all distinct -- the nine repeats are GONE
+
+**The forwarding pair was the recursion.** And the new exit code is an
+*improvement*: `x16 = 0x148` is `__pthread_kill`, so this is a real `abort()`,
+and the frames resolve to an uncaught Objective-C exception:
+
+    libsystem_c  + 0x7b4ac   abort
+    libc++abi    + 0x16304   abort_message
+    libobjc      + 0x22120   objc_terminate
+    libc++abi    + 0x132b0   std::terminate
+    libobjc      + 0x187b4   objc_exception_throw
+    CoreFoundation + 0x1ba6f4 / + 0x5ef50 / + 0x5e8b0
+
+CoreFoundation's forwarding path raising an uncaught exception is an
+**unrecognised selector**. So removing the net proved the net was *needed*, in
+the same boot that proved it was *broken*. Both halves true at once, which is
+why bisecting rather than arguing was the right move.
+
+### And WindowServer got much further
+
+    poke: reads HIDScrollResolution, DigitizerTipThreshold, Digitizer, NeedsHostState on IOHIDSystem
+    call: WindowServer calls selector 4 on IOHIDUserClient
+    call: WindowServer calls selector 20 on IOSurfaceRootUserClient   (x8)
+
+HID properties read, HID client selector **4** (not just 0), and **eight**
+`IOSurfaceRootUserClient` selector-20 calls. The HID path is working and
+surface work is happening. `swaps begun 1 ... done 1`, `shown 0`.
+
+### The net, rebuilt
+
+`pac_signature_for` now **asks the superclass first** and only fabricates for
+selectors nobody implements -- the old one answered `"Q@:"` for everything,
+which diverted perfectly good inherited dispatch into forwarding *and*
+described a two-argument frame for selectors that take more, which is what
+CoreFoundation re-entered on.
+
+And it **logs the selector's name**, up to twelve of them. That name is the
+real fix: an unimplemented selector worth implementing properly rather than
+absorbed in silence. Absorbing it is what a safety net does; naming it is what
+ends the problem.
+
+The fabricated signature is `"v@:"` rather than `"Q@:"` -- void promises
+nothing, where the old one promised a return value the forwarder then had to
+invent.
+
+Bundle cdhash `c38531df3bf197f7bb8309285bbe136b65f5a586`, trust cache
+89 -> 90 modules, payload `6120bba9…` read back off `macosroot` and compared.
