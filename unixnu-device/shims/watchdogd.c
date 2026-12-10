@@ -1606,6 +1606,23 @@ ask_the_volumes(const char *when)
 		const int console = open("/dev/console", O_WRONLY | O_NOCTTY);
 
 		if (console >= 0) {
+			/*
+			 * **Both** descriptors, not just standard error.
+			 *
+			 * The previous fix here redirected fd 2 alone, and the
+			 * early `sample coreservicesd` consequently printed
+			 * nothing at all -- not even its own `--- end` marker,
+			 * which is what gave it away. Anything run through
+			 * `system()` writes to fd **1**, which was still
+			 * `watchdogd`'s original stdout and goes nowhere.
+			 *
+			 * Fifth time output has gone missing in this work, and
+			 * the second time at this exact spot. The first fix was
+			 * right about the cause and incomplete about the remedy:
+			 * I checked that `fprintf(stderr, ...)` worked and did
+			 * not check that a subprocess did.
+			 */
+			(void)dup2(console, 1);
 			(void)dup2(console, 2);
 			if (console > 2) {
 				(void)close(console);

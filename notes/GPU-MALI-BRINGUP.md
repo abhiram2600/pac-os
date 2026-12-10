@@ -14404,3 +14404,34 @@ universe is missing.** The GUI-domain finding is solid as a fact; its causal
 role is not established, and treating the correlation as the cause is exactly
 the move that cost three boots on the timing theory. This sample is aimed at
 the mechanism instead.
+
+### fd 1, at the same spot I already fixed
+
+The early `sample coreservicesd` printed **nothing** -- not even its own
+`--- end of that sample` marker, which is what gave it away immediately. The
+marker was added two boots ago for exactly this purpose and it earned its
+keep: silence with no marker is a channel failure, not an empty answer.
+
+`ask_the_volumes` opens `/dev/console` and redirects... fd **2** only.
+Anything run through `system()` writes to fd **1**, which was still
+`watchdogd`'s original stdout and goes nowhere. So every `echo` and every
+subprocess in that early block has been invisible.
+
+**Fifth time output has gone missing in this work, and the second time at this
+exact function.** The first fix there was right about the cause and incomplete
+about the remedy: I verified that `fprintf(stderr, ...)` reached the console
+and never checked that a subprocess did. Both descriptors now.
+
+The boot was not wasted, though -- three lines turned up that no capture had
+shown before, from the kernel side of the display manager:
+
+    AppleDisplayManager newUserClient init. IOMFB drivers 1
+        Display Wall supported 0
+    AppleDisplayManager newUserClient: Tiling manager is null
+    IOTimeSyncTimeSyncTimePort(0x0): Created general notifier ... for local
+        clock port ...
+
+`IOMFB drivers 1` is our shim, counted. `Tiling manager is null` is worth
+remembering: `IOMobileFramebufferTilingMgr` is the class whose `+0xa08` lock
+appeared in the very first lock scan, and the manager genuinely does not
+exist. And the timesync notifier is the clock manager we published, working.
