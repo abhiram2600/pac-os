@@ -16863,3 +16863,64 @@ print what is here.
 
 Trust cache 82 -> 83 modules, payload `48eec44e…` read back off `macosroot`
 and compared.
+
+## THE SNAPDRAGON PORT ALREADY SOLVED THIS, AND I HAD NOT LOOKED
+
+`CursorState = { }` -- an **empty dictionary**. And that settles nothing,
+because `CursorState` only has contents *after* the event system opens. I spent
+a boot on a property that is a **consequence** of the thing I was trying to
+explain. It could not have answered the question under any outcome.
+
+So I finally did what `CLAUDE.md` says to do first, and had not done once this
+session: read `~/Documents/pac/macOS-ForSheng`. It has this exact problem,
+written down:
+
+> 原版SkyLight查询IOHIDSystem时，IOIteratorNext实际返回0，随后进入此前定位的
+> HID失败退出分支。同一原始内核及UFS组件加入25F71原版IOHIDFamily与声明依赖后，
+> WindowServer查得服务端口0x1703，IOServiceOpen(type=0)返回0，
+> IOHIDCreateSharedMemory(version=4)也返回0。
+
+-- "when the stock SkyLight queried `IOHIDSystem`, `IOIteratorNext` returned 0
+and it took the HID failure exit. After adding the stock `IOHIDFamily` **and
+its declared dependencies**, WindowServer found the service port,
+`IOServiceOpen(type=0)` returned 0, and `IOHIDCreateSharedMemory(version=4)`
+returned 0." They added a `--hid-components` switch for the **companion** HID
+kexts.
+
+That is the same failure, one step earlier, with the fix named. The standing
+instruction to consult that port first exists because this keeps happening, and
+I went twelve boots into an HID investigation without reading it.
+
+### What was actually missing
+
+Our prelink roots named `com.apple.iokit.IOHIDFamily` and nothing else from
+that family. The kext has **plug-ins** -- `IOHIDSystem.kext`,
+`IOHIDUserClient.kext`, `IOHIDEventDriver.kext` -- and their bundle identifiers
+appeared **zero times** in our kernel while `IOHIDFamily` appeared 51 times.
+
+Adding all three failed the build outright:
+
+    ValueError: Missing prelink dependency: com.apple.iokit.IOHIDUserClient
+
+`IOHIDUserClient` is **not a kext in this kernelcache at all** -- so that part
+of the theory is wrong and the build said so before a boot could. Listing every
+HID identifier the cache does carry shows `com.apple.iokit.IOHIDSystem` and
+`com.apple.iokit.IOHIDEventDriver` present, so those two went in.
+
+### And adding kexts does *not* shift the pinned addresses
+
+Before flashing I captured the sixteen bytes at each of the driver's twelve
+hardcoded addresses, rebuilt, and compared: **byte-identical.** So appending
+prelink roots is safe, where growing XNU itself was not -- the new kexts land
+after the existing ones. That is a real, reusable distinction and it took one
+build and no boots to establish, which is what the earlier PAC panic should
+have cost.
+
+Kernel `b20e93c1…` -> `f79e493a…`, payload `1bc98d8d…` read back off
+`macosroot` and compared. `IOHIDSystem` and `IOHIDEventDriver` now appear in
+the kernel (2 and 24 occurrences).
+
+**The UniXNU profile is outside this repo**, so the change is recorded here
+explicitly: `profiles/os/macos-27.3-26C5035r/profile.toml`, `roots`, add
+`com.apple.iokit.IOHIDSystem` and `com.apple.iokit.IOHIDEventDriver` before the
+`!`-prefixed entries. Backup at `scratchpad/profile.toml.bak`.
