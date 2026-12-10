@@ -180,6 +180,7 @@ typedef uint32_t (*Capabilities) (void *, void *);
 extern Capabilities gRealCapabilities;
 extern "C" void stallion_ask_mapping (const char *when);
 static void stallion_mapping_thread (void *where, wait_result_t why);
+static void stallion_busy_thread (void *where, wait_result_t why);
 #include "StallionMetaClasses.h"
 
 extern "C" {
@@ -2589,6 +2590,14 @@ stallion_display_sample (void)
 								                   "gate at 0x900 and a plain no "
 								                   "to 0xfa8, 0xf60, 0xf30 and 0xf28");
 
+								thread_t holding = THREAD_NULL;
+
+								if (kernel_thread_start (
+										stallion_busy_thread, nullptr,
+										&holding) == KERN_SUCCESS) {
+									thread_deallocate (holding);
+								}
+
 								thread_t asking = THREAD_NULL;
 
 								if (kernel_thread_start (
@@ -4543,6 +4552,78 @@ IOService *gDisplayManager;
  * A kernel thread sleeps until the notification has certainly been delivered
  * and then asks, in a context where blocking is ordinary.
  */
+
+/*
+ * Hold the registry busy until the filesystem has caught up.
+ *
+ * The race is measured now, and it is small: the root volume becomes
+ * identifiable **twelve seconds** after `watchdogd` first asks. One number,
+ * and it chooses the cheap fix over the expensive one -- twelve seconds is
+ * something to wait out, not a registration to re-engineer.
+ *
+ * The lever is in WindowServer's own log, and it has been there since the
+ * first capture:
+ *
+ *   E [SkyLight:default] IOServiceWaitQuiet for open_event_driver:
+ *       (ipc/send) invalid destination port
+ *
+ * SkyLight calls `IOServiceWaitQuiet` before it does any display work, and
+ * before it arms its own watchdog -- the earlier line
+ * `watchdog monitoring not yet enabled, skipping watchdog early
+ * initialization` says so in as many words. So a registry that is still busy
+ * at that moment delays WindowServer *outside* the window its watchdog
+ * polices, which is exactly the shape of delay that is safe to add. Blocking
+ * inside one of our framebuffer slots would not be: that happens after the
+ * watchdog is armed and would be killed as a stall.
+ *
+ * `adjustBusy(+1)` on the service root makes `waitQuiet` wait; dropping it
+ * after the delay lets everything proceed. `fsdelay=<seconds>` sets it, zero
+ * or absent disables it, so the whole thing is one boot argument away from
+ * being gone.
+ *
+ * Holding the entire registry busy also delays other daemons that wait for
+ * quiescence. That is deliberate rather than tolerated: every one of them
+ * wants the filesystem too.
+ */
+static void
+stallion_busy_thread (void *where, wait_result_t why)
+{
+	(void)where;
+	(void)why;
+
+	unsigned seconds = 0;
+
+	if (!PE_parse_boot_argn ("fsdelay", &seconds, sizeof (seconds)) ||
+	    seconds == 0) {
+		(void)thread_terminate (current_thread ());
+		return;
+	}
+	if (seconds > 300) {
+		seconds = 300;
+	}
+
+	IOService *const root = IOService::getServiceRoot ();
+	char line[200];
+
+	if (root == nullptr) {
+		stallion_log_text ("busy: there is no service root to hold");
+		(void)thread_terminate (current_thread ());
+		return;
+	}
+
+	snprintf (line, sizeof (line),
+	          "busy: holding the registry busy for %u seconds so the root "
+	          "volume is registered before anything waits on it", seconds);
+	stallion_log_text (line);
+
+	root->adjustBusy (1);
+	IOSleep (seconds * 1000);
+	root->adjustBusy (-1);
+	stallion_log_text ("busy: the registry is quiet again");
+
+	(void)thread_terminate (current_thread ());
+}
+
 static void
 stallion_mapping_thread (void *where, wait_result_t why)
 {

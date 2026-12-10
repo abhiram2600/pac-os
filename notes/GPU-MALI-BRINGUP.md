@@ -13910,3 +13910,49 @@ fix.
 So the early caller now polls `/` every two seconds for up to three minutes and
 prints the first moment it answers, with the elapsed time. One number, and it
 chooses between two quite different pieces of work.
+
+## TWELVE SECONDS -- so wait it out
+
+    volume: / became identifiable after 12 seconds of waiting
+
+One number, and it chooses the cheap fix. Twelve seconds is something to wait
+out, not a registration to re-engineer.
+
+### The lever was in the first WindowServer capture
+
+    E [SkyLight:default] IOServiceWaitQuiet for open_event_driver:
+        (ipc/send) invalid destination port
+
+SkyLight calls `IOServiceWaitQuiet` **before** it does any display work, and
+before it arms its own watchdog -- the line above it in that same capture says
+`watchdog monitoring not yet enabled, skipping watchdog early
+initialization`. So a registry that is still busy at that moment delays
+WindowServer *outside* the window its watchdog polices.
+
+That distinction is the whole reason this is the right place to wait. Blocking
+inside one of our framebuffer slots would also delay it -- and would be killed
+as a stall, because by then the watchdog is armed. The same amount of waiting
+is safe in one place and fatal in the other.
+
+`stallion_busy_thread` takes `adjustBusy(+1)` on the service root, sleeps, and
+drops it. `fsdelay=<seconds>` sets the wait, zero or absent disables it, and
+it is capped at three hundred. Set to **45** -- comfortably past twelve, well
+short of anything that would look like a hang.
+
+Holding the whole registry busy also delays other daemons that wait for
+quiescence. That is intended rather than tolerated: every one of them wants
+the filesystem too.
+
+### And the build error was found by replaying the compile, as prescribed
+
+`rebuild.sh` exited 1 and the hooks log showed thirteen `-Wshadow` warnings
+and `1 error generated` with the error itself scrolled off -- exactly the trap
+CLAUDE.md warns about. Replaying the recorded compile named it in one line:
+`stallion_busy_thread` used before declaration. Two notes for the next time,
+because the replay needed fixing up:
+
+- the record's `CONFIG_NMBCLUSTERS=((1024 * 256) / MCLBYTES)` contains spaces
+  and parentheses, so the command cannot be run through a shell -- split it
+  with `shlex` and run it as a list;
+- it must run with `cwd` set to the record's own `directory`, or
+  `meta_features.h` is not found.

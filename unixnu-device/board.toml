@@ -184,6 +184,12 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
                 # poke lines on early-boot daemons once already.
                 # Pointed at WindowServer: which service WSInitialize blocks opening.
                 "watchmatch=WindowServer",
+                # The root volume becomes identifiable twelve seconds after
+                # watchdogd can first ask, and WindowServer asks earlier than
+                # that. Holding the IOKit registry busy makes SkyLight's own
+                # IOServiceWaitQuiet -- which it calls before arming its
+                # watchdog -- wait until the filesystem has caught up.
+                "fsdelay=45",
                 # fbmetal=0 was tried and is a dead end: SkyLight answers
                 # "No suitable Metal devices present after 30 seconds." and
                 # aborts. There is no software compositing path on this
