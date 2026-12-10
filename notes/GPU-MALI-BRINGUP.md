@@ -14824,3 +14824,39 @@ not have, so nothing is lost by disabling it.
 launchd reads a disable database from the writable Data volume at
 `/private/var/db/com.apple.xpc.launchd/disabled.plist`, which the data seed can
 write. That is the next thing to build.
+
+## DISABLING `_nsurlsessiond`: BUILT AND FLASHED
+
+The disable database, staged into the Data seed at
+`private/var/db/com.apple.xpc.launchd/disabled.plist`:
+
+    com.apple.nsurlsessiond_privileged  ->  true
+
+That is the label of `/System/Library/LaunchDaemons/com.apple.nsurlsessiond.plist`,
+whose `UserName` is `_nsurlsessiond` -- uid 242, the uid in the session
+coreservicesd created last before it went silent. The LaunchAgents plist is a
+different, unprivileged job (label `com.apple.nsurlsessiond`) and is left
+alone; only the daemon runs as 242.
+
+Staged with `unixnu-device/scripts/seed-add-metal-plugin.py`, which takes
+`DEST=SRC` pairs by their path on the volume, over the existing
+`data-seed-role.img` (backed up first). `data_ramdisk_sha256` moved
+`9e337a08…` -> `988d627a…`, which is the digest that had to move;
+`gpu_addon_sha256` is unchanged, correctly, since nothing in the addon changed.
+Payload `ca5dada4…`, read back off `macosroot` and compared before flashing.
+
+### Two build mechanics worth not rediscovering
+
+**`python3` on this machine is 3.9.13 and has no `os.SEEK_DATA`.**
+`packed_ramdisk.pack` needs it to find the data extents of a sparse image, so
+the seed scripts die with `AttributeError: module 'os' has no attribute
+'SEEK_DATA'` -- which reads as a broken checkout and is not one. Every
+homebrew python has it, including `/usr/bin/python3`. Run the seed scripts as
+`/opt/homebrew/bin/python3`. `rebuild.sh` already works around the same class
+of problem for tomllib by putting 3.11 on PATH as `python3`, so this is the
+second time the default python has cost a build.
+
+**The seed is passed through, not rebuilt.** `rebuild.sh` hands
+`--data-ramdisk $OUT/data-seed-role.img` straight to the payload builder, so a
+seed change means writing that file yourself before the build. There is no step
+that regenerates it.
