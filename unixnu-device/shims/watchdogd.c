@@ -46,6 +46,8 @@
 #include <fcntl.h>
 #include <time.h>
 #include <pwd.h>
+#include <string.h>
+#include <errno.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <stdlib.h>
 #include <IOKit/IOKitLib.h>
@@ -1157,6 +1159,90 @@ ask_the_log_about_windowserver(void)
 	             "--predicate 'process == \"WindowServer\" AND "
 	             "(eventMessage CONTAINS \"SkyLight\" OR eventMessage "
 	             "CONTAINS \"CoreServices\")' 2>&1 | /usr/bin/head -14");
+
+	/*
+	 * The per-user temporary directory, which is where the session
+	 * universe lives.
+	 *
+	 * With the timestamps restored the sequence is finally legible, and
+	 * `coreservicesd` is not refusing WindowServer at all -- it accepts
+	 * the checkin and fails *inside* it:
+	 *
+	 *   noteTaskAdd(sessionID=102 clientPID=215 clientUID=88)
+	 *       fServices.size()=0
+	 *   noteTaskAdd(sessionID=100 clientPID=215 clientUID=88)
+	 *       fServices.size()=1
+	 *   [sharedcache] _scserver_SCSessionUniverseInitializeConnectionWithResult_rpc
+	 *       (serverPort=1803 requestedUID=88 flags=0x7 clientTask=487b)
+	 *   [sharedcache] received identityToken 487b, upgrade to client task
+	 *       port 4903
+	 *   E [FileIDMap] _SCUniverseGetEntryAddress: FSNode(117): asked for
+	 *       zero entry ref        (and again, and again)
+	 *
+	 * So the client is known, the uid is accepted, the task port is
+	 * upgraded -- and then the **session universe** initialisation asks
+	 * for an entry address and gets a zero ref, repeatedly, and never
+	 * replies. `FSNode(117)` is `coreservicesd`'s own pid, so this is its
+	 * own table, not the client's.
+	 *
+	 * The subsystem name is the clue: `com.apple.CarbonCore:sharedcache`.
+	 * A session universe is a **shared memory region**, and on macOS those
+	 * live under the per-user temporary directory that `dirhelper` hands
+	 * out. WindowServer's own log has carried the matching line since the
+	 * very first capture and it was read as noise:
+	 *
+	 *   _dirhelper_update_tmpdir: old=(null), new=<private>
+	 *   All kCFPreferencesCurrentUser domains ... volatile, because
+	 *       homeDirPath starts with /var/empty
+	 *
+	 * A per-user region that cannot be created would give exactly a zero
+	 * entry ref. `watchdogd` as root has `/var/root`; uid 88 has
+	 * `/var/empty`.
+	 *
+	 * So ask, as uid 88, for the two directories CarbonCore would use, and
+	 * list what exists. `confstr(_CS_DARWIN_USER_TEMP_DIR)` is the call
+	 * `dirhelper` answers.
+	 */
+	(void)write(2, "ws-log: where the per-user region would live\n", 45);
+	{
+		const struct passwd *who = getpwnam("_windowserver");
+		const pid_t child = fork();
+
+		if (child == 0) {
+			char path[1024] = {};
+
+			alarm(5);
+			if (who != NULL) {
+				(void)setgid(who->pw_gid);
+				(void)setuid(who->pw_uid);
+			}
+			if (confstr(_CS_DARWIN_USER_TEMP_DIR, path, sizeof(path)) > 0) {
+				fprintf(stderr, "region: uid %u temp dir is %s\n",
+				        (unsigned)getuid(), path);
+			} else {
+				fprintf(stderr, "region: uid %u has no temp dir (%s)\n",
+				        (unsigned)getuid(), strerror(errno));
+			}
+			if (confstr(_CS_DARWIN_USER_CACHE_DIR, path, sizeof(path)) > 0) {
+				fprintf(stderr, "region: uid %u cache dir is %s\n",
+				        (unsigned)getuid(), path);
+			} else {
+				fprintf(stderr, "region: uid %u has no cache dir (%s)\n",
+				        (unsigned)getuid(), strerror(errno));
+			}
+			_exit(0);
+		}
+		if (child > 0) {
+			int how = 0;
+
+			(void)waitpid(child, &how, 0);
+			if (WIFSIGNALED(how)) {
+				fprintf(stderr, "region: asking for the temp dir HUNG\n");
+			}
+		}
+	}
+	(void)system("/bin/ls -ld /private/var/folders /var/empty /var/root "
+	             "2>&1 | /usr/bin/head -6");
 
 	(void)write(2, "ws-log: how coreservicesd is registered\n", 40);
 	(void)system("/bin/launchctl print system/com.apple.coreservicesd 2>&1 | "

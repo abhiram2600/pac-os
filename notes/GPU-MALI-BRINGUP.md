@@ -14044,3 +14044,57 @@ client in a session it does not serve would send into a port nobody receives
 on -- which is precisely a `mach_msg` that never returns, and would explain
 why an unconfined root daemon in no session gets an answer and a sandboxed
 session process does not.
+
+## THE CHECKIN IS ACCEPTED AND FAILS INSIDE ITSELF
+
+With the timestamps restored the sequence is legible at last, and
+`coreservicesd` is not refusing WindowServer at all:
+
+    03:26:03.510 I [coreservicesdaemon] noteTaskAdd(sessionID=102
+                     clientPID=215 clientUID=88) fServices.size()=0
+    03:26:03.510 I [coreservicesdaemon] noteTaskAdd(sessionID=100
+                     clientPID=215 clientUID=88) fServices.size()=1
+    03:26:03.511 I [sharedcache]
+                     _scserver_SCSessionUniverseInitializeConnectionWithResult_rpc
+                     (serverPort=1803 requestedUID=88 flags=0x7
+                     clientTask=487b)
+    03:26:03.511 I [sharedcache] received identityToken 487b, upgrade to
+                     client task port 4903
+    03:26:03.511 E [FileIDMap] _SCUniverseGetEntryAddress: FSNode(117):
+                     asked for zero entry ref      (and again, and again)
+
+The client is known, the uid is accepted, the identity token is received, the
+task port is upgraded -- and then **session universe initialisation** asks for
+an entry address, gets a zero ref, loops on it, and never replies.
+`FSNode(117)` is `coreservicesd`'s own pid, so this is its own table.
+
+That is a far more specific failure than "it does not answer", and it was
+sitting behind my own `sort -u` for two boots. It also explains why every
+exclusion so far was correct and none of them helped: the uid is *accepted*,
+the volume *is* in the universe, the clock is irrelevant -- the thing that
+fails is the per-**session** universe, and `watchdogd` never asks for one.
+
+Also captured in the same window, from the kernel side:
+
+    s_map_display_type: UserClient display type is 0
+    [WindowServer: killed] exiting with signal 9, force exiting the process
+
+### The subsystem name is the next clue
+
+`com.apple.CarbonCore:sharedcache`. A session universe is a **shared memory
+region**, and on macOS those live under the per-user temporary directory
+`dirhelper` hands out. WindowServer's log has carried the matching pair since
+the first capture, and both were read as noise:
+
+    _dirhelper_update_tmpdir: old=(null), new=<private>
+    All kCFPreferencesCurrentUser domains ... volatile, because homeDirPath
+        starts with /var/empty
+
+`watchdogd` is root and has `/var/root`; uid 88 has `/var/empty`. A per-user
+region that cannot be created would give exactly a zero entry ref.
+
+So the next boot asks, as uid 88, for `_CS_DARWIN_USER_TEMP_DIR` and
+`_CS_DARWIN_USER_CACHE_DIR` -- the calls `dirhelper` answers -- and lists
+`/private/var/folders`, `/var/empty` and `/var/root`. If uid 88 has no usable
+temp directory, that is the hole the session universe falls through, and it is
+a directory this project can create.
