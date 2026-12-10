@@ -14749,3 +14749,78 @@ nothing in this log speaks to the one WindowServer is actually waiting on.
 
 That is the next thing to find: `ServerCheckin`'s own vocabulary, and whether
 anything in the log belongs to it.
+
+## WHAT IS ACTUALLY WRONG: CORESERVICESD HAS ONE THREAD AND IT IS WEDGED
+
+Having stopped believing the uid-88 story, I read the log for the thing I
+should have read weeks ago -- the *timeline*.
+
+**coreservicesd has exactly one thread.** Every one of the 61 coreservicesd
+lines in the boot is `coreservicesd[113:3a9]`. There is no second thread id
+anywhere.
+
+Its last line is:
+
+    03:29:00.828  SCSession( id=106, this=0x100bfd6e0 option=65538) created, forUID=242 mach_port_t=0x377f.
+    03:29:00.828  SCServerSession(0x100bfd6e0 id=106 uid=242 port=0x377f options=10002
+    03:29:00.828  noteSessionBirth(), sessionID=100 fServices.count() = 1
+
+**And then it never logs again, for the rest of the boot.**
+
+`uid=242` is `_nsurlsessiond`.
+
+Meanwhile WindowServer launches eight times:
+
+    03:29:00.828  WindowServer[255]
+    03:29:02.633  WindowServer[360]
+    03:29:12.972  WindowServer[374]
+    03:29:23.693  WindowServer[382]
+    03:29:33.776  WindowServer[387]
+    03:29:44.523  WindowServer[393]
+    03:29:55.035  WindowServer[402]
+    03:30:25.171  WindowServer[422]
+
+roughly every ten seconds, and **each instance logs exactly one line**:
+
+    connectToCoreServicesD(): Instantiating server (coreservicesd based) SCSession, port=0x5303 serverOptions=0x10002.
+
+then dies silently. Not one of them draws a single line out of coreservicesd.
+Earlier WindowServer connects *did* -- the `requestedUID` lines, the identity
+tokens, the sessions created. So coreservicesd was answering and then stopped.
+
+The ring buffer is not the explanation: WindowServer's own lines from
+03:29:55 and 03:30:25 survived, so the buffer covers that window, and any
+coreservicesd line in it would have survived too.
+
+### So the diagnosis is
+
+**coreservicesd's only thread wedges at 03:29:00.828, immediately after
+creating a session for `_nsurlsessiond`, and never comes back.** Every
+WindowServer afterwards blocks in its first CoreServices connect, gets nothing,
+and is killed. WindowServer is not the patient. It is downstream of the
+patient.
+
+This also disposes of the flood for good: the 650 `zero entry ref` lines are
+timestamped 03:26:02.942 and 03:26:15.458 and each burst completes inside a
+single millisecond, minutes before the wedge. `FSNode(113)` is coreservicesd's
+own pid, so the number carried no information either. It was noise from the
+start, and I spent days on it.
+
+### Why I did not see this for so long
+
+Every instrument I built pointed *at WindowServer* -- sample it, grep its
+failure lines, watch its uid. WindowServer is the process with the symptom, so
+it is where I looked, and it is the one place the answer could not be. The one
+measurement that found it was free: sort the log by time and ask which process
+stopped talking first.
+
+### The experiment that follows
+
+If serving `_nsurlsessiond` is what wedges it, then never serving
+`_nsurlsessiond` should leave coreservicesd alive, and WindowServer's checkin
+should be answered. `_nsurlsessiond` wants the network, which this board does
+not have, so nothing is lost by disabling it.
+
+launchd reads a disable database from the writable Data volume at
+`/private/var/db/com.apple.xpc.launchd/disabled.plist`, which the data seed can
+write. That is the next thing to build.
