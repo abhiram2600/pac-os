@@ -14466,3 +14466,43 @@ question -- a better trade than another boot spent on plumbing.
 "fixing" a channel on the theory that output was being dropped, without ever
 testing whether the producer ran. The marker was the right instrument and it
 said *channel failure or no producer* -- I read only the first half, twice.
+
+## THE INSTRUMENT DEPENDED ON THE BROKEN PATH
+
+Three lines, and none of them was the thing I had been fixing:
+
+    --- the shell runs
+    ws-log: system() returned 0
+    --- end of that sample (status 14)
+
+`system()` works and its output reaches the console. So **neither the shell nor
+the descriptor was ever the problem**, and both of my previous two "fixes"
+were aimed at nothing. Status **14** is `SIGALRM`: `sample` itself **hung**,
+and our own `alarm(20)` killed it.
+
+That is an explanation rather than an obstacle. `/usr/bin/sample` symbolicates
+through CoreSymbolication, which uses CoreServices -- the very path that is
+blocked. The instrument depended on the thing being measured. And it explains
+cleanly why every sample from the *delayed* child has always worked: by 280
+seconds root's universe is warm, because something has asked for it by then.
+
+In this function the thing that warms it is the `/` poll -- which the sample
+was running **before**. So the fix is ordering, not plumbing: the sample now
+runs after the poll returns, when root's universe exists and `sample` can
+symbolicate. Alarm raised to 25 seconds to give it room.
+
+**Three boots on this one instrument**, and the sequence of my own errors is
+worth keeping as a unit:
+
+1. marker missing -> blamed the channel, redirected fd 2;
+2. still missing -> blamed the channel again, redirected fd 1;
+3. finally measured -> the channel was fine both times and the producer was
+   hanging.
+
+The marker was the correct instrument from the start and it said *channel
+failure **or** no producer*. Reading one half of a disjunction twice is how
+three boots go by. Measure the producer before fixing the channel.
+
+(And the repair of the block move itself broke the file -- an `if` with an
+orphaned brace -- caught by the compiler and by `gpu_addon_sha256` staying at
+`f19a3934`. The digest rule has now caught four no-op builds.)

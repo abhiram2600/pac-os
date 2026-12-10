@@ -1687,56 +1687,6 @@ ask_the_volumes(const char *when)
 	 * the correlation.
 	 */
 	if (when != NULL && when[0] == 'e') {
-		/*
-		 * Whether `system()` works here at all, and the sample written
-		 * straight to a descriptor we know reaches the console.
-		 *
-		 * The fd 1 redirect went in and the early block *still* printed
-		 * nothing but its `fprintf(stderr, ...)` line -- no sample, and
-		 * no `--- end` marker either. The order in the source is right
-		 * (`dup2` at the top of the function, the block well below it),
-		 * so fd 1 is the console by then and the marker should have
-		 * appeared regardless of whether `sample` succeeded.
-		 *
-		 * Which means the suspect is no longer the descriptor but
-		 * `system()` itself: at a hundred seconds, this early in the
-		 * boot, it may simply not be running. So stop assuming and
-		 * report its return code -- and stop depending on a shell at
-		 * all for the thing that matters, by having `sample` write to
-		 * `/dev/fd/2` directly instead of through a pipe to `grep`.
-		 *
-		 * The filtering was convenience; the data is the point. An
-		 * unfiltered sample costs pstore space and answers the
-		 * question, which is a better trade than another boot spent on
-		 * plumbing.
-		 */
-		fprintf(stderr, "ws-log: coreservicesd while WindowServer is stuck\n");
-		{
-			const int probe = system("/bin/echo '--- the shell runs' 1>&2");
-
-			fprintf(stderr, "ws-log: system() returned %d\n", probe);
-		}
-		{
-			const pid_t child = fork();
-
-			if (child == 0) {
-				alarm(20);
-				execl("/usr/bin/sample", "sample", "coreservicesd", "2",
-				      "-file", "/dev/fd/2", (char *)NULL);
-				fprintf(stderr, "ws-log: could not exec sample (%s)\n",
-				        strerror(errno));
-				_exit(0);
-			}
-			if (child > 0) {
-				int how = 0;
-
-				(void)waitpid(child, &how, 0);
-				fprintf(stderr, "--- end of that sample (status %d)\n", how);
-			}
-		}
-	}
-
-	if (when != NULL && when[0] == 'e') {
 		const struct passwd *who = getpwnam("_windowserver");
 		const pid_t child = fork();
 
@@ -1844,6 +1794,54 @@ ask_the_volumes(const char *when)
 				        "%ld seconds\n", (long)(time(NULL) - began));
 			}
 			sleep(2);
+		}
+	}
+
+	/*
+	 * The sample, now that root's universe is warm.
+	 *
+	 * Three findings in one line each, and none of them was the thing I
+	 * kept fixing:
+	 *
+	 *   --- the shell runs
+	 *   ws-log: system() returned 0
+	 *   --- end of that sample (status 14)
+	 *
+	 * `system()` works and its output reaches the console, so neither the
+	 * shell nor the descriptor was ever the problem -- both of my previous
+	 * two "fixes" were aimed at nothing. And status **14** is `SIGALRM`:
+	 * `sample` itself **hung**, and our own `alarm(20)` killed it.
+	 *
+	 * Which is a pleasing explanation rather than an obstacle.
+	 * `/usr/bin/sample` symbolicates through CoreSymbolication, which uses
+	 * CoreServices -- the very path that is blocked. The instrument
+	 * depended on the thing being measured. It also explains cleanly why
+	 * every sample from the delayed child worked: by 280 seconds root's
+	 * universe is warm, because something has asked for it by then.
+	 *
+	 * And in this function, the thing that warms it is the `/` poll
+	 * immediately above -- which the sample was running **before**. So the
+	 * fix is not more plumbing but ordering: ask after the poll has
+	 * returned, when root's universe exists and `sample` can symbolicate.
+	 */
+	if (when != NULL && when[0] == 'e') {
+		fprintf(stderr, "ws-log: coreservicesd while WindowServer is stuck\n");
+
+		const pid_t child = fork();
+
+		if (child == 0) {
+			alarm(25);
+			execl("/usr/bin/sample", "sample", "coreservicesd", "2",
+			      "-file", "/dev/fd/2", (char *)NULL);
+			fprintf(stderr, "ws-log: could not exec sample (%s)\n",
+			        strerror(errno));
+			_exit(0);
+		}
+		if (child > 0) {
+			int how = 0;
+
+			(void)waitpid(child, &how, 0);
+			fprintf(stderr, "--- end of that sample (status %d)\n", how);
 		}
 	}
 	{
