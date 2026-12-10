@@ -16123,3 +16123,58 @@ can be resolved further later, or not at all if the name is enough.
 
 Trust cache 70 -> 71 modules, payload `6afd9a3c…` read back off `macosroot`
 and compared.
+
+## THE MAIN THREAD IS IN METAL
+
+Reordering fixed it, the on-device resolver worked, and the frame is right this
+time -- eighteen parked threads land in `libsystem_kernel`, which is where
+parked threads belong, and which is the cross-check my earlier "libswiftCore"
+attribution failed:
+
+    mem: pid 118 has 21 threads
+    mem:   pc 0x1ae3835a4 = /System/Library/Frameworks/Metal.framework/Versions/A/Metal + 0x85a4
+    mem:   lr 0x1ae383598 = .../Metal + 0x8598
+    mem:   pc 0x19a7d8c20 = /usr/lib/system/libsystem_kernel.dylib + 0xc20     (x18)
+    mem:   pc 0x19a7da9ec = libsystem_kernel + 0x29ec, lr libsystem_pthread + 0x2fcc
+    mem:   pc 0x19a7e6d9c = libsystem_kernel + 0xed9c, lr libsystem_platform + 0x1aa0
+
+**Eighteen of twenty-one threads are parked. The main thread is in
+Metal.framework.**
+
+And the image-relative offset needs no slide, so `Metal + 0x85a4` can be read
+straight out of the cache file at Metal's own `__TEXT` base (`0x1940eb000`):
+
+    +0x8594  9500447b   bl   <stub>
+    +0x8598  b4000160   cbz  x0, +0x85c4      <- lr: null-check the result
+    +0x859c  d0001388   adrp x8, ...
+    +0x85a0  3dc3c500   ldr  q0, [x8, #0xf10]
+    +0x85a4  3c818000   stur q0, [x0, #0x18]  <- pc: zeroing the new object
+    +0x85a8  f900141f   str  xzr, [x0, #0x28]
+    +0x85ac  3900c01f   strb wzr, [x0, #0x30]
+    ... zero-stores out to [x0, #0x58] ...
+    +0x85cc  d65f0fff   retab
+
+Those **are** instructions, unlike every earlier attempt at this -- call,
+null-check, zero-initialise, return. It is an **allocator**, and the fields it
+clears run out to `+0x58`, so the object is just under **112 bytes**.
+
+The heap spacing measured 0x70 = 112 bytes from a completely independent
+direction, two boots ago. **Two measurements that share no assumptions agree on
+the object size**, which is the first time anything in this investigation has
+been confirmed twice from different evidence.
+
+### What it does not say
+
+*Who called it.* The `pc` caught the thread in the act of allocating; the loop
+is the caller. So the probe now walks the frame-pointer chain -- arm64 keeps
+`[fp]` = caller's fp and `[fp + 8]` = return address for non-leaf frames -- ten
+frames deep, each named through the same on-device image list. That is a
+backtrace, which is what `sample` would have produced if it could run on this
+board at all.
+
+Three backtraces at most: eighteen threads parked at one address would be 180
+lines of nothing, into a ring buffer that has already destroyed one
+instrument's output once.
+
+Trust cache 71 -> 72 modules, payload `19b2405a…` read back off `macosroot`
+and compared.

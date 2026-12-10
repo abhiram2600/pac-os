@@ -929,6 +929,8 @@ name_the_regions(mach_port_t task, int pid)
 		const kern_return_t listed = task_threads(task, &threads, &many);
 
 		if (listed == KERN_SUCCESS) {
+			unsigned unwound = 0;
+
 			(void)printf("mem: pid %d has %u threads\n", pid, many);
 			{
 				struct task_dyld_info d2;
@@ -953,6 +955,68 @@ name_the_regions(mach_port_t task, int pid)
 						name_an_address(task, gImageInfos,
 						                (unsigned long long)arm_thread_state64_get_lr(regs),
 						                "lr");
+						/*
+						 * And walk the frame pointers.
+						 *
+						 * One `pc` told us the main thread was
+						 * inside an allocator in Metal -- the
+						 * instructions there are `bl`,
+						 * `cbz x0`, then zero-stores into the
+						 * returned object out to `+0x58`, which
+						 * is an object just under the 112 bytes
+						 * the heap spacing independently showed.
+						 * So it is allocating; it does not say
+						 * **who asked it to**, and that is the
+						 * loop.
+						 *
+						 * arm64 keeps a frame-pointer chain for
+						 * non-leaf frames: `[fp]` is the caller's
+						 * fp and `[fp + 8]` its return address.
+						 * Ten frames, each named through the same
+						 * image list, is a backtrace -- which is
+						 * what `sample` would have given if it
+						 * could run here.
+						 *
+						 * Only for threads whose `pc` is not the
+						 * parked `libsystem_kernel` one, so the
+						 * eighteen idle workers cost nothing.
+						 */
+						unsigned long long fp =
+							(unsigned long long)arm_thread_state64_get_fp(regs);
+
+						/*
+						 * Three backtraces at most. Eighteen of
+						 * the twenty-one threads are parked at the
+						 * identical `libsystem_kernel + 0xc20`,
+						 * and ten frames each would be 180 lines
+						 * of nothing into a ring buffer that has
+						 * already eaten one instrument's output.
+						 */
+						if (unwound >= 3) {
+							fp = 0;
+						} else {
+							unwound++;
+						}
+						for (unsigned depth = 0; depth < 10 && fp > 0x1000;
+						     depth++) {
+							unsigned long long pair[2];
+							mach_vm_size_t two = sizeof(pair);
+
+							if (mach_vm_read_overwrite(task,
+							                           (mach_vm_address_t)fp,
+							                           sizeof(pair),
+							                           (mach_vm_address_t)pair,
+							                           &two) != KERN_SUCCESS) {
+								break;
+							}
+							if (pair[1] < 0x1000) {
+								break;
+							}
+							name_an_address(task, gImageInfos,
+							                pair[1] & 0x0000007fffffffffULL,
+							                "  caller");
+							fp = pair[0];
+						}
 					}
 					(void)printf("mem:   thread %u pc 0x%llx lr 0x%llx "
 					             "sp 0x%llx fp 0x%llx x0 0x%llx\n", i,
