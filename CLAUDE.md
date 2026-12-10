@@ -103,7 +103,55 @@ source in `.cache/xnu-work/` rather than trusting a shell `&&`. `wdfeed=<minutes
 returns the phone to fastboot; 6 is plenty. Logs come back in
 `notes/uefi-debug-log.txt` from pstore.
 
-## State, as of 2026-12-09
+## State, as of 2026-12-10
+
+### The display stack is DONE. The blocker is a missing GUI session.
+
+Nothing in the framebuffer, the shim, the display manager or the GPU is
+implicated in the current failure. Established, each by its own measurement:
+
+- the display manager pairs our display to our shim (`count 0`, was `-1`);
+- the shim answers every call asked of it -- roughly two dozen slots, listed
+  in `notes/GPU-MALI-BRINGUP.md`;
+- `swap_start` succeeds and `swaps begun`/`done` read 1;
+- a 2096-byte `swap_submit` lands in our own `stallion_shim_swap_submit`;
+- an `IOSurface` is created in WindowServer's own task and its id is accepted;
+- WindowServer opens our shim, `IOSurfaceRoot` and our accelerator, loads the
+  Mali bundle and logs `Metal compositor activated.`;
+- SkyLight logs `initialization complete`, applies a display configuration and
+  runs `process_presentation_displays`.
+
+**What kills it:** WindowServer blocks forever in
+`-[IOSurface initWithMachPort:]` -> IOSurface's one-time connect -> a `CFURL`
+property lookup -> CarbonCore's mount layer -> `FileIDTreeGetCachedPort` ->
+`SCClientSession::checkinWithServer` -> `mach_msg`, and its own watchdog
+`SIGKILL`s it. `coreservicesd` accepts the checkin and then
+`_SCUniverseGetEntryAddress` returns a **zero entry ref** for
+`requestedUID=88`, repeatedly, and never replies. The same RPC for
+`requestedUID=0` succeeds.
+
+**And the reason there is no session universe for uid 88:**
+
+    launchctl print gui/88   -> Could not find domain for user gui: 88
+    launchctl print user/88  -> session = Background
+
+There is **no GUI (Aqua) session**. `loginwindow` is up in every boot and logs
+exactly one line in six minutes, so nothing has established one. (Note the
+`user/88` domain shown above was created on demand by our own `launchctl`
+call -- `creator = launchctl[531]` -- so it does not count as pre-existing.)
+
+**Excluded, each by direct test, not argument:** the clock (`fsdelay=45` put
+WindowServer after a successful lookup and changed nothing), the root volume,
+the mount shapes including our three `bindfs` unions, `coreservicesd` itself
+(all threads idle), uid 88 (it identifies volumes and maps shared regions in
+its own folder fine), the user record (uid 88 resolves, 133 users known), and
+`opendirectoryd`.
+
+**`fbmetal=0` is a dead end:** SkyLight answers `No suitable Metal devices
+present after 30 seconds.` and aborts. There is no software compositing path
+on this release, so the Mali Metal plugin is mandatory.
+
+### State, as of 2026-12-09
 
 **Settled: there is exactly one `AppleDisplayManager`.** `libkern`'s
 `getInstanceCount` says one. Our patches are on it. The slot-279 trampoline

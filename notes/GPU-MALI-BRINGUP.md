@@ -14323,3 +14323,50 @@ the session. If there is none here, the hole is above everything this project
 has built -- not in the framebuffer, not in the shim, not in the GPU -- and
 that is worth knowing precisely, because it decides whether the remaining work
 is display work at all.
+
+## THERE IS NO GUI SESSION
+
+    --- gui domain for 88
+    Bad request.
+    Could not find domain for user gui: 88
+
+    --- user domain for 88
+    user/88 = {
+        type = user
+        handle = 88
+        active count = 3
+        creator = launchctl[531]
+        creator euid = 0
+        session = Background
+        external activation count = 1
+
+Two facts, and the markers did their job -- every command spoke, so nothing is
+ambiguous this time.
+
+**There is no GUI domain for uid 88 at all**, and the `user/88` domain that
+does exist says `session = Background`, not `Aqua`. WindowServer needs a GUI
+session; this system has never had one. That is why nothing created a session
+universe for session 100, which is why `_SCUniverseGetEntryAddress` has
+nothing to return.
+
+One honest caveat about that second block: `creator = launchctl[531]` means the
+`user/88` domain was created **by our own probe**, on demand, when it asked.
+So it is not evidence that a background domain pre-existed -- only that asking
+for one produces one, and that even then it is `Background`.
+
+And the kernel's `attrlistbulk_iterator: disk1s1 Spent too much time` line
+appeared again, mid-probe, which is at least consistent with it being triggered
+by `launchctl`/filesystem enumeration rather than by anything display-related.
+Still not implicated in the hang.
+
+### Where this leaves the project
+
+The display work is finished and the remaining blocker is one layer above
+everything built here: no Aqua session, so no session universe, so a
+compositor that cannot complete an IOSurface connect. `loginwindow` -- up
+every boot, one log line in six minutes -- is the process whose job that is.
+
+`CLAUDE.md` has been rewritten with this as the headline state, including the
+full list of what is established and what is excluded by direct test, so that
+an auto-compacted session resumes here instead of re-litigating the
+framebuffer.
