@@ -13789,3 +13789,48 @@ child and is reported as `HUNG`; the rest still get asked; nothing can stall
 the capture. Three outcomes per path -- identified, refused, hung -- and the
 pattern across the eight says whether this is about our unions, about
 `bindfs` generally, or about one specific volume.
+
+## EVERY VOLUME IDENTIFIES FINE -- so the unions hypothesis is dead
+
+    volume: /                                                     -> identified
+    volume: /usr                                                  -> identified
+    volume: /usr/libexec                                          -> identified
+    volume: /private/var                                          -> identified
+    volume: /System/Volumes/Data                                  -> identified
+    volume: /System/Volumes/Preboot                               -> identified
+    volume: /System/Library/Filesystems/apfs.fs/Contents/Resources -> identified
+    volume: /System/Library/PrivateFrameworks                     -> identified
+
+Eight for eight. Nothing hung, nothing refused. `CFURLCopyResourcePropertyForKey`
+on the volume identifier key -- the exact call IOSurface's connect makes --
+works for every mount point including all three of our `bindfs` unions.
+
+**So the unions are not the problem**, and neither is `bindfs`, and neither is
+the mount shape. That was the leading hypothesis for two boots and it is now
+closed. Worth saying because the temptation after a clean negative is to keep
+the theory and doubt the test: the test *is* the same call, from the same
+framework, on the same volumes, in the same boot.
+
+### Which leaves the difference the test could not see: when
+
+That probe runs from the delayed child, about **280 seconds** into the boot.
+WindowServer asks at about **40**, and `coreservicesd`'s flood of `asked for
+zero entry ref` is timestamped with it, not with the probe. If the universe is
+simply not built yet when WindowServer asks, then every answer gathered at 280
+seconds is the right answer to the wrong question.
+
+So the same probe now runs **twice** -- once immediately from `main`, as early
+as this program exists, and once from the delayed child as before. Early
+failure plus late success means a race, and the fix is to delay WindowServer or
+build the universe sooner. Both succeeding means the failure is specific to
+WindowServer, and the next thing to look at is what is different about it: its
+sandbox, its session, its entitlements.
+
+### Two build failures, caught by the digest rule
+
+The first attempt used `ask_the_volumes` before defining it; the second had an
+extra brace from my own text surgery. In both cases `clang` failed, the old
+`watchdogd` was re-signed and packed, and `gpu_addon_sha256` stayed at
+`f04adf731030` -- *unchanged from the previous boot*. That is exactly the check
+CLAUDE.md prescribes, and it is the only thing that would have caught it: the
+payload digest moved both times, because the trust cache grew.

@@ -58,6 +58,8 @@
  * `open: <who> opens <class> (type N)`, so both the service and the number
  * arrive, and the open does not have to succeed for the attempt to be recorded.
  */
+static void ask_the_volumes(const char *when);
+
 static void
 say_on(const char *className, unsigned type)
 {
@@ -1156,7 +1158,49 @@ ask_the_log_about_windowserver(void)
 	 * is reported, and the rest still get asked. Nothing here can stall
 	 * the capture.
 	 */
-	(void)write(2, "ws-log: which volume cannot be identified\n", 42);
+	ask_the_volumes("late, from the delayed child");
+
+	(void)write(2, "ws-log: what is mounted\n", 24);
+	(void)system("/sbin/mount 2>&1 | /usr/bin/head -16 ; "
+	             "echo '--- stat of the volumes' ; "
+	             "/usr/bin/stat -f '%d %N' / /System/Volumes/Data /private/var "
+	             "2>&1");
+
+	_exit(0);
+}
+
+
+/*
+ * Whether the volumes can be identified, and *when*.
+ *
+ * All eight paths came back `identified` from the delayed child -- `/`,
+ * `/usr`, `/usr/libexec`, `/private/var`, Data, Preboot, apfs.fs's Resources
+ * and PrivateFrameworks. Nothing hung and nothing was refused. So
+ * `CFURLCopyResourcePropertyForKey` on the volume identifier key is not
+ * broken, and the mount shapes -- our three `bindfs` unions included -- are
+ * not the problem in themselves. That is a clean negative and it kills the
+ * unions hypothesis.
+ *
+ * Which leaves the one difference the test could not see: **time**. That
+ * child runs three minutes after `watchdogd` starts, around 280 seconds into
+ * the boot. WindowServer asks at around 40 seconds and
+ * `coreservicesd`'s flood of `asked for zero entry ref` is timestamped with
+ * it. If the universe is simply not built yet when WindowServer asks, then
+ * every answer gathered at 280 seconds is the right answer to the wrong
+ * question.
+ *
+ * So the same probe runs twice: once immediately, from `main`, at roughly a
+ * hundred seconds -- as early as this program exists -- and once from the
+ * delayed child as before. Two readings with a timestamp each. If the early
+ * one fails and the late one succeeds, this is a race and the fix is to make
+ * WindowServer wait or to build the universe sooner. If both succeed, the
+ * failure is specific to WindowServer and the next place to look is what is
+ * different about it -- its sandbox, its session, its entitlements.
+ */
+static void
+ask_the_volumes(const char *when)
+{
+	fprintf(stderr, "ws-log: which volume cannot be identified (%s)\n", when);
 	{
 		static const char *const paths[] = {
 			"/", "/usr", "/usr/libexec", "/private/var",
@@ -1200,14 +1244,6 @@ ask_the_log_about_windowserver(void)
 			}
 		}
 	}
-
-	(void)write(2, "ws-log: what is mounted\n", 24);
-	(void)system("/sbin/mount 2>&1 | /usr/bin/head -16 ; "
-	             "echo '--- stat of the volumes' ; "
-	             "/usr/bin/stat -f '%d %N' / /System/Volumes/Data /private/var "
-	             "2>&1");
-
-	_exit(0);
 }
 
 int
@@ -1216,6 +1252,7 @@ main(int argc, char **argv)
 	(void)argc;
 	(void)argv;
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
+	ask_the_volumes("early, straight from main");
 	ask_what_userspace_sees();
 	ask_the_framebuffer_to_begin_a_swap();
 	ask_the_shim_to_take_a_frame();
