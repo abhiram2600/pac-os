@@ -17141,3 +17141,51 @@ frames. Everything else in that file is metadata I have already read once.
 Bundle cdhash `1dd3f949…`, watchdogd `f6dd20fc…`, trust cache 86 -> 88 modules
 (two modules this time), payload `003aa5a5…` read back off `macosroot` and
 compared.
+
+## THE KERNEL HOOK HAS BEEN PRINTING THE BACKTRACE ALL ALONG
+
+The crash report did not appear again -- `find` returned nothing, and the
+delayed child definitely ran (twenty `ws-log` sections). So ReportCrash wrote
+no file this boot, and the probe reports that honestly rather than hanging.
+
+But while looking for it I found this, which has been in **every** boot log for
+weeks and which I have never once read:
+
+    WindowServer exit frames: 0xe17700019ae6b530 0x97368001871b875c
+      0x981380019af70068 0x9e02800106bb23c0 0x1d47000106bb23c0
+      0x6c78000106bb23c0 0x9470000106bb23c0 0x32f000106bb23c0
+      0x7f19000106bb23c0 0xe115000106bb23c0 0xcc3f800106bb23c0
+      0x2a26800106bb23c0 ...
+    WindowServer images: 48 of 528
+
+`0029-say-where-any-named-process-was-when-it-died.patch` walks the frame
+pointers and prints the chain, and it has been doing so since long before I
+built the `watchdogd` unwinder that does the same thing from userspace.
+
+**One return address, `0x106bb23c0`, repeated nine times.** That is recursion,
+and the stack overflow follows from it. Both crashing instances show it, with
+different PAC signatures over the same low bits -- which is what a real
+repeated return address looks like under signing.
+
+So the recursion **survived the `gBase` fix**. `0x106bb23c0` is in the
+loaded-bundle range rather than the shared cache, and the hook prints only 48
+of 528 images so it is not among them. Raising that limit means editing XNU,
+which shifts every prelinked kext -- the one thing I must not do.
+
+### Elimination, since resolution is closed off
+
+`methodSignatureForSelector:` is out for this boot. It answers **`"Q@:"` for
+every selector it is asked about**, whatever that selector's real signature is,
+and `forwardInvocation:` then zero-fills the return. For a selector that takes
+arguments that is a lie about the frame layout, and an `NSInvocation` built on
+it can re-dispatch. The pair was added as a safety net so that no unknown
+selector could kill the process; it is a candidate for killing the process.
+
+If the recursion stops without it, the net is the culprit and the correct
+version answers only for selectors it knows. If it continues, the pair is
+exonerated and the next suspect is `maxBufferLength`, which logs once and could
+therefore be recursing silently after its first call -- the same "logs once"
+blindness as before, which I should have seen when I wrote it.
+
+Bundle cdhash `dcd1feacf8a0cd728cbf2b490d77b017fcdd827a`, trust cache
+88 -> 89 modules, payload `b5485995…` read back off `macosroot` and compared.

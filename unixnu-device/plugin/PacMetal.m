@@ -467,9 +467,36 @@ pac_max_buffer_length (id self, SEL selector)
 	                (IMP)pac_init_with_port, "@@:I@");
 	class_addMethod(made, @selector(conformsToProtocol:), (IMP)pac_conforms, "c@:@");
 	class_addMethod(made, @selector(featureProfile), (IMP)pac_feature_profile, "Q@:");
-	class_addMethod(made, @selector(methodSignatureForSelector:),
-	                (IMP)pac_signature_for, "@@::");
-	class_addMethod(made, @selector(forwardInvocation:), (IMP)pac_forward, "v@:@");
+	/*
+	 * The forwarding pair is **out for this boot**, as a bisection.
+	 *
+	 * The kernel's own exit hook has been printing frames all along and I
+	 * had never read them:
+	 *
+	 *   exit frames: ...19ae6b530 ...1871b875c ...19af70068
+	 *                ...106bb23c0 ...106bb23c0 ...106bb23c0  (and on)
+	 *
+	 * One return address repeated nine times is recursion, and the stack
+	 * overflow follows from it. `0x106bb23c0` is in the loaded-bundle
+	 * range, not the shared cache, and the hook prints only 48 of 528
+	 * images so it is not among them -- raising that limit means editing
+	 * XNU, which shifts every kext and is forbidden here.
+	 *
+	 * So: elimination instead of resolution. `methodSignatureForSelector:`
+	 * answers **`"Q@:"` for every selector it is asked about**, whatever
+	 * that selector's real signature is, and `forwardInvocation:` then
+	 * zero-fills. For a selector that takes arguments, that is a lie about
+	 * the frame layout, and `NSInvocation` acting on it can re-dispatch --
+	 * which is a recursion candidate hiding in plain sight. It was added as
+	 * a safety net so no unknown selector could kill the process; it may be
+	 * the thing killing the process.
+	 *
+	 * If the recursion stops without it, the net is the culprit and the
+	 * right version answers only for selectors it actually knows. If the
+	 * recursion continues, this pair is exonerated and the next suspect is
+	 * the `maxBufferLength` override, which logs once and so could be
+	 * recursing silently after its first call.
+	 */
 	/*
 	 * The two the superclass actually has.
 	 *
