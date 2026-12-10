@@ -17323,3 +17323,45 @@ report took to appear, or states plainly that it never did.
 
 Trust cache 91 -> 92 modules, payload `00873e36…` read back off `macosroot`
 and compared.
+
+## TWENTY LOOKS, NOTHING FOUND -- AND I WAS FILTERING AGAIN
+
+The probe is finally audible and the answer is definite:
+
+    crash: look 1 found nothing yet
+    ... (every look) ...
+    crash: look 20 found nothing yet
+
+Twenty looks between 180 s and 480 s, and **no report named `WindowServer*`
+exists at any point.** `ReportCrash` *is* running -- `ReportCrash(169)`,
+`ReportCrashServi(181)`, `ReportCrashServi(193)` are all in the process lists
+-- and the crashes happen (`exit: code 0x5` for pids 119 and 168).
+
+### The mistake, for the fourth time
+
+I searched for `WindowServer*` and read "nothing" as "no report". The question
+was *what reports exist*, and a glob can only answer *whether one particular
+name exists*. That is the same error as:
+
+- `<other type>` for `CursorState` -- a per-type branch list that omitted
+  dictionaries;
+- three of ninety-two selectors -- a keyword filter that hid the absent one;
+- the top-ten region list -- a ranking that said nothing under a flat
+  distribution.
+
+Four instruments, one habit: **condensing or filtering before knowing what is
+there.** When the question is "what is here", list what is here. I have now
+written that sentence into these notes three times and gone on to do it again,
+so this time the code does the listing: `ls -la` of the whole directory, twice
+during the poll, plus the existence of `/Library/Logs/CrashReporter`,
+`/var/db/diagnostics` and `/var/empty/Library/Logs`.
+
+The last of those matters: the log says outright that WindowServer's home
+directory is `/var/empty` ("All kCFPreferencesCurrentUser domains in this
+process will be volatile, because homeDirPath starts with /var/empty"), so a
+per-user report path would fail silently -- and the one report that ever
+appeared was for a `SIGSEGV`, where every recent crash is a `SIGTRAP`. Either
+could change where, or whether, a file is written.
+
+Trust cache 92 -> 93 modules, payload `6954b32b…` read back off `macosroot`
+and compared.

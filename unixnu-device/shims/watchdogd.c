@@ -1822,9 +1822,27 @@ ask_the_log_about_windowserver(void)
 	 * report took to appear or that it never did.
 	 */
 	for (unsigned look = 0; look < 20; look++) {
+		/*
+		 * **List the directory, do not filter it.**
+		 *
+		 * Twenty looks for `WindowServer*` found nothing, and that is
+		 * the fourth time in this file a filtered search answered
+		 * "nothing" where the real answer was "something else":
+		 * `<other type>` for `CursorState`, three of ninety-two
+		 * selectors, the top-ten region list, and now this. The
+		 * question is *what reports exist*, and a glob can only answer
+		 * *whether one particular name exists*.
+		 *
+		 * `ReportCrash` is running (pid 169 this boot) and the crashes
+		 * are `SIGTRAP`; the single report that ever appeared was for a
+		 * `SIGSEGV`. So the name, the directory, or the writing of it
+		 * may all differ -- and WindowServer's home directory is
+		 * `/var/empty`, which the log says outright, so a per-user
+		 * report path would fail silently.
+		 */
 		FILE *const found = popen(
-			"/usr/bin/find /Library/Logs/DiagnosticReports -name 'WindowServer*'"
-			" 2>/dev/null | /usr/bin/head -1", "r");
+			"/bin/ls -t /Library/Logs/DiagnosticReports/ 2>/dev/null"
+			" | /usr/bin/head -1", "r");
 		char path[512] = "";
 
 		if (found != NULL) {
@@ -1837,6 +1855,14 @@ ask_the_log_about_windowserver(void)
 			char cmd[900];
 
 			path[strcspn(path, "\n")] = '\0';
+			{
+				char full[600];
+
+				(void)snprintf(full, sizeof(full),
+				               "/Library/Logs/DiagnosticReports/%s", path);
+				(void)strncpy(path, full, sizeof(path) - 1);
+				path[sizeof(path) - 1] = '\0';
+			}
 			(void)printf("crash: found %s after %u look%s\n", path, look + 1,
 			             look == 0 ? "" : "s");
 			(void)fflush(stdout);
@@ -1849,6 +1875,16 @@ ask_the_log_about_windowserver(void)
 			(void)system(cmd);
 			(void)fflush(stdout);
 			break;
+		}
+		if (look == 0 || look == 10) {
+			/* What is actually there, twice, rather than a verdict. */
+			(void)system("/bin/ls -la /Library/Logs/DiagnosticReports/ 2>&1"
+			             " | /usr/bin/head -12"
+			             " | /usr/bin/sed 's/^/crash: dir /'");
+			(void)system("/bin/ls -d /Library/Logs/CrashReporter"
+			             " /var/db/diagnostics /var/empty/Library/Logs 2>&1"
+			             " | /usr/bin/sed 's/^/crash: also /'");
+			(void)fflush(stdout);
 		}
 		(void)printf("crash: look %u found nothing yet\n", look + 1);
 		(void)fflush(stdout);
