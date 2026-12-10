@@ -16478,3 +16478,53 @@ backtrace that is the right order to do things in.
 
 Bundle cdhash `b4ab7f4cc6a613e90e07a9cf1f711f29f7d02382`, trust cache
 76 -> 77 modules, payload `f5d3b72f…` read back off `macosroot` and compared.
+
+## `maxBufferLength` IS ZERO, AND IT IS THE LAST QUESTION ASKED
+
+The twelve numbers came back, and eleven are fine. Metal asks our device, in
+this order, and then stops:
+
+    initialKernelCommandShmemSize        16384
+    initialSegmentListShmemSize          16384
+    initialSidebandShmemSize             16384
+    initialDebugBufferShmemSize           4096
+    initialIOKernelCommandListShmemSize   4096
+    registryID                          (asked)
+    maxBufferLength                          0      <--
+
+And the five that were **never asked at all** matter as much as the one that
+was: `numCommandBuffers`, `cmdBufArgsSize`, `hwResourcePoolCount`,
+`sharedMemorySize` and `recommendedMaxWorkingSetSize` produced no line, so the
+sequence ends exactly at `maxBufferLength`. It is the last question before the
+silence and the only zero among the answers.
+
+**A device whose largest possible buffer is zero bytes cannot back a command
+queue.** Metal declines to build one, which is why
+`newCommandQueueWithDescriptor:` is never reached and the wrapper loops
+instead -- sixty-eight thousand descriptors into an undrained pool.
+
+This is a different kind of claim from the `featureProfile` guess, and the
+difference is worth stating: that one was "0 is outside the enum, so it must be
+wrong", which was true and irrelevant. This one is **positional** -- the
+measurement shows where the conversation stops, and the zero is at exactly that
+point, with the following questions unasked.
+
+### Answering 256 MB, and why not more
+
+Non-zero to be a legal answer, comfortably more than a compositor's buffers
+need, and **deliberately small**: SkyLight may size something from it, and the
+last stretch of this file is a six-gigabyte allocation. The smallest plausible
+number is the right one. If a queue gets created and something then complains
+about space, this is the first number to raise.
+
+### It is a stopgap, and the proper fix is in the kernel
+
+`maxBufferLength` is inherited from `IOGPUMetalDevice`, which derives it from
+the accelerator's own properties -- so answering it in the plugin proves the
+diagnosis for one boot, while the real repair is in
+`StallionMobileDisplay.cpp`, publishing whatever property that getter reads.
+The override logs the inherited value alongside ours, so the kernel-side fix
+can be checked later by watching `inherited` become non-zero.
+
+Bundle cdhash `aeaee9ab38a866ee259ef7451676f45730cb9c7c`, trust cache
+77 -> 78 modules, payload `94e304fe…` read back off `macosroot` and compared.

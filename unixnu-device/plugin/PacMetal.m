@@ -381,7 +381,63 @@ PAC_REPORT_NUMBER(pac_io_cmd_list_shmem, "initialIOKernelCommandListShmemSize")
 PAC_REPORT_NUMBER(pac_hw_pool_count, "hwResourcePoolCount")
 PAC_REPORT_NUMBER(pac_shared_memory_size, "sharedMemorySize")
 PAC_REPORT_NUMBER(pac_working_set, "recommendedMaxWorkingSetSize")
-PAC_REPORT_NUMBER(pac_max_buffer_length, "maxBufferLength")
+/*
+ * `maxBufferLength`: answer 256 MB, because the inherited one answers **0**.
+ *
+ * The twelve numbers came back and eleven of them are fine. Metal asks our
+ * device, in order:
+ *
+ *   initialKernelCommandShmemSize        16384
+ *   initialSegmentListShmemSize          16384
+ *   initialSidebandShmemSize             16384
+ *   initialDebugBufferShmemSize           4096
+ *   initialIOKernelCommandListShmemSize   4096
+ *   registryID                          (asked)
+ *   maxBufferLength                          0     <--
+ *
+ * and then stops. `numCommandBuffers`, `cmdBufArgsSize`,
+ * `hwResourcePoolCount`, `sharedMemorySize` and
+ * `recommendedMaxWorkingSetSize` are **never asked at all**, so the sequence
+ * ends exactly here. A device whose largest possible buffer is zero bytes
+ * cannot back a command queue, and Metal declines to build one -- which is the
+ * whole reason `newCommandQueueWithDescriptor:` is never reached and the
+ * wrapper loops instead.
+ *
+ * Unlike the `featureProfile` guess, this one is positional: it is the last
+ * question asked before the silence, and the only zero among the answers.
+ *
+ * **256 MB, and deliberately not more.** It has to be non-zero to be a legal
+ * answer, and large enough for a compositor's buffers, but SkyLight may well
+ * size something from it -- and the last fortnight of this file is a 6 GB
+ * allocation, so the smallest plausible number is the right one. If a queue is
+ * created and something then complains about space, this is the first number
+ * to raise.
+ *
+ * This is a **stopgap in the plugin, not the proper fix.** `maxBufferLength`
+ * is inherited from `IOGPUMetalDevice`, which derives it from the
+ * accelerator's own properties -- so the real repair is in
+ * `StallionMobileDisplay.cpp`, publishing whatever property that getter reads.
+ * Overriding here proves the diagnosis for the cost of one boot; finding the
+ * property name is the follow-up.
+ */
+static unsigned long long
+pac_max_buffer_length (id self, SEL selector)
+{
+	static BOOL said = NO;
+	struct objc_super up = { self, class_getSuperclass(object_getClass(self)) };
+	unsigned long long (*onward)(struct objc_super *, SEL) =
+		(unsigned long long (*)(struct objc_super *, SEL))objc_msgSendSuper;
+	const unsigned long long inherited = onward(&up, selector);
+	const unsigned long long ours = 256ULL * 1024 * 1024;
+
+	if (!said) {
+		said = YES;
+		say([NSString stringWithFormat:
+		     @"principal maxBufferLength: inherited %llu, answering %llu",
+		     inherited, ours]);
+	}
+	return ours;
+}
 PAC_REPORT_NUMBER(pac_registry_id, "registryID")
 
 @interface PacBootstrap : NSObject
