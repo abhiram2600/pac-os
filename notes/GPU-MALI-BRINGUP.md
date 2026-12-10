@@ -14886,3 +14886,75 @@ offset 0, one r-x mapping).
 
 `launchctl procinfo <pid>` exists on this release too and needs no symbols; it
 is the cheaper first look if the raw register probe is slow to get right.
+
+## WINDOWSERVER IS NOT HANGING. IT GUARD-CRASHES ON A MACH PORT NAMED 1
+
+The `_nsurlsessiond` disable went in and worked -- there is no `forUID=242`
+session, no `uid=242`, no `_nsurlsessiond` anywhere in the boot, where the
+previous boot had all three. **And it changed nothing.** WindowServer still
+launches fifteen times and still dies. So that hypothesis is refuted, cleanly,
+by the experiment it deserved.
+
+But the log carries something far better, and it has been in every boot while I
+read past it:
+
+    open: WindowServer opens IOSurfaceRoot (type 0)
+    call: WindowServer calls selector 13 on IOSurfaceRootUserClient
+    call: WindowServer calls selector 34 on IOSurfaceRootUserClient
+    ERROR: [WindowServer:112] EXC_GUARD AST: type=0x1 flavor=0x200 target=0x1 code=0x2000020000000001 subcode=0x0
+    [WindowServer: killed] exiting with signal 9, force exiting the process
+    WindowServer[112] exit: code 0x9 pc 0x195b5cad0 lr 0x195b5e088 sp 0x16f6f2240 fp 0x16f6f2250
+    WindowServer exit regs: x0 0xf x1 0x1 x2 0xe0 x3 0x1 x8 0x202f16920 x16 0xffffffffffffffee
+
+**`EXC_GUARD` on all nine instances that got that far**, identical code every
+time.
+
+Decoding it:
+
+- `code = 0x2000020000000001`. Guard type is `code >> 61 = 1` =
+  `GUARD_TYPE_MACH_PORT. Flavor is `(code >> 32) & 0x1fffffff = 0x200`. The
+  low 32 bits are the **port name: 1**.
+- `x16 = 0xffffffffffffffee` = **-18**, and mach traps are called with the
+  negative trap number in `x16`. Trap 18 is
+  `_kernelrpc_mach_port_deallocate_trap`.
+- Its arguments: `x0 = 0xf` (the task port name), `x1 = 0x1` (the port name).
+
+So, in one sentence: **WindowServer called
+`mach_port_deallocate(task, 1)` and the kernel killed it for it**, immediately
+after `IOSurfaceRootUserClient` selector 34.
+
+Port name 1 is not a real right. It is what you get when something that is not
+a port -- a boolean, a count, a flag -- is handed back where a Mach port name
+was expected. `MACH_PORT_NULL` is 0 and would have been skipped; 1 is just past
+it, so the caller believes it owns a right and releases it.
+
+### What this corrects
+
+- **"Blocked for ever in `mach_msg` until its own watchdog `SIGKILL`s it" is
+  wrong.** WindowServer does not block. It crashes, in a single trap, with a
+  specific kernel-raised exception. The `signal 9` line that led me to
+  "watchdog" is *our own* `watchexit` hook reporting the signal that follows an
+  `EXC_GUARD`, not a watchdog timing out. I read our own instrument's output as
+  evidence about Apple's watchdog.
+- **`coreservicesd`'s silence is a consequence, not the fault.** It stops
+  logging because the last client that was talking to it died. There was
+  nothing to wedge. The whole CoreServices investigation -- the universe, the
+  session for uid 88, the 650 zero-entry-ref lines, `_nsurlsessiond` -- was
+  downstream of a crash that happens before any of it matters.
+- The crash is **two IOKit calls after `IOSurfaceRoot` is opened**, which is
+  exactly where our fabricated `IOSurface` is handed over. That is the first
+  place to look and it is ours.
+
+### Why I missed it for so long
+
+`EXC_GUARD` is on nine lines of every boot log I have read for days, in capital
+letters, with the word ERROR in front of it. I did not grep for it because I
+had already decided the failure was a hang, and a hang has no exception. Every
+search I ran was shaped by that: `sample`, blocked threads, who stopped
+talking. I never asked the log the simplest question -- *does WindowServer
+die of anything that names itself?*
+
+### Next
+
+Identify `IOSurfaceRootUserClient` selectors 13 and 34 from the kernel's
+dispatch table, and find which of them can return a 1 where a port belongs.
