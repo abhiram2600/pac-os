@@ -14596,3 +14596,63 @@ filesystems in order, HFS fails, APFS mounts. Benign. The third is the expected
 path when booting without a sealed snapshot, which is this board's
 arrangement. Neither is evidence of a bad device, and both would have been easy
 to write up as the smoking gun.
+
+## 650 FAILED LOOKUPS, AND THE DEVICE-ID MAP
+
+    flood lines: 650
+    mount count: 9
+    --- any disk1 mounted
+    (nothing)
+    --- device id of every mount point
+    1634029930 /dev
+      16777221 /
+      16777227 /System/Volumes/Data
+     788529153 /System/Volumes/Preboot
+     788529154 /System/Volumes/Preboot/Cryptexes/OS/System
+     788529155 /System/Volumes/Preboot/Cryptexes/OS/usr
+      16777224 /System/Volumes/Preboot/Cryptexes/App
+     788529156 /System/Library/Filesystems/apfs.fs/Contents/Resources
+     788529157 /usr/libexec
+
+**650, not 9.** So the handler is not walking the mount list -- the hypothesis
+the count was meant to test is refuted. 650 failed lookups in a single
+millisecond, each logging the same line, looks like a walk over the *entries*
+of the system universe: for every entry, ask the new session universe for its
+address, get zero, log. Which is what "the session universe was created empty"
+would look like from the outside, with 650 being roughly how many nodes the
+system universe holds.
+
+That also finally explains the sheer volume, which no earlier reading did.
+
+**And `disk1s1` is not mounted anywhere**, confirmed rather than inferred this
+time. It was the boot root and is gone from the table, so the universe cannot
+be walking it either.
+
+The device ids split cleanly by major number:
+
+- major 1 (`0x01xxxxxx`): `/`, Data, Cryptexes/App -- the APFS volumes;
+- major 47 (`0x2Fxxxxxx`): Preboot, Cryptexes/OS/System, Cryptexes/OS/usr,
+  apfs.fs Resources, `/usr/libexec` -- the five `bindfs` mounts, **three of
+  them ours**.
+
+Worth having on record, since CarbonCore's universe is keyed by device id and
+five of the nine mounts are a filesystem type that only exists on this kind of
+boot.
+
+### Where this goes next
+
+The error is inside CoreServices and cannot be patched from here. But the
+display stack is complete, and there is one lever that sidesteps the whole
+question: **the session universe works for uid 0.** WindowServer runs as
+`_windowserver` because its `LaunchDaemons` plist says `UserName`.
+
+This project already union-mounts its own files over three system paths --
+`/usr/libexec`, `apfs.fs/Contents/Resources` and Preboot. Adding a fourth
+union over `/System/Library/LaunchDaemons`, carrying a copy of
+`com.apple.WindowServer.plist` with `UserName` set to `root`, is the same
+mechanism applied to one more file. If the checkin then succeeds, the
+compositor proceeds, and the display work that has been finished for a dozen
+boots finally gets exercised.
+
+That is the next piece of work: read the real plist, copy it with that one key
+changed, and add the mount.
