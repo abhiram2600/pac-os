@@ -870,19 +870,35 @@ name_the_regions(mach_port_t task, int pid)
 	 * 256 bytes from two places in the largest small-zone region, because
 	 * one sample could land in a free block.
 	 */
+	/*
+	 * **Say why when it fails.** The first version of this printed nothing
+	 * at all -- no bytes and no reason -- so the boot gave no way to tell a
+	 * failed read from a loop that never ran from a candidate that was
+	 * never found. Every branch below now reports itself.
+	 */
+	unsigned tried = 0;
+
 	for (unsigned i = 0; i < held; i++) {
 		if (big[i].tag != 2 || big[i].held < (2ULL << 20)) {
 			continue;
 		}
-		for (unsigned which = 0; which < 2; which++) {
+		tried++;
+		for (unsigned which = 0; which < 4; which++) {
 			unsigned char bytes[256];
 			mach_vm_size_t got = sizeof(bytes);
-			const mach_vm_address_t from = (mach_vm_address_t)
-				(big[i].at + (which == 0 ? 0x10000ULL : 0x180000ULL));
+			static const unsigned long long into[4] = {
+				0x1000ULL, 0x10000ULL, 0x100000ULL, 0x200000ULL
+			};
+			const mach_vm_address_t from =
+				(mach_vm_address_t)(big[i].at + into[which]);
+			const kern_return_t how =
+				mach_vm_read_overwrite(task, from, sizeof(bytes),
+				                       (mach_vm_address_t)bytes, &got);
 
-			if (mach_vm_read_overwrite(task, from, sizeof(bytes),
-			                           (mach_vm_address_t)bytes,
-			                           &got) != KERN_SUCCESS) {
+			if (how != KERN_SUCCESS) {
+				(void)printf("mem: heap 0x%llx unreadable (%d)\n",
+				             (unsigned long long)from, how);
+				(void)fflush(stdout);
 				continue;
 			}
 			for (unsigned line = 0; line < 8; line++) {
@@ -901,6 +917,11 @@ name_the_regions(mach_port_t task, int pid)
 			(void)fflush(stdout);
 		}
 		break;
+	}
+	if (tried == 0) {
+		(void)printf("mem: no small-zone region among the ten largest to "
+		             "read from\n");
+		(void)fflush(stdout);
 	}
 
 	(void)printf("mem: pid %d biggest single regions:\n", pid);

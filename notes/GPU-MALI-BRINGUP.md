@@ -15792,3 +15792,38 @@ string, or a resolvable `isa` all name the allocator.
 
 Addon `ba1ca368…` -> `2a7eca16…`, trust cache 63 -> 64 modules, payload
 `73bc9f1c…` read back off `macosroot` and compared.
+
+## A PROBE THAT FAILED SILENTLY
+
+The heap dump printed **nothing**. Not bytes, not an error, not a word. The
+rest of the probe worked perfectly on the same boot:
+
+    mem: pid 119 holds 5133 MB in total; by allocator tag:
+    mem:   tag 0: 31 MB in 119 regions
+    mem:   tag 2: 5069 MB in 1271 regions
+
+(and `tag 2` is confirmed a third time, at 99% of the held memory.)
+
+So the dump either never found a candidate, or found one and failed to read it,
+and **the log cannot distinguish those** -- both look like silence. That is a
+worse defect than being wrong, because being wrong at least tells you
+something. Four instrument failures earlier in this file were about aim,
+timing, axis and metric; this one is about a code path with no voice.
+
+Fixed by making every branch report itself:
+
+- a failed `mach_vm_read_overwrite` prints the address **and the
+  `kern_return_t`**, so a protection failure, a bad address and an unmapped
+  page are told apart;
+- finding no small-zone region among the ten largest says so in a sentence;
+- four offsets instead of two (`0x1000`, `0x10000`, `0x100000`, `0x200000`),
+  since a 4 MB region can have a free block anywhere and one offset proving
+  unreadable says nothing about the region.
+
+**The rule, and it belongs with the other four:** a probe must be unable to
+produce silence. Every path through it either prints a result or prints why
+there is none. If a boot can come back with nothing where output was expected,
+the boot has been spent and bought no information at all.
+
+Addon `2a7eca16…` -> rebuilt, trust cache 64 -> 65 modules, payload
+`72aa0a41…` read back off `macosroot` and compared.
