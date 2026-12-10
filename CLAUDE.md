@@ -55,6 +55,13 @@ evidence, and every retraction. Append to it; do not rewrite history.
 
 ## Build, flash, boot
 
+**The scratchpad is not durable.** `flashboot.sh` and `waitlog.sh` were deleted
+out from under a running poller once (exit 127, "No such file or directory"),
+which looks exactly like a flashing failure and is not one. Both scripts are
+reproduced verbatim in `notes/GPU-MALI-BRINGUP.md` under "The scratchpad is not
+durable" -- recreate them there and carry on; nothing else is lost.
+
+
     bash notes/rebuild.sh                     # kernel AND payload
     # compare payload.json's payload_sha256 against the LAST flash before
     # writing -- unchanged means your change is not in the image

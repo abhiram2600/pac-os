@@ -13633,3 +13633,59 @@ no longer the suspect in any part of this: the manager pairs, the framebuffer
 answers twenty-odd calls, the surface is made and accepted, Metal activates.
 What stands between macOS and the panel is a filesystem daemon that will not
 answer a checkin.
+
+### The scratchpad is not durable
+
+The poller failed with exit 127 -- `waitlog.sh: No such file or directory`.
+Not a phone problem and not a flash problem: the session scratchpad had been
+cleaned, taking `flashboot.sh` and `waitlog.sh` with it. The boot itself was
+fine and already running.
+
+Worth distinguishing at a glance, because an exit 127 in the poller reads like
+a flashing failure and is not one. Both scripts are short; they are recorded
+here so a cleaned scratchpad costs a minute rather than a reconstruction.
+
+`waitlog.sh` -- wait for the phone however long it takes, then read pstore:
+
+    #!/bin/bash
+    N=~/Documents/pac/pac-os/notes
+    STOCK=~/Documents/pac/stallion-factory/stallion-cp1a.260505.005/extracted/boot.img
+    while true; do
+      if adb devices 2>/dev/null | grep -qw device; then
+        sleep 8
+        adb shell "su -c 'cat /sys/fs/pstore/pmsg-ramoops-0 2>/dev/null'" > $N/uefi-debug-log.txt 2>/dev/null
+        adb shell "su -c 'cat /sys/fs/pstore/console-ramoops-0 2>/dev/null'" > $N/bootloader-log.txt 2>/dev/null
+        echo "android up, firmware log $(wc -c < $N/uefi-debug-log.txt) bytes"
+        exit 0
+      fi
+      if timeout 10 fastboot getvar current-slot 2>&1 | grep -qE "current-slot: *[ab]"; then
+        echo "found fastboot; restoring stock"
+        timeout 120 fastboot flash boot $STOCK >/dev/null 2>&1
+        timeout 20 fastboot reboot >/dev/null 2>&1
+      fi
+      pkill -9 -f "^fastboot" 2>/dev/null
+      sleep 10
+    done
+
+`flashboot.sh` -- flash our boot image and get out of the way:
+
+    #!/bin/bash
+    set -u
+    U=~/Documents/pac/pac-os/firmware
+    LOG=~/Documents/pac/pac-os/notes/capture-result.txt
+    : > $LOG
+    say(){ echo "$@" | tee -a $LOG; }
+    fb(){ pkill -9 -f "^fastboot" 2>/dev/null; sleep 1; timeout "$1" fastboot "${@:2}"; }
+    say "=== getting to fastboot ==="
+    if adb devices 2>/dev/null | grep -qw device; then timeout 20 adb reboot bootloader >/dev/null 2>&1; fi
+    for i in $(seq 1 40); do
+      sleep 3; pkill -9 -f "^fastboot" 2>/dev/null; sleep 1
+      timeout 15 fastboot getvar current-slot >/tmp/cs.txt 2>&1
+      grep -qE "current-slot: *[ab]" /tmp/cs.txt && break
+    done
+    grep -qE "current-slot: *[ab]" /tmp/cs.txt || { say "could not reach fastboot"; exit 1; }
+    say "=== flashing ==="
+    fb 90 flash boot $U/Mu-stallion.img >>$LOG 2>&1 || { say "flash failed"; exit 1; }
+    fb 20 reboot >/dev/null 2>&1
+    pkill -9 -f "^fastboot" 2>/dev/null
+    say "flashed and booting; waitlog.sh will recover it and read the log"
