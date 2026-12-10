@@ -15880,3 +15880,58 @@ build machine sidesteps every one of them.
 
 Addon rebuilt, trust cache 65 -> 66 modules, payload `df6b485f…` read back off
 `macosroot` and compared.
+
+## A PACKED `isa`, AND THE SLIDE THAT BLOCKED READING IT
+
+This boot's sample landed on the **objects** rather than the pool pages, and
+they are all one class:
+
+    mem: heap 0x7857c01020: 0 0 0 0 f3c61b09 01120001 0 0
+    mem: heap 0x7857c010a0: f3c61b09 01570001 0 0 0 0 40 0
+
+`0xa0 - 0x30 = 0x70`, the same 112-byte spacing as the pool entries, so the
+objects begin at `…030` and `…0a0` and the recurring word is at **offset 0**
+of each -- an Objective-C `isa`:
+
+    isa 0x01120001f3c61b09   nonpointer=1  class=0x1f3c61b08  extra_rc=1
+    isa 0x01570001f3c61b09   nonpointer=1  class=0x1f3c61b08  extra_rc=1
+
+Non-pointer bit set, **identical class pointer**, retain count 1, and the rest
+of each object zero -- which is why 4.1 GB of this compresses six to one.
+
+So: **millions of instances of one class, each retained once, autoreleased
+into a pool that is never drained.** Two independent samples, two different
+boots, same answer.
+
+### Why looking the class up failed
+
+Resolving `0x1f3c61b08` in the mounted cache returned **zeros**. The cause,
+found by checking rather than assuming: the cache in the file spans
+`0x180000000`–`0x2e6a94000` across 101 mappings, and the boot's own region
+list has a `tag 32` region at **`0x2f5200000`, past the file's last mapping**.
+The running cache is **slid**; the pointer is a slid address and the file
+address is a different number.
+
+That is the fifth time in this investigation that a number was read in the
+wrong frame of reference -- and the first time the contradiction was visible
+in data already collected, because the `tag 32` addresses were printed two
+boots ago and did not fit the file.
+
+### The fix is one call, not a boot of searching
+
+The shared cache is mapped system-wide at one address, so
+**`watchdogd`'s own slide is WindowServer's slide.** One
+`_dyld_get_shared_cache_range()` in our own process gives the base; the slide
+is that minus `0x180000000`; subtract it from `0x1f3c61b08` and the class
+resolves in the mounted cache on this machine. No cross-task work, no
+symbolication, nothing racing.
+
+(`mach-o/dyld_priv.h` is not in this SDK, so the symbol is declared directly --
+it is in libdyld on the target.)
+
+`instanceSize` in the resolved `class_ro_t` should read **112** as a
+cross-check; if it does not, the frame of reference is still wrong and nothing
+else should be believed.
+
+Trust cache 66 -> 67 modules, payload `d0f4616c…` read back off `macosroot`
+and compared.

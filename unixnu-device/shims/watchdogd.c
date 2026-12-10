@@ -42,6 +42,9 @@
 #include <signal.h>
 #include <stdio.h>
 #include <libproc.h>
+
+/* In libdyld on the target; no public header for it in this SDK. */
+extern const void *_dyld_get_shared_cache_range(size_t *length);
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include <sys/proc_info.h>
@@ -877,6 +880,34 @@ name_the_regions(mach_port_t task, int pid)
 	 * never found. Every branch below now reports itself.
 	 */
 	unsigned tried = 0;
+
+	/*
+	 * The shared-cache slide, so a pointer printed here can be resolved
+	 * against the cache on the build machine.
+	 *
+	 * A packed `isa` was recovered from the heap -- `0x01120001f3c61b09`,
+	 * non-pointer bit set, class `0x1f3c61b08`, retain count 1 -- and
+	 * looking that class up in the mounted cache read **zeros**, because
+	 * the cache in the file is based at `0x180000000` and the one in the
+	 * process is slid. (A `tag 32` region at `0x2f5200000` is past the
+	 * file's last mapping, which is what gave it away.)
+	 *
+	 * The cache is shared system-wide, so **this process's slide is
+	 * WindowServer's slide**: no cross-task work needed, just one call.
+	 */
+	{
+		size_t span = 0;
+		const void *const base = _dyld_get_shared_cache_range(&span);
+
+		if (base != NULL) {
+			(void)printf("mem: shared cache at %p, %llu MB, slide 0x%llx\n",
+			             base, (unsigned long long)(span >> 20),
+			             (unsigned long long)((uintptr_t)base - 0x180000000ULL));
+		} else {
+			(void)printf("mem: no shared cache range reported\n");
+		}
+		(void)fflush(stdout);
+	}
 
 	for (unsigned i = 0; i < held; i++) {
 		if (big[i].tag != 2 || big[i].held < (2ULL << 20)) {
