@@ -44,6 +44,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <CoreFoundation/CoreFoundation.h>
 #include <stdlib.h>
 #include <IOKit/IOKitLib.h>
 
@@ -1122,6 +1123,83 @@ ask_the_log_about_windowserver(void)
 	             "--predicate 'process == \"coreservicesd\"' 2>&1 | "
 	             "/usr/bin/sed 's/^[0-9: .-]*//' | /usr/bin/sort -u | "
 	             "/usr/bin/head -20");
+
+	/*
+	 * Which volume breaks the lookup.
+	 *
+	 * The mount table is the interesting part of the last boot:
+	 *
+	 *   /dev/disk3s1 on /                      apfs, sealed, ro, union
+	 *   /dev/disk7s1 on /System/Volumes/Data   apfs
+	 *   /dev/disk5s1 on .../Cryptexes/App      apfs, sealed, ro
+	 *   /private/var/ngpu/preboot    on /System/Volumes/Preboot        bindfs
+	 *   /System on .../Cryptexes/OS/System                             bindfs
+	 *   /usr    on .../Cryptexes/OS/usr                                bindfs
+	 *   /private/var/ngpu/bootshim   on .../apfs.fs/Contents/Resources bindfs
+	 *   /private/var/ngpu/libexecshim on /usr/libexec                  bindfs
+	 *
+	 * Nine mounts, and **three of the bindfs ones are ours** -- the
+	 * addon's unions over Preboot, over apfs.fs's Resources, and over
+	 * /usr/libexec. `bindfs` is Apple's own cryptex mechanism, so the
+	 * shape is not unheard of, but a CarbonCore universe that cannot find
+	 * an entry for a device id is exactly what an unexpected mount would
+	 * produce.
+	 *
+	 * Also worth noting: `disk1s1`, the volume the kernel's
+	 * `attrlistbulk_iterator` complains about, is **not in the table at
+	 * all**. Whatever it was, it is not mounted by the time anyone looks.
+	 *
+	 * `CFURLCopyResourcePropertyForKey` is the exact call IOSurface's
+	 * connect makes, so asking it directly for each mount point names the
+	 * offending volume instead of inferring it. One forked child per path
+	 * with a five-second alarm: a path that hangs kills its own child and
+	 * is reported, and the rest still get asked. Nothing here can stall
+	 * the capture.
+	 */
+	(void)write(2, "ws-log: which volume cannot be identified\n", 42);
+	{
+		static const char *const paths[] = {
+			"/", "/usr", "/usr/libexec", "/private/var",
+			"/System/Volumes/Data", "/System/Volumes/Preboot",
+			"/System/Library/Filesystems/apfs.fs/Contents/Resources",
+			"/System/Library/PrivateFrameworks",
+		};
+
+		for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+			const pid_t child = fork();
+
+			if (child == 0) {
+				alarm(5);
+
+				CFStringRef where = CFStringCreateWithCString(
+					NULL, paths[i], kCFStringEncodingUTF8);
+				CFURLRef url = where != NULL ?
+					CFURLCreateWithFileSystemPath(
+						NULL, where, kCFURLPOSIXPathStyle, true) : NULL;
+				CFTypeRef answer = NULL;
+				Boolean got = false;
+
+				if (url != NULL) {
+					got = CFURLCopyResourcePropertyForKey(
+						url, kCFURLVolumeIdentifierKey, &answer, NULL);
+				}
+				fprintf(stderr, "volume: %s -> %s\n", paths[i],
+				        got ? "identified" : "refused");
+				_exit(0);
+			}
+			if (child < 0) {
+				continue;
+			}
+
+			int how = 0;
+
+			(void)waitpid(child, &how, 0);
+			if (WIFSIGNALED(how)) {
+				fprintf(stderr, "volume: %s -> HUNG (killed after 5s)\n",
+				        paths[i]);
+			}
+		}
+	}
 
 	(void)write(2, "ws-log: what is mounted\n", 24);
 	(void)system("/sbin/mount 2>&1 | /usr/bin/head -16 ; "

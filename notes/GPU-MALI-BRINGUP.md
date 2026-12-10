@@ -13746,3 +13746,46 @@ finished as far as this failure is concerned. The manager pairs, the shim
 answers every call asked of it, the surface is created and accepted, Metal
 activates. What stands between macOS and the panel is an APFS volume
 enumeration that the kernel aborts and CarbonCore cannot build a map from.
+
+## The mount table, and three unions of our own
+
+    devfs                         on /dev
+    /dev/disk3s1                  on /                               apfs, sealed, ro, union
+    /dev/disk7s1                  on /System/Volumes/Data            apfs
+    /dev/disk5s1                  on .../Cryptexes/App               apfs, sealed, ro
+    /private/var/ngpu/preboot     on /System/Volumes/Preboot         bindfs   <- ours
+    /System                       on .../Cryptexes/OS/System         bindfs
+    /usr                          on .../Cryptexes/OS/usr            bindfs
+    /private/var/ngpu/bootshim    on .../apfs.fs/Contents/Resources  bindfs   <- ours
+    /private/var/ngpu/libexecshim on /usr/libexec                    bindfs   <- ours
+
+    16777221 /
+    16777227 /System/Volumes/Data
+    16777227 /private/var
+
+Nine mounts, and three of the `bindfs` ones are **ours** -- the addon's unions
+over Preboot, over apfs.fs's Resources, and over `/usr/libexec`. `bindfs` is
+Apple's own cryptex mechanism so the shape is not unheard of, but a CarbonCore
+universe that cannot find an entry for a device id is exactly what an
+unexpected mount would produce.
+
+And `disk1s1` -- the volume the kernel's `attrlistbulk_iterator` complains
+about -- **is not in the table at all.** Whatever it was, nothing has it
+mounted by the time anyone looks. That weakens the hypothesis from the last
+note: a universe built from an aborted enumeration of a volume that no longer
+exists is still a candidate, but "the enumeration aborts, therefore the entry
+is missing" no longer follows cleanly when the volume is gone either way.
+
+### Asking the question directly instead of inferring it
+
+`CFURLCopyResourcePropertyForKey` is the exact call IOSurface's connect makes.
+So rather than reason about which mount is at fault, ask it for
+`kCFURLVolumeIdentifierKey` on each one: `/`, `/usr`, `/usr/libexec`,
+`/private/var`, `/System/Volumes/Data`, `/System/Volumes/Preboot`,
+apfs.fs's Resources, and `/System/Library/PrivateFrameworks`.
+
+One forked child per path with `alarm(5)`. A path that hangs kills its own
+child and is reported as `HUNG`; the rest still get asked; nothing can stall
+the capture. Three outcomes per path -- identified, refused, hung -- and the
+pattern across the eight says whether this is about our unions, about
+`bindfs` generally, or about one specific volume.
