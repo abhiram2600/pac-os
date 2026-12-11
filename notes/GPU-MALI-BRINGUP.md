@@ -20938,3 +20938,45 @@ a directory this board owns, in a list the sandbox already trusts.
 
 Addon rebuilt, trust cache 128 -> 129, payload `fe792eab...` read back off
 `macosroot` and compared.
+
+## THE BOOT DIED IN THE LOADER: THE TRUST CACHE HAD GROWN TOO FAR
+
+    LOADER: read 145768448 bytes of kernel into 0xE90A9018
+    LOADER: giving up with Compromised Data
+
+305 lines, no kernel, no `panel:`, no `plugin:`, no panic. So **nothing in that
+log is evidence about anything** -- the codes 122-125 I was waiting for could
+not have been produced, and neither could the `renderer: watchdogd` lines whose
+absence I started to read as a finding.
+
+`notes/BUILDING.md` already names this failure: the loader refuses the whole
+boot with "Compromised Data" when the **trust cache** is not the bundled shape
+it expects. And the cause is cumulative rather than sudden: every shim or
+bundle rebuild this session appended one more engineering module, taking the
+file from the documented **3 modules** to **129** and 457888 bytes. It worked
+at 128 and not at 129.
+
+### Rebuilt from a clean base, which is also the right shape
+
+    python3 UniXNU/scripts/bundle-ipsw-trust.py base.trustcache \
+        141-22233-021.dmg.aea.trustcache \
+        141-22145-021.dmg.aea.trustcache \
+        141-22106-021.dmg.trustcache
+    -> 451264 bytes [18568, 144, 87]        # exactly what BUILDING.md records
+
+Then **one** engineering module carrying every Mach-O the addon actually
+ships, extracted from the flashed addon itself and hashed rather than
+remembered:
+
+    bootshim/apfs_boot_util                        0b7273aa...
+    libexecshim/init_exclavekit                    877433f2...
+    libexecshim/watchdogd                          3480aebc...
+    GPUBundles/.../NativeMaliMetal                 db5ca122...
+
+Four modules, 451388 bytes, where there were 129 and 457888.
+
+**The rule this earns:** rebuild the trust cache from the IPSW base and append
+the current binaries, never append to the previous trust cache. Appending is
+what accumulated 126 stale modules for binaries that no longer exist, and it
+fails silently in the loader with a message that says nothing about which check
+refused.

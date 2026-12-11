@@ -289,9 +289,26 @@ can write -- no sealed system volume, no signing change. The addon format has a
 `GPUBundles/` prefix for it, but every boot reports
 `GPUBundles stage 1, status 2` where other mounts report `0` for success.
 
-**Now measuring:** say codes **122/123** (bundle present/absent in
-`/Library/GPUBundles`) and **124/125** (same for
-`/System/Library/Extensions`).
+**THE LAST BOOT DIED IN THE LOADER** -- `LOADER: giving up with Compromised
+Data`, 305 lines, no kernel. `notes/BUILDING.md` names this: the loader rejects
+a trust cache that is not the bundled shape. Cause was cumulative -- every shim
+or bundle rebuild appended one engineering module, **3 -> 129 modules**, 457888
+bytes; it worked at 128 and failed at 129.
+
+**RULE: rebuild the trust cache from the IPSW base every time; never append to
+the previous one.**
+
+    python3 UniXNU/scripts/bundle-ipsw-trust.py base.trustcache \
+        141-22233-021.dmg.aea.trustcache 141-22145-021.dmg.aea.trustcache \
+        141-22106-021.dmg.trustcache        # 451264 bytes [18568, 144, 87]
+
+then one `trust-append-module.py` call with **all** the addon's Mach-O
+cdhashes (extract them from the addon and hash them, do not remember them):
+`apfs_boot_util`, `init_exclavekit`, `watchdogd`, and the bundle's dylib.
+Now 4 modules, 451388 bytes.
+
+Codes 122-125 (bundle present in `/Library/GPUBundles` /
+`/System/Library/Extensions`) are still unmeasured -- that boot never ran.
 
 **Shim markers lied for three boots:** "build 7/8/9" bumps were `str.replace`
 calls that silently matched nothing (the marker stayed at 6) while the notes
