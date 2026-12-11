@@ -3355,6 +3355,24 @@ main(int argc, char **argv)
 {
 	(void)argc;
 	(void)argv;
+	/*
+	 * A build marker on **stdout**, first thing.
+	 *
+	 * The line below it goes to stderr and has never appeared in a single
+	 * log, while `printf` lines from this same program (`swap: ...`) always
+	 * do: **stderr is discarded for this daemon and stdout is kept**. So
+	 * "the early marker is missing" has never meant anything, and two
+	 * rounds of reasoning about whether the Metal probe ran were built on
+	 * a channel that was never there.
+	 *
+	 * Bump the number with every shim rebuild. If this line is absent, or
+	 * shows an older number than the one just built, the binary on the
+	 * board is stale and nothing else in the log is evidence about the new
+	 * code -- which is the suspicion the `daemons stage 0 status -1` line
+	 * from the addon mount already raises.
+	 */
+	printf("shim: watchdogd build 4\n");
+	fflush(stdout);
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
 	/*
 	 * First, before any other probe.

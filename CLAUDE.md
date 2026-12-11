@@ -108,8 +108,30 @@ was in the `0x8e0` path, which the submit never takes.
 strides and `gScanout` at `0xfffffff83b16e000` are all correct, and black was a
 real frame rather than a copy of nothing.
 
-**DIRECTION.** The panel shows our eight colour bars (`shown 2`); the
-presentation half is done. The compositor is the blocker.
+**DIRECTION.** Panel shows our eight colour bars (`shown 2`); presentation is
+done. `who: 1 WindowServer alive` -- one process, stuck, no IOKit calls.
+
+**Two channel facts, both learned the hard way:**
+- **stderr is discarded for `watchdogd`; stdout is kept.** `main`'s first
+  statement has always been an `fprintf(stderr, ...)` and it has never appeared
+  in any log, while `printf` (`swap: ...`) always does.
+- `say(code)` writes **no text** -- it opens a service with a type code. Types
+  0x50-0x53 from the Metal probe have never reached a log. Use `printf` +
+  `fflush`, and print **before** any branch that can `_exit`.
+
+**Shim staleness:** the addon mount reports `daemons stage 0 status -1` and the
+writer reports `7 unchanged` on a Data volume that persists across boots, so a
+rebuilt `watchdogd` may not be what runs. `main` now prints
+`shim: watchdogd build N` on stdout -- **bump N on every shim rebuild, and if
+the log shows an older N, nothing in that log is evidence about the new code.**
+
+The Metal question still stands: WindowServer's first process dies
+`code 0xb` SIGSEGV in `objc_class::realizeIfNeeded()` under
+`+[MTLCommandQueueDescriptor allocWithZone:]`, under
+`-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]`. The probe asks, step
+by step, whether that class is realizable at all in a process doing nothing
+else. Recompute the cache slide from each log's own image list before using
+`scratchpad/addr2sym.py`.
 
 Measured now: **`who: 1 WindowServer alive: 197`** -- one process, stuck, no
 IOKit calls at all (tracer cap 300, 53 used, all from the first process). Not a

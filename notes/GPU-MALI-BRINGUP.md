@@ -18690,3 +18690,49 @@ What this boot did establish, which is not nothing:
 
 Addon `f253489c...`, trust cache `2ebb6d9a...` (101 -> 102, cdhash
 `02d705c6...`), payload `859f0b1d...` read back off `macosroot`.
+
+## STDERR IS DISCARDED FOR THIS DAEMON -- so one marker never meant anything
+
+The boot with the entry print still produced **no `metal:` line**, while
+`swap:` lines came back (8 of them). That is impossible for the new binary: the
+parent prints `metal: asking in child %d` unconditionally after a successful
+`fork`, on stdout, before the swap probe runs. So either the binary is stale or
+stdout is not what I think.
+
+The check that settles which: `main`'s very first statement has always been
+
+    fprintf(stderr, "watchdogd (owner): no watchdog service on this board...");
+
+and **that line has never appeared in a single log**, in any boot, while
+`printf` lines from the same program always do. **stderr is discarded; stdout
+is kept.** Two rounds of reasoning about whether the Metal probe ran were built
+on a marker that could not have shown up either way.
+
+The addon side is verified, so the payload is not the suspect: the addon's
+`libexecshim/watchdogd` entry decompresses to 74384 bytes and **does** contain
+both `metal: the probe has started` and `metal: Metal.framework opened`, and
+`gpu_addon_sha256` matches `notes/addon-gpu.bin` exactly.
+
+What points at staleness instead is the addon mount's own line:
+
+    renderer: addon mounts: extensions stage 1 status 2, daemons stage 0 status -1
+    renderer: addon writer: 7 files, 7 written, 7 unchanged, 0 failed, error 0
+
+**`daemons stage 0 status -1`** -- the union that is supposed to present
+`/private/var/ngpu/libexecshim` over `/usr/libexec` did not mount. And
+`7 unchanged` says the writer found every file already byte-identical on a
+**Data volume that persists across boots**, which cannot be true of a
+`watchdogd` that was just rebuilt.
+
+So the next boot carries a build marker on the channel that works:
+
+    printf("shim: watchdogd build 4\n");
+
+first statement of `main`, number bumped on every shim rebuild. Absent or
+older than the build just flashed means the board is running old code and
+**nothing else in that log is evidence about the new code** -- which is the
+same trap recorded earlier as "a shim edit cost four boots", now with an
+instrument that catches it in one line instead of four boots.
+
+Addon `35f1aa27...`, trust cache `8bf42e5c...` (102 -> 103, cdhash
+`3430aa96...`), payload `1ce1f6c4...` read back off `macosroot` and compared.
