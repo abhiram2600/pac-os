@@ -18736,3 +18736,50 @@ instrument that catches it in one line instead of four boots.
 
 Addon `35f1aa27...`, trust cache `8bf42e5c...` (102 -> 103, cdhash
 `3430aa96...`), payload `1ce1f6c4...` read back off `macosroot` and compared.
+
+## THE SHIM WAS NEVER STALE -- EARLY STDOUT IS SIMPLY LOST
+
+The staleness conclusion from the previous section was **wrong**, and the
+evidence against it is all from the same boot:
+
+- the flashed addon's `libexecshim/watchdogd` contains `shim: watchdogd build 4`
+  (checked by decompressing the entry, not by trusting a digest),
+- `gpu_addon_sha256` in `payload.json` matches `notes/addon-gpu.bin`, and the
+  payload was read back off `macosroot` and compared,
+- the union mounted: `owner Data: libexec shim stage 5, status 0`,
+- the writer wrote everything fresh: `GPU addon 7 files, 7 written, 0 same`,
+- and of the addon's seven files **only `watchdogd` contains the string
+  `swap: candidate`** -- so the process that printed the eight `swap:` lines
+  was that binary, build 4.
+
+Build 4 therefore ran, and printed its *later* output while printing nothing
+from its first two `printf` calls. The binary was never the problem:
+**launchd connects this daemon's stdout after it has already started**, so
+anything printed in the first moments is discarded, `fflush` notwithstanding.
+
+That also explains the `fprintf(stderr, ...)` on `main`'s first line never
+appearing in any log -- it is the *first* thing the program does, not a
+stderr-versus-stdout matter at all. The earlier conclusion "stderr is
+discarded; stdout is kept" was the right observation attached to the wrong
+cause.
+
+Three readings of the same silence, in order: "Metal said nothing" (it was
+`say()`, which writes no text), "the probe never ran" (its first print was
+behind a silent `_exit` branch), "the binary is stale" (early output is
+dropped). Each fix was real and each conclusion was premature.
+
+### The test
+
+`main` now prints `shim: watchdogd build 5 (early)` where it did before, and
+`shim: watchdogd build 5 (late, after the swap probe)` **after** the swap probe,
+with `ask_metal_for_a_device()` repeated there. The swap probe's output
+provably survives, so:
+
+- late marker present, early absent  -> early stdout is dropped, settled, and
+  the Metal answers arrive in the same breath;
+- both absent                        -> the binary really is stale, and the
+  union/writer evidence above needs re-examining.
+
+Addon `05a227f7...`, trust cache `7b6d10f7...` (103 -> 104), payload
+`f94ff353...` read back off `macosroot` and compared. The late marker was
+verified present inside the addon entry before flashing.

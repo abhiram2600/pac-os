@@ -3371,7 +3371,7 @@ main(int argc, char **argv)
 	 * code -- which is the suspicion the `daemons stage 0 status -1` line
 	 * from the addon mount already raises.
 	 */
-	printf("shim: watchdogd build 4\n");
+	printf("shim: watchdogd build 5 (early)\n");
 	fflush(stdout);
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
 	/*
@@ -3403,6 +3403,25 @@ main(int argc, char **argv)
 	ask_the_volumes("early, straight from main");
 	ask_what_userspace_sees();
 	ask_the_framebuffer_to_begin_a_swap();
+	/*
+	 * **Early stdout is lost; late stdout is kept.**
+	 *
+	 * Build 4 was on the board -- the flashed addon's `watchdogd` contains
+	 * `shim: watchdogd build 4`, the libexec union mounted
+	 * (`libexec shim stage 5, status 0`), the writer wrote all seven files
+	 * fresh (`7 written, 0 same`), and only this binary prints `swap:` --
+	 * yet its first two printfs produced nothing while its later ones
+	 * printed normally. So the binary was never stale: **launchd connects
+	 * this daemon's stdout after it has already started**, and anything
+	 * printed before that is gone, fflush or not. The staleness reading was
+	 * wrong, and the absent marker was the same missing channel again.
+	 *
+	 * So the marker and the Metal probe are repeated here, after probes
+	 * whose output provably survives.
+	 */
+	printf("shim: watchdogd build 5 (late, after the swap probe)\n");
+	fflush(stdout);
+	ask_metal_for_a_device();
 	ask_the_shim_to_take_a_frame();
 	ask_the_log_about_windowserver();
 	ask_coregraphics_in_a_child();

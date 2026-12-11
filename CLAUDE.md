@@ -111,19 +111,19 @@ real frame rather than a copy of nothing.
 **DIRECTION.** Panel shows our eight colour bars (`shown 2`); presentation is
 done. `who: 1 WindowServer alive` -- one process, stuck, no IOKit calls.
 
-**Two channel facts, both learned the hard way:**
-- **stderr is discarded for `watchdogd`; stdout is kept.** `main`'s first
-  statement has always been an `fprintf(stderr, ...)` and it has never appeared
-  in any log, while `printf` (`swap: ...`) always does.
-- `say(code)` writes **no text** -- it opens a service with a type code. Types
-  0x50-0x53 from the Metal probe have never reached a log. Use `printf` +
-  `fflush`, and print **before** any branch that can `_exit`.
-
-**Shim staleness:** the addon mount reports `daemons stage 0 status -1` and the
-writer reports `7 unchanged` on a Data volume that persists across boots, so a
-rebuilt `watchdogd` may not be what runs. `main` now prints
-`shim: watchdogd build N` on stdout -- **bump N on every shim rebuild, and if
-the log shows an older N, nothing in that log is evidence about the new code.**
+**Channel facts for `watchdogd` (three wrong conclusions came from these):**
+- `say(code)` writes **no text** -- it opens a service with a type code.
+- **Early output is dropped.** launchd connects this daemon's stdout after it
+  starts, so `main`'s first prints vanish -- which is why the `fprintf(stderr,
+  ...)` on line one has never appeared in any log. Print anything that matters
+  **after** the swap probe, whose output provably survives.
+- Print **before** any branch that can `_exit`, or a failure looks like silence.
+- **The shim was never stale**: the addon entry was decompressed and checked to
+  contain the build marker, `libexec shim stage 5, status 0` says the union
+  mounted, `7 written, 0 same` says the files were fresh, and only `watchdogd`
+  of the addon's seven files prints `swap:`. Keep the `shim: watchdogd build N`
+  marker and bump N, but read its absence as a channel question only if the **late**
+  marker is also absent.
 
 The Metal question still stands: WindowServer's first process dies
 `code 0xb` SIGSEGV in `objc_class::realizeIfNeeded()` under
