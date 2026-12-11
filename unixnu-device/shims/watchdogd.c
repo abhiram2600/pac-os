@@ -3534,21 +3534,36 @@ main(int argc, char **argv)
 			"vm.cs_all_vnodes",
 		};
 
+		/*
+		 * **Report with `say()`, because these `printf`s were lost.**
+		 *
+		 * Last boot every one of them vanished -- the two build markers
+		 * and both `csr:` lines -- while `swap:` and `hid:` printfs from
+		 * this same program came through, and all four strings were
+		 * verified present in the flashed addon by decompressing the
+		 * entry. `main` ran straight past them (the swap probe's output
+		 * and the Metal probe's codes both appear). I cannot explain
+		 * which printfs survive and which do not, so I will stop relying
+		 * on it: `say()` codes have never been lost once in this project,
+		 * because the kernel prints them as they happen.
+		 *
+		 * Three codes per knob, so absence and refusal are distinct:
+		 *
+		 *   0x71/0x72/0x73  cs_library_validation: cleared / refused / absent
+		 *   0x74/0x75/0x76  cs_enforcement
+		 *   0x77/0x78/0x79  cs_all_vnodes
+		 */
 		for (unsigned which = 0; which < 3; which++) {
 			int off = 0, before = -1;
 			size_t size = sizeof(before);
+			const unsigned base = 0x71 + which * 3;
 
 			if (sysctlbyname(knobs[which], &before, &size, NULL, 0) != 0) {
-				printf("csr: %s is not present\n", knobs[which]);
-				fflush(stdout);
+				say(base + 2);
 				continue;
 			}
-			const int set = sysctlbyname(knobs[which], NULL, 0, &off,
-			                             sizeof(off));
-
-			printf("csr: %s was %d, setting 0 %s\n", knobs[which], before,
-			    set == 0 ? "worked" : "was refused");
-			fflush(stdout);
+			say(sysctlbyname(knobs[which], NULL, 0, &off, sizeof(off)) == 0
+			    ? base : base + 1);
 		}
 	}
 	fflush(stdout);

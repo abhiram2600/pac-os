@@ -111,15 +111,18 @@ real frame rather than a copy of nothing.
 **DIRECTION.** Panel shows our eight colour bars (`shown 2`); presentation is
 done. `who: 1 WindowServer alive` -- one process, stuck, no IOKit calls.
 
-**Channel facts for `watchdogd` -- four wrong conclusions came from these:**
-- **`say(code)` works, and the driver prints the type in DECIMAL**:
-  `renderer: a client opens it, type 80` **is** `say(0x50)`. Grep decimal.
-  This is the only channel that works at any moment in this program.
-- **Early stdout is dropped** (launchd attaches it late), and a child killed by
-  a signal loses buffered output. Use `say()` for anything that must survive.
-- Print **before** any branch that can `_exit`.
-- The shim is **not** stale: `type 80`/`type 83` appear twice per boot and only
-  the two-probe build does that.
+**Channel facts for `watchdogd` -- use `say()`, not `printf`:**
+- **`say(code)` has never lost a line.** The accelerator prints
+  `renderer: <proc> opens it, type N` **in DECIMAL** as it happens. Every
+  measurement that settled anything came this way.
+- **`printf` is unreliable here and I do not know the rule.** One boot lost
+  both build markers and both `csr:` lines while `swap:` and `hid:` printfs
+  from the same program survived -- strings verified present in the flashed
+  addon, `main` verified to have run past them. Earlier theories (`stderr is
+  discarded`, `early stdout is dropped`) were each true but insufficient.
+- Print/`say` **before** any branch that can `_exit`.
+- **Assert on every text substitution**: three "build 7/8/9" marker bumps were
+  `str.replace` no-ops and the notes recorded them as fact.
 
 **THE CRASHES ARE GONE.** `pac_new_queue_with_descriptor` no longer calls
 `super` (Apple's implementation routes back through the device wrapper to

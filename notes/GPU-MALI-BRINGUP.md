@@ -20599,3 +20599,38 @@ platform binary will accept it.
 
 Addon `7271a623...`, trust cache `c5474431...` (126 -> 127), payload
 `595cd41e...` read back off `macosroot` and compared.
+
+## `printf` IS NOT RELIABLE HERE, AND I CANNOT SAY WHY
+
+Last boot lost **four** `printf` lines -- both build markers and both `csr:`
+lines -- while `swap:` (8 lines) and `hid:` (49 lines) from the same program
+came through. What rules out the easy explanations:
+
+- all four strings were verified **present in the flashed addon**, by
+  decompressing `libexecshim/watchdogd` out of it, not by trusting a digest;
+- `main` ran straight past them: the swap probe's full output appears at 2701,
+  and the Metal probe's `say()` codes (105, 101-104) appear immediately after
+  it at 2728, with the lost marker sitting between the two;
+- `driving it again, late` is absent, so those swap lines are `main`'s own call
+  site, not the delayed child's.
+
+So the binary was right, the code ran, and the output vanished. I do not know
+which `printf`s survive in this daemon and which do not, and after guessing
+twice (`stderr is discarded`, then `early stdout is dropped` -- both true as
+far as they went, neither sufficient) the honest move is to stop depending on
+it rather than produce a third theory.
+
+**`say()` has never lost a line.** The kernel prints each one as it happens,
+and every measurement that has actually settled something in the last twenty
+boots arrived that way: the step codes, the class tests, `type 106`, the
+accelerator opens. So the knobs now report as codes, three per knob so that
+"absent" and "refused" stay distinct:
+
+    0x71 / 0x72 / 0x73   cs_library_validation: cleared / refused / absent
+    0x74 / 0x75 / 0x76   cs_enforcement
+    0x77 / 0x78 / 0x79   cs_all_vnodes
+
+Decimal in the log, as always: 113-121.
+
+Payload `59c31763...` read back off `macosroot` and compared; trust cache
+127 -> 128.
