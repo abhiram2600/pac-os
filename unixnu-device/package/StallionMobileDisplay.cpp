@@ -3800,6 +3800,43 @@ stallion_program_hardware (void *self)
  * the kernelcache, where a wrong guess costs nothing.
  */
 
+/*
+ * Dump the page that is threaded through the swap.
+ *
+ * `0x898`'s first argument and `0xa20`'s fifth are the same **page-aligned**
+ * pointer, and they track each other across swaps (`...704000`, then
+ * `...941000`). That is not the shape of a leftover register, and it is the
+ * shape of Apple's shared swap record: the client fills a structure, and the
+ * submit names it by id.
+ *
+ * It read as zero at this driver's `kSwapLayerMask` (0x478) and
+ * `kSwapLayerSurface` (0xd08), so the layout is not the one
+ * `stallion_program_hardware` assumes. Printing the head of it is a plain
+ * memory read of a mapped page -- no dereference of anything unknown, no
+ * authentication, nothing that can panic the way the class probe did.
+ */
+static void
+stallion_dump_the_page (const char *who, uint64_t page)
+{
+	static unsigned told = 0;
+
+	if (told >= 6 || (page >> 48) != 0xffff || (page & 0xfff) != 0) {
+		return;
+	}
+	told++;
+	for (unsigned chunk = 0; chunk < 4; chunk++) {
+		const uint32_t *const words =
+			(const uint32_t *)(page + chunk * 32);
+		char line[200];
+
+		snprintf (line, sizeof (line),
+		          "page: %s +0x%02x %08x %08x %08x %08x %08x %08x %08x %08x",
+		          who, chunk * 32, words[0], words[1], words[2], words[3],
+		          words[4], words[5], words[6], words[7]);
+		stallion_log_text (line);
+	}
+}
+
 static void
 stallion_find_the_swap (void *self)
 {
@@ -6178,6 +6215,7 @@ stallion_slot_898 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 		          "slot: 0x898 entered (%u) with 0x%llx 0x%llx 0x%llx 0x%llx",
 		          said, a1, a2, a3, a4);
 		stallion_log_text (line);
+		stallion_dump_the_page ("0x898 arg 1", a1);
 	}
 	return 0;
 }
@@ -6327,6 +6365,7 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 			          first, second);
 			stallion_log_text (line);
 		}
+		stallion_dump_the_page ("0xa20 arg 5", a5);
 	}
 	stallion_present_now (self, (unsigned)a1);
 	return 0;

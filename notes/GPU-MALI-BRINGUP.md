@@ -18266,3 +18266,36 @@ objects and `0x20006` is a constant the caller supplies.
 
 The rebuilt payload prints all four running slots' arguments and dereferences
 nothing.
+
+## A PAGE IS THREADED THROUGH THE SWAP -- `0x898` arg 1 == `0xa20` arg 5
+
+The clean boot (no panic, bars back, `shown 2`) gave the whole sequence with
+arguments:
+
+    slot: 0xb88 entered (1) with 0x20006 0xfffffff7bc760008 0xfffffff51d50ac00 0x0
+    slot: 0xb88 entered (2) with 0x6000 0x2080 0xfffffff00c8bc000 0xfffffff00c8bc080
+    slot: 0x910 entered (1) with 0x0 0xfffffffb9f8d88a0 0xfffffff00861e380 0x65
+    slot: 0x898 entered (2) with 0xfffffff51d704000 0xfffffffb9f8d88a0 0xfffffff00861e380 0x65
+    slot: 0x8d8 entered (1), handed back swap id 1
+    slot: 0xa20 entered (1) with 0x1 0xfffffff6ea71ca30 0xfffffff00861e380 0x65 0xfffffff51d704000
+
+Two correlations, both holding across the second swap as well:
+
+- **`0x898`'s first argument is `0xa20`'s fifth**, and it is **page-aligned**:
+  `0xfffffff51d704000` for the first swap, `0xfffffff51d941000` for the second.
+  A register that happened to be left over would not come back page-aligned
+  twice, matching the value a different slot was handed.
+- `0x898`'s second argument is `0x910`'s second (`0xfffffffb9f8d88a0`), so those
+  two share a client-ish object; it moves every swap.
+
+The genuine leftovers are identifiable by contrast: `a3` is
+`0xfffffff00861e380`, the dispatch table itself, in every single call, and `a4`
+is `0x65` in every single call. **I called `a2`-`a5` leftovers one section
+above, and that was too quick** -- `a5` is not.
+
+So the submit does have access to a per-swap page. It read zero at this
+driver's `kSwapLayerMask` (0x478) and `kSwapLayerSurface` (0xd08), so its
+layout is not `stallion_program_hardware`'s. `stallion_dump_the_page()` prints
+the first 128 bytes of it from both `0x898` and `0xa20`: a plain read of a
+mapped page, with none of the dereferencing that panicked the board last boot.
+Surface ids, widths or heights in that dump name the structure.
