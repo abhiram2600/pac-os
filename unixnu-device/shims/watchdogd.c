@@ -39,6 +39,8 @@
 // A child makes that true: it can abort as freely as it likes, the parent
 // reports how it died and still returns zero.
 #include <dlfcn.h>
+#include <objc/runtime.h>
+#include <objc/message.h>
 #include <signal.h>
 #include <stdio.h>
 #include <libproc.h>
@@ -405,12 +407,69 @@ ask_metal(void)
 		say(0x52);
 		_exit(0);
 	}
+	/*
+	 * **Print, do not only `say`.**
+	 *
+	 * `say()` opens a service with a type code; it writes no text. Types
+	 * 0x50 to 0x53 have never once appeared in a log -- the only
+	 * `watchdogd opens it` line any boot has carried is type 0 -- so every
+	 * answer this probe has ever given has been invisible. The `swap:`
+	 * lines from this same program prove `printf` reaches the console, so
+	 * the Metal probe now prints like the rest of them. (Sixth instance of
+	 * an instrument addressed to the wrong channel.)
+	 *
+	 * And it steps, because the interesting failure is specific:
+	 * WindowServer died in `objc_class::realizeIfNeeded()` while
+	 * `+[MTLCommandQueueDescriptor allocWithZone:]` allocated a
+	 * descriptor, under `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]`.
+	 * A fault realizing a class is an environment question -- is that class
+	 * usable in this process at all? -- and it can be asked without a
+	 * device, before anything harder is attempted.
+	 */
+	printf("metal: Metal.framework opened\n");
+	fflush(stdout);
+
+	Class descriptor = objc_getClass("MTLCommandQueueDescriptor");
+	printf("metal: MTLCommandQueueDescriptor is %s\n",
+	    descriptor != Nil ? "present" : "ABSENT");
+	fflush(stdout);
+	if (descriptor != Nil) {
+		printf("metal: it calls itself %s\n", class_getName(descriptor));
+		fflush(stdout);
+		id made = class_createInstance(descriptor, 0);
+		printf("metal: a bare instance %s\n",
+		    made != nil ? "was created" : "could NOT be created");
+		fflush(stdout);
+	}
+
 	void *(*create)(void) = (void *(*)(void))dlsym(metal, "MTLCreateSystemDefaultDevice");
 	if (create == NULL) {
+		printf("metal: no MTLCreateSystemDefaultDevice\n");
+		fflush(stdout);
 		say(0x52);
 		_exit(0);
 	}
-	say(create() != NULL ? 0x50 : 0x51);
+	printf("metal: asking for the system default device\n");
+	fflush(stdout);
+	id device = (id)create();
+	printf("metal: the default device is %s\n", device != nil ? "there" : "nil");
+	fflush(stdout);
+	say(device != nil ? 0x50 : 0x51);
+	if (device == nil) {
+		_exit(0);
+	}
+
+	/*
+	 * The exact call WindowServer died in. Asked last, so everything above
+	 * is already printed if this is what kills the child.
+	 */
+	printf("metal: device is a %s, asking for a command queue\n",
+	    class_getName(object_getClass(device)));
+	fflush(stdout);
+	id (*send)(id, SEL, unsigned long) = (id (*)(id, SEL, unsigned long))objc_msgSend;
+	id queue = send(device, sel_registerName("newCommandQueueWithMaxCommandBufferCount:"), 64);
+	printf("metal: the command queue is %s\n", queue != nil ? "there" : "nil");
+	fflush(stdout);
 	_exit(0);
 }
 
@@ -3288,6 +3347,14 @@ main(int argc, char **argv)
 	 * before anything that can take time.
 	 */
 	watch_what_windowserver_holds();
+	/*
+	 * Second, not last. It used to run after the volume, framebuffer, shim
+	 * and crash-report probes, the last of which polls for 300 seconds on a
+	 * board that lives about 525 -- so its answer arrived, if at all, at the
+	 * very edge of the log. The Metal question is now the sharpest one
+	 * there is, so it is asked while there is plenty of boot left.
+	 */
+	ask_metal_for_a_device();
 	try_the_event_driver();
 	ask_the_volumes("early, straight from main");
 	ask_what_userspace_sees();
@@ -3296,6 +3363,5 @@ main(int argc, char **argv)
 	ask_the_log_about_windowserver();
 	ask_coregraphics_in_a_child();
 	ask_in_a_child();
-	ask_metal_for_a_device();
 	return 0;
 }

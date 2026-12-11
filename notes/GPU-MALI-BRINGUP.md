@@ -18593,3 +18593,65 @@ Also still true: the nine repeated return addresses in the frame list
 (`0x1054dfe2c` eight times) come from walking a corrupted frame-pointer chain
 and should not be read as recursion on their own -- only `pc` and `lr` come
 from the register dump.
+
+## THE METAL PROBE HAS BEEN INVISIBLE SINCE IT WAS WRITTEN
+
+`ask_metal()` reported its answers with `say(0x50)` / `say(0x51)` / `say(0x52)`
+and `say(0x53)`. `say()` **opens a service with a type code and writes no
+text**, and the only `watchdogd opens it, type ...` line any boot has ever
+carried is **type 0**. So none of those four answers has ever reached a log:
+every "Metal said nothing" reading was the probe, not Metal.
+
+Seventh instrument failure, and the second of this exact shape (addressed to
+the wrong channel). The `swap:` lines from the same program prove `printf`
+reaches the console, so the probe now prints like its neighbours.
+
+It was also asked at the wrong moment: it ran **last** in `main`, after the
+crash-report probe that polls for 300 seconds on a board that lives about 525.
+It is now second, right after the WindowServer watcher.
+
+### What it asks now, step by step
+
+The useful failure is specific -- WindowServer died in
+`objc_class::realizeIfNeeded()` under
+`+[MTLCommandQueueDescriptor allocWithZone:]`, under
+`-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` -- and a fault
+*realizing a class* is an environment question that needs no GPU at all:
+
+    metal: Metal.framework opened
+    metal: MTLCommandQueueDescriptor is present / ABSENT
+    metal: it calls itself <name>
+    metal: a bare instance was created / could NOT be created
+    metal: asking for the system default device
+    metal: the default device is there / nil
+    metal: device is a <class>, asking for a command queue
+    metal: the command queue is there / nil
+
+Each line is flushed, so whichever line is last names the step that killed the
+child. `class_createInstance` on `MTLCommandQueueDescriptor` is the decisive
+one: if a bare instance cannot be made in a process that is doing nothing else,
+the class is unusable in this environment and WindowServer's SIGSEGV is not
+about our device at all.
+
+Addon `a6179524...`, trust cache `a2b67a11...` (100 -> 101 modules, watchdogd's
+new cdhash `c1fc920b...`), data seed unchanged `a1e5d028...`, kernel unchanged
+`e04cf18f...` -- correctly, since only the addon changed. Payload
+`236619b8...` read back off `macosroot` and compared.
+
+### From the Snapdragon port, consulted first
+
+Its notes are directly relevant and worth not rediscovering:
+
+- SkyLight in this era **still contains `CompositorSW` and the default
+  compositor selection path** (`activate_compositor_sw`).
+- They reached it: patching the once-block's selection bit in guest memory did
+  get the thread into `activate_compositor_sw` and did remove the Metal wait at
+  that point.
+- **It was not enough.** The next abort came through the same Metal wait block,
+  reached from `set_ca_window_shadows_enabled`'s once-initialiser returning
+  into `activate_compositor_sw`. Their words: changing the default compositor
+  selection alone does not get past the shared capability check, and software
+  compositing has "only static entry evidence" -- no first frame.
+
+So "force the software compositor" is not a shortcut, and that is measured
+elsewhere rather than guessed here.
