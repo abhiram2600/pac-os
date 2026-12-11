@@ -108,12 +108,27 @@ was in the `0x8e0` path, which the submit never takes.
 strides and `gScanout` at `0xfffffff83b16e000` are all correct, and black was a
 real frame rather than a copy of nothing.
 
-**DIRECTION:** the presentation half is done (bars on the panel, `shown 2`).
-The plumbing half is not: our `swap_start` invents an id and allocates no
-record, so the submit's id refers to nothing and `0xa20` copies `gSurface`
-regardless. `0x898` arg 1 / `0xa20` arg 5 turned out to be the
-**user client itself** (vtable `__ZTV29IOMobileFramebufferUserClient`), not a
-shared page -- refuted offline.
+**DIRECTION -- the real blocker is named.** WindowServer's SIGTRAP is
+**Metal Performance Shaders**, reached from SkyLight:
+
+    SkyLight  CompositorMetal::new_compositor
+    MPS       MPSSupportsMTLDevice -> MPSDevice::GetMPSDevice
+    MPSCore   MPSDevice ctor -> GetMPSLibrary_DoNotUse
+    CF        ___forwarding_prep_0___ -> ____forwarding___ -> trap
+    (lr: -[NSInvocation setArgument:atIndex:] + 304)
+
+MPS sends our device a selector nothing implements and CF traps marshalling the
+invocation. It is **not** our plugin's forwarding -- `principal has no -` has
+never printed. Resolve runtime addresses with `scratchpad/addr2sym.py` after
+subtracting the cache slide **0x11d24000** (CoreFoundation: log 0x196441000 vs
+cache 0x18471d000).
+
+Also: patch 0037 **already logs every selector** WindowServer calls
+(`call: ... selector N on <class>`), and the tally shows it never calls 5, 52,
+54 or 55 -- it never reaches a swap. So all swap measurements to date were
+driven by our own probe, and the id-to-surface work is downstream of this.
+**Next: disassemble `MPSDevice::GetMPSLibrary_DoNotUse + 2100` in MPSCore from
+the shared cache to name the selector, then implement it in PacMetal.m.**
 
 `scratchpad/table.py` dumps the 101 dispatch entries: the structure inputs are
 selectors 5 (0x830), 17 (0xc0c), 43, 44, 54/55 (**0x48, with one scalar -- a

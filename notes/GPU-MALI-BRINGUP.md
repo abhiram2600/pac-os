@@ -18360,3 +18360,73 @@ The cheap way round: **our own userspace probe already drives the whole swap**
 can call selectors 55 and 5 as well, with a structure it builds, and the slot
 census then shows which slots a real set-layer call reaches. That exercises the
 candidates instead of waiting to observe them, and it needs no new patching.
+
+## WINDOWSERVER'S KILLER IS NAMED AT LAST: METAL PERFORMANCE SHADERS
+
+Two corrections first, because both were mine and both were in the way.
+
+**The selector tracer already existed and was already running.** Patch 0037
+(`call: <who> calls selector N on <class>`) logs every external method of a
+process matching `watchmatch=`, and `watchmatch=WindowServer` has been in the
+kernel args all along. I wrote one section above that "the selectors have never
+been logged" -- they were logged, in the very boot whose log I had just read.
+53 of them.
+
+What the tally says:
+
+    3 x 88   2 x 8   2 x 74   2 x 72   1 each: 83 79 57 33 29 28 25 22 15 12
+
+**WindowServer never calls selector 5, 52, 54 or 55.** So the whole
+"which selector carries the swap record" question was premature: WindowServer
+never reaches a swap at all. Its last act is eight `selector 20 on
+IOSurfaceRootUserClient` in a row, and then it dies.
+
+**The second correction:** the `addr2sym.py` that resolved the backtrace first
+printed `CloudDocs`, `ProofReader` and `AppleSpell` -- obvious nonsense, and the
+cause was the cache slide. The cache places CoreFoundation at `0x18471d000`
+while the log's image list has it at `0x196441000`, so every runtime address
+needs `- 0x11d24000` before it is looked up. Garbage output caught by reading
+it rather than by any check in the script.
+
+### The backtrace, with the slide removed
+
+    0x18477c85c  CoreFoundation           ___NSI0 + 672
+    0x18477bd88  CoreFoundation           ____forwarding___ + 1048
+    0x18477b8b0  CoreFoundation           ___forwarding_prep_0___ + 96
+    0x1b6ae3568  MPSCore                  MPSEncodeCopyTexture + 3072
+    0x1b6aa3898  MPSCore                  MPSDevice::GetMPSLibrary_DoNotUse + 2100
+    0x1b6ad5c80  MPSCore                  MPSDevice::MPSDevice(id<MTLDevice>) + 116
+    0x1b6ad6488  MPSCore                  MPSDevice_Common::MPSDevice_Common(id<MTLDevice>) + 28
+    0x1b6ad66bc  MPSCore                  MPSDevice_Common::AddKernels(...) + 40
+    0x1b6ad3da8  MPSCore                  MPSDevice::GetMPSDevice(id<MTLDevice>) + 4036
+    0x1ce654e94  MetalPerformanceShaders  MPSSupportsMTLDevice + 20
+    0x1828e4350  SkyLight                 CompositorMetal::new_compositor(unsigned) + 444
+
+and the faulting pair:
+
+    pc  CoreFoundation ___NSI0 + 672
+    lr  CoreFoundation -[NSInvocation setArgument:atIndex:] + 304
+
+Read bottom-up: **SkyLight builds a Metal compositor, which asks Metal
+Performance Shaders whether our device is supported. MPS constructs an
+`MPSDevice` around it, sends a selector nothing implements, and CoreFoundation's
+forwarding machinery traps while marshalling the invocation** -- an argument
+index past the end of the signature it was given, which is what `SIGTRAP` out
+of `setArgument:atIndex:` means.
+
+This is the object that three earlier attempts failed to name. It is **not** our
+Metal device's own forwarding: `plugin: principal has no -<selector>` never
+printed in any boot, and that log line works -- its siblings
+(`feature profile`, `maxBufferLength`) print from the same place.
+
+### Why this matters more than the swap plumbing
+
+Every swap measurement so far has been driven by **our own userspace probe**,
+not by WindowServer, which explains why `swap_start` could be a stub and
+nothing complained. WindowServer dies in MPS before it ever starts a swap, so
+the id-to-surface work is downstream of this and cannot be tested by the thing
+that needs it.
+
+The next step is to name the selector MPS sends. `MPSDevice::GetMPSLibrary_DoNotUse
++ 2100` is the call site, in MPSCore, in the shared cache -- disassembling it
+offline names the selector without spending a boot.
