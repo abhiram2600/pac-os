@@ -340,22 +340,33 @@ tried (validation sysctls, `cs_enforcement_disable`,
 that may not be the operative one. It makes `watchdogd`'s success the anomaly
 and SecurityAgent's single load suspect.
 
-**Route 2 is unobservable here:** `/usr/lib/dyld` refuses with
-`code signature in <%s> '%s' not valid for use in process: %s` via **os_log**,
-and this board captures only the kernel console -- hence "nothing complains".
-Seeing it needs userspace log capture or an mmap hook in `bsd/` (which shifts
-kexts and panics). The reference port has nothing on GPUBundles or
-cache-resident plugins.
+**WINDOWSERVER MATCHES `AGXAccelerator`, NOT `IOAccelerator`.** From the
+registry tracer, twice:
 
-**So this boot advertises Apple's cache-resident plugin instead:**
-`MetalPluginName = AGXMetal13_3`, `MetalPluginClassName = AGXPrincipalDevice`
-(from Apple's Info.plist). It cannot drive a Mali -- **where** it fails is the
-point:
-- WindowServer loads it -> the mechanism works for cache-resident images, our
-  disk dylib is the problem, and the work is getting our code into the cache;
-- WindowServer loads nothing -> its refusal is not about our bundle at all.
+    match: WindowServer asked for one match for provider AGXAccelerator name - -- NOT FOUND
 
-**`fbmetal=2` restores our own plugin** (one boot argument).
+So it finds no accelerator, loads no plugin, creates no device, has an empty
+`MTLCopyAllDevices`, nulls `new_compositor`, and fails `render_update`.
+`watchdogd` differs because `MTLCreateSystemDefaultDevice` enumerates
+**IOAccelerator**, which ours is.
+
+**This retires the entire plugin-loadability investigation** (sandbox, library
+validation, `cs_enforcement_disable`, trust cache, modes, GPUBundles vs
+Extensions, rootless, and the shared-cache finding as the blocker): all of it
+asked why a bundle would not load for a process that never asked for it.
+
+**A property cannot fix it** -- matching uses `metaCast` on the real class
+chain, which is why this driver already patches
+`*(uint64_t *)(mine + 0x10) = kIOAcceleratorMetaClass + vm_kernel_slide`.
+`AGXAccelerator` does not exist on this board (hence NOT FOUND), so:
+1. declare `AGXAccelerator` in the driver so the name is registered, and
+2. patch **its metaclass's superclass link** to `kIOAcceleratorMetaClass`, so
+   instances cast to both `AGXAccelerator` (WindowServer) and `IOAccelerator`
+   (`MTLCreateSystemDefaultDevice`, CoreDisplay).
+Overwriting the object's own metaclass instead would lose the AGX identity.
+
+Also: this build's newest-hardware bundle name is **`AGXMetalG17X`**.
+`fbmetal=2` restores our own plugin name.
 
 Patch edits (outside this repo; original in
 `notes/zzy-native-gpu-addon-mount.patch.bak`) are byte-length-identical and

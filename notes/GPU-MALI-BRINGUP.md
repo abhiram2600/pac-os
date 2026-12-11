@@ -21361,3 +21361,61 @@ cache-building project on an assumption.
 
 `fbmetal=2` restores our own plugin, so the switch back is one boot argument.
 Payload `e0ced046...` read back off `macosroot` and compared.
+
+## WINDOWSERVER LOOKS FOR `AGXAccelerator`, NOT `IOAccelerator`
+
+The experiment answered something better than the question it asked. Advertising
+Apple's cache-resident plugin produced this, twice, from the registry tracer:
+
+    match: WindowServer asked for one match for provider AGXAccelerator name - -- NOT FOUND
+
+**WindowServer's Metal device discovery matches on the provider class
+`AGXAccelerator`.** Ours is an `IOAccelerator`. It finds nothing, so it loads no
+plugin, creates no device, has an empty `MTLCopyAllDevices`, nulls
+`new_compositor` at its first `cbz`, and fails `render_update`'s
+`compositor != nullptr`.
+
+That is the whole chain, and it explains every asymmetry without any appeal to
+policy:
+
+- `watchdogd` calls `MTLCreateSystemDefaultDevice`, which enumerates
+  **IOAccelerator** services and finds ours -- so the bundle loads there;
+- WindowServer asks for **AGXAccelerator** and finds nothing, so the bundle is
+  never even looked for.
+
+**Everything about the plugin's loadability was the wrong question.** The
+sandbox, library validation, `cs_enforcement_disable`, the trust cache, file
+modes, `/Library/GPUBundles` versus `/System/Library/Extensions`, the rootless
+check, and the shared-cache observation from the previous section -- all of it
+was investigating why a bundle would not load for a process that never asked for
+it. The shared-cache fact remains true and may matter later; it is not what is
+stopping WindowServer today.
+
+### Why a property will not fix it
+
+`IOServiceMatching("AGXAccelerator")` matches with `metaCast`, which walks the
+object's real class chain, so `setProperty("IOClass", ...)` cannot satisfy it --
+and this driver already knows that, because it does the surgery instead:
+
+    *(uint64_t *)((uint8_t *)mine + 0x10) =
+        kIOAcceleratorMetaClass + (uintptr_t)vm_kernel_slide;
+
+That is how a `StallionAccelerator` comes to `metaCast` as `IOAccelerator`.
+`AGXAccelerator` is not a class this board has at all -- hence `NOT FOUND`
+rather than a failed match -- so satisfying it means **introducing** the class:
+
+1. declare `AGXAccelerator` in this driver so the name is registered, and
+2. patch its metaclass's **superclass link** to `kIOAcceleratorMetaClass`, so an
+   instance casts to both `AGXAccelerator` (what WindowServer asks for) and
+   `IOAccelerator` (what `MTLCreateSystemDefaultDevice` and CoreDisplay ask
+   for).
+
+Both are the same kind of metaclass surgery already in this file, which repairs
+219 classes and swaps metaclass pointers as a matter of course. Doing it the
+other way round -- overwriting the object's own metaclass with IOAccelerator's,
+as the current code does -- would lose the AGX identity, so the superclass link
+is the field to change.
+
+Also noted from this boot: `renderer: /System/Library/Extensions/AGXMetalG17X.bundle -> 0`,
+so **G17X** is the bundle name this build associates with the newest hardware --
+worth remembering if a cache-resident plugin name is ever needed.
