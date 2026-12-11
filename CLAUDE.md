@@ -121,26 +121,28 @@ done. `who: 1 WindowServer alive` -- one process, stuck, no IOKit calls.
 - The shim is **not** stale: `type 80`/`type 83` appear twice per boot and only
   the two-probe build does that.
 
-**The Metal fault is ours, and reproducible without WindowServer.** In a
-daemon doing nothing else: `say` codes show `type 80` (device obtained),
-`96`/`97`/`98` (`MTLCommandQueueDescriptor` present, realizable, instantiable),
-`type 99` (about to ask for the queue), **no `type 100`**, then `type 83`
-(killed by a signal). A call that never returns plus a signal death is a stack
-overflow -- the same `code 0xb` WindowServer dies with.
+**THE CRASHES ARE GONE.** `pac_new_queue_with_descriptor` no longer calls
+`super` (Apple's implementation routes back through the device wrapper to
+`self`, so any `super` send re-enters the override -- `gBase` fixed only the
+first hop, never the cycle). Result, measured:
 
-Cause: `pac_new_queue_with_descriptor` called `super`. Apple's
-`newCommandQueueWithDescriptor:` **routes through the device wrapper, and the
-wrapper calls back down to `self`** -- so the override re-enters itself.
-`gBase` only fixed which superclass the first hop used; it never broke the
-cycle. The note above that function in `PacMetal.m` had already described this
-mechanism. **Never call `super` from a device method Metal routes through the
+- `type 100` appears -- the command-queue call **returns** -- and `type 83`
+  (child killed by a signal) appears **zero** times.
+- WindowServer: `exit code 0x5` (SIGTRAP) -> `0xb` (SIGSEGV) -> **`0x0`, a
+  clean exit**, from
+  `dyld start -> CGXRunOneServicesPass -> run_timer_pass ->
+  __perform_server_shutdown_block_invoke -> __cxa_finalize -> __exit`.
+
+**`CGXRunOneServicesPass` is WindowServer's main services loop** -- it runs,
+then a timer performs an orderly shutdown because a `nil` command queue means
+no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
+evidence of an unrealizable class; that class is present, realizable and
+instantiable (codes 96/97/98).
+
+**NEXT: build a command queue object Metal accepts**, instead of `nil`. It is
+the first thing in this chain that must be built rather than answered. Rule
+learned: **never call `super` from a device method Metal routes through the
 wrapper.**
-
-It also means a fault inside `objc_class::realizeIfNeeded()` is **not**
-evidence of an unrealizable class: that class realizes fine here.
-
-Now shipping: the override logs and returns `nil`. Next fact needed is what
-Metal does with a `nil` queue; after that, building a real one.
 
 The Metal question still stands: WindowServer's first process dies
 `code 0xb` SIGSEGV in `objc_class::realizeIfNeeded()` under

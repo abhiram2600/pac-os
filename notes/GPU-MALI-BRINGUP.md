@@ -18890,3 +18890,53 @@ four digests checked against their sources:
     trust_cache_sha256   b82f342b...
     data_ramdisk_sha256  cde2dada...
     payload_sha256       2645b0d1...  read back off macosroot and compared
+
+## THE CRASHES ARE GONE AND WINDOWSERVER REACHES ITS SERVICES LOOP
+
+Breaking the recursion worked, and the step codes say so directly:
+
+    type 80  a device came back
+    type 96/97/98  the descriptor class is present, realizable, instantiable
+    type 99  about to ask for the command queue
+    plugin: principal asked for a queue by descriptor (call 1); answering nil
+             without entering the superclass
+    type 100 **the command queue call came back**
+
+`type 100` had never appeared before, and `type 83` -- the child killed by a
+signal -- **does not appear once in this boot**. The stack overflow is fixed.
+
+And WindowServer's death changed character completely:
+
+    was two boots ago:  exit code 0x5  SIGTRAP in CoreFoundation forwarding
+    was one boot ago:   exit code 0xb  SIGSEGV in objc_class::realizeIfNeeded
+    now:                exit code 0x0  a clean exit
+
+Symbolized with this boot's slide (`0x1ff34000`: CoreFoundation at
+`0x1a4651000` in the log against `0x18471d000` in the cache):
+
+    0x1805505dc  libsystem_kernel  __exit + 8
+    0x1805ce9c4  libsystem_c       __cxa_finalize
+    0x18277731c  SkyLight          __perform_server_shutdown_block_invoke
+    0x1827309e4  SkyLight          run_timer_pass + 504
+    0x182775270  SkyLight          CGXRunOneServicesPass + 276
+    0x1804b8f90  dyld              start
+
+**`CGXRunOneServicesPass` is WindowServer's main services loop.** It is not
+crashing, not stuck in device setup, and not aborting: it runs its loop, a
+timer fires, and it performs an orderly server shutdown. That is further than
+this project has ever got the compositor.
+
+Everything else held: the panel still shows the eight colour bars
+(`shown 2`, 8 distinct values), and the census reads `who: 1 WindowServer
+alive: 249`.
+
+### What the shutdown timer means, and what is next
+
+A `nil` command queue is a failure SkyLight can see -- which is exactly why it
+was chosen over a stack overflow -- and with no queue it cannot build a
+compositor, so a timer gives up and shuts the server down. The Snapdragon port
+hit the same class of timeout from the other side ("No suitable Metal devices
+present after %llu seconds", then abort).
+
+So the next piece is a **command queue object Metal will accept**, rather than
+`nil`: the first thing in this chain that has to be built rather than answered.
