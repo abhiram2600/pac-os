@@ -188,6 +188,8 @@ uint32_t stallion_shim_accept (void *self);
  * different: the instantiation needs the declaration in scope.
  */
 template <unsigned Where> uint32_t stallion_colour_slot (void *self);
+uint32_t stallion_frame_info (void *self, uint64_t a1, uint64_t a2,
+                              uint64_t a3, uint64_t a4);
 /*
  * One named handler per slot the swap path touches, so the log says how
  * far it gets. Answering the slots silently did not unhang `swap_start`
@@ -2783,7 +2785,7 @@ stallion_display_sample (void)
 									{ 0x968, 0xd85a, (const void *)&stallion_colour_slot<0x968> },
 									{ 0x948, 0xd6fb, (const void *)&stallion_colour_slot<0x948> },
 									{ 0xa40, 0xccdb, (const void *)&stallion_colour_slot<0xa40> },
-									{ 0xa00, 0xbd70, (const void *)&stallion_colour_slot<0xa00> },
+									{ 0xa00, 0xbd70, (const void *)&stallion_frame_info },
 									{ 0xdd8, 0x02d6, (const void *)&stallion_colour_slot<0xdd8> },
 									{ 0x9e8, 0x729c, (const void *)&stallion_colour_slot<0x9e8> },
 									{ 0x9f0, 0xb486, (const void *)&stallion_colour_slot<0x9f0> },
@@ -6428,6 +6430,66 @@ stallion_shim_display_area (void *self, float *area)
  * needs, from one body -- the same trick the swap slots do by hand, without
  * writing it out nine times.
  */
+/*
+ * `supported_frame_info` -- slot 0xa00, and nobody calls it by selector.
+ *
+ * Naming all thirty-seven shim slots showed seven of them actually run, and
+ * this one runs **four times**: `remove_notification` (3), `0xae0` (1),
+ * **`supported_frame_info` (4)**, `add_notification` (4),
+ * `get_digital_out_state` (2), `get_second_external_state` (2),
+ * `get_block` (2).
+ *
+ * `scratchpad/whichsel.py` -- validated against slot `0xa20`, which it
+ * correctly attributes to selector 52 -- finds **no dispatch selector that
+ * reaches 0xa00**, so it is called inside the framebuffer rather than by
+ * WindowServer directly. That matters: there is no external method whose reply
+ * could be corrected, only this slot.
+ *
+ * And the handler it has had until now takes `(void *self)` and returns zero,
+ * which throws away every other register -- exactly the assumption that made
+ * `0xa20` look like it carried a swap record for four boots. A call named
+ * "supported frame info" that is asked four times and answers "success, and
+ * here is nothing" is a plausible reason for WindowServer to choose a pixel
+ * format this display cannot show.
+ *
+ * So: print the arguments, and dump anything that looks like a structure it
+ * wants filled. Pointer guards only (kernel range, eight-aligned), no
+ * dereference of anything unknown -- the class probe that ignored that rule
+ * panicked the board three times.
+ */
+uint32_t
+stallion_frame_info (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
+                     uint64_t a4)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 4) {
+		char line[220];
+		const uint64_t args[4] = { a1, a2, a3, a4 };
+
+		said++;
+		snprintf (line, sizeof (line),
+		          "frames: supported_frame_info (%u) with 0x%llx 0x%llx "
+		          "0x%llx 0x%llx", said, a1, a2, a3, a4);
+		stallion_log_text (line);
+		for (unsigned which = 0; which < 4; which++) {
+			if ((args[which] >> 48) != 0xffff || (args[which] & 7) != 0) {
+				continue;
+			}
+			const uint32_t *const words = (const uint32_t *)args[which];
+
+			snprintf (line, sizeof (line),
+			          "frames: argument %u at %p holds %08x %08x %08x %08x "
+			          "%08x %08x %08x %08x", which + 1, (void *)args[which],
+			          words[0], words[1], words[2], words[3],
+			          words[4], words[5], words[6], words[7]);
+			stallion_log_text (line);
+		}
+	}
+	return 0;
+}
+
 template <unsigned Where>
 uint32_t
 stallion_colour_slot (void *self)

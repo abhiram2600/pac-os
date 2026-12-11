@@ -19861,3 +19861,56 @@ never been visible.
 Still only an instrument: every slot answers exactly as it did.
 
 Payload `df90c4ef...` read back off `macosroot` and compared.
+
+## SEVEN SLOTS RUN, AND ONE OF THEM IS `supported_frame_info`
+
+Naming all thirty-seven gave the whole sequence in one boot:
+
+    0x9e0  remove_notification         x3
+    0xae0  (unnamed)                   x1
+    0xa00  supported_frame_info        x4
+    0x9d8  add_notification            x4
+    0x920  get_digital_out_state       x2
+    0xb90  get_second_external_state   x2
+    0xa68  get_block                   x2
+
+Thirty of the thirty-seven never run at all, which also retires the nine
+"colour cluster" slots: eight are dead and only `0xae0` is touched. The guess
+that the colour calls were in those nine was wrong, and naming them cost one
+boot to find out instead of a redesign.
+
+**`supported_frame_info`, asked four times, is the interesting one.** A display
+being asked what frames it supports, four times, immediately before
+WindowServer chooses a pixel format that kills the compositor, is as close to a
+named cause as this has come.
+
+### Two things worth keeping about the tooling
+
+`scratchpad/whichsel.py` scans all 101 dispatch entries and reports which
+selector reaches a given vtable slot. Two corrections were needed before it
+told the truth, and both are the kind that silently return nothing:
+
+- the low 32 bits of a dispatch entry are an **offset from the image base**
+  (`__TEXT` at `0xfffffff007004000`), not an absolute address -- the notes said
+  so and the first version ignored it;
+- **capstone prints `movz` as `mov`**, so matching the mnemonic `movz` matched
+  nothing.
+
+It is validated against slot `0xa20`, which it correctly attributes to
+selector 52 -- the one case already known independently. Without that check it
+would have reported "no selector" for everything, which is exactly what it did
+before the fixes.
+
+And its answer for `0xa00`: **no dispatch selector reaches it.** It is called
+inside the framebuffer, not by WindowServer, so there is no external method
+whose reply could be corrected -- only this slot.
+
+### The instrument
+
+`stallion_frame_info` replaces the template handler on `0xa00`: four arguments
+printed, and any kernel-range, eight-aligned argument dumped as eight words, so
+whatever structure it wants filled becomes visible. Guards only; no dereference
+of anything unproven, which is the rule the class probe broke when it panicked
+the board three times.
+
+Payload `2b42ba21...` read back off `macosroot` and compared.
