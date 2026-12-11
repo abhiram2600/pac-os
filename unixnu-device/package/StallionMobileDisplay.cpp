@@ -187,8 +187,7 @@ uint32_t stallion_shim_accept (void *self);
  * across three boots, and a shared handler cannot say which slot ran.
  */
 uint32_t stallion_slot_898 (void *self);
-uint32_t stallion_slot_8d0 (void *self);
-uint32_t stallion_slot_8e8 (void *self);
+uint32_t stallion_slot_8d8 (void *self);
 uint32_t stallion_slot_910 (void *self);
 uint32_t stallion_slot_928 (void *self);
 uint32_t stallion_slot_a20 (void *self);
@@ -2405,9 +2404,14 @@ stallion_display_sample (void)
 									 * each `movz` with whatever `movk`
 									 * came later and missed most of the
 									 * slots -- it even mispaired two
-									 * (`0x8d8/0x9b82` and `0x8e0/0x7dea`
-									 * where the truth is `0x8d0/0x8d8f`
-									 * and `0x8e8/0xb882`).
+									 * -- and that complaint was itself
+									 * wrong. It reported `0x8d8/0x9b82`
+									 * and `0x8e0/0x7dea`, which the
+									 * instruction stream later confirmed
+									 * are **correct**; the rewrite that
+									 * "fixed" it produced `0x8d0/0x8d8f`
+									 * and `0x8e8/0xb882`, which are not in
+									 * this path at all.
 									 *
 									 * Rewritten to pair each `movz xN,
 									 * #slot` with the **next** `movk ...,
@@ -2428,8 +2432,52 @@ stallion_display_sample (void)
 									 * that matter is exactly the set that
 									 * can be fixed.
 									 */
-									{ 0x8d0, 0x8d8f },
-									{ 0x8e8, 0xb882 },
+									/*
+									 * **0x8d8 / 0x9b82 -- the one that
+									 * was actually hanging.**
+									 *
+									 * `swap_start`'s helper, read
+									 * instruction by instruction rather
+									 * than by a pattern scan:
+									 *
+									 *   ldr w8, [x19, #0xf0]   state
+									 *   cmp w8, #2
+									 *   movz w8, #2; str        set state
+									 *   movz x17, #0x898        -> ours
+									 *   movz x17, #0x8d8        -> NOBODY
+									 *   braa                    tail call
+									 *
+									 * It tail-calls `0x8d8` and that slot
+									 * was never answered, so the chain
+									 * stopped there -- `0x8e0`, our own
+									 * `swap_submit`, never logged a line
+									 * this boot, which is the proof.
+									 *
+									 * Two mistakes of mine met here. The
+									 * rewritten decoder read the slots as
+									 * `0x8d0` and `0x8e8`; the true
+									 * values are `0x8d8` and `0x8e0`,
+									 * which the **crude** decoder had got
+									 * right before I "improved" it by
+									 * dropping the `x17` constraint and
+									 * letting unrelated `movz` values in.
+									 *
+									 * And I then confirmed `0x8d8` was
+									 * "already answered" by grepping this
+									 * file -- which matched **a comment I
+									 * had just written saying so.** A
+									 * grep over a file containing your own
+									 * notes is not a check on the code.
+									 *
+									 * `0x8e0 / 0x7dea` falls out of the
+									 * same instruction stream and matches
+									 * the `swap_submit` patch this file
+									 * has had for weeks, independently.
+									 * That is what makes these numbers
+									 * trustworthy rather than the third
+									 * guess.
+									 */
+									{ 0x8d8, 0x9b82 },
 									{ 0x928, 0xfc37 },
 									{ 0xa30, 0xf380 },
 									{ 0xa38, 0x6242 },
@@ -2671,8 +2719,7 @@ stallion_display_sample (void)
 									const void *fn;
 								} talkative[] = {
 									{ 0x898, 0x3833, (const void *)&stallion_slot_898 },
-									{ 0x8d0, 0x8d8f, (const void *)&stallion_slot_8d0 },
-									{ 0x8e8, 0xb882, (const void *)&stallion_slot_8e8 },
+									{ 0x8d8, 0x9b82, (const void *)&stallion_slot_8d8 },
 									{ 0x910, 0xa972, (const void *)&stallion_slot_910 },
 									{ 0x928, 0xfc37, (const void *)&stallion_slot_928 },
 									{ 0xa20, 0xfe6f, (const void *)&stallion_slot_a20 },
@@ -5973,7 +6020,7 @@ stallion_slot_898 (void *self)
 }
 
 uint32_t
-stallion_slot_8d0 (void *self)
+stallion_slot_8d8 (void *self)
 {
 	static unsigned said = 0;
 
@@ -5982,23 +6029,7 @@ stallion_slot_8d0 (void *self)
 		char line[80];
 
 		said++;
-		snprintf (line, sizeof (line), "slot: 0x8d0 entered (%u)", said);
-		stallion_log_text (line);
-	}
-	return 0;
-}
-
-uint32_t
-stallion_slot_8e8 (void *self)
-{
-	static unsigned said = 0;
-
-	(void)self;
-	if (said < 3) {
-		char line[80];
-
-		said++;
-		snprintf (line, sizeof (line), "slot: 0x8e8 entered (%u)", said);
+		snprintf (line, sizeof (line), "slot: 0x8d8 entered (%u)", said);
 		stallion_log_text (line);
 	}
 	return 0;

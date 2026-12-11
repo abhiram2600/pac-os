@@ -17855,3 +17855,56 @@ slot theory is finished.
 
 Kernel `890a8fcc…` -> `5991fe4d…` (string verified present in the image),
 payload `f6d78796…` read back off `macosroot` and compared.
+
+## THE NAMED SLOTS ANSWERED, AND IT WAS `0x8d8` ALL ALONG
+
+The per-slot logging worked immediately:
+
+    slot: 0xb88 entered (1..3)
+    slot: 0x898 entered (1..3)
+    slot: 0x910 entered (1)
+
+**And none of `swap_start`'s other slots entered at all** -- no `0x8d0`,
+`0x8e8`, `0xa20`, `0xa28`, `0xa30`, `0xa38`, `0xa48`, `0xab8`. So the slot
+theory was right in shape and wrong in every detail: the chain does stop at a
+slot, but not at any of the eight I had spent three boots answering.
+
+Reading the helper instruction by instruction instead of scanning it:
+
+    ldr  w8, [x19, #0xf0]      ; a state word
+    cmp  w8, #2
+    movz w8, #2 ; str          ; set it
+    movz x17, #0x898           ; -> ours, entered, returns 0
+    movz x17, #0x8d8           ; -> **nobody**
+    braa                       ; tail call, and the chain ends here
+
+`0x8e0`, our own `swap_submit`, **logged nothing this boot** -- which is the
+proof that control never got past `0x8d8`.
+
+### Two of my own errors met at this slot
+
+**The "proper" decoder was the broken one.** It read the slots as `0x8d0` and
+`0x8e8`; the instruction stream says `0x8d8` and `0x8e0`. The **crude** decoder
+had both right, and I "improved" it by dropping the `x17` constraint -- which
+let unrelated `movz` values into the results. I distrusted the right answer and
+shipped the wrong one, with a note in the code calling the right one a
+mispairing.
+
+**And I confirmed `0x8d8` was "already answered" by grepping this source file
+-- which matched a comment I had written myself minutes earlier saying exactly
+that.** A grep over a file containing your own notes is not a check on the
+code. That circular confirmation is what let three boots pass with the real
+slot unpatched.
+
+The numbers are trustworthy this time for a reason that does not depend on my
+decoding at all: `0x8e0 / 0x7dea` falls out of the same instruction stream and
+**matches the `swap_submit` patch this project has had for weeks**, derived
+independently long ago. The stream agrees with something I did not just make
+up.
+
+`{ 0x8d8, 0x9b82 }` is answered, with a named logger. The invented `0x8d0` and
+`0x8e8` entries are removed, and the comment that asserted them has been
+corrected rather than left to mislead.
+
+Payload `12e4f97b…` read back off `macosroot` and compared; the
+`slot: 0x8d8 entered` string verified present in the kernel image.
