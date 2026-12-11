@@ -159,18 +159,23 @@ shared per type) and still never called.
               -> WS::Displays::SLCADisplay::render_update(Update&, Compositor*,
                                    unsigned, WSCompositeSourceLayer*) + 5324
 
-**The Snapdragon port hit this exact abort** and its message was
-`Unimplemented pixel format of 1380411457 used in
-WSCompositeDestinationCreateWithIOSurface` -- `0x52476841` = **'RGhA'**
-(half float). Its paired finding: `SLCADisplay::begin_update` reads the
-original texture format to match/allocate the intermediate `SurfacePool`, so
-constraining only IOMFB's final buffer to BGRA does **not** cover that path.
-Their own BGRA8Unorm fix was unverified.
+**THE ASSERTION IS `compositor != nullptr`** -- read from the aborting
+instruction itself (`"render_update"`, `"CAWSBackend.mm"`, line 7427,
+`"compositor != nullptr"`). The compositor was never created; `render_update`
+is just where it is noticed. **Nothing here is about pixel formats.**
 
-**Not yet confirmed here:** WindowServer's abort message never reaches our
-console (its stderr is lost), so this identification rests on the call path
-matching. Every surface this driver has seen is BGRA (`0x42475241`); no RGhA
-appears in any of our logs.
+The Snapdragon port's `RGhA` abort (`Unimplemented pixel format of 1380411457`
+in `WSCompositeDestinationCreateWithIOSurface`) is real for **their** board.
+Ours is a different assertion in the same function. Answering
+`supported_frame_info` with BGRA changed nothing. **A matching call path is not
+a matching failure** -- and the local assertion string was readable offline the
+whole time.
+
+Creation path: `WSGetCompositorMetal + 252 -> CompositorMetal::new_compositor
++ 660 -> MetalContext::InitCommandQueue` (dispatch_once), which then makes
+dispatch queues `com.apple.SkyLight.mtl_completion` and
+`...mtl_submit`. A real `IOGPUMetalCommandQueue` is now returned, so **next:
+read `new_compositor`'s early-return conditions** to find what it still wants.
 
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.

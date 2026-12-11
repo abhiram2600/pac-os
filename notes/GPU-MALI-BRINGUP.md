@@ -20017,3 +20017,55 @@ The driver prints what it wrote, so the next boot either moves the abort or
 does not, and either way says so.
 
 Payload `8ff45257...` read back off `macosroot` and compared.
+
+## THE ASSERTION IS `compositor != nullptr` -- NOT A PIXEL FORMAT AT ALL
+
+Answering `supported_frame_info` with one supported frame, BGRA, count 1, was
+written three times and **changed nothing**: WindowServer still exits
+`code 0x6` at the identical offset, confirmed by symbolising this boot's own
+slide rather than assuming -- `SLCADisplay::render_update + 5324`, under
+`UpdateDisplays` and `CGXUpdateDisplay`, exactly as before.
+
+So instead of inferring the requirement, read the aborting instruction. The
+assert is spelled out in the code:
+
+    adrp/add x0 -> "render_update"
+    adrp/add x1 -> "CAWSBackend.mm"
+    mov  w2, #0x1d03                  ; line 7427
+    adrp/add x3 -> "compositor != nullptr"
+    bl   <assertion failure>
+
+**The assertion is `compositor != nullptr`.** The compositor was never created;
+`render_update` is simply the first place that notices. Nothing in this abort
+concerns pixel formats.
+
+### The RGhA detour was borrowed, and it was not ours
+
+The Snapdragon port's abort -- `Unimplemented pixel format of 1380411457` --
+is real **for their board**, and it was reasonable to check. But our abort is a
+different assertion in the same function, and three pieces of evidence that
+were already in hand said so: every surface this driver has ever seen is BGRA,
+no RGhA appears in any of our logs, and our own abort message was never
+captured. I wrote that down at the time as "borrowed, not yet confirmed here"
+and then spent a boot on it anyway. The lesson is not "don't consult the
+reference" -- it is that a matching **call path** is not a matching **failure**,
+and the local assertion string was readable the whole time, offline, for
+nothing.
+
+The `supported_frame_info` work stays: the handler answers a real shape derived
+from its own mangled signature instead of throwing four arguments away, which
+is correct regardless of this abort.
+
+### Where the compositor dies
+
+From the earlier backtrace, the creation path is
+
+    WSGetCompositorMetal + 252
+      -> CompositorMetal::new_compositor + 660
+        -> MetalContext::InitCommandQueue()  (dispatch_once)
+
+and `new_compositor` goes on to make dispatch queues named
+`com.apple.SkyLight.mtl_completion` and `com.apple.SkyLight.mtl_submit`. A real
+`IOGPUMetalCommandQueue` is now handed back, so whatever it needs **after** the
+queue is the next thing to find -- and `new_compositor`'s own early-return
+conditions are readable in the same way this assertion was.
