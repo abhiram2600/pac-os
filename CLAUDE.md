@@ -790,7 +790,34 @@ kernel 8acf6407, payload `5a769889` (scratchpad/payload.verifierpatch.img).
 REFLASH: window (938d83a8) + vroot (455573f8) still intact on phone (verified);
 only re-flashed payload (read-back 5a769889 OK). flashboot + waitlog polling (bg).
 
-**READING THIS BOOT:** if the two entry-patches defeat APFS integrity -> decmpfs
+**INTEGRITY DEFEATED, BUT ENTRY-PATCH TOO BLUNT (2026-12-11).** The two
+verifier entry-patches (`bti c; mov x0,#0; ret`) WORKED on the integrity front:
+all `authapfs_validate_node` / `apfs_verify_uncompressed_data` / `decmpfs err 94`
+/ `dyld cache not loaded` / `libSystem` failures are GONE and the boot proceeds
+well past the old panic. NEW failure: `panic: Kernel data abort at pc
+0xfffffff00b80967c` (3x, every boot), in function @0xb8094fc:
+`ldr x8,[x19]; ldr x8,[x8,#0xd0]; add x8,#0x20; ldadd x9,x8,[x8]` -- an atomic
+refcount incr on `[[x19]+0xd0]+0x20`, faulting because that pointer is bad. This
+site is reached ONLY now (integrity defeated); the known-good boot passes it
+(reaches WindowServer@345s), so our change caused it. Cause: returning 0 at the
+verifier ENTRY skips the body's side-effects (node read/population), so a btree
+node is "accepted" with an uninitialised child pointer -> later deref faults.
+
+**FIX (next tick): make the verifiers RUN fully but SUCCEED -- patch the
+comparison/branch, not the entry.** Restore good kernel (scratchpad/kernel.good.macho
+5bb5e461) and instead:
+- In `authapfs_validate_node` (0xb7fd500): after it calls `authapfs_validate_node_hash`
+  and tests the result, patch the mismatch branch to take the match/success path
+  (so the node is fully populated, then reported valid). OR patch
+  `authapfs_validate_node_hash` (funcname cstring 0xfffffff007d18715) internal
+  32-byte hash compare to always-equal.
+- Reconsider `apfs_verify_uncompressed_data` (0xb81fdc8): its entry-patch may be
+  fine (decmpfs didn't fault) but make it surgical too for safety -- patch its
+  "Missing hash record"/auth-fail branch to success while letting the body run.
+pacibsp on this build = 0xd503237f. Keep window(938d83a8)+vroot(455573f8) on
+phone (survive Android); reflash only the payload.
+
+**(obsolete entry-patch read note:)** -> decmpfs
 reads our modified .48, dyld loads the cache, launchd loads libSystem, boot
 reaches WindowServer stage. Then the modified G19P (NOPs) is live; next = REAL
 Metal overlay. If STILL failing: inspect which verifier still fires (maybe a
