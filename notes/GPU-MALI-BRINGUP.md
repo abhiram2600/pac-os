@@ -20698,3 +20698,55 @@ or IOGPU is named `LoadPlugin`, `MTLDeviceLoad`, `CreateSystemDefaultDevice` or
 (`CompilerPluginInterface`, `setPluginData:`) and SkyLight's own
 `windowPluginRenderMetal`. So the loader is an unnamed static, and the xref is
 the way to it.
+
+## THE GATE IS NAMED: `gpu_bundle_find_trusted` IN libsystem_sandbox
+
+The xref found exactly one reader of the `MetalPluginName` CFString:
+
+    0x1940b8670  +[IOGPUMetalDevice registerAcceleratorService:] + 64
+
+and reading it gives the whole load path, with every call resolved through the
+stub/GOT decoding (`scratchpad/stub.py`):
+
+    IORegistryEntryCreateCFProperty      ; read MetalPluginName
+    cbz -> bail                          ; nil property
+    gpu_bundle_find_trusted              ; **libsystem_sandbox.dylib**
+    cbz -> bail
+    stringWithUTF8String:                ; the path it returned
+    [NSBundle bundleWithPath:]
+    cbz -> bail                          ; nil bundle
+    [bundle classNamed:]                 ; MetalPluginClassName
+    cbz x23 -> bail                      ; class not found
+    ... error log naming the function
+
+So loading a Metal plugin is gated by **the sandbox**, not by AMFI or library
+validation -- which retires that whole line of inquiry, including the sysctls
+that turned out not to exist.
+
+`gpu_bundle_find_trusted` itself:
+
+    "%s/%s.bundle"          ; snprintf of a directory and the plugin name
+    stat64                  ; the bundle must exist
+    <inner check>           ; references "KernelExtensionManagement"
+    "com.apple.sandbox"
+
+The inner check is a trust query against **KernelExtensionManagement**, so the
+question it asks is not "can this process read the file" but "is this bundle an
+approved extension". An ad-hoc-signed bundle (`codesign -s -`) in a
+union-mounted directory is exactly what such a query would refuse.
+
+That also explains the asymmetry without any appeal to privilege: the three
+guard branches at the top of the function (`cbz x21`, `cbz x19`, `cbz x20`) and
+the `cbz w0` after `stat64` mean a caller can fall out of it early, and
+`watchdogd` -- which loads the bundle successfully -- may simply be taking a
+different path through it than WindowServer does.
+
+**What is now known with certainty:** WindowServer reads `MetalPluginName`
+three times, and the next thing that happens is a sandbox trust query on the
+bundle path. Nothing about the device, the queue, the samplers or the port is
+involved. Everything from the `render_update` assertion down to the sampler
+watch has been downstream of this one refusal.
+
+**Next:** read `0x1923333cc`/`0x1923333c0` in full -- the KernelExtensionManagement
+query -- to find what would satisfy it, and find which directory IOGPU passes as
+the `%s`. Both are offline reads.

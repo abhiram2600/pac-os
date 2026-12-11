@@ -244,11 +244,31 @@ accelerator twice and still never loads the plugin (64 lines, all
 - The bundle and its inner Mach-O report the **same** `CandidateCDHash`, so the
   trust cache has always held the dylib's hash.
 
-**Next:** find Metal's plugin-loading path by its xref to the
-`MetalPluginName` string (no symbol is named `LoadPlugin`; only IOHID's
-loaders match), and read what it requires of the bundle. Offline, the technique
-that produced `acceleratorPort`, `newSamplerStateWithDescriptor:` and
-`MTLCopyAllDevices`.
+**THE GATE IS `gpu_bundle_find_trusted` (libsystem_sandbox.dylib).** The one
+xref to the `MetalPluginName` CFString is
+`+[IOGPUMetalDevice registerAcceleratorService:] + 64`, and its load path is:
+
+    IORegistryEntryCreateCFProperty -> gpu_bundle_find_trusted -> cbz bail
+      -> stringWithUTF8String: -> [NSBundle bundleWithPath:] -> cbz bail
+      -> [bundle classNamed:] -> cbz bail -> error log
+
+**Loading a Metal plugin is gated by the SANDBOX, not AMFI/library
+validation** -- which retires that whole line, including the absent sysctls.
+
+`gpu_bundle_find_trusted` does `snprintf("%s/%s.bundle")`, `stat64`, then an
+inner check referencing **`KernelExtensionManagement`** and
+`"com.apple.sandbox"`: it asks "is this an approved extension", not "can this
+process read the file". An ad-hoc-signed bundle in a union mount is what such a
+query refuses.
+
+Everything from the `render_update` assertion down to the sampler watch is
+**downstream of this one refusal**.
+
+**Next (offline):** read `0x1923333cc`/`0x1923333c0` to see what satisfies the
+KernelExtensionManagement query, and which directory IOGPU passes as `%s`.
+Tools: `scratchpad/stub.py` (GOT/selector stubs), `xref.py` (adrp/add xrefs --
+CFStrings are referenced as objects, and cache data pointers store the low 32
+bits as an offset from `0x180000000`).
 
 **Shim markers lied for three boots:** "build 7/8/9" bumps were `str.replace`
 calls that silently matched nothing (the marker stayed at 6) while the notes
