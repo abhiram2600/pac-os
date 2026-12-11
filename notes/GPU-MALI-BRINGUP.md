@@ -19576,3 +19576,64 @@ Bundle rebuilt in both places, cdhash appended (117 -> 118). Digests:
     trust_cache_sha256   20e8382f...
     data_ramdisk_sha256  d12a5621...
     payload_sha256       08473532...  read back off macosroot and compared
+
+## `+alloc` FIXED IT, AND THE FAILURE IS NOW A CLEAN `nil`
+
+    plugin: principal is about to +alloc the queue class
+    plugin: principal made a raw queue at 0x100b622e0
+    plugin: principal pinned it; descriptor is 0x100b620f0
+    plugin: principal descriptor asks for 64 command buffers
+    plugin: principal entering initWithDevice:descriptor:args:argsSize:
+    plugin: principal returned from the four-argument initialiser
+    plugin: principal queue came back NIL
+
+Three things at once:
+
+- **`+alloc` survives where `class_createInstance` died**, exactly as the
+  difference in call sites predicted;
+- **the initialiser returns** instead of crashing -- no `type 83`, no SIGSEGV;
+- **the descriptor asks for 64 command buffers, not zero**, so the zero-count
+  theory from two sections ago is **wrong**. That log line was added to test it
+  and it did its job. (The `setMaxCommandBufferCount:` fallback stays, unused
+  and harmless.)
+
+A diagnosable `nil` in place of a stack overflow is the whole point of the last
+several boots.
+
+### Why nil: the mapping this client cannot do
+
+Methods 7, 16, 17 and 8 are all answered and **41 queue handles** were handed
+out in one boot -- Metal retrying hard. `IOGPUNotificationQueueCreate`, read
+from the cache, does this after selector 16 returns:
+
+    ldr  w8, [sp, #0x20]   ; the non-zero word this client now supplies
+    ldr  x9, [sp, #0x18]   ; the handle this client now supplies
+    bl   <IOConnectMapMemory>
+
+and `StallionAcceleratorClient` implements **no `clientMemoryForType`**, so the
+map fails, the notification queue returns 0, `IOGPUCommandQueueCreate` returns
+0, and the initialiser returns nil. **Methods 17 and 8 are the teardown after
+that failure, not progress past it** -- worth stating, because they looked like
+progress when they first appeared.
+
+So the client now answers it with 64 KiB of zeroed, kernel-user-shared memory
+per type, kept so repeated maps agree:
+
+    renderer: mapping type %u, 64 KiB of shared memory
+
+An empty notification queue is a truthful thing for a GPU that has not run
+anything to say.
+
+### Two build-mechanics notes
+
+- `IOBufferMemoryDescriptor::withOptions` is **gone** from this kernel's
+  headers; the `inTask...` forms are what the rest of the file uses.
+- ORing `kIODirectionInOut` with `kIOMemoryKernelUserShared` is **an error**
+  here (`-Wdeprecated-anon-enum-enum-conversion` with `-Werror`): two different
+  anonymous enums. Cast both to `IOOptionBits`.
+- And the way to see such an error at all: the hooks log keeps only its last 35
+  lines, but the script writes the **whole** output to
+  `tree/build/stallion-hooks/compile.log` on failure. Read that, not the tail.
+
+Payload `b8c9258d...` read back off `macosroot` and compared; kernel string
+verified by raw byte search.

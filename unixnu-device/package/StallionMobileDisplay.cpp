@@ -3210,6 +3210,71 @@ public:
 	}
 
 	/*
+	 * Shared memory, because the notification queue maps it.
+	 *
+	 * The plugin's hand-built queue now gets all the way through without
+	 * crashing and comes back **nil**, with methods 7, 16, 17 and 8 all
+	 * answered. Reading `IOGPUNotificationQueueCreate` from the cache says
+	 * why: after this client answers selector 16 it does
+	 *
+	 *     ldr  w8, [sp, #0x20]   ; the non-zero word we now supply
+	 *     ldr  x9, [sp, #0x18]   ; the handle we now supply
+	 *     bl   <IOConnectMapMemory>
+	 *
+	 * and this client implements no `clientMemoryForType`, so the mapping
+	 * fails, the notification queue returns 0, `IOGPUCommandQueueCreate`
+	 * returns 0, and the initialiser returns nil. Methods 17 and 8 are the
+	 * teardown after that failure, not progress past it.
+	 *
+	 * A page of ordinary shared memory is the smallest honest answer: the
+	 * caller wants somewhere to read completion notifications from, and an
+	 * empty queue is a truthful thing for a GPU that has not run anything
+	 * to say. One buffer per type, kept, so repeated maps agree.
+	 */
+	IOReturn
+	clientMemoryForType (UInt32 type, IOOptionBits *options,
+	                     IOMemoryDescriptor **memory) APPLE_KEXT_OVERRIDE
+	{
+		static IOBufferMemoryDescriptor *shared[8];
+		char line[120];
+
+		if (type >= 8) {
+			snprintf (line, sizeof (line),
+			          "renderer: asked to map type %u, which is out of range",
+			          (unsigned)type);
+			stallion_log_text (line);
+			return kIOReturnBadArgument;
+		}
+		if (shared[type] == nullptr) {
+			// `withOptions` is gone from this kernel's headers; the
+			// `inTask` forms are what the rest of this file uses.
+			shared[type] = IOBufferMemoryDescriptor::inTaskWithOptions (
+				kernel_task,
+				// Cast both: ORing two anonymous enums is an error here
+				// (-Wdeprecated-anon-enum-enum-conversion, with -Werror).
+				(IOOptionBits)kIODirectionInOut |
+					(IOOptionBits)kIOMemoryKernelUserShared,
+				64 * 1024, 4096);
+			if (shared[type] != nullptr) {
+				bzero (shared[type]->getBytesNoCopy (),
+				       shared[type]->getLength ());
+			}
+		}
+		if (shared[type] == nullptr) {
+			stallion_log_text ("renderer: no room for a shared mapping");
+			return kIOReturnNoMemory;
+		}
+		snprintf (line, sizeof (line),
+		          "renderer: mapping type %u, 64 KiB of shared memory",
+		          (unsigned)type);
+		stallion_log_text (line);
+		shared[type]->retain ();
+		*memory = shared[type];
+		*options = 0;
+		return kIOReturnSuccess;
+	}
+
+	/*
 	 * Keep the task, so its memory can be reported when it goes.
 	 *
 	 * `clientClose` fires on WindowServer's death -- `renderer: the client
