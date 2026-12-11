@@ -17629,3 +17629,57 @@ reasons and right for none.
 
 Trust cache 98 -> 99 modules, payload `4b6a39ec…` read back off `macosroot`
 and compared.
+
+## SELECTOR 18 HANGS ON OUR OWN SHIM
+
+The late swap, driven at **our** framebuffer for the first time:
+
+    swap: candidate 1 is class IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
+    swap: candidate 2 is class IOMobileFramebufferShim named IOMobileFramebufferShim
+    swap: 2 framebuffers, using IOMobileFramebufferShim (ours)
+    swap: framebuffer opened (0xe2)
+
+**And then nothing.** Not `0xe3` (selector 18 answered), not `0xe4` (selector
+18 refused) -- neither branch printed, so the call **did not return at all.**
+
+Compare the same probe against `Legacy`, which is what it had always been
+hitting:
+
+    opened -> 18 answered -> 8 answered -> 8 gave 1080x2424
+      -> swap_start answered -> submit answered 0x0
+
+`Legacy` answers every one. **Ours opens and then hangs on the first external
+method.**
+
+That is the most specific and most useful failure this file has had in weeks,
+and it is **entirely in our own code**: a user client that accepts an open and
+then never returns from selector 18. No WindowServer, no SkyLight, no Metal, no
+CoreFoundation -- an ordinary process, one `IOConnectCallScalarMethod`, and a
+hang.
+
+It also explains `shown 0` without any reference to the compositor. If the
+first method call into our framebuffer never returns, nothing downstream of it
+can ever happen, and every boot in this file has had `swaps begun 0` for our
+shim because **no swap has ever been started on it.**
+
+### Why this was invisible for so long
+
+Three separate reasons, each of which I fixed one at a time over the last few
+boots and none of which was the bug:
+
+1. the probe reported into a registry property, so its results never printed;
+2. it took the first of two framebuffers, so it was driving `Legacy`;
+3. its output was evicted from the ring buffer before the log was read.
+
+All three had to be repaired before the actual defect became visible, and each
+repair looked like a dead end at the time. The defect was sitting behind them
+the whole while.
+
+### Next
+
+Find out what selector 18 reaches in our shim and why it does not come back.
+This project has already had one deadlock of exactly this shape -- `is_j575d`
+on a null DCP endpoint while holding the display manager's non-recursive
+`+0x440` lock -- and the fix then was to answer the slot directly rather than
+let the inherited path run. The same question applies here: which slot does 18
+land on, and does it touch a lock or a null endpoint.
