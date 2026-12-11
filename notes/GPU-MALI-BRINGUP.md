@@ -17813,3 +17813,45 @@ correctly.
 
 Kernel `11266ae9…` -> `890a8fcc…`, payload `9d74f838…` read back off
 `macosroot` and compared.
+
+## THREE BOOTS OF ANSWERING SLOTS, AND THE HANG HAS NOT MOVED
+
+Patching the whole closure -- eight more slots in one pass -- changed nothing:
+
+    swap: selector 8 gave 1080x2424 (0xf0)
+    (and then silence, again)
+
+So `swap_start` still hangs with every slot it provably reaches answered.
+
+**The assumption behind the last three boots was a pattern match, not a
+measurement.** `0x910` turned out to be an unanswered slot, and from that one
+instance I treated "the hang is an unanswered slot" as the explanation and spent
+three boots extending the set. The symptom never moved once. A hypothesis that
+survives three refutations because each refutation is read as "not enough of the
+same fix" is not being tested.
+
+What it could be instead, none of which the slot work would have touched:
+
+- a slot reached deeper than the two `bl` levels the decoder follows;
+- a lock, an `IOLockSleep`, or a command-gate wait inside `swap_start` that
+  does not go through the vtable at all;
+- the user client's `externalMethod` blocking before dispatch, so no slot runs.
+
+### So measure instead of patch
+
+Twelve named handlers, one per swap-path slot -- `stallion_slot_898`,
+`stallion_slot_8d0`, `stallion_slot_910`, and so on -- each printing
+`slot: 0xNNN entered`. The shared `stallion_shim_accept` answered all of them
+silently and **cannot say which one ran**, which is why three boots produced no
+information about the sequence.
+
+Three calls each: enough to see the order, few enough that twelve of them cannot
+flood the ring buffer that has already destroyed two instruments' output.
+
+The next log either shows the sequence and stops at a named slot -- in which
+case the hang is inside that slot's real work and the fix is specific -- or
+shows **nothing**, which would prove the hang is before dispatch and the whole
+slot theory is finished.
+
+Kernel `890a8fcc…` -> `5991fe4d…` (string verified present in the image),
+payload `f6d78796…` read back off `macosroot` and compared.

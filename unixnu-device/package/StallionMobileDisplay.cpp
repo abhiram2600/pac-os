@@ -181,6 +181,23 @@ uint32_t stallion_shim_dot_pitch (void *self, uint32_t *pitch);
 uint32_t stallion_shim_set_display_device (void *self, uint32_t which);
 uint32_t stallion_shim_display_area (void *self, float *area);
 uint32_t stallion_shim_accept (void *self);
+/*
+ * One named handler per slot the swap path touches, so the log says how
+ * far it gets. Answering the slots silently did not unhang `swap_start`
+ * across three boots, and a shared handler cannot say which slot ran.
+ */
+uint32_t stallion_slot_898 (void *self);
+uint32_t stallion_slot_8d0 (void *self);
+uint32_t stallion_slot_8e8 (void *self);
+uint32_t stallion_slot_910 (void *self);
+uint32_t stallion_slot_928 (void *self);
+uint32_t stallion_slot_a20 (void *self);
+uint32_t stallion_slot_a28 (void *self);
+uint32_t stallion_slot_a30 (void *self);
+uint32_t stallion_slot_a38 (void *self);
+uint32_t stallion_slot_a48 (void *self);
+uint32_t stallion_slot_ab8 (void *self);
+uint32_t stallion_slot_b88 (void *self);
 uint32_t stallion_shim_default_surface (void *self, void *task,
                                         uint32_t *which);
 uint32_t stallion_shim_displayed_surface (void *self, void *task,
@@ -2640,6 +2657,46 @@ stallion_display_sample (void)
 											ptrauth_key_asia,
 											ptrauth_blend_discriminator (
 												slot, agreeable[i].diversity));
+								}
+
+								/*
+								 * And over the top of those, a named
+								 * handler for every slot the swap path
+								 * reaches, so the log reports the
+								 * sequence rather than a silence.
+								 */
+								static const struct {
+									unsigned where;
+									unsigned diversity;
+									const void *fn;
+								} talkative[] = {
+									{ 0x898, 0x3833, (const void *)&stallion_slot_898 },
+									{ 0x8d0, 0x8d8f, (const void *)&stallion_slot_8d0 },
+									{ 0x8e8, 0xb882, (const void *)&stallion_slot_8e8 },
+									{ 0x910, 0xa972, (const void *)&stallion_slot_910 },
+									{ 0x928, 0xfc37, (const void *)&stallion_slot_928 },
+									{ 0xa20, 0xfe6f, (const void *)&stallion_slot_a20 },
+									{ 0xa28, 0xbe74, (const void *)&stallion_slot_a28 },
+									{ 0xa30, 0xf380, (const void *)&stallion_slot_a30 },
+									{ 0xa38, 0x6242, (const void *)&stallion_slot_a38 },
+									{ 0xa48, 0x4b6c, (const void *)&stallion_slot_a48 },
+									{ 0xab8, 0x0df3, (const void *)&stallion_slot_ab8 },
+									{ 0xb88, 0xe864, (const void *)&stallion_slot_b88 },
+								};
+
+								for (unsigned i = 0;
+								     i < sizeof (talkative) / sizeof (talkative[0]);
+								     i++) {
+									uint64_t *const slot =
+										&shim_table[2 + talkative[i].where / 8];
+
+									*slot = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (talkative[i].fn,
+											               ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												slot, talkative[i].diversity));
 								}
 
 								{
@@ -5886,6 +5943,211 @@ stallion_shim_accept (void *self)
 	}
 	return 0;
 }
+
+/*
+ * The swap path, slot by slot.
+ *
+ * Three boots were spent answering slots `swap_start` reaches and the hang
+ * never moved, which means the assumption behind those boots -- that the hang
+ * is an unanswered slot -- was a pattern match on the one time it was true
+ * (`0x910`) and not a measurement. These say which slots actually run, so the
+ * last line before the silence is the place to look instead of the next guess.
+ *
+ * Three calls each: enough to see the sequence, few enough that twelve of them
+ * cannot flood the ring buffer that has already eaten two instruments' output.
+ */
+uint32_t
+stallion_slot_898 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0x898 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_8d0 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0x8d0 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_8e8 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0x8e8 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_910 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0x910 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_928 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0x928 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_a20 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0xa20 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_a28 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0xa28 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_a30 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0xa30 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_a38 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0xa38 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_a48 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0xa48 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_ab8 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0xab8 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+uint32_t
+stallion_slot_b88 (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 3) {
+		char line[80];
+
+		said++;
+		snprintf (line, sizeof (line), "slot: 0xb88 entered (%u)", said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
 
 
 /*
