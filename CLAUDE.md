@@ -631,6 +631,36 @@ read-back: block 17974011 = APFS NXSB `722f5599...`; block 18727163 first 32 B =
 good vroot `123d8485271c5936...`. Use these exact block numbers; recompute any
 other offset the same way (from 17974011), never from udata_start.
 
+**MODIFIED root-policies.bin BUILT (2026-12-11).** The boot/flash flow
+(notes/BUILDING.md): `root-policies.bin` (1712 B = 3x544 window headers) is
+bundled into PAYLOAD.img (flashed to `/dev/block/by-name/macosroot` via adb+dd,
+192 MiB), NOT the tiny Mu-stallion.img (firmware only). `unixnu payload` just
+READS `{tree}/build/sheng-source-storage/root-policies.bin`; it does not
+regenerate it. Kernel is unchanged, so NO kernel rebuild needed.
+Regenerated root-policies.bin standalone with the new SystemOS policy:
+`build-sheng-source-storage.py --tree TREE --policy-dir <dir>` (env from profile:
+UNIXNU_IPSW_BUILD=26C5035r, UNIXNU_XNU_ARCH=arm64e, UNIXNU_IOS_VERSION=27,
+XNU_SOURCE_STORAGE_TABLES=userdata, UNIXNU_ROOT_{OS,SYSTEMOS,APP}_SHA256/_UUID
+with SYSTEMOS_SHA256=938d83a8...). VERIFIED: window1(SystemOS) header =
+`e7e6a829` (the cx.dmg policy), OS/App unchanged, 1712 B. Toolchain is set up.
+Backups: `root-policies.good.bin`, `profile.toml.good`, `vr-26C5035r.good`,
+`vroot-SystemOS.good` in scratchpad. Tree's policy dirs + hashes.bin left GOOD
+(used --policy-dir on a copy `policy-dir-cx`); only root-policies.bin changed.
+
+**NEXT: build payload.img, then reflash.**
+1. `cd UniXNU; UNIXNU_UNIQUE_CHIP_ID=<unixnu-device/unique-chip-id> ./unixnu payload
+   --trust-cache ../pac-os/notes/stallion.trustcache` -> new payload.img with the
+   new root-policies.bin (reads the regenerated tree file). Verify its
+   root-policies region embeds e7e6a829.
+2. Reflash (HIGH RISK, one write at a time, verify each):
+   - payload.img -> `/dev/block/by-name/macosroot` (adb push + dd bs=4M conv=fsync),
+     read back 192 MiB and compare digest.
+   - cx.dmg -> /dev/block/sda block 17974011 (dd, 712192 blocks).
+   - SystemOS.vroot.new -> /dev/block/sda block 18727163 (dd, 5564 blocks).
+   - `fastboot flash boot firmware/.../Mu-stallion.img` (unchanged firmware ok;
+     or rebuild if needed). ALWAYS restore stock boot after (waitlog.sh does).
+3. Boot = gating test (clean boot proves resign+reflash+XNU-skips-APFS-integrity).
+
 **TARGETED REFLASH PLAN (avoids the 17.6 GB rebuild -- only ~12 GB disk free):**
 1. Build modified boot image: place `policy-cx` SystemOS policy (header
    `e7e6a829`) into the tree, set profile `systemos_image_sha256` = `938d83a8...`,
