@@ -155,6 +155,32 @@ shared per type) and still never called.
 
 **Current blocker -- `code 0x6` SIGABRT inside the renderer:**
 
+    SkyLight  update_display_callback -> CGXUpdateDisplay -> UpdateDisplays
+              -> WS::Displays::SLCADisplay::render_update(Update&, Compositor*,
+                                   unsigned, WSCompositeSourceLayer*) + 5324
+
+**The Snapdragon port hit this exact abort** and its message was
+`Unimplemented pixel format of 1380411457 used in
+WSCompositeDestinationCreateWithIOSurface` -- `0x52476841` = **'RGhA'**
+(half float). Its paired finding: `SLCADisplay::begin_update` reads the
+original texture format to match/allocate the intermediate `SurfacePool`, so
+constraining only IOMFB's final buffer to BGRA does **not** cover that path.
+Their own BGRA8Unorm fix was unverified.
+
+**Not yet confirmed here:** WindowServer's abort message never reaches our
+console (its stderr is lost), so this identification rests on the call path
+matching. Every surface this driver has seen is BGRA (`0x42475241`); no RGhA
+appears in any of our logs.
+
+**Do NOT** read it from `__crashreporter_info__` -- that means editing
+`bsd/kern`, which shifts every kext and PAC-panics before launchd.
+
+**Next:** `stallion_shim_accept` answers the entire colour cluster (dithering,
+video power savings, brightness, colour remap, gamma, matrix) with one shared
+handler that cannot say which property was set. Split it into named handlers
+the way the swap slots were split, so the colour traffic becomes measurable
+before guessing at it.
+
     SkyLight  update_display_callback + 2572
     SkyLight  CGXUpdateDisplay + 96
     SkyLight  WS::Updater::UpdateDisplays(...) + 20132

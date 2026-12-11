@@ -19746,3 +19746,52 @@ compositor and a layer in hand, so the question has moved from "can Metal start"
 to "what does the renderer require of this display" -- and the panel still shows
 our eight colour bars, `shown 2`, meaning nothing has been presented through
 the real path yet.
+
+## THE SNAPDRAGON PORT ALREADY HIT THIS ABORT, AND NAMED IT
+
+Consulted first, and it reached the same function. Its WindowServer SIGABRT
+carried the message ours does not:
+
+    Unimplemented pixel format of 1380411457 used in
+    WSCompositeDestinationCreateWithIOSurface.
+
+`1380411457` is `0x52476841` = **'RGhA'**, the half-float format. Their paired
+reading: `SLCADisplay::begin_update` reads the **original texture format** and
+uses it to match and allocate the intermediate `SurfacePool`, so the
+compositor's offscreen destination inherits a half-float format that SkyLight
+then refuses. Their note is explicit that constraining only IOMFB's final
+screen buffer to BGRA does **not** cover this intermediate path, and that their
+own fix -- choosing BGRA8Unorm before the match and allocate -- was still
+unverified.
+
+Confirmed statically from our own cache: `WSCompositeDestinationCreateWithIOSurface`
+is a FourCC switch, comparing against `RGBA` (`0x52474241`), `RGfA`
+(`0x52476641`) and neighbouring float formats with range checks either side --
+consistent with `RGhA` falling into an unimplemented default.
+
+### What is ours and what is borrowed
+
+**Ours, measured:** the abort frames (`update_display_callback ->
+CGXUpdateDisplay -> UpdateDisplays -> SLCADisplay::render_update`), and that
+every surface this driver has ever seen is **BGRA** (`format 0x42475241`) --
+there is no RGhA anywhere in our logs.
+
+**Borrowed, not yet confirmed here:** that our abort is the RGhA one.
+WindowServer's abort message never reaches our console (its stderr is lost, the
+same channel problem as `watchdogd`'s), so the identification rests on the call
+path matching exactly. Worth stating plainly rather than adopting.
+
+**Deliberately not done:** reading the message out of the dying process's
+`__crashreporter_info__` would mean editing `bsd/kern`, which shifts every kext
+and causes a PAC panic before launchd -- the trap recorded at the top of
+CLAUDE.md, which already cost a boot once.
+
+### The next step, and why it is not a guess at colour plumbing
+
+`stallion_shim_accept` answers the whole colour cluster -- dithering, video
+power savings, brightness, colour remap, gamma, matrix -- with one shared
+handler that cannot say which property was set. So "make the display advertise
+SDR" has nowhere to aim yet. Splitting that cluster into named handlers, the
+way the swap slots were split, is what turns it into something measurable:
+which colour property WindowServer sets, with what value, before it chooses a
+format.
