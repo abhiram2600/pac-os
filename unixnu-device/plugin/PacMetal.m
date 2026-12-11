@@ -239,12 +239,45 @@ pac_signature_for (id self, SEL selector, SEL wanted)
 		     sel_getName(wanted), unknowns]);
 	}
 	/*
-	 * `v@:` -- void, self and selector only. The old `"Q@:"` promised a
-	 * return value the forwarder then had to invent; void promises
-	 * nothing, and a caller expecting a value gets whatever the register
-	 * already held rather than a fabricated frame.
+	 * **The arity, not the return type, was the bug.**
+	 *
+	 * The comment above diagnosed `"Q@:"` correctly -- "describes a
+	 * two-argument call, so for a selector with arguments the
+	 * `NSInvocation` built from it describes the wrong frame" -- and then
+	 * the fix changed `Q` to `v` and left the arity at two. A forwarded
+	 * selector that takes arguments then makes CoreFoundation call
+	 * `-[NSInvocation setArgument:atIndex:]` for index 2 or beyond, which
+	 * is out of range, and NSInvocation answers an out-of-range index by
+	 * trapping:
+	 *
+	 *     pc  CoreFoundation ___NSI0 + 672
+	 *     lr  CoreFoundation -[NSInvocation setArgument:atIndex:] + 304
+	 *
+	 * which is exactly how WindowServer died under MPS.
+	 *
+	 * An Objective-C selector carries its own arity: one argument per
+	 * colon. The types are not knowable from the name, but every argument
+	 * Metal passes is pointer-sized, so `Q` per colon gives a frame of the
+	 * right shape and the right size. Void return still promises nothing.
 	 */
-	return [NSMethodSignature signatureWithObjCTypes:"v@:"];
+	const char *const spelling = sel_getName(wanted);
+	unsigned colons = 0;
+
+	for (const char *c = spelling; *c != 0; c++) {
+		colons += *c == ':';
+	}
+
+	char types[80];
+	size_t at = 0;
+
+	types[at++] = 'v';
+	types[at++] = '@';
+	types[at++] = ':';
+	while (colons-- != 0 && at < sizeof(types) - 1) {
+		types[at++] = 'Q';
+	}
+	types[at] = 0;
+	return [NSMethodSignature signatureWithObjCTypes:types];
 }
 
 static void
@@ -255,9 +288,21 @@ pac_forward (id self, SEL selector, NSInvocation *invocation)
 
 	unsigned long long nothing = 0;
 
-	say([NSString stringWithFormat:@"principal was asked for -%s and said zero",
-	     sel_getName([invocation selector])]);
-	[invocation setReturnValue:&nothing];
+	/*
+	 * Only set a return value if the signature has one. The signatures
+	 * fabricated above return void, and `setReturnValue:` on a void
+	 * signature is the same out-of-range mistake as setting an argument
+	 * past the end -- the reason this file now derives arity from the
+	 * selector's colons.
+	 */
+	NSMethodSignature *const shape = [invocation methodSignature];
+	const char *const returns = shape != nil ? [shape methodReturnType] : "v";
+
+	say([NSString stringWithFormat:@"principal was asked for -%s (returns %s) and said zero",
+	     sel_getName([invocation selector]), returns]);
+	if (returns[0] != 'v') {
+		[invocation setReturnValue:&nothing];
+	}
 }
 
 /*

@@ -181,7 +181,21 @@ feeder (void *, wait_result_t)
 		 * different problem from a compositor that is merely waiting.
 		 */
 		{
-			int wsPid = 0, lwPid = 0;
+			/*
+			 * Count them, do not just keep the last.
+			 *
+			 * Keeping only the highest pid made this print 206 at
+			 * 330 s and 191 at 390 s, which reads as impossible --
+			 * a pid cannot fall for a later start -- and cost a
+			 * round of wondering whether the probe was broken. It
+			 * was not: **two WindowServers coexist**, 206 died and
+			 * 191, started earlier, lived on. Reporting one number
+			 * hid the only fact that distinguishes a crash loop
+			 * from a compositor that is merely stuck, which is the
+			 * question this probe exists to answer.
+			 */
+			int wsPid = 0, lwPid = 0, wsCount = 0;
+			int wsPids[4] = { 0, 0, 0, 0 };
 
 			for (int pid = 1; pid < 900; pid++) {
 				char name[32] = {};
@@ -191,10 +205,23 @@ feeder (void *, wait_result_t)
 					continue;
 				}
 				if (strcmp (name, "WindowServer") == 0) {
+					if (wsCount < 4) {
+						wsPids[wsCount] = pid;
+					}
+					wsCount++;
 					wsPid = pid;
 				} else if (strcmp (name, "loginwindow") == 0) {
 					lwPid = pid;
 				}
+			}
+			if (wsCount != 0) {
+				char all[96];
+
+				snprintf (all, sizeof (all),
+				          "who: %d WindowServer%s alive: %d %d %d %d",
+				          wsCount, wsCount == 1 ? "" : "s",
+				          wsPids[0], wsPids[1], wsPids[2], wsPids[3]);
+				stallion_log_text (all);
 			}
 
 			char line[160];

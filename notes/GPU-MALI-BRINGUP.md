@@ -18480,3 +18480,62 @@ forward anything with arguments.
   tracer's cap is 300 with only 53 used, so that silence is real: whatever
   WindowServer is doing after the first death, it is not talking to the
   framebuffer.
+
+## TWO FIXES, AND THE PROBE WAS NOT THE ONE AT FAULT
+
+### The `who:` probe was right; the inference was wrong
+
+A pid cannot fall for a later start, so 206 at 330 s and 191 at 390 s looked
+like a broken probe. It was not. The loop keeps the **last** match of a scan
+from pid 1 to 900, so it reports the highest-numbered WindowServer alive --
+and **two WindowServers coexist**. 206 died; 191, started earlier, lived on.
+The numbers were consistent all along.
+
+What the probe really got wrong was condensing: one number cannot distinguish
+a crash loop from a compositor that is merely stuck, which is the only question
+it exists to answer. It now prints the count and up to four pids. (That is the
+fifth filtering failure in this file, and the same shape as the other four: a
+summary that discarded the distinguishing fact.)
+
+With that understood, the measurement stands: **WindowServer 191 is alive from
+before 330 s to 525 s and makes no IOKit call at all** (tracer cap 300, 53
+used). Alive and stuck, not looping.
+
+### The arity bug, fixed properly this time
+
+`pac_signature_for` fabricated `"v@:"` -- two arguments -- for any unknown
+selector. An Objective-C selector carries its own arity in its colons, so the
+fix is to count them:
+
+    const char *const spelling = sel_getName(wanted);
+    unsigned colons = 0;
+    for (const char *c = spelling; *c != 0; c++) colons += *c == ':';
+    // "v@:" then one 'Q' per colon
+
+Every argument Metal passes is pointer-sized, so `Q` per colon gives a frame of
+the right shape and size. `pac_forward` also called `setReturnValue:` on a void
+signature -- the same out-of-range mistake from the other end -- and now checks
+`[[invocation methodSignature] methodReturnType]` first and logs it.
+
+### The ordering problem has a script that already knows about it
+
+`seed-add-metal-plugin.py`'s own header says it:
+
+> The kernel's addon writer unpacks the payload's own addon into that directory
+> too, but it does so **after the mount has already looked and found nothing**:
+> the files are there a minute later, which is a minute too late.
+
+That is exactly the gap between the death at line 2081 and `plugin: bundle
+loaded` at 2191. The seed copy is the one that governs whether the first
+WindowServer sees a Metal device at all, so **both** copies were rebuilt:
+`GPUBundles/...` in the addon and `private/var/ngpu/addons/...` in the seed,
+with the new dylib's cdhash (`fe6d9291...`) appended to the trust cache
+(99 -> 100 modules).
+
+All four digests checked against their sources rather than trusting
+`payload_sha256`:
+
+    gpu_addon_sha256     edcf7115...  == shasum notes/addon-gpu.bin
+    trust_cache_sha256   3ede26fc...  == shasum notes/stallion-gpu.trustcache
+    data_ramdisk_sha256  a1e5d028...  == shasum $OUT/data-seed-role.img
+    payload_sha256       6d30bcb9...  read back off macosroot and compared
