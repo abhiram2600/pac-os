@@ -19964,3 +19964,56 @@ Two zeros are being written where a count and something else belong, and
 `[x?, #0x3c8]` in the same kext and the field's purpose follows. Filling them
 with invented values first would be the same mistake as the eight pattern-
 matched swap slots, which cost three boots and moved no symptom.
+
+## THE MANGLED NAME GIVES THE SHAPE, AND CORRECTS TWO CLAIMS
+
+Symbolising the two writers of `+0x3c8` named them both:
+
+    __ZN29IOMobileFramebufferUserClient22s_supported_frame_infoE...   (the wrapper)
+    __ZN29IOMobileFramebufferUserClient20supported_frame_infoEjPyPA64_cS0_
+
+The second demangles to
+
+    supported_frame_info (unsigned int, unsigned long long *,
+                          char (*)[64], unsigned long long *)
+
+so the `info` buffer is **64 bytes** and the other two are counts.
+
+**Correction 1.** The previous section said "no dispatch selector reaches
+`0xa00`". That was wrong -- `s_supported_frame_info` is an external method
+wrapper, right next to `s_set_tag_mask` and
+`s_enable_disable_video_power_savings_client` in the table.
+`scratchpad/whichsel.py` missed it because this call site builds the slot with
+
+    add  x8, x16, #0xa00
+    mov  x17, x8
+
+not `movz x17, #0xa00`. It validated on `0xa20` precisely because that one does
+use `movz`, so the validation passed while the premise was still too narrow. A
+scanner that proves itself on one example can still be wrong about the rest.
+
+**Correction 2.** The out-parameters are declared `unsigned long long *` and
+the wrapper uses them as 32-bit:
+
+    add  x2, sp, #0xc        ; outA
+    add  x4, sp, #8          ; outB   -- four bytes apart, so they overlap
+    ldp  w9, w8, [sp, #8]    ; read back as two 32-bit words
+
+Writing eight bytes to either would corrupt the other. The driver writes four.
+Reading the declaration alone would have produced a stack-corrupting handler
+that looked correct.
+
+### What is now answered
+
+One supported frame, **BGRA**, with a count of 1 in both out-parameters, and
+the 64-byte buffer zeroed first. The content is the one genuine inference here,
+and it comes from the Snapdragon port's captured abort --
+`Unimplemented pixel format of 1380411457` = 'RGhA' in
+`WSCompositeDestinationCreateWithIOSurface`. A display asked four times what it
+supports, answering nothing, leaves the compositor free to choose the
+half-float format that kills it.
+
+The driver prints what it wrote, so the next boot either moves the abort or
+does not, and either way says so.
+
+Payload `8ff45257...` read back off `macosroot` and compared.

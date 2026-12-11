@@ -6487,6 +6487,61 @@ stallion_frame_info (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 			stallion_log_text (line);
 		}
 	}
+
+	/*
+	 * Fill it in, now that the shape is known rather than guessed.
+	 *
+	 * The sibling writer carries the mangled signature:
+	 *
+	 *   __ZN29IOMobileFramebufferUserClient20supported_frame_infoEjPyPA64_cS0_
+	 *   -> supported_frame_info (unsigned int, unsigned long long *,
+	 *                            char (*)[64], unsigned long long *)
+	 *
+	 * so `info` is a **64-byte** buffer and the two out-parameters are
+	 * counts. Two things that signature does not tell you, and the call
+	 * site does:
+	 *
+	 *   add x2, sp, #0xc        ; outA
+	 *   add x4, sp, #8          ; outB   -- only four bytes apart
+	 *   ldp w9, w8, [sp, #8]    ; read back as 32-bit
+	 *
+	 * The wrapper uses them as `uint32_t` despite the declaration, and
+	 * they **overlap**: writing eight bytes to either would corrupt the
+	 * other. So write four.
+	 *
+	 * What to put there is the one real inference, and it comes from the
+	 * Snapdragon port's abort -- `Unimplemented pixel format of 1380411457`
+	 * = 'RGhA' in `WSCompositeDestinationCreateWithIOSurface`. A display
+	 * asked four times what frames it supports, answering nothing, leaves
+	 * the compositor free to pick the half-float format that kills it. So
+	 * answer with exactly one supported frame: BGRA.
+	 *
+	 * If the count means something else, the log will show it: this driver
+	 * prints what it wrote, and the next boot either changes the abort or
+	 * does not.
+	 */
+	if (a3 != 0 && (a3 >> 48) == 0xffff) {
+		uint32_t *const info = (uint32_t *)a3;
+
+		for (unsigned word = 0; word < 16; word++) {
+			info[word] = 0;
+		}
+		info[0] = kFormatBGRA;
+	}
+	if (a2 != 0 && (a2 >> 48) == 0xffff) {
+		*(uint32_t *)a2 = 1;
+	}
+	if (a4 != 0 && (a4 >> 48) == 0xffff) {
+		*(uint32_t *)a4 = 1;
+	}
+	if (said <= 4) {
+		char line[140];
+
+		snprintf (line, sizeof (line),
+		          "frames: answered one supported frame, BGRA, count 1 in "
+		          "both out-parameters");
+		stallion_log_text (line);
+	}
 	return 0;
 }
 
