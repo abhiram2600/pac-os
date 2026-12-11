@@ -20202,3 +20202,50 @@ Bundle rebuilt in both places, cdhash appended (119 -> 120). Digests:
     trust_cache_sha256   e9296432...
     data_ramdisk_sha256  76306908...
     payload_sha256       6a218352...  read back off macosroot and compared
+
+## THE FIVE FIELDS ARE SAMPLER STATES, NOT LIBRARIES
+
+The four library/pipeline overrides were **never called once** -- the marker
+`library and pipeline watched` appeared twice, so the build was certainly on
+the board, and `newDefaultLibrary`, `newLibraryWithData:error:`,
+`newRenderPipelineStateWithDescriptor:error:` and
+`newComputePipelineStateWithFunction:error:` produced no line at all. The guess
+behind them was refuted in one boot.
+
+Finding the stores instead of guessing at them:
+
+    bl   <"newSamplerStateWithDescriptor:">
+    str  x0, [x19, #0x108]
+    ... and 0x110, 0x118, 0x120, 0x128
+
+**All five of `new_compositor`'s null-checked fields are `MTLSamplerState`
+objects.** No library, no pipeline state, no shader anywhere near them.
+
+### Correcting the previous section
+
+Two sections ago this file said "a device and a command queue are not enough --
+the compositor needs a Metal implementation that can produce a library and
+pipeline states, which is real GPU back-end work". That was reasoning ahead of
+the evidence: the fields are sampler states, which are small descriptor objects
+with no shader compilation behind them at all. The scale of the remaining work
+was overstated on the strength of a guess about what six null checks referred
+to, and the guess was testable in one boot.
+
+`_MTLSamplerState` exists in Metal with `-initWithDevice:samplerDescriptor:` --
+the same shape as `IOGPUMetalCommandQueue`'s initialiser, which this project
+already knows how to call -- so if the inherited
+`newSamplerStateWithDescriptor:` answers nil there is a known way to build one.
+
+The watch is in, counting up to eight calls so "all five fail" is
+distinguishable from "the third one does":
+
+    principal newSamplerState (N) -> <class> or NIL
+
+Marker: `principal class registered (sampler states watched)`.
+
+Bundle rebuilt in both places, cdhash appended (120 -> 121). Digests:
+
+    gpu_addon_sha256     83449d80...
+    trust_cache_sha256   3331ba91...
+    data_ramdisk_sha256  09c8476a...
+    payload_sha256       9cc5c580...  read back off macosroot and compared

@@ -469,6 +469,47 @@ static id pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
  * Each one asks the superclass and reports what came back, changing nothing.
  * `nil` from any of them names the field `new_compositor` is failing on.
  */
+/*
+ * `newSamplerStateWithDescriptor:` -- the call that actually fills the fields.
+ *
+ * The four library/pipeline overrides were **never called once**, which
+ * refuted the guess behind them in a single boot. Finding the stores instead
+ * of guessing at them:
+ *
+ *     bl   <"newSamplerStateWithDescriptor:">
+ *     str  x0, [x19, #0x108]      ; and 0x110, 0x118, 0x120, 0x128
+ *
+ * All five of `new_compositor`'s null-checked fields are **sampler states**.
+ * No library, no pipeline state, no shader anywhere near them -- which also
+ * means the earlier conclusion that "the compositor needs a Metal
+ * implementation that can build a library and pipeline states" was reasoning
+ * ahead of the evidence. Five sampler states is a far smaller thing.
+ *
+ * `_MTLSamplerState` exists in Metal with `-initWithDevice:samplerDescriptor:`,
+ * the same shape as `IOGPUMetalCommandQueue`'s initialiser, so if the
+ * inherited call answers nil there is a known way to build one.
+ *
+ * Log and forward first. Five calls, so the count distinguishes "all five
+ * fail" from "the third one does".
+ */
+static id
+pac_new_sampler_state (id self, SEL selector, id descriptor)
+{
+	static unsigned asked = 0;
+	struct objc_super up = { self, gBase };
+	id (*onward)(struct objc_super *, SEL, id) =
+		(id (*)(struct objc_super *, SEL, id))objc_msgSendSuper;
+	const id sampler = onward(&up, selector, descriptor);
+
+	asked++;
+	if (asked <= 8) {
+		say([NSString stringWithFormat:
+		     @"principal newSamplerState (%u) -> %@", asked,
+		     sampler == nil ? @"NIL" : NSStringFromClass([sampler class])]);
+	}
+	return sampler;
+}
+
 static id
 pac_new_default_library (id self, SEL selector)
 {
@@ -1026,6 +1067,8 @@ pac_uncaught (NSException *trouble)
 	 * them calls back through the device wrapper, so the recursion that
 	 * the queue override hit cannot apply here.
 	 */
+	class_addMethod(made, @selector(newSamplerStateWithDescriptor:),
+	                (IMP)pac_new_sampler_state, "@@:@");
 	class_addMethod(made, @selector(newDefaultLibrary),
 	                (IMP)pac_new_default_library, "@@:");
 	class_addMethod(made, @selector(newLibraryWithData:error:),
@@ -1035,7 +1078,7 @@ pac_uncaught (NSException *trouble)
 	class_addMethod(made, @selector(newComputePipelineStateWithFunction:error:),
 	                (IMP)pac_new_compute_pipeline, "@@:@^@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (library and pipeline watched)");
+	say(@"principal class registered (sampler states watched)");
 
 	/*
 	 * What the superclass implements, so the silence can be interpreted.

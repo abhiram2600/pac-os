@@ -176,16 +176,20 @@ Refuted along the way: the device list is **not** empty (`MTLCopyAllDevices`
 -> `type 106`, twice), so the two fast-enumeration early returns are not the
 failure.
 
-**So a device and a command queue are not enough** -- the compositor needs a
-Metal implementation that can build a library and pipeline states. That is
-real GPU back-end work. It is also why `MPSSupportsMTLDevice` failed much
-earlier: same question, same stub device.
+**The five null-checked fields are `MTLSamplerState` objects**, filled by
+`newSamplerStateWithDescriptor:` -- found by locating the stores
+(`str x0, [x19, #0x108]` and 0x110/0x118/0x120/0x128), not by guessing. The
+four library/pipeline overrides were **never called once**, which refuted the
+earlier claim here that the compositor needs shader compilation and "real GPU
+back-end work". Sampler states are small descriptor objects; that claim
+overstated the remaining work on the strength of a guess.
 
-**Next:** our plugin only sees selectors `IOGPUMetalDevice` does *not*
-implement, so library/pipeline calls are invisible. Add log-and-forward
-overrides for `newDefaultLibrary`, `newLibraryWithData:error:`,
-`newRenderPipelineStateWithDescriptor:error:` and
-`newComputePipelineStateWithFunction:error:` to name which returns nil.
+`_MTLSamplerState` exists in Metal with `-initWithDevice:samplerDescriptor:`,
+the same shape as `IOGPUMetalCommandQueue`'s initialiser, so if the inherited
+call answers nil there is a known way to build one.
+
+**Now watching:** `principal newSamplerState (N) -> <class>|NIL`, up to eight,
+so "all five fail" is distinguishable from "the third one does".
 
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.
