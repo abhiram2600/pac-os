@@ -19359,3 +19359,49 @@ Bundle rebuilt in both places, cdhash appended (112 -> 113). Digests:
     trust_cache_sha256   4adc0bbf...
     data_ramdisk_sha256  0d111179...
     payload_sha256       e2fa4a23...  read back off macosroot and compared
+
+## PINNING DID NOTHING, BECAUSE THE RELEASE WAS NEVER OURS
+
+Same crash, same instruction pair, method 7 still never reached:
+
+    WindowServer[116] exit: code 0xb  pc <dispatch_release + 4>
+                                      lr <-[_MTLCommandQueue dealloc] + 180>
+
+The extra `objc_retain` changed nothing, which rules out our ownership as the
+cause and points at Apple's own failure path. Disassembling
+`-[_MTLCommandQueue initWithDevice:descriptor:]` shows it:
+
+    bl   <"maxCommandBufferCount">   ; selector stub, asks the descriptor
+    cbz  x0, #0x1940f3cd8            ; **zero -> bail**
+
+The bail path releases `self`, and `_MTLCommandQueue`'s `dealloc` then calls
+`dispatch_release` on a field that a failed initialiser never set. So the
+sequence is entirely Apple's: our descriptor reports zero command buffers, the
+initialiser gives up, releases the half-built queue, and its own teardown
+crashes. Pinning the object could not have helped -- **it was not our release**,
+and reasoning that it was cost this boot.
+
+(The pin is kept anyway. It is harmless, it leaks one object per queue, and the
+teardown path it guards against is demonstrably fatal.)
+
+The override now reads `maxCommandBufferCount` off the descriptor, logs it, and
+sets it to 64 -- what Metal itself passes through
+`newCommandQueueWithMaxCommandBufferCount:` -- when it is zero:
+
+    plugin: principal descriptor asks for N command buffers
+    plugin: principal raised it to 64, because zero makes Metal release the
+            queue mid-init
+
+That line is also the measurement: if N is non-zero, the zero-count theory is
+wrong and the bail is one of the other branches in that initialiser (there is a
+validation call at `0x1940f2bf0` whose non-zero return also bails).
+
+Marker for this build: `principal class registered (queue override, buffer
+count checked)`, verified in the dylib before flashing.
+
+Bundle rebuilt in both places, cdhash appended (113 -> 114). Digests:
+
+    gpu_addon_sha256     2ab08ed7...
+    trust_cache_sha256   0df2c159...
+    data_ramdisk_sha256  9f25559e...
+    payload_sha256       f1b44324...  read back off macosroot and compared

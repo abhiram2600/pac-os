@@ -637,6 +637,40 @@ pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 		 * happens, so unlike `printf` it survives a signal death; the
 		 * two lines bracket the call and localise a crash inside it.
 		 */
+		/*
+		 * **A zero `maxCommandBufferCount` is what kills it.**
+		 *
+		 * `-[_MTLCommandQueue initWithDevice:descriptor:]`, disassembled:
+		 *
+		 *     bl   <maxCommandBufferCount>   ; asks the descriptor
+		 *     cbz  x0, #0x1940f3cd8          ; zero -> bail
+		 *
+		 * and the bail path releases `self`, whose `dealloc` then calls
+		 * `dispatch_release` on a field it never set -- the exact crash
+		 * (`-[_MTLCommandQueue dealloc] + 180 -> _dispatch_release + 4`)
+		 * that pinning the object did nothing for, because the release
+		 * was never ours: it is Apple's own failure path.
+		 *
+		 * So read the count, say what it is, and give it a usable one if
+		 * it is zero. 64 is what Metal itself passes through
+		 * `newCommandQueueWithMaxCommandBufferCount:`.
+		 */
+		unsigned long (*ask)(id, SEL) = (unsigned long (*)(id, SEL))objc_msgSend;
+		void (*tell)(id, SEL, unsigned long) =
+			(void (*)(id, SEL, unsigned long))objc_msgSend;
+		unsigned long buffers =
+			descriptor != nil ? ask(descriptor, sel_registerName("maxCommandBufferCount")) : 0;
+
+		say([NSString stringWithFormat:
+		     @"principal descriptor asks for %lu command buffers", buffers]);
+		if (buffers == 0 && descriptor != nil) {
+			tell(descriptor, sel_registerName("setMaxCommandBufferCount:"), 64);
+			buffers = ask(descriptor, sel_registerName("maxCommandBufferCount"));
+			say([NSString stringWithFormat:
+			     @"principal raised it to %lu, because zero makes Metal "
+			     @"release the queue mid-init", buffers]);
+		}
+
 		unsigned char args[1032];
 		id (*begin4)(id, SEL, id, id, void *, unsigned int) =
 			(id (*)(id, SEL, id, id, void *, unsigned int))objc_msgSend;
@@ -866,7 +900,7 @@ pac_uncaught (NSException *trouble)
 	class_addMethod(made, @selector(newCommandQueueWithDescriptor:),
 	                (IMP)pac_new_queue_with_descriptor, "@@:@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (queue override, pinned)");
+	say(@"principal class registered (queue override, buffer count checked)");
 
 	/*
 	 * What the superclass implements, so the silence can be interpreted.
