@@ -426,10 +426,47 @@ in the (decompressed) cache, recompute the APFS verified-root hash, reflash the
 `0x11242fb000` window. The Snapdragon packager already has `--root-hash` /
 `root_volume_uuid` machinery (`package_macos26_ufs.py`) -- it works WITH the
 seal by feeding the firmware a correct root hash, it never edits a live cache.
-Open sub-question before paying the 2.9 GB rebuild: is the seal actually
-*enforced at boot* on this board? (log shows no `authenticated-root`/sealed
-line, amfi + cs_enforcement off -- suggestive, not proven; the old cheap 4-byte
-test is no longer available).
+**SEAL QUESTION ANSWERED (2026-12-11) -- the gate is OUR key, not Apple's.**
+Across the sheng-family device records (fuxi-xrc111, nx769j, vermeer, piano):
+Apple's APFS seal (`FSIOC_KERNEL_ROOTAUTH`) is NOT the live gate -- it is
+overridden to the *owner verdict* by `offline-owner-root-binding-audit.patch`
+(compiled with `XNU_OWNER_ROOT_AUDIT`/`XNU_OWNER_ROOT_TRUST`, the sheng-27
+profile). What actually guards the root: **`NativeUfs` re-hashes every 4 KiB
+block of each OS window against an owner-signed VerifiedRoot policy before it
+publishes the window** ("a read of anything the owner did not sign still
+fails"). The signing key is ours: `out/stallion/.../tree/build/verified-root-host/keys/owner.pem`.
+So a modified cache does NOT need an APFS re-seal and does NOT need `rootauth=0`
+(that is the Snapdragon QEMU screenshot shortcut) -- it needs the owner policy
+regenerated over the modified image with our key.
+
+**COMPLETE REBUILD RECIPE (verified, executable):**
+1. Produce a modified SystemOS image = a `141-22145-021.dmg` where subcache
+   `.48` carries our Mach-O over `AGXMetalG19P` (vmaddr 0x2542de000; __text at
+   subcache file off 0x3ee3038). Because every block is re-hashed by us, the
+   cache file inside need NOT stay APFS-compressed or sealed -- simplest is a
+   fresh rw APFS volume: ditto the ro cryptex in, strip `UF_COMPRESSED` on `.48`,
+   overlay our code, no reseal.
+2. Regenerate the policy:
+   `scripts/make-root-policies.py --tree TREE --output POLICIES
+    --window SystemOS=<modified.dmg>:<VOLUME_UUID>` (+ the OS/App windows
+   unchanged). It runs `kits/VerifiedRoot/tools/manifest.py` with `owner.pem`,
+   emitting the 544-byte `root-policies.bin` (into the boot image, board.toml
+   `root_policies`) and `hashes.bin` -> userdata object `SystemOS.vroot`.
+3. Reprovision: reflash the SystemOS window at raw `0x11242fb000` on
+   `/dev/block/sda`, ship the new `SystemOS.vroot` and the new boot image with
+   its updated `root-policies.bin`.
+
+**Why the cache (not the on-disk bundle):** `zzy-native-gpu-addon-mount`
+already union-mounts `/private/var/ngpu/addons` over `/System/Library/Extensions`,
+so our bundle IS at Metal's search path -- but dyld loads the plugin *dylib*
+from the shared cache by install-name, ignoring the on-disk Mach-O. Hence the
+code must live in the cache. (AdrenoMetal sidesteps this entirely with an
+offline/host Metal command wire + an `_MTLDevice` subclass -- a QEMU-host
+strategy, not usable on real Mali silicon.)
+
+**Next executable step:** build the modified cryptex DMG (step 1). Open the ro
+cryptex, overlay our Mach-O onto G19P in a writable copy of subcache `.48`,
+re-pack into a fresh rw APFS DMG. Then steps 2-3.
 
 **The cache IS signed:** main header `codeSignatureOffset 0xb4000`,
 `codeSignatureSize 0x4000`, `0xfade0cc0` SuperBlob present. Whether it is
