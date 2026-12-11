@@ -20858,3 +20858,38 @@ Two candidates, and they are distinguishable:
 The second would be a real defect in our plugin rather than a policy wall, and
 it is testable: give the bundle a **statically defined** class with the name in
 `MetalPluginClassName`, instead of allocating it at runtime.
+
+## `classNamed:` IS NOT THE PROBLEM -- WATCHDOGD RULES IT OUT
+
+The idea that `[bundle classNamed:]` cannot find a class built at `+load` with
+`objc_allocateClassPair` is **refuted by our own logs**: in `watchdogd`
+`plugin: initWithAcceleratorPort:` runs, which only happens after
+`registerAcceleratorService:` has found the class and instantiated it. So a
+runtime-allocated principal class *is* findable by name, and
+`MetalPluginClassName = "PacPrincipalDevice"` is answered correctly.
+
+That leaves the map itself. In WindowServer:
+
+- the sandbox gate passes (`csr_check(CSR_ALLOW_UNRESTRICTED_FS)` granted by
+  `csr-active-config=0x7f`),
+- `MetalPluginName` is read three times,
+- and then **nothing at all** -- no `plugin: [WindowServer]` line, not even
+  `bundle loaded`, which prints from `+load`.
+
+The bundle is found and the dylib is never mapped. WindowServer is an Apple
+platform binary; ours is ad-hoc signed. `amfi_get_out_of_my_way=1` relaxes
+AMFI's signature check, and **library validation is a separate gate** whose
+sysctls do not exist on this kernel (measured: codes 115 and 118).
+
+So this boot adds the boot argument for the same thing:
+
+    cs_enforcement_disable=1
+
+verified present in `payload.json`'s `kernel_args` before flashing. One change,
+reversible by deleting one line. If the dylib maps, `plugin: [WindowServer]`
+lines appear for the first time and the whole chain below them -- device,
+queue, samplers, compositor -- gets its first real test inside the process that
+matters. If nothing changes, signing enforcement is not the gate either, and
+what remains is to find how a platform binary decides to map a library at all.
+
+Payload `df532fc6...` read back off `macosroot` and compared.

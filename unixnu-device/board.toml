@@ -163,6 +163,27 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # they are for during bring-up. Both are reversible and neither is how this
 # should ship.
                 "csr-active-config=0x7f", "amfi_get_out_of_my_way=1",
+# `cs_enforcement_disable=1`: the dylib never maps in WindowServer.
+#
+# The sandbox gate passes here (`csr_check(CSR_ALLOW_UNRESTRICTED_FS)` is
+# granted by `csr-active-config=0x7f`, so `rootless_check_trusted_internal`
+# returns 0 and `gpu_bundle_find_trusted` hands the path back), WindowServer
+# reads `MetalPluginName` three times, and then **nothing**: not one
+# `plugin: [WindowServer]` line, not even `bundle loaded` from `+load`. So the
+# bundle is found and the dylib is never mapped.
+#
+# `classNamed:` finding no class is ruled out by watchdogd, where
+# `initWithAcceleratorPort:` does run -- so a runtime-allocated principal class
+# is findable, and the difference between the two processes is at map time.
+# WindowServer is an Apple platform binary and ours is ad-hoc signed;
+# `amfi_get_out_of_my_way=1` relaxes AMFI's signature checks but library
+# validation is a separate gate, and the sysctls that would relax it
+# (`vm.cs_library_validation`, `vm.cs_enforcement`) do not exist on this
+# kernel -- measured, codes 115 and 118.
+#
+# This is the boot argument for the same thing. One change, reversible by
+# deleting one line.
+                "cs_enforcement_disable=1",
                 "aks=1",
 #
 # watchdogd is the next thing to die -- on SIGTRAP, which makes the kernel
