@@ -20634,3 +20634,39 @@ Decimal in the log, as always: 113-121.
 
 Payload `59c31763...` read back off `macosroot` and compared; trust cache
 127 -> 128.
+
+## THE VALIDATION KNOBS DO NOT EXIST, AND THE CDHASH IS RIGHT
+
+Codes, in decimal as always:
+
+    115  vm.cs_library_validation  **absent**
+    118  vm.cs_enforcement         **absent**
+    119  vm.cs_all_vnodes          cleared
+
+So there is no sysctl on this kernel to relax library validation. That route is
+closed, and the `say()` channel reported it without losing a line.
+
+Two more theories died cheaply in the same pass:
+
+- **Metal is looking for our plugin in WindowServer.** The driver's property
+  log names the reader, and it says
+  `3  renderer: WindowServer read MetalPluginName` (and three for
+  `MetalPluginClassName`). So Metal reads the plugin's name there and then
+  never maps the bundle -- there is not one `plugin: [WindowServer]` line, not
+  even `bundle loaded`, which is printed from `+load`.
+- **The trust cache has the right hash.** `codesign -dvvv` on the bundle and on
+  its inner Mach-O report the **same** `CandidateCDHash`
+  (`db5ca122...`), so appending the bundle's hash has always been appending the
+  dylib's hash. The "we trusted the wrong object" idea is wrong.
+
+### Where that leaves it
+
+WindowServer reads the plugin name, the dylib's cdhash is trust-cached, no
+sysctl exists to relax validation, and the bundle still never maps. The next
+thing to read is Metal's own plugin-loading path -- what it does with the name
+after reading it, and what it requires of the bundle it finds -- which is the
+same offline technique that produced `acceleratorPort`,
+`newSamplerStateWithDescriptor:` and `MTLCopyAllDevices` today. A symbol search
+for `LoadPlugin`/`PluginBundle` finds only IOHID's loaders, so the Metal one is
+not named that way and needs finding by its xref to the `MetalPluginName`
+string instead.

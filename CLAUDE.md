@@ -234,13 +234,21 @@ absent from `payload.json`) and nothing changed: WindowServer still opens the
 accelerator twice and still never loads the plugin (64 lines, all
 `[watchdogd]`). Calling it the cause went past the evidence.
 
-**Leading candidate now: library validation.** `watchdogd` is root and
-unsandboxed and loads the bundle; WindowServer is an Apple **platform binary**,
-and library validation refuses a dylib not signed by the same team -- ours is
-ad-hoc. `amfi_get_out_of_my_way=1` relaxes code-signing enforcement, which is a
-different check. `watchdogd` now reports `csr: vm.cs_library_validation`,
-`vm.cs_enforcement`, `vm.cs_all_vnodes` -- present/absent and whether clearing
-them works.
+**Library validation cannot be relaxed here, and the cdhash is correct:**
+- `vm.cs_library_validation` **absent** (code 115), `vm.cs_enforcement`
+  **absent** (118), `vm.cs_all_vnodes` cleared (119). No sysctl route.
+- **WindowServer DOES read the plugin name** -- `3 renderer: WindowServer read
+  MetalPluginName` (and 3 for `MetalPluginClassName`) -- so Metal looks for our
+  plugin there and then never maps the bundle (no `plugin: [WindowServer]`
+  line at all, not even `bundle loaded` from `+load`).
+- The bundle and its inner Mach-O report the **same** `CandidateCDHash`, so the
+  trust cache has always held the dylib's hash.
+
+**Next:** find Metal's plugin-loading path by its xref to the
+`MetalPluginName` string (no symbol is named `LoadPlugin`; only IOHID's
+loaders match), and read what it requires of the bundle. Offline, the technique
+that produced `acceleratorPort`, `newSamplerStateWithDescriptor:` and
+`MTLCopyAllDevices`.
 
 **Shim markers lied for three boots:** "build 7/8/9" bumps were `str.replace`
 calls that silently matched nothing (the marker stayed at 6) while the notes
