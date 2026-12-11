@@ -21525,3 +21525,60 @@ Restoring one commented line in `board.toml` switches back to our plugin.
 
 Payload `e23f4598...` read back off `macosroot` and compared; `fbmetal=2`
 verified absent from the booted arguments.
+
+## ANSWERED: WINDOWSERVER LOADS CACHE-RESIDENT PLUGINS, NOT DISK DYLIBS
+
+With `AGXMetal13_3` advertised and our own plugin not advertised at all:
+
+    renderer: WindowServer opens it, type 5
+    renderer: the client started
+    renderer: method 2, in 0 scalars 0 bytes, out 0 scalars 536 bytes
+    renderer: method 0, in 0 scalars 0 bytes, out 0 scalars 64 bytes
+    renderer: method 5, in 0 scalars 0 bytes, out 0 scalars 32 bytes
+
+and **zero `plugin:` lines in the whole boot** -- not watchdogd's either, because
+ours was not advertised.
+
+Methods 2, 0 and 5 are `IOGPUMetalDevice`'s initialisation sequence; they are
+exactly what appeared in `watchdogd` when our plugin created a device. So
+something created a Metal device in WindowServer, and the only candidate is
+**Apple's cache-resident `AGXMetal13_3`**.
+
+**That is the answer to the question this whole line of work has been
+narrowing:** WindowServer maps a Metal plugin that is an image inside the dyld
+shared cache, and does not map our disk dylib. Not the sandbox, not library
+validation, not the trust cache, not the modes, not the directory -- the dylib's
+*residence*.
+
+It then aborted where it should:
+
+    WSInitialize + 11104
+    WSCompositorActivateDefault + 156
+    activate_compositor_default_block_invoke + 76
+    __WSSystemCanCompositeWithMetal_block_invoke + 476
+    abort
+
+`WSSystemCanCompositeWithMetal` is the Metal-wait the Snapdragon port
+documented ("No suitable Metal devices present after %llu seconds"). AGX cannot
+drive a Mali, so its device never became usable -- the expected failure, in the
+expected place, and not our concern.
+
+### What this settles, and what it costs
+
+Settled, with evidence rather than inference:
+
+- the `AGXAccelerator` class was necessary and is sufficient for discovery --
+  WindowServer finds, opens and talks to our accelerator;
+- a Metal plugin must be a **shared-cache image** for WindowServer to load it;
+- our ad-hoc disk bundle can never be loaded by it, whatever else is changed
+  about the bundle.
+
+So the remaining path is to make our Metal code a cache image. The cache is
+built here from the IPSW, is already mounted, and `scratchpad/*.py` already
+parses its header, mappings, image table, symbol tables, slide-info pointers and
+stubs -- every piece needed to read it has been written over the last two days.
+Adding an image is a large, mechanical piece of work rather than a search, and
+for the first time the thing to do next is not in doubt.
+
+`fbmetal=2` restores our own plugin for any boot where the accelerator side
+matters more than the plugin side.

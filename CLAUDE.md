@@ -372,16 +372,28 @@ Result -- `NOT FOUND` became **`found`**:
 
 No panics. WindowServer now walks the AGX path.
 
-**Still no `plugin: [WindowServer]`** -- the dylib is not mapped. So the
-**shared-cache** constraint is now the live question: all 16 GPU plugins on this
-build are images *inside* the cache and every `AGXMetal*.bundle` has an empty
-`Contents/MacOS`; ours is the only disk dylib anything is asked to load.
+**ANSWERED: WindowServer loads CACHE-RESIDENT plugins, not disk dylibs.**
+With `AGXMetal13_3` advertised and ours not advertised at all, the log shows
+`WindowServer opens it, type 5` -> `the client started` -> IOGPU **methods 2, 0,
+5** (IOGPUMetalDevice's init sequence) with **zero `plugin:` lines** anywhere.
+So Apple's cache-resident plugin loaded in WindowServer and created a device.
+It then aborted in `WSSystemCanCompositeWithMetal` (`WSInitialize ->
+WSCompositorActivateDefault -> activate_compositor_default -> abort`), the
+Metal-wait the Snapdragon port documented -- AGX cannot drive a Mali, which is
+the expected failure in the expected place.
 
-Noted: WindowServer reads **`IOClassNameOverride`**, which we do not set (read
-right after `MetalPluginClassName`, so it may participate in plugin choice).
-Don't guess at it -- property guesses have cost boots here; the cache thread is
-better evidenced. `fbmetal=2` keeps our own plugin advertised;
-`AGXMetalG17X` is this build's newest-hardware bundle name.
+**Settled by evidence:** `AGXAccelerator` was necessary and is sufficient for
+discovery; a Metal plugin must be a **dyld-shared-cache image** for WindowServer
+to load it; our ad-hoc disk bundle can never be loaded by it, whatever else
+changes about the bundle. Not the sandbox, validation, trust cache, modes or
+directory -- the dylib's **residence**.
+
+**REMAINING PATH: make our Metal code a shared-cache image.** The cache is built
+here from the IPSW, is mounted, and `scratchpad/*.py` already parses its header,
+mappings, image table, symbol tables, slide-info pointers and stubs. This is
+large and mechanical rather than a search.
+
+`fbmetal=2` restores our own plugin when the accelerator side matters more.
 
 Patch edits (outside this repo; original in
 `notes/zzy-native-gpu-addon-mount.patch.bak`) are byte-length-identical and
