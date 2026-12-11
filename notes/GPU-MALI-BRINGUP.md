@@ -18783,3 +18783,57 @@ provably survives, so:
 Addon `05a227f7...`, trust cache `7b6d10f7...` (103 -> 104), payload
 `f94ff353...` read back off `macosroot` and compared. The late marker was
 verified present inside the addon entry before flashing.
+
+## THE ANSWER WAS IN EVERY LOG, PRINTED IN DECIMAL
+
+`say(type)` is **not** a dead channel. Our accelerator prints every open:
+
+    renderer: a client opens it, type %u          <-- decimal
+
+So `say(0x50)` appears as **`type 80`** and `say(0x53)` as **`type 83`**. Four
+boots were read as "the Metal probe said nothing" while its answers sat in the
+log in plain sight, because the grep was for `0x50`. Ninth logging failure in
+this file, and the first that was purely in the **reader** rather than the
+instrument.
+
+This boot's log, twice over -- once for the early probe and once for the late
+one, which also proves build 5 was running after all:
+
+    1543  renderer: a client opens it, type 5     (Metal opening the accelerator)
+    2369  renderer: a client opens it, type 80    say(0x50): a device came back
+    2384  renderer: a client opens it, type 83    say(0x53): the child died on a signal
+    2598  renderer: a client opens it, type 5
+    2610  renderer: a client opens it, type 80
+    2616  renderer: a client opens it, type 83
+
+### What that settles
+
+**Metal returns a device, and then the process is killed by a signal** -- in a
+daemon doing nothing else, with no WindowServer, no SkyLight and no compositor
+involved. The same shape as WindowServer's `code 0xb`. So the fault is in the
+Metal device path itself and is reproducible on demand, which is a far better
+position than a compositor that dies once a boot.
+
+It also retires the staleness story completely: `type 80` and `type 83` appear
+**twice**, and only build 5 calls the probe twice.
+
+### Narrowing the fatal step
+
+`printf` cannot do this job -- early output is dropped and a child killed by a
+signal loses whatever it had buffered -- so the steps now report through
+`say()`, which the kernel writes as it happens:
+
+    0x60 (96)  about to look for MTLCommandQueueDescriptor
+    0x61 (97)  the class is present
+    0x62 (98)  a bare instance was created
+    0x63 (99)  about to ask for the command queue
+    0x64 (100) the command queue came back
+
+The last code present names the step that kills it. If `0x61` and `0x62` appear
+and `0x64` does not, the class is fine and the *message* is fatal; if `0x61`
+never appears, the class itself is unusable and WindowServer's
+`objc_class::realizeIfNeeded()` SIGSEGV is explained without reference to our
+device at all.
+
+Addon `179820d5...`, trust cache `09b8d6ea...` (104 -> 105), payload
+`60979241...` read back off `macosroot` and compared. Markers bumped to build 6.

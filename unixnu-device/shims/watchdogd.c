@@ -482,11 +482,46 @@ ask_metal(void)
 	 * The exact call WindowServer died in. Asked last, so everything above
 	 * is already printed if this is what kills the child.
 	 */
+	/*
+	 * **Report with `say()`, not `printf`.**
+	 *
+	 * `say()` opens our accelerator with a type code and the driver prints
+	 * `renderer: a client opens it, type N` -- **in decimal**. That is why
+	 * four boots looked silent: the codes were there as `type 80` and
+	 * `type 83` while I was grepping for `0x50`. A formatting mismatch in
+	 * the reader, not a missing instrument, and the ninth logging failure
+	 * recorded here.
+	 *
+	 * It is also the only channel that works for this program at any
+	 * moment: stdout from early in `main` is dropped (launchd attaches it
+	 * late), and a child that dies on a signal takes its buffered output
+	 * with it. These codes are written by the kernel as they happen.
+	 *
+	 *   0x60  about to ask whether the descriptor class exists
+	 *   0x61  the descriptor class is present
+	 *   0x62  a bare descriptor instance was created
+	 *   0x63  about to ask for the command queue
+	 *   0x64  the command queue came back
+	 *
+	 * The last code to appear names the step that kills the process. The
+	 * two that already appear say a device is obtained (0x50) and the child
+	 * dies on a signal (0x53), so the fatal step is between them.
+	 */
+	say(0x60);
+	Class late = objc_getClass("MTLCommandQueueDescriptor");
+	if (late != Nil) {
+		say(0x61);
+		if (class_createInstance(late, 0) != nil) {
+			say(0x62);
+		}
+	}
 	printf("metal: device is a %s, asking for a command queue\n",
 	    class_getName(object_getClass(device)));
 	fflush(stdout);
+	say(0x63);
 	id (*send)(id, SEL, unsigned long) = (id (*)(id, SEL, unsigned long))objc_msgSend;
 	id queue = send(device, sel_registerName("newCommandQueueWithMaxCommandBufferCount:"), 64);
+	say(0x64);
 	printf("metal: the command queue is %s\n", queue != nil ? "there" : "nil");
 	fflush(stdout);
 	_exit(0);
@@ -3371,7 +3406,7 @@ main(int argc, char **argv)
 	 * code -- which is the suspicion the `daemons stage 0 status -1` line
 	 * from the addon mount already raises.
 	 */
-	printf("shim: watchdogd build 5 (early)\n");
+	printf("shim: watchdogd build 6 (early)\n");
 	fflush(stdout);
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
 	/*
@@ -3419,7 +3454,7 @@ main(int argc, char **argv)
 	 * So the marker and the Metal probe are repeated here, after probes
 	 * whose output provably survives.
 	 */
-	printf("shim: watchdogd build 5 (late, after the swap probe)\n");
+	printf("shim: watchdogd build 6 (late, after the swap probe)\n");
 	fflush(stdout);
 	ask_metal_for_a_device();
 	ask_the_shim_to_take_a_frame();

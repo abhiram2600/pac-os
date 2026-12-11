@@ -111,19 +111,23 @@ real frame rather than a copy of nothing.
 **DIRECTION.** Panel shows our eight colour bars (`shown 2`); presentation is
 done. `who: 1 WindowServer alive` -- one process, stuck, no IOKit calls.
 
-**Channel facts for `watchdogd` (three wrong conclusions came from these):**
-- `say(code)` writes **no text** -- it opens a service with a type code.
-- **Early output is dropped.** launchd connects this daemon's stdout after it
-  starts, so `main`'s first prints vanish -- which is why the `fprintf(stderr,
-  ...)` on line one has never appeared in any log. Print anything that matters
-  **after** the swap probe, whose output provably survives.
-- Print **before** any branch that can `_exit`, or a failure looks like silence.
-- **The shim was never stale**: the addon entry was decompressed and checked to
-  contain the build marker, `libexec shim stage 5, status 0` says the union
-  mounted, `7 written, 0 same` says the files were fresh, and only `watchdogd`
-  of the addon's seven files prints `swap:`. Keep the `shim: watchdogd build N`
-  marker and bump N, but read its absence as a channel question only if the **late**
-  marker is also absent.
+**Channel facts for `watchdogd` -- four wrong conclusions came from these:**
+- **`say(code)` works, and the driver prints the type in DECIMAL**:
+  `renderer: a client opens it, type 80` **is** `say(0x50)`. Grep decimal.
+  This is the only channel that works at any moment in this program.
+- **Early stdout is dropped** (launchd attaches it late), and a child killed by
+  a signal loses buffered output. Use `say()` for anything that must survive.
+- Print **before** any branch that can `_exit`.
+- The shim is **not** stale: `type 80`/`type 83` appear twice per boot and only
+  the two-probe build does that.
+
+**The Metal fault is now reproducible without WindowServer:** in a daemon doing
+nothing else, `MTLCreateSystemDefaultDevice` returns a device (`say 0x50` =
+type 80) and the child is then **killed by a signal** (`say 0x53` = type 83).
+Same shape as WindowServer's `code 0xb` SIGSEGV in
+`objc_class::realizeIfNeeded()` under `+[MTLCommandQueueDescriptor allocWithZone:]`.
+Codes 0x60-0x64 (96-100) now bracket each step of the command-queue path so the
+last code present names the fatal one.
 
 The Metal question still stands: WindowServer's first process dies
 `code 0xb` SIGSEGV in `objc_class::realizeIfNeeded()` under
