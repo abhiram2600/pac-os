@@ -53,6 +53,7 @@ extern kern_return_t task_inspect_for_pid(mach_port_t, int, mach_port_t *);
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include <sys/proc_info.h>
+#include <sys/sysctl.h>
 #include <sys/wait.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -3503,7 +3504,53 @@ main(int argc, char **argv)
 	 * code -- which is the suspicion the `daemons stage 0 status -1` line
 	 * from the addon mount already raises.
 	 */
-	printf("shim: watchdogd build 6 (early)\n");
+	printf("shim: watchdogd build 10 (early)\n");
+	fflush(stdout);
+	/*
+	 * **Relax library validation before WindowServer starts.**
+	 *
+	 * Removing `-disable_ws_acceleration` changed nothing: WindowServer
+	 * still opened the accelerator twice (`type 5`) and still never loaded
+	 * the Metal plugin -- all 64 `plugin:` lines stayed `[watchdogd]`. So
+	 * that argument was not the cause, and calling it one went past the
+	 * evidence.
+	 *
+	 * What differs between the two processes is privilege, not arguments.
+	 * `watchdogd` is root, unsandboxed, and loads the bundle fine.
+	 * WindowServer is an Apple **platform binary**, and library validation
+	 * refuses to map a dylib into one unless it is signed by the same team;
+	 * ours is ad-hoc (`codesign -s -`). `amfi_get_out_of_my_way` relaxes
+	 * code-signing enforcement and does not necessarily disable library
+	 * validation.
+	 *
+	 * This runs as root long before WindowServer, so it can try the knobs
+	 * and report. Not a fix -- the measurement that says whether validation
+	 * is the wall.
+	 */
+	{
+		static const char *const knobs[] = {
+			"vm.cs_library_validation",
+			"vm.cs_enforcement",
+			"vm.cs_all_vnodes",
+		};
+
+		for (unsigned which = 0; which < 3; which++) {
+			int off = 0, before = -1;
+			size_t size = sizeof(before);
+
+			if (sysctlbyname(knobs[which], &before, &size, NULL, 0) != 0) {
+				printf("csr: %s is not present\n", knobs[which]);
+				fflush(stdout);
+				continue;
+			}
+			const int set = sysctlbyname(knobs[which], NULL, 0, &off,
+			                             sizeof(off));
+
+			printf("csr: %s was %d, setting 0 %s\n", knobs[which], before,
+			    set == 0 ? "worked" : "was refused");
+			fflush(stdout);
+		}
+	}
 	fflush(stdout);
 	fprintf(stderr, "watchdogd (owner): no watchdog service on this board; the firmware owns it\n");
 	/*
@@ -3551,7 +3598,7 @@ main(int argc, char **argv)
 	 * So the marker and the Metal probe are repeated here, after probes
 	 * whose output provably survives.
 	 */
-	printf("shim: watchdogd build 6 (late, after the swap probe)\n");
+	printf("shim: watchdogd build 10 (late, after the swap probe)\n");
 	fflush(stdout);
 	ask_metal_for_a_device();
 	ask_the_shim_to_take_a_frame();

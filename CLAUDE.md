@@ -226,16 +226,23 @@ in the same log; they were watchdogd's.
 it, type 5`, twice -- so this is not a matching failure. It opens it and never
 loads the plugin named by `MetalPluginName`.
 
-**Cause: `-disable_ws_acceleration` in our own boot args, now REMOVED.**
-`board.toml`'s own comment gives the premise it was added under -- "this chip
-has no GPU driver yet" -- which is obsolete: there is an accelerator, a plugin,
-a principal device and a real `IOGPUMetalCommandQueue`. A compositor told not
-to accelerate has no reason to load a Metal plugin for the accelerator it
-opened, leaving `MTLCopyAllDevices` empty, `new_compositor` null, and
-`render_update` failing. These notes spotted the argument long ago, reasoned
-around it ("no reason to open an accelerator at all" -- disproved by the open
-log), and never removed it. Restoring one commented line in `board.toml` is the
-way back.
+**`-disable_ws_acceleration` was NOT the cause.** It is removed (verified
+absent from `payload.json`) and nothing changed: WindowServer still opens the
+accelerator twice and still never loads the plugin (64 lines, all
+`[watchdogd]`). Calling it the cause went past the evidence.
+
+**Leading candidate now: library validation.** `watchdogd` is root and
+unsandboxed and loads the bundle; WindowServer is an Apple **platform binary**,
+and library validation refuses a dylib not signed by the same team -- ours is
+ad-hoc. `amfi_get_out_of_my_way=1` relaxes code-signing enforcement, which is a
+different check. `watchdogd` now reports `csr: vm.cs_library_validation`,
+`vm.cs_enforcement`, `vm.cs_all_vnodes` -- present/absent and whether clearing
+them works.
+
+**Shim markers lied for three boots:** "build 7/8/9" bumps were `str.replace`
+calls that silently matched nothing (the marker stayed at 6) while the notes
+recorded them as fact. Now **build 10**, bumped with an assertion. Always
+assert on text surgery in this repo.
 
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.

@@ -20552,3 +20552,50 @@ commented-out line, because restoring one line is the way back if this boot is
 worse. Verified absent from `payload.json`'s `kernel_args` before flashing.
 
 Payload `f7e049d8...` read back off `macosroot` and compared.
+
+## REMOVING THE FLAG CHANGED NOTHING, AND THE MARKERS WERE LYING
+
+    64  plugin: [watchdogd]        (nothing else)
+     2  renderer: WindowServer opens it, type 5
+     2  renderer: watchdogd opens it, type 5
+
+`-disable_ws_acceleration` is gone from the boot arguments -- verified absent
+from `payload.json` before flashing -- and **nothing changed**. WindowServer
+still opens the accelerator twice and still never loads the plugin. The
+previous section called that argument "the cause"; it was not, and the
+confidence was not earned. What the argument did explain was never tested, and
+removing it was still worth one boot.
+
+### A second thing to own: three shim markers never existed
+
+The marker in `watchdogd` still read **build 6**. The "build 7", "build 8" and
+"build 9" bumps were `str.replace` calls whose pattern had already changed, so
+each silently did nothing -- `str.replace` with no match is a no-op, not an
+error -- while these notes recorded "shim markers at build 7/8/9" as fact three
+times. The marker exists precisely to tell me which binary is on the board, and
+it has been stale for three boots. Bumped to **10**, with an assertion on the
+pattern this time, which is the rule this file already has for text surgery.
+
+### What differs between the two processes is privilege
+
+`watchdogd` is root, unsandboxed, and loads the bundle. WindowServer is an
+Apple **platform binary**, and library validation refuses to map a dylib into
+one unless it is signed by the same team -- ours is ad-hoc
+(`codesign -s -`). `amfi_get_out_of_my_way=1` relaxes code-signing enforcement
+and does not necessarily disable library validation, which is a separate check.
+
+`watchdogd` runs as root long before WindowServer, so it now reads and tries to
+clear three knobs, reporting each:
+
+    csr: vm.cs_library_validation was N, setting 0 worked / was refused
+    csr: vm.cs_enforcement ...
+    csr: vm.cs_all_vnodes ...
+    csr: <name> is not present
+
+Not a fix -- the measurement that says whether validation is the wall. If the
+knob exists and clearing it lets WindowServer load the bundle, the cause is
+named; if the knobs are absent, the next route is signing the bundle so a
+platform binary will accept it.
+
+Addon `7271a623...`, trust cache `c5474431...` (126 -> 127), payload
+`595cd41e...` read back off `macosroot` and compared.
