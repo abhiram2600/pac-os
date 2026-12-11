@@ -189,10 +189,27 @@ child dead) -- dyld reentrancy, since Metal is loading this very bundle. Use
 `dlsym(RTLD_DEFAULT, ...)`, which loads nothing, and measure on the first
 `featureProfile` call, which Metal makes after registration.
 
-**Open question being measured:** how many Metal devices WindowServer's own
-process sees. `MTLCopyAllDevices` returned non-empty in **watchdogd**
-(`type 106`), but a device list is per-process, and that measurement said
-nothing about WindowServer.
+**THE COMPOSITOR SEARCHES FOR A DEVICE BY `acceleratorPort`** (decoded
+offline; `scratchpad/stub.py`):
+
+    bl  <MTLCopyAllDevices>
+    bl  <countByEnumeratingWithState:...>  ; cbz -> fail
+    bl  <"acceleratorPort"> ; cmp w0, w21 ; b.eq <found>
+    ... list exhausted -> NULL compositor
+
+**It is a search, not a capability check.** A device that exists, answers
+directly and is in `MTLCopyAllDevices` still yields a null compositor if it
+does not **match** the port. That is why the sampler, library and pipeline
+watches never fired -- all of them are after the match. It also means the
+non-empty device list (`type 106`) never refuted anything.
+
+Stub decoding: a cache stub's GOT slot is a **slide-info v3 auth pointer**
+whose low 32 bits are an offset from the cache base `0x180000000`. Reading it
+as a chained-fixup bind gives nonsense.
+
+**Now logging:** `initWithAcceleratorPort: port %u` (the argument, no new call)
+and `principal acceleratorPort answers %u` (the exact value compared). A zero
+or mismatched port is the cause and a small fix.
 
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.

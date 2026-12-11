@@ -20365,3 +20365,57 @@ called through the stub at `0x188080250`, whose GOT slot
 finding the import by its position in SkyLight's bind table, names the
 collection without touching the board at all. That is the next move: it cannot
 perturb anything, and every in-process attempt so far has.
+
+## THE COMPOSITOR SEARCHES FOR A DEVICE BY `acceleratorPort`
+
+Decoded entirely offline, and the decoding method is worth keeping: a cache
+stub is `adrp x17, P; add x17, #O; ldr x16, [x17]; braa`, and the GOT slot holds
+a **cache slide-info v3 auth pointer** whose low 32 bits are an offset from the
+cache base `0x180000000`. `scratchpad/stub.py` does it. The earlier reading of
+that slot as a chained-fixup bind was wrong, which is why it produced
+`0x140ec828` and looked like nonsense.
+
+With that, `new_compositor`'s opening is no longer opaque:
+
+    bl   <MTLCopyAllDevices>                  ; 0x188080250
+    bl   <"countByEnumeratingWithState:...">  ; fast enumeration
+    cbz  x0, <fail>
+    ...
+    ldr  x22, [x8, x23, lsl #3]               ; each device in turn
+    bl   <"acceleratorPort">                  ; 0x188017960
+    cmp  w0, w21
+    b.eq <found it>                           ; otherwise keep looking
+    ...
+    cbz  x0, <fail>                           ; list exhausted -> NULL compositor
+
+**It is a search, not a capability check.** The compositor is handed an
+accelerator port and looks for the Metal device whose `acceleratorPort` matches
+it. A device that exists, answers when asked for directly, and is present in
+`MTLCopyAllDevices` can still produce a null compositor by **not matching** --
+and that explains why nothing downstream was ever reached: not the samplers,
+not the libraries, not the pipeline states. All three watches were on code
+after the match.
+
+It also re-reads the earlier `type 106` result correctly: a non-empty device
+list is consistent with failure here, so that measurement was never the
+refutation it appeared to be.
+
+### What this boot logs
+
+Two lines, neither of which calls anything that enumerates or loads:
+
+    initWithAcceleratorPort: port %u (0x%x), options %@
+    principal acceleratorPort answers %u
+
+The first is the argument we are handed, logged without any new call at all.
+The second is the exact value `new_compositor` compares, asked of the object
+`super` returned, after `init` has finished -- not the shape of call that broke
+the last two boots (those enumerated devices, or took the loader lock).
+
+If the port we are given is zero, or the getter answers something different
+from the port, the mismatch is the cause and it is a small fix.
+
+Marker: `principal class registered (accelerator port logged)`.
+
+Payload `58a512c2...` read back off `macosroot` and compared; bundle rebuilt in
+both places, cdhash appended (124 -> 125).

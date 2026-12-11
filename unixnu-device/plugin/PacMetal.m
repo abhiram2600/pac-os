@@ -147,7 +147,36 @@ static id
 pac_init_with_port (id self, SEL selector, io_service_t port, id options)
 {
 	(void)selector;
-	say(@"initWithAcceleratorPort:options: entered");
+	/*
+	 * **Log the port, because the compositor searches for it.**
+	 *
+	 * `CompositorMetal::new_compositor` enumerates `MTLCopyAllDevices()`
+	 * and, for each device, sends **`acceleratorPort`** and compares the
+	 * 32-bit result against a value it already holds:
+	 *
+	 *     bl   <"acceleratorPort">
+	 *     cmp  w0, w21
+	 *     b.eq <found it>
+	 *     ...                      ; otherwise keep looking
+	 *     cbz  x0, <fail>          ; list exhausted -> null compositor
+	 *
+	 * So a device that exists, answers when asked for directly, and is in
+	 * the list can still produce a null compositor simply by **not
+	 * matching**. That fits every symptom: the device is real, the queue is
+	 * real, and nothing downstream of the match is ever reached -- which is
+	 * why the sampler and library watches never fired.
+	 *
+	 * This is the port we are handed, logged without calling anything new.
+	 * (The stubs were decoded offline: a cache stub's GOT slot holds a
+	 * slide-info v3 auth pointer whose low 32 bits are an offset from the
+	 * cache base `0x180000000` -- `scratchpad/stub.py`. That is how
+	 * `MTLCopyAllDevices` and `acceleratorPort` were identified without
+	 * touching the board.)
+	 */
+	say([NSString stringWithFormat:
+	     @"initWithAcceleratorPort: port %u (0x%x), options %@",
+	     (unsigned)port, (unsigned)port,
+	     options != nil ? NSStringFromClass([options class]) : @"none"]);
 	if (port != IO_OBJECT_NULL) {
 		gAccelerator = port;
 	}
@@ -157,6 +186,17 @@ pac_init_with_port (id self, SEL selector, io_service_t port, id options)
 	id result = send(&up, selector, port, options);
 
 	say(result != nil ? @"super gave a device" : @"super gave nothing");
+	if (result != nil) {
+		// The exact value `new_compositor` compares against. One message
+		// send to an object whose class implements it, inside a method
+		// that already returned -- not the kind of call that has broken
+		// boots here (those enumerated or loaded).
+		unsigned (*ask)(id, SEL) = (unsigned (*)(id, SEL))objc_msgSend;
+
+		say([NSString stringWithFormat:
+		     @"principal acceleratorPort answers %u",
+		     ask(result, sel_registerName("acceleratorPort"))]);
+	}
 	return result;
 }
 
@@ -1123,7 +1163,7 @@ pac_uncaught (NSException *trouble)
 	class_addMethod(made, @selector(newComputePipelineStateWithFunction:error:),
 	                (IMP)pac_new_compute_pipeline, "@@:@^@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (no device counting)");
+	say(@"principal class registered (accelerator port logged)");
 	/*
 	 * What the superclass implements, so the silence can be interpreted.
 	 *
