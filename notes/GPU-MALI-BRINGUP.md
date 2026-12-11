@@ -18125,3 +18125,29 @@ the default) no matter which swap id arrives. WindowServer submits swaps that
 name **its** surfaces. So the next piece is the id -> surface lookup: take the
 swap id `0xa20` is given, find the surface registered under it, and copy that.
 Then whatever WindowServer draws is what reaches the panel.
+
+## Finding WindowServer's swap record (probe in flight)
+
+The reference port answers the "look the swap id up" question by not asking it.
+`NativeGOPDisplay::program_hardware_gated` does:
+
+    IOMFBSwapIORequest *swap = at<IOMFBSwapIORequest *>(this, kCurrentSwap);
+    uint8_t mask = at<uint8_t>(swap, kSwapLayers);
+    surfaces[i] = at<IOSurface *>(swap, kSwapMainSurface + i * sizeof(IOSurface *));
+
+The swap record is a field of the framebuffer object, and the surfaces are
+fields of the record. No id lookup anywhere. This driver already has the same
+walk in `stallion_program_hardware` -- `kCurrentSwap` 0x2000, `kSwapQueueFirst`
+0x2008, `kSwapLayerMask` 0x478, `kSwapLayerSurface` 0xd08, four layers, largest
+surface wins, a quarter-screen minimum so a cursor is not mistaken for a frame.
+It has never run, because it sits in the `0x8e0` path.
+
+What is genuinely unknown is **which object holds the record when the submit
+reaches `0xa20`**: `self` there is an `IOMobileFramebufferUserClient`, while
+`kCurrentSwap` is an offset into the framebuffer. Rather than pick one --
+picking one on a pattern-match has cost this project three boots before --
+`stallion_find_the_swap()` reads both the user client and `gShimObject`, both
+the current slot and the queue head, and prints the layer mask and every layer
+surface it finds. The paint and the copy of `gSurface` stay in place, so the
+bars remain as a control: if they disappear this boot, the probe broke
+something.

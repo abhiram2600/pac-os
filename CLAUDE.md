@@ -103,11 +103,21 @@ programming was needed**: the Snapdragon port's stage 9 is a CPU copy, and this
 driver already had the copy, `gScanout`, `gVideo` and the console handoff. It
 was in the `0x8e0` path, which the submit never takes.
 
-**DIRECTION:** a black screen is also what copying nothing looks like, so
-`stallion_paint_surface()` writes eight colour bars into the surface before the
-copy. Bars on the panel => the copy's source is right and the next piece is
-mapping an arbitrary swap id to its surface so WindowServer's own swaps
-present. Still black => the destination is right but the source is wrong.
+**The colour bars appeared** -- `8 distinct values`, sum `0x16b88871d0`,
+`shown 2`. So writing into a surface's `IOMemoryDescriptor`, the BGRA path, the
+strides and `gScanout` at `0xfffffff83b16e000` are all correct, and black was a
+real frame rather than a copy of nothing.
+
+**DIRECTION:** the driver presents **its own** `gSurface` whatever swap id
+arrives; WindowServer names its own surfaces. The reference port never looks a
+swap up by id -- `program_hardware_gated` reads `this + kCurrentSwap` (0x2000,
+queue head at 0x2008) and walks `swap + 0xd08 + 8*i` under the mask at
+`swap + 0x478`. **This driver already has that walk**, in
+`stallion_program_hardware`, stranded in the `0x8e0` path. The open question is
+which object holds the swap at submit time, since `self` in `0xa20` is the user
+client while `kCurrentSwap` is a framebuffer offset. `stallion_find_the_swap()`
+prints `swapfind:` lines for the user client and for `gShimObject`, current and
+queued, with each layer's surface. Then copy that surface instead of `gSurface`.
 
 Slots answered so far, found by reading the dispatch table (101 entries of
 **40** bytes at `0xfffffff00861e380`) and following `bl`s, pairing each

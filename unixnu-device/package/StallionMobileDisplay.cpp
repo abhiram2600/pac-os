@@ -188,7 +188,7 @@ uint32_t stallion_shim_accept (void *self);
  */
 uint32_t stallion_slot_898 (void *self);
 uint32_t stallion_slot_8d8 (void *self, uint32_t *id);
-static void stallion_present_now (unsigned which);
+static void stallion_present_now (void *self, unsigned which);
 uint32_t stallion_slot_910 (void *self);
 uint32_t stallion_slot_928 (void *self);
 uint32_t stallion_slot_a20 (void *self, uint32_t which);
@@ -3752,6 +3752,73 @@ stallion_program_hardware (void *self)
 	}
 }
 
+/*
+ * Where does WindowServer's swap record live?
+ *
+ * The reference port never looks a swap up by id: `program_hardware_gated`
+ * reads `this + kCurrentSwap` and walks the layer surfaces at
+ * `swap + kSwapLayerSurface + 8 * i` under the mask at `swap + kSwapLayerMask`.
+ * That machinery already exists here, in `stallion_program_hardware`, in the
+ * `0x8e0` path the submit never takes.
+ *
+ * The open question is which object holds it when the submit arrives at
+ * `0xa20`: `self` there is the user client, while `kCurrentSwap` is a
+ * framebuffer offset. So look in both the user client and our shim, and in
+ * both the current slot and the head of the queue, and say what is there.
+ * Reading a pointer out of a live object is cheap; guessing which one has cost
+ * boots before.
+ */
+static void
+stallion_find_the_swap (void *self)
+{
+	static unsigned told = 0;
+	void *const places[2] = { self, gShimObject };
+	static const char *const names[2] = { "the user client", "our shim" };
+
+	if (told >= 3) {
+		return;
+	}
+	told++;
+	for (unsigned place = 0; place < 2; place++) {
+		char line[220];
+
+		if (places[place] == nullptr) {
+			continue;
+		}
+		void *const current = at<void *> (places[place], kCurrentSwap);
+		void *const queued = at<void *> (places[place], kSwapQueueFirst);
+
+		snprintf (line, sizeof (line),
+		          "swapfind: %s at %p holds current %p and queued %p",
+		          names[place], places[place], current, queued);
+		stallion_log_text (line);
+
+		void *const swap = current != nullptr ? current : queued;
+		if (swap == nullptr) {
+			continue;
+		}
+		const uint32_t layers = at<uint32_t> (swap, kSwapLayerMask);
+		snprintf (line, sizeof (line),
+		          "swapfind: %s swap %p carries layer mask 0x%x",
+		          names[place], swap, layers);
+		stallion_log_text (line);
+
+		for (unsigned layer = 0; layer < kSwapLayerCount; layer++) {
+			void *const candidate =
+				at<void *> (swap, kSwapLayerSurface + 8 * layer);
+
+			if (candidate == nullptr) {
+				continue;
+			}
+			snprintf (line, sizeof (line),
+			          "swapfind: %s layer %u surface %p%s",
+			          names[place], layer, candidate,
+			          ((layers >> layer) & 1) != 0 ? " (masked in)" : "");
+			stallion_log_text (line);
+		}
+	}
+}
+
 static bool
 stallion_clean_queue (void *self)
 {
@@ -6197,7 +6264,7 @@ stallion_slot_a20 (void *self, uint32_t which)
 		          which);
 		stallion_log_text (line);
 	}
-	stallion_present_now (which);
+	stallion_present_now (self, which);
 	return 0;
 }
 
@@ -6348,9 +6415,11 @@ static unsigned gPainted;
  * not this one.
  */
 static void
-stallion_present_now (unsigned which)
+stallion_present_now (void *self, unsigned which)
 {
 	static unsigned told = 0;
+
+	stallion_find_the_swap (self);
 
 	if (gSurface == nullptr) {
 		if (told < 2) {
