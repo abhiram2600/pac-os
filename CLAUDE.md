@@ -264,11 +264,30 @@ query refuses.
 Everything from the `render_update` assertion down to the sampler watch is
 **downstream of this one refusal**.
 
-**Next (offline):** read `0x1923333cc`/`0x1923333c0` to see what satisfies the
-KernelExtensionManagement query, and which directory IOGPU passes as `%s`.
-Tools: `scratchpad/stub.py` (GOT/selector stubs), `xref.py` (adrp/add xrefs --
-CFStrings are referenced as objects, and cache data pointers store the low 32
-bits as an offset from `0x180000000`).
+**DECODED COMPLETELY:**
+
+    gpu_bundle_find_trusted(dir, name, out):
+        snprintf "%s/%s.bundle" ; stat64 must succeed
+        rootless_check_trusted_internal(path, -1, "KernelExtensionManagement")
+        if == 1: return !_dyld_shared_cache_contains_path(path)
+
+The plugin must be **rootless-trusted (SIP) for the KernelExtensionManagement
+class**. Ours is on the **Data** volume (`/private/var/ngpu/addons`) presented
+over `/System/Library/Extensions` by a union mount -- not a SIP-protected path.
+The check also takes the **calling process** (`-1` = self), so root/unsandboxed
+`watchdogd` and sandboxed platform-binary WindowServer get different answers
+for the same bundle: that is why all 64 `plugin:` lines were `[watchdogd]`.
+
+**Retired for good:** AMFI/library validation, the trust cache, the cdhash,
+`-disable_ws_acceleration`, and every downstream theory (device list,
+`acceleratorPort`, samplers, libraries, pipeline states) -- all after a refusal
+that happens before the bundle is mapped.
+
+**It is the PATH, not the bundle.** Next: read
+`rootless_check_trusted_internal` to see what it would accept, and consider the
+real system volume (built here from `141-22233-021.dmg`, which already carries
+`/System/Library/Extensions/AGXMetal*.bundle`) versus
+`csr-active-config=0x7f`.
 
 **Shim markers lied for three boots:** "build 7/8/9" bumps were `str.replace`
 calls that silently matched nothing (the marker stayed at 6) while the notes

@@ -20750,3 +20750,52 @@ watch has been downstream of this one refusal.
 **Next:** read `0x1923333cc`/`0x1923333c0` in full -- the KernelExtensionManagement
 query -- to find what would satisfy it, and find which directory IOGPU passes as
 the `%s`. Both are offline reads.
+
+## THE GATE, DECODED COMPLETELY: THE BUNDLE MUST BE ROOTLESS-TRUSTED
+
+    gpu_bundle_find_trusted (dir, name, out):
+        snprintf "%s/%s.bundle"
+        stat64                              ; it must exist
+        inner (path):
+            rootless_check_trusted_internal (path, -1, "KernelExtensionManagement")
+            if result == 1:
+                return ! _dyld_shared_cache_contains_path (path)
+            return result
+
+Both calls named by decoding their stubs: `rootless_check_trusted_internal` is
+`libsystem_sandbox.dylib`'s SIP trust query, and the second is
+`libdyld.dylib`'s `_dyld_shared_cache_contains_path`.
+
+So the test a Metal plugin has to pass is **"is this path rootless-trusted for
+the KernelExtensionManagement class"** -- System Integrity Protection, not code
+signing and not file permissions. A bundle that lives on the **Data** volume at
+`/private/var/ngpu/addons`, presented over `/System/Library/Extensions` by a
+union mount, is not on a SIP-protected path, and that is what the gate refuses.
+
+This is a structural answer rather than a missing flag, and it explains the
+asymmetry that three boots failed to explain by privilege alone:
+`rootless_check_trusted_internal` is asked about the **calling process** as
+well as the path (`-1` is "self"), so `watchdogd` -- root, unsandboxed -- and
+WindowServer -- sandboxed platform binary -- can get different answers for the
+same bundle. That is why all 64 `plugin:` lines were `[watchdogd]`.
+
+### What follows, and what does not
+
+It retires, for good:
+
+- AMFI and library validation (the gate is sandbox/SIP, and the sysctls do not
+  exist anyway);
+- the trust cache as the problem (the cdhash was always right);
+- `-disable_ws_acceleration` (removed, changed nothing);
+- and every downstream theory -- the device list, `acceleratorPort`, the
+  samplers, the libraries, the pipeline states. All of them are after a refusal
+  that happens before the bundle is ever mapped.
+
+What it points at is the **path**, not the bundle: the plugin has to be
+somewhere `rootless_check_trusted_internal` trusts. The system volume this
+board boots is built here from `141-22233-021.dmg`, which is mountable and
+already carries `/System/Library/Extensions/AGXMetal*.bundle`, and the boot
+already runs with `csr-active-config=0x7f`. Whether a rootless check can be
+satisfied on this board -- by the real system volume, by the csr configuration,
+or not at all -- is the next thing to establish, and `rootless_check_trusted_internal`
+itself is readable the same way everything else today was.
