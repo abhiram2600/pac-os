@@ -17954,3 +17954,50 @@ value it handed back, so the next boot says whether the id survives to selector
 52 and whether `0x8e0` finally runs.
 
 Payload `bd95c23c…` read back off `macosroot` and compared.
+
+## "SUBMITTED" WAS OUR OWN STUB RETURNING ZERO
+
+The swap id survives now -- `selector 52 with id 1 answered 0x0 (submitted)`,
+identical to what `Legacy` answers. And it means less than it reads like.
+
+Selector 52, disassembled, is a **pure tail call**:
+
+    ldr  x8, [x2, #0x20]      ; arguments->scalarInput
+    ldr  w1, [x8]             ; the swap id
+    ldr  x0, [x0, #0xd8]      ; provider
+    ldr  x16, [x0]            ; vtable
+    movz x17, #0xa20
+    braa                      ; tail-call slot 0xa20 (self, id)
+
+There is nothing else in it. **Slot `0xa20`'s return value *is* selector 52's
+return value**, and our handler for `0xa20` returns 0 -- which is
+`KERN_SUCCESS`. So `answered 0x0 (submitted)` is **our own stub saying zero**.
+The success was manufactured by the thing being measured.
+
+The slot census confirms it: only `0xb88`, `0x898`, `0xa20`, `0x910` and
+`0x8d8` ran all boot. `0x928`, `0xa28`, `0xa30`, `0xa38`, `0xa48` -- the slots
+I had expected the submit to use -- **never ran at all**, because selector 52
+never gets past the tail call into them.
+
+### What this clarifies, and it is the useful part
+
+**`0xa20` is the slot that must actually present a frame.** It is what
+selector 52 *is*. And `0x8e0` -- the slot this project has implemented as
+`swap_submit` for weeks, with the `mobile display: swap layers` logging -- sits
+in a **different path that the submit never takes**. It has logged nothing in
+any of these boots, which is now explained rather than mysterious.
+
+So `shown 0` has a precise meaning at last: nothing has ever been asked to
+scan out, because the one slot that would do it is a stub of ours that returns
+zero and tells the caller everything is fine.
+
+### What is actually left
+
+Implementing `0xa20`: take the swap id, find the surface the swap refers to,
+and program the display pipe to scan it out. That is real driver work on the
+Tensor display controller, not another slot to answer -- and it is the first
+time in this file that the remaining work has been *this* specific.
+
+The chain to it is now proven end to end from an ordinary userspace process
+with no WindowServer involved: open, geometry, `swap_start` with a real id,
+submit reaching `0xa20`. Everything upstream of the presentation itself works.

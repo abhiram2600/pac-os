@@ -78,31 +78,36 @@ address, and `OSMetaClass::getMetaClassWithName(...)->getInstanceCount()` is a
 public API. Full account in `notes/GPU-MALI-BRINGUP.md` under "THE PANIC
 REPRODUCED".
 
-## DIRECTION, as of the end of 2026-12-10
+## DIRECTION: implement `vptr+0xa20`, the slot that presents
 
-**Stop chasing WindowServer's startup. Make `shown` move.**
+**The whole swap chain works from userspace with no WindowServer involved**, on
+our own `IOMobileFramebufferShim`:
 
-`shown` has been **0 in every boot ever recorded in `notes/GPU-MALI-BRINGUP.md`**,
-including boots where our own shim began *and completed* a swap
-(`swaps begun 1 ... done 1`). A swap that completes and is never shown is not a
-compositor problem, and weeks have gone into the compositor.
+    swap: 2 framebuffers, using IOMobileFramebufferShim (ours)
+    swap: framebuffer opened -> selector 18 answered -> selector 8 gave 1080x2424
+    swap: step 0xe7 (swap_start answered)
+    swap: selector 52 with id 1 answered 0x0 (submitted)
 
-Already proven and working: the display is paired to our shim; `swap_start`
-succeeds; `swap_submit` reaches our handler; an `IOSurface` (1080x2424) is
-created and its mach port name accepted; the panel is lit (the GPU's magenta
-band is on it).
+**But "submitted" is our own stub returning zero.** Selector 52 is a *pure tail
+call* to slot `0xa20` -- `ldr w1,[x8]` (the id), provider, vtable,
+`movz x17,#0xa20`, `braa` -- so that slot's return *is* the selector's return,
+and our handler answers 0 = `KERN_SUCCESS`. Nothing is drawn.
 
-Never happened: **scan-out.** That is inside our driver and the display pipe,
-needs nothing from SkyLight, and is the only measurement that puts pixels up.
+**So `0xa20` is the slot that must actually present a frame**, and implementing
+it -- take the swap id, find the surface, program the Tensor display pipe to
+scan it out -- is the remaining work. `0x8e0`, which this project implements as
+`swap_submit`, is in a path the submit never takes, which is why its
+`mobile display: swap layers` line never appears.
 
-Three routes to WindowServer's remaining failure are all closed: crash reports
-(directory empty, `ReportCrash` writes nothing), an uncaught-exception handler
-installed inside WindowServer (never fires -- CoreFoundation's forwarding traps
-directly), and the kernel's `exit frames` (resolve to CoreFoundation and stop).
+Slots answered so far, found by reading the dispatch table (101 entries of
+**40** bytes at `0xfffffff00861e380`) and following `bl`s, pairing each
+`movz x17,#slot` with the next `movk ...,lsl #48` and skipping the vtable's own
+`0xcda1`: `0x898`, `0x8d8`/`0x9b82` (writes the swap id through its **second
+argument**), `0x910`/`0xa972`, `0xa20`/`0xfe6f`, plus the earlier set.
 
-So: fill the surface with a pattern of our own, submit it, and find out what the
-pipe does. If it appears, WindowServer is the only thing left. If it does not,
-the blocker was never the compositor.
+**Named per-slot handlers exist** (`stallion_slot_8d8` etc.) and print
+`slot: 0xNNN entered`. The slot census is the instrument that works: only
+`0xb88`, `0x898`, `0x910`, `0x8d8`, `0xa20` ever run.
 
 ## Build, flash, boot
 
