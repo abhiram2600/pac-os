@@ -20112,3 +20112,54 @@ channel that works -- and the printf is there for the late window too.
 
 Shim markers at build 9. Addon `01b14755...`, trust cache `8b330e21...`
 (118 -> 119), payload `8a550a62...` read back off `macosroot` and compared.
+
+## THE DEVICE LIST IS FINE -- IT IS THE COMPOSITOR'S OWN OBJECTS
+
+    type 106  x2      MTLCopyAllDevices returned a non-empty array
+
+So the "our device is not enumerable" hypothesis is **wrong**, refuted in one
+boot for the cost of one `say()`. Metal's device list contains a device; the
+empty collection in `new_compositor` is something else, and the two fast
+enumerations at its start are not where it fails.
+
+Reading the rest of the function, the failure is at the **end**, not the
+beginning:
+
+    bl   ...
+    ldr  x8, [x20]          ; cbz -> fail
+    ldr  x8, [x19, #0x108]  ; cbz -> fail
+    ldr  x8, [x19, #0x110]  ; cbz -> fail
+    ldr  x8, [x19, #0x118]  ; cbz -> fail
+    ldr  x8, [x19, #0x120]  ; cbz -> fail
+    ldr  x8, [x19, #0x128]  ; cbz -> fail
+    ldr  x0, [x19, #0xa8]   ; a method call on it
+    blraa                   ; cbz x0 -> fail
+
+**Six fields of the compositor must all be non-null**, and they are filled
+earlier in the same function -- after the device, after the command queue,
+after the `mtl_completion` and `mtl_submit` dispatch queues. Objects of that
+shape, built per compositor from a device, are Metal libraries, functions and
+pipeline states.
+
+### What this means for the project, stated plainly
+
+A device and a command queue are **not enough**. The compositor needs a Metal
+implementation that can produce a library and pipeline states, which is real
+GPU back-end work, not another refusal to answer. That is a much larger piece
+than anything in the last several boots, and it is the honest status rather
+than a step away from done.
+
+It also explains the `MPSSupportsMTLDevice` path from much earlier: Metal
+Performance Shaders was asking the same kind of question of the same stub
+device.
+
+### The next measurement, and why it is not another guess
+
+Our plugin only sees selectors `IOGPUMetalDevice` does **not** implement --
+`forwardInvocation:` never fires for the many it does -- so every library and
+pipeline call SkyLight makes is currently invisible. Adding log-and-forward
+overrides for the specific ones a compositor needs
+(`newDefaultLibrary`, `newLibraryWithData:error:`,
+`newRenderPipelineStateWithDescriptor:error:`,
+`newComputePipelineStateWithFunction:error:`) would name which one returns nil,
+and which of the six fields it corresponds to, without guessing at any of them.

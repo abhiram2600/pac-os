@@ -159,23 +159,33 @@ shared per type) and still never called.
               -> WS::Displays::SLCADisplay::render_update(Update&, Compositor*,
                                    unsigned, WSCompositeSourceLayer*) + 5324
 
-**THE ASSERTION IS `compositor != nullptr`** -- read from the aborting
-instruction itself (`"render_update"`, `"CAWSBackend.mm"`, line 7427,
-`"compositor != nullptr"`). The compositor was never created; `render_update`
-is just where it is noticed. **Nothing here is about pixel formats.**
+**THE ASSERTION IS `compositor != nullptr`** (read from the aborting
+instruction: `"render_update"`, `"CAWSBackend.mm"`, line 7427). The compositor
+is never created. **Not a pixel format** -- the Snapdragon port's `RGhA` abort
+is their board's, answering `supported_frame_info` with BGRA changed nothing,
+and a matching call path is not a matching failure.
 
-The Snapdragon port's `RGhA` abort (`Unimplemented pixel format of 1380411457`
-in `WSCompositeDestinationCreateWithIOSurface`) is real for **their** board.
-Ours is a different assertion in the same function. Answering
-`supported_frame_info` with BGRA changed nothing. **A matching call path is not
-a matching failure** -- and the local assertion string was readable offline the
-whole time.
+**Why it is null:** `CompositorMetal::new_compositor` ends with six null checks
+on its own object -- `[x20]`, `+0x108`, `+0x110`, `+0x118`, `+0x120`, `+0x128`
+-- then a call on `+0xa8`, each bailing to the failure epilogue. Those fields
+are built after the device, the command queue and the `mtl_completion` /
+`mtl_submit` dispatch queues: **Metal libraries, functions and pipeline
+states.**
 
-Creation path: `WSGetCompositorMetal + 252 -> CompositorMetal::new_compositor
-+ 660 -> MetalContext::InitCommandQueue` (dispatch_once), which then makes
-dispatch queues `com.apple.SkyLight.mtl_completion` and
-`...mtl_submit`. A real `IOGPUMetalCommandQueue` is now returned, so **next:
-read `new_compositor`'s early-return conditions** to find what it still wants.
+Refuted along the way: the device list is **not** empty (`MTLCopyAllDevices`
+-> `type 106`, twice), so the two fast-enumeration early returns are not the
+failure.
+
+**So a device and a command queue are not enough** -- the compositor needs a
+Metal implementation that can build a library and pipeline states. That is
+real GPU back-end work. It is also why `MPSSupportsMTLDevice` failed much
+earlier: same question, same stub device.
+
+**Next:** our plugin only sees selectors `IOGPUMetalDevice` does *not*
+implement, so library/pipeline calls are invisible. Add log-and-forward
+overrides for `newDefaultLibrary`, `newLibraryWithData:error:`,
+`newRenderPipelineStateWithDescriptor:error:` and
+`newComputePipelineStateWithFunction:error:` to name which returns nil.
 
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.
