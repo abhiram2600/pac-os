@@ -3597,9 +3597,28 @@ IOReturn
 StallionAccelerator::newUserClient (task_t owner, void *, UInt32 type, OSDictionary *,
                                     IOUserClient **handler)
 {
-	char line[120];
+	char line[160];
+	char who[32] = {};
 
-	snprintf (line, sizeof (line), "renderer: a client opens it, type %u", (unsigned)type);
+	/*
+	 * **Say who is opening it.**
+	 *
+	 * All sixty-four `plugin:` lines in the last boot were
+	 * `[watchdogd]` -- WindowServer never loads the Metal plugin at all,
+	 * so it never creates a device, its `MTLCopyAllDevices` is empty, and
+	 * `new_compositor` nulls out at its first `cbz`. Everything chased for
+	 * the last several boots -- samplers, libraries, pipeline states, the
+	 * `acceleratorPort` match -- is past that point.
+	 *
+	 * The first thing to know is whether WindowServer even opens this
+	 * accelerator. Metal loads the bundle named by `MetalPluginName` when
+	 * it opens one, so "never opened" and "opened but the bundle was not
+	 * loaded" are different problems with different fixes, and this log
+	 * line has never distinguished them.
+	 */
+	proc_name (proc_selfpid (), who, sizeof (who));
+	snprintf (line, sizeof (line), "renderer: %s opens it, type %u",
+	          who[0] != 0 ? who : "someone", (unsigned)type);
 	stallion_log_text (line);
 
 	if (handler == nullptr) {

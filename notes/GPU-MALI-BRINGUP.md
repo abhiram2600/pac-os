@@ -20466,3 +20466,47 @@ Marker: `principal class registered (process named in every line)`.
 
 Payload `d17d5c51...` read back off `macosroot` and compared; bundle rebuilt in
 both places, cdhash appended (125 -> 126).
+
+## WINDOWSERVER NEVER LOADS THE PLUGIN -- 64 LINES, ALL WATCHDOGD
+
+With `getprogname()` in every line, the tally is unambiguous:
+
+    64  plugin: [watchdogd]
+     0  anything else
+
+**WindowServer never loads the Metal plugin.** So it never creates a device,
+its `MTLCopyAllDevices` is empty, `new_compositor` takes its first `cbz`, and
+`render_update` fails `compositor != nullptr`. One cause, and it sits upstream
+of everything chased for roughly fifteen boots: the samplers, the libraries,
+the pipeline states, the `acceleratorPort` match, the command queue, the
+notification port, the sampler watch -- all of it is past the point
+WindowServer never reaches.
+
+Several earlier conclusions in this file were built on the assumption that the
+plugin ran in WindowServer because `plugin:` lines appeared in the same log.
+They did not. The anonymous log line was the whole error, and it was free to
+fix.
+
+### What is being measured now
+
+Metal loads the bundle named by the accelerator's `MetalPluginName` when it
+**opens** that accelerator, so two very different problems are still
+indistinguishable:
+
+- WindowServer never opens our accelerator at all, or
+- it opens it and the bundle is not loaded (a path, sandbox or signature
+  matter).
+
+The driver's open log has never said who was opening it. It does now --
+`proc_name (proc_selfpid (), ...)`, already declared and used elsewhere in this
+file:
+
+    renderer: %s opens it, type %u
+
+If WindowServer appears there, the open works and the bundle load is the
+problem. If it does not, the question becomes why WindowServer does not match
+or open an `IOAccelerator` at all -- which is a registry and matching question,
+and this driver has instruments for those already.
+
+Payload `21085223...` read back off `macosroot` and compared; the kernel string
+verified by raw byte search.

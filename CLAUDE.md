@@ -211,18 +211,22 @@ as a chained-fixup bind gives nonsense.
 `acceleratorPort answers 10243` (and 8195 in another process -- mach port names
 are per-task). Nothing wrong with `acceleratorPort`.
 
-**But both of those were `watchdogd`'s** -- each `init` line is immediately
-preceded by `renderer: watchdogd read ...`. **WindowServer never called
-`initWithAcceleratorPort:`.** If it never creates a device, its
-`MTLCopyAllDevices` is empty, `new_compositor` takes its first `cbz`, and the
-compositor is null -- which is the assertion `render_update` fails. That also
-explains every silent watch: samplers, libraries, pipelines and the
-`acceleratorPort` comparison are all past that point.
+**WINDOWSERVER NEVER LOADS THE METAL PLUGIN.** With `getprogname()` in every
+line: **64 `plugin: [watchdogd]`, nothing else.** So it never creates a device,
+`MTLCopyAllDevices` is empty, `new_compositor` nulls at its first `cbz`, and
+`render_update` fails `compositor != nullptr`.
 
-**Every `plugin:` line now carries `getprogname()`** -- `plugin: [WindowServer]
-...` -- because anonymous lines have already caused one two-processes-as-one
-error. Next log either shows WindowServer creating a device (empty-list theory
-dead) or absent (then: why does Metal not instantiate our plugin there).
+This sits **upstream of ~15 boots of work** -- samplers, libraries, pipeline
+states, the `acceleratorPort` match, the command queue, the notification port.
+All of it is past the point WindowServer never reaches. Earlier conclusions
+that "the plugin runs in WindowServer" rested only on `plugin:` lines appearing
+in the same log; they were watchdogd's.
+
+**Now measuring:** the driver's accelerator-open log names the process
+(`renderer: %s opens it, type %u`, via `proc_name(proc_selfpid())`). Metal
+loads the bundle named by `MetalPluginName` when it **opens** the accelerator,
+so WindowServer appearing there means the bundle load is the problem, and
+absent means WindowServer never matches/opens an `IOAccelerator` at all.
 
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.
