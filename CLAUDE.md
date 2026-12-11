@@ -517,6 +517,25 @@ bump profile `systemos_image_sha256` -> `build-sheng-source-storage.py`. PROVEN.
   text) through the full rebuild->resign->reflash->boot loop before paying for
   the mini-linker. A clean boot proves resign+reflash end to end.
 
+**OVERLAY MECHANISM PROVEN (2026-12-11, local, no phone).** Pulled subcache
+`.48` out of the ro cryptex (`cp` decompresses it -> 130482176 B plain file,
+scratchpad `sc48.orig` sha `6d8e782f...`). Wrote 16 ARM64 NOPs over the start of
+G19P `__text` (subcache off 0x3ee3038): result `sc48.mod` sha `8dbf3721...` --
+exactly 60 bytes changed, ALL inside the target region, and the Mach-O header +
+every load command byte-identical. So a same-size in-place text overwrite keeps
+the whole cache/Mach-O structure intact; the real code overlay uses the same
+mechanism with compiled bytes instead of NOPs. OPEN RISK (boot-only answer):
+whether dyld checks a per-subcache content hash vs. just the subcache UUID
+(UUID is in the header, untouched); amfi off + owner-VROOT loading suggest the
+cache SuperBlob is not enforced, and G19P is never mapped on this board anyway.
+
+**NEXT: assemble modified .48 into a container (disk-heavy).** Build a fresh rw
+APFS DMG, copy the cryptex files in, drop `sc48.mod` in as
+`dyld_shared_cache_arm64e.48` (uncompressed is fine), detach -> modified cryptex
+DMG. Then re-sign (PROVEN command above), bump profile `systemos_image_sha256`,
+rebuild, reflash. Disk at 98%/12 GiB free -- may need to free space first; a
+2.9 GB fresh image + the +78 MB from storing .48 uncompressed is tight.
+
 **DMG-edit mechanics (step 1 plumbing):** the mounted cryptex volume is
 `apfs, sealed` and refuses writes even rw; no public unseal. So build a FRESH
 unsealed rw APFS DMG, `ditto` the ro cryptex contents in, strip `UF_COMPRESSED`
