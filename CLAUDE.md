@@ -355,23 +355,33 @@ validation, `cs_enforcement_disable`, trust cache, modes, GPUBundles vs
 Extensions, rootless, and the shared-cache finding as the blocker): all of it
 asked why a bundle would not load for a process that never asked for it.
 
-**FIXED (this boot tests it):** declared
-`class AGXAccelerator : public StallionAccelerator` with
-`OSDefineMetaClassAndStructors`, and instantiate that instead. Declaring it
-registers the name with libkern (what a property cannot do). The existing patch
-sets `StallionAccelerator`'s metaclass superclass link to `IOAccelerator`'s, so
-the chain is **AGXAccelerator -> StallionAccelerator -> IOAccelerator** and
-both lookups are satisfied -- WindowServer's `metaCast("AGXAccelerator")` and
-`MTLCreateSystemDefaultDevice`'s `metaCast("IOAccelerator")`. No second
-surgery; nothing that matched before stops matching.
+**FIXED AND CONFIRMED.** `class AGXAccelerator : public StallionAccelerator`
+with `OSDefineMetaClassAndStructors`, instantiated instead of
+`StallionAccelerator`. Declaring it registers the name with libkern; the
+existing metaclass patch makes the chain **AGXAccelerator ->
+StallionAccelerator -> IOAccelerator**, satisfying WindowServer's
+`metaCast("AGXAccelerator")` and `MTLCreateSystemDefaultDevice`'s
+`metaCast("IOAccelerator")` at once.
 
-**`fbmetal=2` is now in the boot args** so our own plugin is advertised again
-(not Apple's `AGXMetal13_3`), keeping one variable. Watch for the first ever
-`plugin: [WindowServer]` line. If it is absent, the **shared-cache** constraint
-(all 16 GPU plugins are cache images, no disk executables) becomes the live
-question.
+Result -- `NOT FOUND` became **`found`**:
 
-This build's newest-hardware bundle name is `AGXMetalG17X`.
+    match: WindowServer asked for one match for provider AGXAccelerator -- found
+    open:  WindowServer opens AGXAccelerator (type 5)
+    poke:  reads MetalPluginName / MetalPluginClassName / IOClassNameOverride
+    interest: wants IOGeneralInterest on AGXAccelerator
+
+No panics. WindowServer now walks the AGX path.
+
+**Still no `plugin: [WindowServer]`** -- the dylib is not mapped. So the
+**shared-cache** constraint is now the live question: all 16 GPU plugins on this
+build are images *inside* the cache and every `AGXMetal*.bundle` has an empty
+`Contents/MacOS`; ours is the only disk dylib anything is asked to load.
+
+Noted: WindowServer reads **`IOClassNameOverride`**, which we do not set (read
+right after `MetalPluginClassName`, so it may participate in plugin choice).
+Don't guess at it -- property guesses have cost boots here; the cache thread is
+better evidenced. `fbmetal=2` keeps our own plugin advertised;
+`AGXMetalG17X` is this build's newest-hardware bundle name.
 
 Patch edits (outside this repo; original in
 `notes/zzy-native-gpu-addon-mount.patch.bak`) are byte-length-identical and

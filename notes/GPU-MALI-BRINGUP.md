@@ -21463,3 +21463,41 @@ constraint from two sections ago becomes the live question rather than a
 footnote, and it will be a clean result rather than a confounded one.
 
 Payload `4c5757c1...` read back off `macosroot` and compared.
+
+## WINDOWSERVER FINDS AND OPENS THE ACCELERATOR
+
+    match: WindowServer asked for one match for provider AGXAccelerator name - -- found
+    open:  WindowServer opens AGXAccelerator (type 5)
+    poke:  WindowServer reads one property (bin) MetalPluginName on AGXAccelerator named accelerator
+    poke:  WindowServer reads one property (bin) MetalPluginClassName on AGXAccelerator named accelerator
+    poke:  WindowServer reads one property (bin) IOClassNameOverride on AGXAccelerator named accelerator
+    interest: WindowServer wants IOGeneralInterest on AGXAccelerator named accelerator
+
+`NOT FOUND` became **`found`**. One declared class and one `new` changed
+WindowServer from "there is no GPU on this machine" to opening our accelerator,
+reading its plugin name and class, asking for `IOClassNameOverride`, and
+registering for interest notifications. That is the AGX path proper, and no
+panic anywhere in the boot.
+
+It also confirms the diagnosis rather than just moving the symptom: the lookup
+was the blocker, and the three weeks of plugin-loadability work was downstream
+of a process that had never asked for our accelerator at all.
+
+### Still not mapped
+
+There is no `plugin: [WindowServer]` line. WindowServer reads the plugin's name
+and class and does not map the dylib, which puts the **shared-cache**
+observation back in the centre: all sixteen of this build's GPU plugins are
+images **inside** the dyld shared cache, and every `AGXMetal*.bundle` on the
+system volume has an empty `Contents/MacOS`. Ours is the only disk dylib
+anything has been asked to load.
+
+One new fact worth keeping: WindowServer reads **`IOClassNameOverride`**, which
+this driver does not set. On Apple hardware that property is how a service
+reports a different class name to user space, and it is read here immediately
+after `MetalPluginClassName` -- so it may participate in choosing the plugin.
+Setting it is a guess until there is a reason, and guesses about properties have
+cost boots in this file before; the cache constraint is the better-evidenced
+thread.
+
+Payload `4c5757c1...` -- the same image, verified by readback before this boot.
