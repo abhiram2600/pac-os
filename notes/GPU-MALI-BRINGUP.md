@@ -21214,3 +21214,55 @@ to do with Metal.
 
 Addon `3c7d62cc...`, trust cache `8157d047...`, payload `8d628ba8...` read back
 off `macosroot` and compared.
+
+## uid 88 CAN READ IT -- PERMISSIONS REFUTED
+
+    128  /Library/GPUBundles                      world-readable
+    130  .../NativeMaliMetal.bundle               world-readable
+    132  .../Contents/MacOS/NativeMaliMetal       world-readable
+
+All three are the even code, so every link in the chain is world-readable and
+**uid 88 can open the dylib**. The permissions hypothesis is dead.
+
+Two further facts from the same boot:
+
+- **SecurityAgent did not load the plugin this time** -- 64 lines, all
+  `[watchdogd]`. So that load is **intermittent**, not a stable capability of
+  that process, and it is weaker evidence than the previous section treated it
+  as. What it still proves is that a non-`watchdogd` process *can* load the
+  bundle at least sometimes.
+- **No sandbox denials appear anywhere in the log.** The only `Sandbox` lines
+  are the policy initialising and a `sandbox-enable-root-translation` boot
+  task.
+
+And the last unread detail of `gpu_bundle_find_trusted` is accounted for: the
+`"com.apple.sandbox"` string is used **only for the third table entry**, the
+`/AppleInternal/Library/Extensions` one whose second word is 1 --
+
+    ldrb w8, [x27, #8]        ; the entry's flag
+    cmp  w8, #1
+    b.ne -> next entry
+    x0 = "com.apple.sandbox"
+    blraaz <lazily resolved>  ; an internal-build override
+    tbnz w0, #0 -> success
+
+so it is an AppleInternal escape hatch, not a check on our path. And since
+`csr_check` is global rather than per-process, the gate's verdict cannot differ
+between `watchdogd` and WindowServer at all.
+
+### Where this stands, stated plainly
+
+For WindowServer specifically, these are now eliminated: the bundle's location
+(correct by design), the rootless trust check (short-circuited by
+`csr-active-config=0x7f`), the trust cache and cdhash, file modes,
+`-disable_ws_acceleration`, `cs_enforcement_disable`, the absent library
+validation sysctls, timing, and any logged sandbox refusal. WindowServer reads
+`MetalPluginName` three times per boot and the dylib is never mapped, with no
+complaint from AMFI, dyld or the sandbox in the kernel log.
+
+The next experiment that would actually discriminate: **give WindowServer a
+plugin name that is one of Apple's own bundles** -- the accelerator's property
+is ours to set, and the driver already logs which process reads it. If
+WindowServer then loads `AGXMetal13_3.bundle`, the difference is our bundle; if
+it loads nothing, the difference is WindowServer's own Metal path, and no
+amount of work on our bundle will change it.

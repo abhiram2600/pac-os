@@ -309,8 +309,27 @@ bundle is allowed; ordinary mode bits decide whether uid 88 can open it.
 Timing is ruled out: WindowServer reads `MetalPluginName` at log lines
 1854/2284/5164 and SecurityAgent's load sits between the 2nd and 3rd.
 
-**Now measuring:** codes **128-133** -- world-readability of
-`/Library/GPUBundles`, the `.bundle`, and the dylib.
+**Permissions refuted:** codes **128/130/132** -- every link
+(`/Library/GPUBundles`, the `.bundle`, the dylib) is **world-readable**, so uid
+88 can open it. Also: **SecurityAgent did NOT load it this boot** (64 lines,
+all watchdogd), so that load is **intermittent**, and **no sandbox denials
+appear anywhere** in the log.
+
+`gpu_bundle_find_trusted`'s `"com.apple.sandbox"` is used **only** for the
+third table entry (`/AppleInternal/...`, flag 1) as an internal-build override;
+and `csr_check` is global, so the gate cannot differ between processes.
+
+**Eliminated for WindowServer:** bundle location, rootless trust, trust
+cache/cdhash, file modes, `-disable_ws_acceleration`, `cs_enforcement_disable`,
+the absent validation sysctls, timing, logged sandbox refusals. It reads
+`MetalPluginName` 3x per boot, the dylib is never mapped, and nothing
+complains.
+
+**NEXT (discriminating experiment):** set the accelerator's `MetalPluginName`
+to one of **Apple's own** bundles (e.g. `AGXMetal13_3`) -- the property is ours
+and the driver logs which process reads it. If WindowServer then loads Apple's
+bundle, the difference is **our bundle**; if it loads nothing, the difference is
+**WindowServer's Metal path** and no work on our bundle will help.
 
 Patch edits (outside this repo; original in
 `notes/zzy-native-gpu-addon-mount.patch.bak`) are byte-length-identical and
