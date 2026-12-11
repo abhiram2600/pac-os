@@ -3563,6 +3563,66 @@ half_to_byte (uint16_t half)
 	return (uint8_t)((scaled + (1u << (shift - 1))) >> shift);
 }
 
+/*
+ * Paint the surface we hand to the panel, once.
+ *
+ * The first presentation turned the screen black, which is the right answer
+ * for a surface nothing has drawn into -- but a black screen is also what a
+ * copy of nothing looks like. Eight horizontal colour bars tell the two
+ * apart: if they appear, the pixels on the panel came out of this surface,
+ * through the stride handling, in the format the log reports.
+ */
+static void
+stallion_paint_surface (void *surface)
+{
+	const uint64_t width = collection<uint64_t (*)(const void *)> (kSurfaceWidth) (surface);
+	const uint64_t height = collection<uint64_t (*)(const void *)> (kSurfaceHeight) (surface);
+	const uint64_t rowBytes = collection<uint64_t (*)(const void *)> (kSurfaceBytesPerRow) (surface);
+	const uint64_t base = collection<uint64_t (*)(const void *)> (kSurfaceBaseOffset) (surface);
+	const uint32_t format = collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (surface);
+	IOMemoryDescriptor *memory =
+		collection<IOMemoryDescriptor *(*)(const void *)> (kSurfaceMemory) (surface);
+	// Blue, green, red and the three mixes, in the byte order the format names.
+	static const uint32_t bars[8] = {
+		0xff0000ff, 0xff00ff00, 0xffff0000, 0xff00ffff,
+		0xffff00ff, 0xffffff00, 0xffffffff, 0xff808080
+	};
+	char line[160];
+
+	if (memory == nullptr || format != kFormatBGRA || width == 0 || height == 0 ||
+	    rowBytes < width * 4) {
+		snprintf (line, sizeof (line),
+		          "paint: not painting -- %llux%llu row %llu format 0x%x",
+		          width, height, rowBytes, format);
+		stallion_log_text (line);
+		return;
+	}
+
+	uint32_t *row = (uint32_t *)IOMallocData (width * 4);
+	if (row == nullptr) {
+		stallion_log_text ("paint: no room for a row");
+		return;
+	}
+	if (memory->prepare () != kIOReturnSuccess) {
+		IOFreeData (row, width * 4);
+		stallion_log_text ("paint: the surface would not prepare");
+		return;
+	}
+	for (uint64_t y = 0; y < height; y++) {
+		const uint32_t colour = bars[(y * 8) / height];
+
+		for (uint64_t x = 0; x < width; x++) {
+			row[x] = colour;
+		}
+		memory->writeBytes (base + y * rowBytes, row, width * 4);
+	}
+	memory->complete ();
+	IOFreeData (row, width * 4);
+	snprintf (line, sizeof (line),
+	          "paint: eight colour bars written into %llux%llu", width, height);
+	stallion_log_text (line);
+}
+
 static void
 stallion_copy_surface (void *surface)
 {
@@ -6276,6 +6336,7 @@ stallion_slot_b88 (void *self)
  */
 static uint32_t gSurfaceID;
 static OSObject *gSurface;
+static unsigned gPainted;
 
 /*
  * Put the surface we made on the panel.
@@ -6307,6 +6368,10 @@ stallion_present_now (unsigned which)
 		          "present: copying our surface for swap %u onto the panel",
 		          which);
 		stallion_log_text (line);
+	}
+	if (gPainted == 0) {
+		gPainted = 1;
+		stallion_paint_surface ((void *)gSurface);
 	}
 	stallion_copy_surface ((void *)gSurface);
 }

@@ -18051,3 +18051,46 @@ this project put there.
 
 Payload `89c12113…` read back off `macosroot` and compared; the
 `present: copying our surface` string verified in the kernel image.
+
+## THE PANEL CHANGED -- the first pixels this project put on the screen
+
+The CPU copy, driven from `vptr+0xa20` (the slot the submit actually reaches),
+worked on the first boot that called it:
+
+    slot: 0xa20 entered (2) for swap 1 -- presenting
+    present: copying our surface for swap 1 onto the panel
+    mobile display: surface 1080x2424 row 4320 offset 0 format 0x42475241
+    mobile display: 1 frames shown, 0 dropped, 0 ticks stalled, 0 pixels lit
+    panel: at 315 s the pixels sum to 0 (CHANGED) with 1 distinct values;
+           swaps begun 0 shown 1 dropped 0 stalled 0 done 0
+
+`shown 0` became `shown 1`, and the sampler's reading of the framebuffer the
+panel scans out went from `0x105c47196` with four distinct values -- the GPU's
+magenta test band -- to **0 with one distinct value**. The magenta band is gone
+and the screen is black, which is the correct contents of a surface nothing has
+drawn into.
+
+What this settles:
+
+- the surface accessors (`kSurfaceWidth`, `…BytesPerRow`, `…BaseOffset`,
+  `…PixelFormat`, `…Memory`) read the right fields: 1080x2424, row 4320,
+  format `'BGRA'`, which matches what selector 8 reported;
+- `gScanout`/`gVideo` point at the framebuffer the panel is really scanning out,
+  because writing to them changed what the sampler reads;
+- `PE_initialize_console (nullptr, kPEDisableScreen)` does stop the boot
+  narration being drawn over the image, and does not stop the serial log;
+- the submit path reaches the copy. Nothing in the presentation machinery
+  needed to be written -- it needed to be called from the slot that runs.
+
+The Snapdragon port said so and was right: stage 9 "First frame" is
+*"驱动完成首帧 CPU 复制和写入屏障"* -- a CPU copy, not display-pipe programming.
+
+### A black screen is ambiguous, so paint the surface
+
+`sum 0` is also what copying nothing looks like. `stallion_paint_surface()`
+writes eight horizontal colour bars into the surface's own memory (via its
+`IOMemoryDescriptor`, through `base + y * rowBytes`, in BGRA) once, from
+`stallion_present_now()` before the copy. If the bars appear on the panel, the
+pixels came out of that surface through the stride handling in the reported
+format. If the screen stays black with the bars written, the copy's source is
+wrong even though its destination is right.
