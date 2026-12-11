@@ -191,7 +191,8 @@ uint32_t stallion_slot_8d8 (void *self, uint32_t *id);
 static void stallion_present_now (void *self, unsigned which);
 uint32_t stallion_slot_910 (void *self);
 uint32_t stallion_slot_928 (void *self);
-uint32_t stallion_slot_a20 (void *self, uint32_t which);
+uint32_t stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
+                            uint64_t a4, uint64_t a5);
 uint32_t stallion_slot_a28 (void *self);
 uint32_t stallion_slot_a30 (void *self);
 uint32_t stallion_slot_a38 (void *self);
@@ -6250,21 +6251,47 @@ stallion_slot_928 (void *self)
  * from the slot that is actually the submit.**
  */
 uint32_t
-stallion_slot_a20 (void *self, uint32_t which)
+stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
+                   uint64_t a4, uint64_t a5)
 {
 	static unsigned said = 0;
 
-	(void)self;
+	/*
+	 * The swap record is not at `self + kCurrentSwap` when the submit
+	 * arrives -- the probe read 0 there, in the only object there is
+	 * (`self` and `gShimObject` printed the same pointer). Our handler
+	 * replaced Apple's submit, so nothing ever enqueued it; the record must
+	 * come in as an argument. Which argument was an assumption, so print
+	 * all five and look for a swap in each: a plausible record answers with
+	 * a small layer mask and non-null layer surfaces.
+	 */
 	if (said < 3) {
-		char line[96];
+		char line[220];
+		const uint64_t args[5] = { a1, a2, a3, a4, a5 };
 
 		said++;
 		snprintf (line, sizeof (line),
-		          "slot: 0xa20 entered (%u) for swap %u -- presenting", said,
-		          which);
+		          "slot: 0xa20 entered (%u) with 0x%llx 0x%llx 0x%llx "
+		          "0x%llx 0x%llx", said, a1, a2, a3, a4, a5);
 		stallion_log_text (line);
+		for (unsigned which = 0; which < 5; which++) {
+			// A kernel heap pointer, which is what a swap record would be.
+			if ((args[which] >> 48) != 0xffff) {
+				continue;
+			}
+			void *const maybe = (void *)args[which];
+			const uint32_t layers = at<uint32_t> (maybe, kSwapLayerMask);
+			void *const first = at<void *> (maybe, kSwapLayerSurface);
+			void *const second = at<void *> (maybe, kSwapLayerSurface + 8);
+
+			snprintf (line, sizeof (line),
+			          "slot: 0xa20 argument %u at %p reads mask 0x%x, "
+			          "layer surfaces %p %p", which + 1, maybe, layers,
+			          first, second);
+			stallion_log_text (line);
+		}
 	}
-	stallion_present_now (self, which);
+	stallion_present_now (self, (unsigned)a1);
 	return 0;
 }
 

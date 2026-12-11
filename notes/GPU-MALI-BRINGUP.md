@@ -18151,3 +18151,52 @@ the current slot and the queue head, and prints the layer mask and every layer
 surface it finds. The paint and the copy of `gSurface` stay in place, so the
 bars remain as a control: if they disappear this boot, the probe broke
 something.
+
+## THE SWAP RECORD DOES NOT EXIST, BECAUSE OUR `swap_start` NEVER MAKES ONE
+
+The probe answered two things at once.
+
+    swapfind: the user client at 0xfffffff7e2040000 holds current 0 and queued 0
+    swapfind: our shim at 0xfffffff7e2040000 holds current 0 and queued 0
+
+First, **`self` at `0xa20` and `gShimObject` are the same pointer.** There is no
+user-client/framebuffer split to worry about: selector 52 loads the provider
+(`ldr x0, [x0, #0xd8]`) before the tail call, so the slot runs on the
+framebuffer itself. One object, and the question of "which one holds the
+record" is void.
+
+Second, and the real finding: **both `kCurrentSwap` and `kSwapQueueFirst` are
+zero.** Put together with selector 52's disassembly, which passes nothing but
+`(self, id)`:
+
+    ldr w1, [x8]   ; the swap id -- the only argument
+    movz x17, #0xa20
+    braa
+
+...there is nowhere for a record to have come from. `0x8d8` is `swap_start`,
+and **our `0x8d8` is a stub**: `stallion_slot_8d8` writes `*id = 1` and returns.
+Apple's `swap_start` is what allocates an `IOMFBSwapIORequest`, files it under
+that id and hands the id back. We skipped the allocation, so the submit arrives
+with an id that refers to nothing, in a framebuffer whose current and queued
+slots are empty -- exactly what the probe read.
+
+This also re-frames the colour bars honestly. They prove the *presentation*
+half completely -- surface memory to panel, strides, format, scanout address.
+They prove nothing about the *plumbing* half, because the swap they presented
+was one we invented end to end: our `swap_start` made the id up and our
+`0xa20` ignored it and copied `gSurface`.
+
+### What WindowServer's frames need
+
+Between `swap_start` and the submit, WindowServer has to name its surfaces, and
+those calls are the ones that carry the pixels we actually want. The slot census
+says only `0xb88`, `0x898`, `0x910`, `0x8d8` and `0xa20` ever run, so **`0x898`
+is the only candidate left** for the call that attaches a surface to a layer of
+a pending swap. Its arguments have never been looked at -- its handler takes
+`(void *self)` and ignores everything else, which is an assumption of the same
+kind that made `0xa20` look like it took a record.
+
+So: widen `0x898` the way `0xa20` was just widened, print its arguments, and
+keep a record of our own per swap id -- id -> the surfaces named for it -- so
+that when the submit arrives with id N, there is something to look up. That
+record is the piece Apple's `swap_start` would have allocated.
