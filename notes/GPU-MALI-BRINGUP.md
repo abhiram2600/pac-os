@@ -19210,3 +19210,39 @@ Bundle rebuilt in both places, cdhash appended (109 -> 110). Digests:
     trust_cache_sha256   e77d3870...
     data_ramdisk_sha256  7bbdafe2...
     payload_sha256       654e0938...  read back off macosroot and compared
+
+## `ns_returns_retained` WAS HALF THE FIX
+
+The boot after it crashed at **the same instruction**, `objc_release_x0 + 16`,
+twice, with the same method sequence (2, 0, 5, 7, 16, 17, 8) reached each time.
+So the attribute changed nothing observable, and the diagnosis was right about
+the *kind* of bug and incomplete about its *location*.
+
+The attribute governs the **return**. The **locals** were the other half:
+
+    id queue = nil;
+    id raw = class_createInstance(made, 0);
+
+`class_createInstance` is a C function, so ARC treats its result as unowned --
+it adds **no retain** -- and still adds a **release** when each strong local
+goes out of scope. The instance is +1 from creation and ARC releases it for
+`raw` and again for `queue`, so it is freed under Metal. A crash inside
+`objc_release` is precisely that.
+
+Both locals are now `__unsafe_unretained`, so ARC inserts nothing and the +1
+from `class_createInstance` travels untouched to the caller that
+`ns_returns_retained` tells ARC owns it.
+
+**A verifiable marker this time.** Three separate conclusions in this file have
+been wrong because a build's identity could not be checked, so the log line now
+reads `principal is building an IOGPUMetalCommandQueue (unmanaged locals)` and
+the string was confirmed present in the compiled dylib before flashing. If the
+next log shows the old wording, the bundle did not reach the board and nothing
+else in that log is evidence about this change.
+
+Bundle rebuilt in both places, cdhash appended (110 -> 111). Digests:
+
+    gpu_addon_sha256     9c951cf9...
+    trust_cache_sha256   117feab9...
+    data_ramdisk_sha256  fa85c4ca...
+    payload_sha256       d57678da...  read back off macosroot and compared

@@ -570,9 +570,27 @@ pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 	}
 
 	depth++;
-	say(@"principal is building an IOGPUMetalCommandQueue");
-	id queue = nil;
-	id raw = class_createInstance(made, 0);
+	say(@"principal is building an IOGPUMetalCommandQueue (unmanaged locals)");
+	/*
+	 * **`__unsafe_unretained`, because ARC mismanages both of these.**
+	 *
+	 * `ns_returns_retained` alone did not fix the over-release -- the boot
+	 * after it crashed at the same instruction, `objc_release_x0 + 16`.
+	 * The attribute fixes the *return*; the *locals* were the other half.
+	 *
+	 * `class_createInstance` is a C function, so ARC assumes its result is
+	 * unowned: it adds no retain, and still adds a release when the strong
+	 * local goes out of scope. The instance is +1 from creation, ARC
+	 * releases it once for `raw` and once more for `queue`, and the queue
+	 * is freed under Metal -- which is exactly what a crash inside
+	 * `objc_release` looks like.
+	 *
+	 * Unmanaged locals make ARC insert nothing at all, so the +1 from
+	 * `class_createInstance` travels untouched to the caller that
+	 * `ns_returns_retained` tells ARC owns it.
+	 */
+	__unsafe_unretained id queue = nil;
+	__unsafe_unretained id raw = class_createInstance(made, 0);
 
 	if (raw != nil) {
 		/*
