@@ -664,6 +664,31 @@ Staged in scratchpad: `payload.cx.img` (8f2baaca), `cx.dmg` (938d83a8),
 `policy-cx/SystemOS.vroot.new` (455573f8). Reflash command sequence written to
 `scratchpad/reflash.sh` (NOT executed).
 
+**REFLASH EXECUTED + VERIFIED (2026-12-11) -- FIRST MODIFIED-CACHE BOOT IN FLIGHT.**
+All three writes done and READ-BACK VERIFIED on the phone (Android+root, 40 GB free):
+- payload.cx.img -> macosroot (sda35): read-back sha `8f2baaca` == source. OK.
+- cx.dmg -> /dev/block/sda block 17974011 (712192 blocks): read-back whole-window
+  sha `938d83a8` == cx.dmg. OK.
+- SystemOS.vroot.new -> sda block 18727163 (5564 blocks): read-back sha `455573f8`
+  == source. OK.
+Then `flashboot.sh` flashed boot (Mu-stallion.img unchanged -- root-policies.bin
+rides in the payload, not the boot img) and rebooted. `waitlog.sh` is polling in
+a HARNESS background task; boot takes 20-35 min, phone falls into fastboot by
+itself and waitlog restores stock + reads `/sys/fs/pstore/pmsg-ramoops-0`.
+
+**READING THE RESULT (next tick, when waitlog returns):** read
+`notes/uefi-debug-log.txt`.
+- CLEAN/known-good stage reached (no `LOADER: Compromised Data`, no APFS
+  integrity/rootvp refusal, reaches the same point as the unmodified boot) =>
+  GATING PASSED: resign+reflash work AND our XNU ignores the APFS seal. Then
+  swap G19P NOPs for the REAL Metal overlay (build a Mach-O over G19P, re-run
+  the proven patch+resign+reflash).
+- `Compromised Data` / root authentication refusal => the owner VROOT policy or
+  APFS integrity rejected it; compare to a known-good boot log to localise, and
+  rethink (APFS integrity tree recompute, or policy/vroot placement).
+Artifacts + reflash.sh remain in scratchpad to re-run.
+
+**(historical reflash plan below:)**
 **NEXT TICK = EXECUTE THE REFLASH (HIGH RISK, step by step, verify each write):**
 1. payload.cx.img -> /dev/block/by-name/macosroot (adb push + dd bs=4M
    conv=fsync); read 192 MiB back, compare sha to 8f2baaca.
