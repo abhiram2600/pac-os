@@ -560,7 +560,33 @@ DETACHED is not subject to SIP. So patch the container bytes directly; the only
 thing still needed is `.48`'s byte offset inside the container (a minimal APFS
 parse). No volume growth needed for a same-slot decmpfs patch.
 
-**NEXT (local, no phone): minimal APFS parse of `141-22145-021.dmg` ->**
+**IN-PLACE PATCH MECHANISM PROVEN END-TO-END (2026-12-11).** No full APFS
+parse needed -- `fcntl(F_LOG2PHYS_EXT)` (cmd 65) on the mounted file's resource
+fork gives container offsets directly. Facts for `.48`:
+- `.48` is decmpfs-compressed with codec **LZBITMAP** (`COMPRESSION_LZBITMAP`
+  = 0x702 in `/usr/lib/libcompression.dylib`; per-block magic `5a424d09`="ZBM\t").
+- Its compressed data is the **resource fork** (`<file>/..namedfork/rsrc`),
+  46829254 B, container base `0x78577000` (F_LOG2PHYS at rsrc off 0).
+- Resource-fork format = LZBITMAP blockmap: u32 LE table at off 0, entry[i] =
+  byte offset of block i (from rsrc start); first entry 0x1f20 = (1991+1)*4, so
+  **1991 blocks of 0x10000** decompressed bytes each.
+- The edit (G19P __text NOPs at decompressed off 0x3ee3038) lands in **block
+  1006** (0x3ee3038//0x10000), rsrc range [0x130d07d,0x131004c), slot 12239 B.
+- VERIFIED: decode(orig block 1006) == `sc48.orig`[0x3ee0000:0x3ef0000];
+  encode(modified seg, LZBITMAP) = **12016 B <= 12239 slot**, and
+  decode(encode)==modified seg (kernel-decodable).
+
+**PATCH RECIPE (next tick, local, no phone):** on a plain copy of the DMG:
+1. mount ro, F_LOG2PHYS_EXT the rsrc fd at offset 0x130d07d -> container byte
+   offset C of block 1006 (handle the <=12239 B extent; it sat in a >=1 MiB
+   contiguous run, so expect one extent); detach.
+2. assert the 12239 B at C in the DMG == original rsrc block bytes.
+3. write the 12016-B LZBITMAP stream of the MODIFIED 64 KiB + zero-pad to 12239
+   at C. Block table and everything else untouched -> size stays 2917138432.
+4. VERIFY: attach ro, read `.48`, assert sha256 == `sc48.mod` 8dbf3721.
+Then re-sign (PROVEN), bump profile systemos hash, rebuild, reflash.
+
+**(superseded by the proven mechanism above)**
 **(build the decmpfs in-place patcher):**
 1. Parse APFS in `141-22145-021.dmg` to locate file `.48`'s `com.apple.decmpfs`
    xattr (compression type) and its data: inline vs resource-fork, and the
