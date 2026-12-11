@@ -21266,3 +21266,61 @@ is ours to set, and the driver already logs which process reads it. If
 WindowServer then loads `AGXMetal13_3.bundle`, the difference is our bundle; if
 it loads nothing, the difference is WindowServer's own Metal path, and no
 amount of work on our bundle will change it.
+
+## EVERY METAL GPU PLUGIN ON THIS BUILD LIVES IN THE SHARED CACHE
+
+    AGXMetal13_3.bundle:     0 file(s) in Contents/MacOS
+    AGXMetalG13X.bundle:     0
+    AGXMetalG14G.bundle:     0
+    AGXMetalG14X.bundle:     0
+    AGXMetalG15G_B0.bundle:  0
+    AGXMetalG15G_C0.bundle:  0
+    AGXMetalG15X_M1.bundle:  0
+    AGXMetalG15X_M2.bundle:  0
+
+Every one of Apple's GPU plugin bundles has an **empty** `MacOS` directory on
+the system volume. Their code is not missing -- it is in the dyld shared cache,
+confirmed by listing the cache's own image table rather than inferring it:
+
+    16 images, e.g.
+    0x24918e000  /System/Library/Extensions/AGXMetal13_3.bundle/Contents/MacOS/AGXMetal13_3
+    0x2499a4000  /System/Library/Extensions/AGXMetalG13X.bundle/Contents/MacOS/AGXMetalG13X
+    ...
+
+So on this build **a Metal GPU plugin is never loaded from disk**. The bundle on
+the system volume is a manifest -- `Info.plist` with `NSPrincipalClass`, a code
+signature, resources -- and the executable it names is a **cache-resident
+image**. That is also why `gpu_bundle_find_trusted` ends with
+`_dyld_shared_cache_contains_path`: the cache is where these dylibs are
+expected to be.
+
+### This reframes the whole question
+
+"Why does WindowServer not load our plugin" stops being a bug to find and
+becomes a platform constraint to work around. WindowServer is an Apple platform
+binary, and the only Metal plugins the system ever maps into one are images
+already inside the shared cache. Our bundle is a disk dylib, which is unlike
+anything this mechanism is built to load -- and every policy knob tried against
+it (library validation sysctls, `cs_enforcement_disable`,
+`-disable_ws_acceleration`, trust cache, modes, placement) was aimed at a rule
+that may simply not be the operative one.
+
+It also makes `watchdogd`'s success the anomaly rather than the baseline, and
+`SecurityAgent`'s single intermittent load genuinely suspect.
+
+### What follows
+
+Two routes, and they are very different in size:
+
+1. **Get our code into the dyld shared cache** -- the cache is built here from
+   the IPSW and already mounted and parsed by `scratchpad/*.py`; adding an
+   image to it is a large but mechanical piece of work, and it is what the
+   system is designed to load.
+2. **Make WindowServer accept a disk dylib**, which means finding the exact
+   check that refuses it. Nothing in the kernel log complains, so that check is
+   in userspace -- dyld or AMFI's userspace half -- and would have to be read
+   out of the cache the same way `gpu_bundle_find_trusted` was.
+
+Route 2 is the cheaper question to answer first: it is a read, not a build, and
+if it turns out to be library validation on a non-cache image then route 1 is
+the only remaining path and that is worth knowing before starting it.

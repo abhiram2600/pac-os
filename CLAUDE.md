@@ -325,11 +325,29 @@ the absent validation sysctls, timing, logged sandbox refusals. It reads
 `MetalPluginName` 3x per boot, the dylib is never mapped, and nothing
 complains.
 
-**NEXT (discriminating experiment):** set the accelerator's `MetalPluginName`
-to one of **Apple's own** bundles (e.g. `AGXMetal13_3`) -- the property is ours
-and the driver logs which process reads it. If WindowServer then loads Apple's
-bundle, the difference is **our bundle**; if it loads nothing, the difference is
-**WindowServer's Metal path** and no work on our bundle will help.
+**EVERY Metal GPU plugin on this build lives in the DYLD SHARED CACHE.** All
+eight `AGXMetal*.bundle` directories have an **empty** `Contents/MacOS`, and
+the cache's image table lists 16 GPU plugin dylibs at those exact
+`.bundle/Contents/MacOS/...` paths (confirmed by parsing the table, not
+inferred). The bundle on disk is a manifest; the executable is cache-resident.
+That is also why `gpu_bundle_find_trusted` ends in
+`_dyld_shared_cache_contains_path`.
+
+**So a Metal plugin is never loaded from disk on this build.** "Why doesn't
+WindowServer load ours" is a platform constraint, not a bug -- and every knob
+tried (validation sysctls, `cs_enforcement_disable`,
+`-disable_ws_acceleration`, trust cache, modes, placement) was aimed at a rule
+that may not be the operative one. It makes `watchdogd`'s success the anomaly
+and SecurityAgent's single load suspect.
+
+**Two routes:**
+1. **Put our code in the shared cache** -- large but mechanical; the cache is
+   built here from the IPSW and already parsed by `scratchpad/*.py`. It is what
+   the system is designed to load.
+2. **Find the exact userspace check that refuses a disk dylib** in a platform
+   binary (nothing in the kernel log complains, so it is dyld or AMFI's
+   userspace half) -- a read, not a build, and the cheaper question to answer
+   first.
 
 Patch edits (outside this repo; original in
 `notes/zzy-native-gpu-addon-mount.patch.bak`) are byte-length-identical and
