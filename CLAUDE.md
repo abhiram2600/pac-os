@@ -803,7 +803,26 @@ site is reached ONLY now (integrity defeated); the known-good boot passes it
 verifier ENTRY skips the body's side-effects (node read/population), so a btree
 node is "accepted" with an uninitialised child pointer -> later deref faults.
 
-**FIX (next tick): make the verifiers RUN fully but SUCCEED -- patch the
+**SURGICAL PATCH APPLIED + BOOTING (2026-12-11).** Disasm showed
+authapfs_validate_node reads/populates the node BEFORE the hash compare
+(`bl 0xb85372c; cbz w0,0xb7fd890`); the compare only picks the return value, and
+all paths converge at the single epilogue `mov x0, x20` @0xfffffff00b7fd8ac
+(sole retab @0xb7fd8cc). So patched THAT epilogue `mov x0,x20`(0xaa1403e0) ->
+`mov x0,#0`(0xd2800000): body runs fully (node populated), returns valid. Kept
+apfs_verify_uncompressed_data ENTRY-patch (0xb81fdc8 bti c;mov x0,#0;ret) -- the
+data path works (no decmpfs errors) and decmpfs owns the buffer so no population
+is skipped. Patched kernel 882931d3; payload `be3aa5f7` (scratchpad/
+payload.surgical.img). Window(938d83a8)+vroot(455573f8) intact on phone; reflashed
+payload only (be3aa5f7 read-back OK). flashboot + waitlog polling (bg).
+
+**READING THIS BOOT:** if the epilogue-patch avoids the 0xb80967c data abort and
+the boot reaches WindowServer -> APFS integrity fully + cleanly defeated, modified
+cache live. Then: swap G19P NOPs for the REAL Metal overlay (build a Mach-O over
+G19P, re-run patch+resign+reflash of the window). If a DIFFERENT fault appears,
+analyze it; if the SAME 0xb80967c fault -> the population theory is wrong and the
+modified cache data itself is the problem (revisit the .48 shift/dstream edit).
+
+**(obsolete fix plan:)** make the verifiers RUN fully but SUCCEED -- patch the
 comparison/branch, not the entry.** Restore good kernel (scratchpad/kernel.good.macho
 5bb5e461) and instead:
 - In `authapfs_validate_node` (0xb7fd500): after it calls `authapfs_validate_node_hash`
