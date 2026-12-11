@@ -19690,3 +19690,59 @@ happens after this point), and it costs nothing while unused.
 
 Payload `065cf9df...` read back off `macosroot` and compared; the kernel string
 verified by raw byte search.
+
+## A REAL COMMAND QUEUE, AND WINDOWSERVER IS NOW RENDERING
+
+    renderer: a notification port for type 0, source 1 -- kept
+    plugin: principal queue came back IOGPUMetalCommandQueue
+
+**Three times in one boot.** Metal has a command queue for the first time in
+this project, and the thing that was stopping it was the base class refusing to
+register a notification port.
+
+And the system went further than the queue. Processes that have never appeared
+in any boot started right after it:
+
+    MenuBarAgent  imklaunchagent  universalaccessd
+    PreloginSystemBannerRenderer  com.apple.CodeSigningHelper  gamepolicyd
+
+That is the login UI session beginning to come up.
+
+### Where it stops now
+
+    WindowServer[193] exit: code 0x6     (SIGABRT)
+
+    SkyLight  update_display_callback + 2572
+    SkyLight  CGXUpdateDisplay + 96
+    SkyLight  WS::Updater::UpdateDisplays(CGXConnection*, bool, vector<shared_ptr<Displays::Display>>) + 20132
+    SkyLight  WS::Displays::SLCADisplay::render_update(Update&, Compositor*, unsigned, WSCompositeSourceLayer*) + 5324
+              abort
+
+**`SLCADisplay::render_update` is the compositing path itself** -- it takes an
+`Update`, a `Compositor` and a `WSCompositeSourceLayer`, which means a
+compositor exists, a layer exists, and WindowServer is trying to draw the
+screen. Every previous failure was upstream of this: device setup, queue
+creation, ownership, class realization. This one is in the renderer.
+
+The `code 0x0` exits at 2037 and 4739 are the earlier clean shutdowns
+(`__perform_server_shutdown_block_invoke`); the `0x6` ones are this abort.
+
+### The pattern worth keeping
+
+Three fatal refusals in a row came from `IOUserClient`'s **defaults**, not from
+anything we wrote:
+
+    method 7                  zero handle      -> the caller aborts
+    method 16                 zero count       -> notification queue returns 0
+    registerNotificationPort  kIOReturnUnsupported -> queue returns nil
+
+A refusal from the base class is not a neutral "not implemented" here; each one
+is fatal in its own way, and each was invisible until the instruction stream
+was read. `clientMemoryForType` is implemented and still **never called** --
+the mapping is further along than this.
+
+Next: why `render_update` aborts. It is an assertion inside SkyLight with a
+compositor and a layer in hand, so the question has moved from "can Metal start"
+to "what does the renderer require of this display" -- and the panel still shows
+our eight colour bars, `shown 2`, meaning nothing has been presented through
+the real path yet.

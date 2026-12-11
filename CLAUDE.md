@@ -139,10 +139,31 @@ no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
 evidence of an unrealizable class; that class is present, realizable and
 instantiable (codes 96/97/98).
 
-**The queue is built and no longer crashes; it comes back `nil`.** `+alloc`
-(not `class_createInstance`) fixed the crash, the four-argument initialiser
-returns, and the descriptor asks for **64** command buffers (so the zero-count
-theory was wrong).
+**A REAL COMMAND QUEUE EXISTS, AND WINDOWSERVER IS RENDERING.**
+`plugin: principal queue came back IOGPUMetalCommandQueue` (3x). The blocker
+was `registerNotificationPort` returning the base class's
+`kIOReturnUnsupported`. After it, processes that never ran before start:
+`MenuBarAgent`, `imklaunchagent`, `universalaccessd`,
+`PreloginSystemBannerRenderer`, `gamepolicyd` -- the login UI session.
+
+**Pattern: `IOUserClient`'s defaults are fatal refusals here.** Three in a row:
+method **7** (zero handle -> caller aborts), method **16** (zero count ->
+notification queue returns 0), **`registerNotificationPort`**
+(`kIOReturnUnsupported` -> queue nil). Each was invisible until the
+instruction stream was read. `clientMemoryForType` is implemented (64 KiB
+shared per type) and still never called.
+
+**Current blocker -- `code 0x6` SIGABRT inside the renderer:**
+
+    SkyLight  update_display_callback + 2572
+    SkyLight  CGXUpdateDisplay + 96
+    SkyLight  WS::Updater::UpdateDisplays(...) + 20132
+    SkyLight  WS::Displays::SLCADisplay::render_update(Update&, Compositor*,
+                                   unsigned, WSCompositeSourceLayer*) + 5324
+
+A compositor and a composite source layer exist and WindowServer is trying to
+draw. The question has moved from "can Metal start" to "what does the renderer
+require of this display". Panel still shows our bars, `shown 2`.
 
 **The base class's defaults are refusals, and refusals here are fatal.** This
 accelerator client must now answer three things it used to leave to
