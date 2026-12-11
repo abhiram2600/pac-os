@@ -602,6 +602,42 @@ final bytes is the only integrity gate on the phone; the broken APFS node hash
 is irrelevant there. (Open, phone-only question: confirm our XNU's APFS really
 skips integrity on reads. Strongly implied, not yet observed.)
 
+**RE-SIGN DONE + REFLASH MAPPED (2026-12-11).** `cx.dmg` sha256
+`938d83a812f0d4b667dd937c4488325b62b78b9d09a21c05048a680396ff01d1`. Re-signed
+over it: all 712192 blocks C-verified, new boot header `e7e6a829...`, new
+`SystemOS.vroot` sha `455573f8...` (22790144 B) saved at scratchpad
+`policy-cx/SystemOS.vroot.new`; new header at `policy-cx/SystemOS/manifest.header.bin`.
+Tree's GOOD (unmodified) policy was restored after (backup at scratchpad
+`vroot-SystemOS.good`); to build the modified boot image, drop the new policy in
+first.
+
+**Provisioning (userdata-root.json / scripts/unixnu/userdata.py):** windows +
+`.vroot` objects are packed in `userdata-root.img` (17.6 GB), flashed
+`fastboot flash userdata`. Offsets WITHIN the image: OS @ 0x100000, SystemOS @
+14494466048, App @ 17411604480; objects OS.vroot @ 17466130432, **SystemOS.vroot
+@ 17579376640** (22790144 B), App.vroot @ 17602445312. userdata start on sda =
+`0x11242FB000 - 14494466048 = 0xDC44FB000` (OS region start; matches boot log).
+=> **SystemOS window sda `0x11242FB000` (verified), SystemOS.vroot sda
+`0xDC44FB000 + 17579376640 = 0x11DA6FB000`.**
+
+**TARGETED REFLASH PLAN (avoids the 17.6 GB rebuild -- only ~12 GB disk free):**
+1. Build modified boot image: place `policy-cx` SystemOS policy (header
+   `e7e6a829`) into the tree, set profile `systemos_image_sha256` = `938d83a8...`,
+   rebuild -> new `root-policies.bin` -> new `firmware/Mu-stallion.img`.
+2. VERIFY sda offsets read-only first: `dd if=/dev/block/sda skip=...` at
+   `0x11DA6FB000` must == current SystemOS.vroot (48402d8e) and at `0x11242FB000`
+   the APFS superblock (already verified). CONFIRM before any write.
+3. Reflash (HIGH RISK -- raw sda writes, one at a time, verify each):
+   - `fastboot flash boot Mu-stallion.img` (new root-policies.bin).
+   - from Android root: `dd if=cx.dmg of=/dev/block/sda seek=<0x11242FB000> bs=...`
+     (2.9 GB) and `dd if=SystemOS.vroot.new of=/dev/block/sda seek=<0x11DA6FB000>`
+     (22.8 MB). conv=notrunc, exact block math.
+4. Boot = the gating test. Boot uses the REAL GPU path (G19P unused), so a clean
+   boot proves resign+reflash+XNU-skips-APFS-integrity; then swap NOPs -> real
+   overlay. (Booting stock Android reformats userdata/windows, so this needs a
+   reflash afterward to repeat -- known.)
+
+**(superseded earlier finalize text:)**
 **NEXT: finalize + re-sign + reflash.**
 1. `cx.dmg` is the modified SystemOS image candidate (size 2917138432, unchanged).
 2. Re-sign (PROVEN cmd): `make-root-policies.py --window SystemOS=cx.dmg:6678E466-...`
