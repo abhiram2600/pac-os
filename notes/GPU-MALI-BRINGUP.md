@@ -18539,3 +18539,57 @@ All four digests checked against their sources rather than trusting
     trust_cache_sha256   3ede26fc...  == shasum notes/stallion-gpu.trustcache
     data_ramdisk_sha256  a1e5d028...  == shasum $OUT/data-seed-role.img
     payload_sha256       6d30bcb9...  read back off macosroot and compared
+
+## THE CENSUS SETTLES IT, AND THE FAILURE MOVED
+
+### One WindowServer, alive, stuck
+
+    who: 1 WindowServer alive: 197 0 0 0
+
+Repeated at 465, 480, 495 and 510 s. **One** process, not a loop, and it makes
+no IOKit call at all (53 traced calls, all from the first process, cap 300
+never approached). So "alive and stuck" is now measured rather than inferred,
+and the crash-loop reading is dead.
+
+### The first WindowServer dies differently now
+
+    before:  exit code 0x5  (SIGTRAP) in CoreFoundation forwarding, under MPS
+    now:     exit code 0xb  (SIGSEGV) pc 0x19978f10c
+
+This boot's slide is **0x19368000** (CoreFoundation at `0x19da85000` in the log
+against `0x18471d000` in the cache -- the slide changes every boot, so it has
+to be recomputed from the log's own image list each time).
+
+    0x18042710c  libobjc.A.dylib  objc_class::realizeIfNeeded() + 4      <-- pc
+    0x1804107fc  libobjc.A.dylib  __objc_rootAllocWithZone + 28          <-- lr
+    0x1940f3530  Metal            +[MTLCommandQueueDescriptor allocWithZone:] + 80
+    0x18044075c  libobjc.A.dylib  _objc_alloc_init + 80
+    0x1941f8068  Metal            -[_MTLDevice newCommandQueueWithMaxCommandBufferCount:] + 40
+
+Read bottom-up: **Metal now gets as far as making a command queue**, allocates
+an `MTLCommandQueueDescriptor`, and segfaults inside libobjc realizing that
+class. A fault in `realizeIfNeeded` at +4 is a bad or unrealized class pointer,
+not a bad argument.
+
+This is the same `newCommandQueueWithMaxCommandBufferCount:` this file already
+noted is **not** one of `IOGPUMetalDevice`'s 92 methods but lives in Metal's own
+`_MTLDevice` -- the reason an earlier override of it never fired.
+
+### What is inference and what is measurement
+
+Measured: the census, the new exit code, the symbolized frames, and that
+`plugin: bundle loaded` still appears at line 2199, **after** the death at 2052,
+with no `plugin:` line before it.
+
+Inferred, and not proven: that seeding the bundle into
+`private/var/ngpu/addons` is what moved the failure. The plausible mechanism is
+that Metal now finds the bundle at mount time and proceeds further into device
+setup than before, reaching the command queue, while still dying before our
+`+load` can log. A second boot with the seed reverted would settle it, but the
+new crash site is more useful than the attribution, so the next step takes the
+crash site.
+
+Also still true: the nine repeated return addresses in the frame list
+(`0x1054dfe2c` eight times) come from walking a corrupted frame-pointer chain
+and should not be read as recursion on their own -- only `pc` and `lr` come
+from the register dump.

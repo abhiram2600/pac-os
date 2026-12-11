@@ -108,13 +108,38 @@ was in the `0x8e0` path, which the submit never takes.
 strides and `gScanout` at `0xfffffff83b16e000` are all correct, and black was a
 real frame rather than a copy of nothing.
 
-**DIRECTION.** WindowServer[109] trapped in CF forwarding under MPS
-(`SkyLight CompositorMetal::new_compositor` -> `MPSSupportsMTLDevice` ->
-`MPSDevice` ctor -> CF forwarding; `lr = -[NSInvocation setArgument:atIndex:]`),
-but **our Metal bundle loads at log line 2191, after that death at 2081** -- so
-the dying process had no Metal device, and `principal has no -` never printed
-because it could not. That is an ordering problem: the first WindowServer runs
-before the bundle is loadable.
+**DIRECTION.** The panel shows our eight colour bars (`shown 2`); the
+presentation half is done. The compositor is the blocker.
+
+Measured now: **`who: 1 WindowServer alive: 197`** -- one process, stuck, no
+IOKit calls at all (tracer cap 300, 53 used, all from the first process). Not a
+crash loop.
+
+The first WindowServer's death **moved** after the Metal bundle was seeded into
+`private/var/ngpu/addons` (both copies rebuilt, cdhash appended, all four
+digests verified):
+
+    was:  code 0x5 SIGTRAP, CoreFoundation forwarding under MPS
+    now:  code 0xb SIGSEGV
+          libobjc  objc_class::realizeIfNeeded() + 4        <-- pc
+          libobjc  __objc_rootAllocWithZone + 28            <-- lr
+          Metal    +[MTLCommandQueueDescriptor allocWithZone:] + 80
+          libobjc  _objc_alloc_init + 80
+          Metal    -[_MTLDevice newCommandQueueWithMaxCommandBufferCount:] + 40
+
+Metal reaches command-queue creation and faults realizing
+`MTLCommandQueueDescriptor` -- a bad/unrealized **class pointer**, not a bad
+argument. `newCommandQueueWithMaxCommandBufferCount:` lives in Metal's own
+`_MTLDevice`, not in `IOGPUMetalDevice`'s 92 methods.
+
+**Recompute the cache slide every boot** from the log's own image list
+(this boot: 0x19368000; CF log 0x19da85000 vs cache 0x18471d000), then
+`scratchpad/addr2sym.py`. `scratchpad/table.py` dumps the 101 dispatch entries;
+`scratchpad/whatis.py` names a kernel address.
+
+Our plugin is still **not** loaded in the dying process (`plugin: bundle loaded`
+at line 2199, death at 2052, nothing before it), so none of its overrides are
+implicated in this crash.
 
 Two concrete jobs:
 1. **`pac_signature_for` answers `"v@:"`, a two-argument signature.** Its own
