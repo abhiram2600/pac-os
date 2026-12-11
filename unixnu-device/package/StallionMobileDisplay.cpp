@@ -3785,30 +3785,20 @@ stallion_program_hardware (void *self)
  * read, which is a constant string in the kext rather than anything derived
  * from the object's state.
  */
-static void
-stallion_note_a_surface (unsigned slot, uint64_t a1, uint64_t a2, uint64_t a3)
-{
-	const uint64_t args[3] = { a1, a2, a3 };
-
-	for (unsigned which = 0; which < 3; which++) {
-		char line[200];
-
-		if ((args[which] >> 48) != 0xffff || (args[which] & 7) != 0) {
-			continue;
-		}
-		OSObject *const maybe = (OSObject *)args[which];
-		const OSMetaClass *const meta = maybe->getMetaClass ();
-		const char *const name = meta != nullptr ? meta->getClassName () : nullptr;
-
-		if (name == nullptr) {
-			continue;
-		}
-		snprintf (line, sizeof (line),
-		          "named: slot 0x%x argument %u at %p is a %s", slot,
-		          which + 1, maybe, name);
-		stallion_log_text (line);
-	}
-}
+/*
+ * Do NOT ask a pointer what class it is.
+ *
+ * `getMetaClass()` is a virtual call: it loads the vptr out of the object and
+ * authenticates it with the vtable's blend. On an argument that is not an
+ * object that is a PAC failure, and it panicked this board three times in one
+ * boot --
+ *
+ *     panic: PAC failure ... authing x16 ... x17: 0xcda1fffab74a0008
+ *
+ * The test required the pointer to already be the thing it was testing for.
+ * The arguments are printed raw instead and the pointers decoded here, against
+ * the kernelcache, where a wrong guess costs nothing.
+ */
 
 static void
 stallion_find_the_swap (void *self)
@@ -6188,7 +6178,6 @@ stallion_slot_898 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 		          "slot: 0x898 entered (%u) with 0x%llx 0x%llx 0x%llx 0x%llx",
 		          said, a1, a2, a3, a4);
 		stallion_log_text (line);
-		stallion_note_a_surface (0x898, a1, a2, a3);
 	}
 	return 0;
 }
@@ -6251,7 +6240,6 @@ stallion_slot_910 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 		          "slot: 0x910 entered (%u) with 0x%llx 0x%llx 0x%llx 0x%llx",
 		          said, a1, a2, a3, a4);
 		stallion_log_text (line);
-		stallion_note_a_surface (0x910, a1, a2, a3);
 	}
 	return 0;
 }
@@ -6439,7 +6427,6 @@ stallion_slot_b88 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 		          "slot: 0xb88 entered (%u) with 0x%llx 0x%llx 0x%llx 0x%llx",
 		          said, a1, a2, a3, a4);
 		stallion_log_text (line);
-		stallion_note_a_surface (0xb88, a1, a2, a3);
 	}
 	return 0;
 }

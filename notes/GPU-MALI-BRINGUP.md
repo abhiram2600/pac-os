@@ -18230,3 +18230,39 @@ argument `getMetaClass()->getClassName()` and prints `named: slot 0xNNN
 argument K at P is a <class>`. An `IOSurface` will say so by name. This is the
 cheapest possible way to find the call that attaches WindowServer's surfaces to
 a swap, and it replaces three rounds of guessing with one boot.
+
+## A SIXTH INSTRUMENT FAILURE: THE PROBE PANICKED THE BOARD
+
+`stallion_note_a_surface()` asked each kernel-looking argument
+`getMetaClass()->getClassName()`. That is a **virtual call**: it loads the vptr
+out of the object and authenticates it with the vtable's blend. Three boots in
+a row died at the first slot that ran:
+
+    slot: 0xb88 entered (1) with 0x20006 0xfffffffab74a0008 0xfffffff70571d180 0x0
+    panic: PAC failure from kernel with DA key while authing x16
+           at pc 0xfffffff00c25e7f4
+      x0: 0xb88   x2: 0xfffffffab74a0008   x17: 0xcda1fffab74a0008
+
+`x17` is the giveaway: `0xcda1` is the vtable blend, applied to the argument
+I handed in. **The test required the pointer to already be the thing it was
+testing for** -- a non-object cannot be asked whether it is an object, because
+the asking is itself a vtable dispatch. `named:` never printed once; the only
+output was the panic.
+
+This belongs with the five instrument-silence failures and the four
+filtering ones. Its own shape: **an instrument whose precondition is its own
+conclusion.** The right version does not dereference at all -- print the raw
+arguments, and decode the pointers here against the kernelcache, where a wrong
+guess costs nothing instead of a boot.
+
+The one thing the dead boots did give us is `0xb88`'s arguments, identical all
+three times:
+
+    slot: 0xb88 entered (1) with 0x20006 0xfffffffab74a0008 0xfffffff70571d180 0x0
+
+`0x20006` is a packed pair rather than an id or a pointer, and it is stable
+across boots while the two pointers move -- so they are freshly allocated
+objects and `0x20006` is a constant the caller supplies.
+
+The rebuilt payload prints all four running slots' arguments and dereferences
+nothing.
