@@ -20980,3 +20980,49 @@ the current binaries, never append to the previous trust cache. Appending is
 what accumulated 126 stale modules for binaries that no longer exist, and it
 fails silently in the loader with a message that says nothing about which check
 refused.
+
+## THE BUNDLE IS IN `/Library/GPUBundles` AND NOT IN `/System/Library/Extensions`
+
+The boot recovered with the rebuilt trust cache -- 2888 lines, no
+"Compromised Data" -- and the codes answered the question directly:
+
+    122  present in /Library/GPUBundles
+    125  absent  from /System/Library/Extensions
+
+Which is the **opposite** of what the previous section guessed. The
+`GPUBundles` staging works; `status 2` on that line does not mean failure. What
+does fail is the **extensions union mount**, which reports
+`addon mounts: extensions stage 1 status 2` every boot -- and that is why the
+canonical directory is empty.
+
+So `gpu_bundle_find_trusted` resolves our bundle at entry 0 of its table, which
+is how `watchdogd` loads it. Both directories are trusted, so trust is not what
+separates the two processes.
+
+### What this boot tries
+
+The one structural difference left is that Apple's own GPU bundles live in
+`/System/Library/Extensions`: whatever WindowServer's sandbox profile permits,
+that is the path it was written for. `watchdogd` runs as root before
+WindowServer, so it now copies the bundle there when it is missing:
+
+    0x7e (126) the copy reported success
+    0x7f (127) the copy failed
+    0x7c (124) the bundle is now present in /System/Library/Extensions
+    0x7d (125) still absent
+
+A refusal is as useful as a success here: if the system volume will not take
+the write, the canonical directory is unreachable on this board and
+WindowServer's sandbox profile is the next thing to read.
+
+### Trust cache, rebuilt the new way
+
+From the IPSW base and one engineering module with all four addon Mach-O
+hashes, extracted and hashed from the addon just built rather than remembered:
+`0b7273aa`, `db5ca122`, `877433f2`, `e1d049ec` (watchdogd's new one). Four
+modules. A trailing space in the shell expansion produced an empty argument and
+`AssertionError: CDHashes are 20 bytes` on the first attempt -- worth knowing,
+since the script's error names the symptom and not the cause.
+
+Addon `aba2e8f6...`, trust cache `a18137e4...`, payload `9d62aa88...` read back
+off `macosroot` and compared.

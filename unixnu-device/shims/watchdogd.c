@@ -3591,6 +3591,57 @@ main(int argc, char **argv)
 				say(stat(where[which], &found) == 0
 				    ? 0x7a + which * 2 : 0x7b + which * 2);
 			}
+
+			/*
+			 * **Put it in the canonical directory too.**
+			 *
+			 * Measured: `122` and `125` -- the bundle **is** in
+			 * `/Library/GPUBundles` and is **not** in
+			 * `/System/Library/Extensions`. So the `GPUBundles`
+			 * staging works and it is the extensions union mount
+			 * that does not (`addon mounts: extensions stage 1
+			 * status 2` every boot).
+			 *
+			 * Both directories are in libsystem_sandbox's trusted
+			 * table, so `gpu_bundle_find_trusted` can resolve the
+			 * bundle either way -- and watchdogd loads it from
+			 * `/Library/GPUBundles` today. But WindowServer does
+			 * not, and the one structural difference left is that
+			 * Apple's own GPU bundles live in
+			 * `/System/Library/Extensions`: whatever WindowServer's
+			 * sandbox permits, that is the path it is written for.
+			 *
+			 * This runs as root before WindowServer starts, so it
+			 * can simply copy the bundle there. If the system
+			 * volume refuses the write, that is an answer too, and
+			 * a useful one -- it would mean the canonical directory
+			 * is unreachable on this board and the sandbox profile
+			 * is the thing to read next.
+			 *
+			 *   0x7e (126) the copy reported success
+			 *   0x7f (127) the copy failed
+			 */
+			struct stat already;
+
+			if (stat(where[1], &already) != 0) {
+				const pid_t child = fork();
+
+				if (child == 0) {
+					execl("/bin/cp", "cp", "-R",
+					      "/Library/GPUBundles/NativeMaliMetal.bundle",
+					      "/System/Library/Extensions/", (char *)NULL);
+					_exit(127);
+				}
+				if (child > 0) {
+					int how = 0;
+
+					if (waitpid(child, &how, 0) == child) {
+						say(WIFEXITED(how) && WEXITSTATUS(how) == 0
+						    ? 0x7e : 0x7f);
+					}
+					say(stat(where[1], &already) == 0 ? 0x7c : 0x7d);
+				}
+			}
 		}
 
 		for (unsigned which = 0; which < 3; which++) {
