@@ -388,10 +388,26 @@ to load it; our ad-hoc disk bundle can never be loaded by it, whatever else
 changes about the bundle. Not the sandbox, validation, trust cache, modes or
 directory -- the dylib's **residence**.
 
-**REMAINING PATH: make our Metal code a shared-cache image.** The cache is built
-here from the IPSW, is mounted, and `scratchpad/*.py` already parses its header,
-mappings, image table, symbol tables, slide-info pointers and stubs. This is
-large and mechanical rather than a search.
+**REMAINING PATH: make our Metal code a shared-cache image.** Scoped:
+
+1. **The images are writable here** -- the pipeline keeps decrypted
+   `141-22145-021.dmg` (2.9 GB cryptex, holds the dyld cache) and
+   `141-22233-021.dmg` (14.5 GB system) beside the `.aea` originals.
+2. **Provisioning is supported** -- the phone has only `macosroot` (payload) and
+   `userdata`, so the big images live in userdata, and `./unixnu userdata`
+   builds it with `--object NAME=FILE[:OFFSET]`. Costs a userdata reflash.
+   (`./unixnu` needs python 3.11 for `tomllib`; bare `python3` fails.)
+3. **Sixteen AGX plugin images, each 8-15 MiB** (`AGXMetal13_3` .. `AGXMetalG19P`).
+
+**Prefer REPLACING an unused AGX image over adding one:** ours is 90 KB against
+an 8 MiB budget, this board is none of G13-G19, and replacing keeps the cache's
+mappings, image table and slide info structurally identical -- then advertise
+that bundle's name with one `setProperty`.
+
+**Measure FIRST whether the cache's code signature is checked on this board** --
+if it is, the rest is moot. Then: lay the Mach-O at the image's cache addresses,
+map its segments where the cache expects, point `__LINKEDIT` at the cache's own,
+and cover new pointers with slide info.
 
 `fbmetal=2` restores our own plugin when the accelerator side matters more.
 

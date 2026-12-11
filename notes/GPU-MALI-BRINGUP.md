@@ -21582,3 +21582,55 @@ for the first time the thing to do next is not in doubt.
 
 `fbmetal=2` restores our own plugin for any boot where the accelerator side
 matters more than the plugin side.
+
+## SCOPING THE CACHE ROUTE: WHAT IS ALREADY IN PLACE
+
+Three facts gathered before writing any of it, because they decide whether the
+route is viable at all:
+
+**1. The images are writable here.** The pipeline keeps **decrypted** copies
+beside the `.aea` originals:
+
+    141-22145-021.dmg      2.9 GB   the cryptex, holding the dyld shared cache
+    141-22233-021.dmg     14.5 GB   the system volume
+    141-22106-021.dmg       55 MB
+
+So the cache can be edited locally; nothing has to be decrypted or forged.
+
+**2. Provisioning is a supported operation.** The phone has only two relevant
+partitions -- `macosroot` (our 192 MB payload) and `userdata` -- so the
+multi-gigabyte images live inside userdata, and `./unixnu userdata` is the
+command that builds it, with `--object NAME=FILE[:OFFSET]` for placing specific
+objects. Replacing the cryptex with a modified one is therefore a normal
+pipeline step rather than a hack; it costs a userdata reflash, which is slow but
+routine. (`./unixnu` needs python 3.11 for `tomllib`; `rebuild.sh` already puts
+it on PATH, and the bare `python3` fails with `ModuleNotFoundError`.)
+
+**3. There are sixteen AGX plugin images, and every one is 8-15 MiB.**
+
+    AGXMetal13_3     0x24918e000   ~8 MiB      AGXMetalG16G_A0  0x24e01f000  ~11 MiB
+    AGXMetalG13X     0x2499a4000   ~8 MiB      AGXMetalG16G_B0  0x24eb73000  ~11 MiB
+    AGXMetalG14G     0x24a1bc000   ~8 MiB      AGXMetalG16X     0x250404000  ~11 MiB
+    AGXMetalG14X     0x24aa4a000   ~8 MiB      AGXMetalG17G     0x250f57000  ~12 MiB
+    AGXMetalG15G_B0  0x24b2da000  ~11 MiB      AGXMetalG17P     0x251bef000  ~11 MiB
+    AGXMetalG15G_C0  0x24be2b000  ~11 MiB      AGXMetalG17X     0x252742000  ~12 MiB
+    AGXMetalG15X_M1  0x24c97c000  ~11 MiB      AGXMetalG18G     0x2533db000  ~15 MiB
+    AGXMetalG15X_M2  0x24d4ce000  ~11 MiB      AGXMetalG19P     0x2542de000  ~15 MiB
+
+### Which shape of the work to choose
+
+**Adding** an image means new mappings, a new image-table entry, new slide-info
+pages and a re-signed cache. **Replacing** one does not: our plugin is 90 KB
+against an 8 MiB budget, so overwriting an image we will never use -- this board
+is not any of G13 through G19 -- keeps the cache's structure, mappings and image
+table byte-identical, and only that image's own Mach-O contents change. The
+plugin name advertised by the accelerator then simply becomes that bundle's
+name, which costs one `setProperty`.
+
+That is the cheaper and far less invasive of the two, and it is the shape to
+try. What it still requires is honest to state: the replacement Mach-O has to be
+laid out at the image's cache addresses, its segments mapped where the cache
+expects them, its `__LINKEDIT` references pointed into the cache's own linkedit,
+and any pointer it contains covered by the cache's slide info -- and whether the
+cache's code signature is checked at all on this board is unknown and is the
+first thing to measure, because if it is, none of the rest matters.
