@@ -108,16 +108,21 @@ was in the `0x8e0` path, which the submit never takes.
 strides and `gScanout` at `0xfffffff83b16e000` are all correct, and black was a
 real frame rather than a copy of nothing.
 
-**DIRECTION:** the driver presents **its own** `gSurface` whatever swap id
-arrives; WindowServer names its own surfaces. The reference port never looks a
-swap up by id -- `program_hardware_gated` reads `this + kCurrentSwap` (0x2000,
-queue head at 0x2008) and walks `swap + 0xd08 + 8*i` under the mask at
-`swap + 0x478`. **This driver already has that walk**, in
-`stallion_program_hardware`, stranded in the `0x8e0` path. The open question is
-which object holds the swap at submit time, since `self` in `0xa20` is the user
-client while `kCurrentSwap` is a framebuffer offset. `stallion_find_the_swap()`
-prints `swapfind:` lines for the user client and for `gShimObject`, current and
-queued, with each layer's surface. Then copy that surface instead of `gSurface`.
+**DIRECTION:** the presentation half is done (bars on the panel, `shown 2`).
+The plumbing half is not: our `swap_start` invents an id and allocates no
+record, so the submit's id refers to nothing and `0xa20` copies `gSurface`
+regardless. `0x898` arg 1 / `0xa20` arg 5 turned out to be the
+**user client itself** (vtable `__ZTV29IOMobileFramebufferUserClient`), not a
+shared page -- refuted offline.
+
+`scratchpad/table.py` dumps the 101 dispatch entries: the structure inputs are
+selectors 5 (0x830), 17 (0xc0c), 43, 44, 54/55 (**0x48, with one scalar -- a
+per-swap setter and its getter**), 56, 69, 75, 93, 95. Selector 52 takes one
+scalar and no structure, which is why the submit only ever had an id.
+**Next: have `shims/watchdogd.c` call selectors 55 and 5 itself** and read the
+slot census to see which slots a real set-layer call reaches. Follow the shim
+rebuild procedure (addon + trustcache + data seed), which has cost four boots
+before.
 
 Slots answered so far, found by reading the dispatch table (101 entries of
 **40** bytes at `0xfffffff00861e380`) and following `bl`s, pairing each

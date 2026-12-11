@@ -18299,3 +18299,64 @@ layout is not `stallion_program_hardware`'s. `stallion_dump_the_page()` prints
 the first 128 bytes of it from both `0x898` and `0xa20`: a plain read of a
 mapped page, with none of the dereferencing that panicked the board last boot.
 Surface ids, widths or heights in that dump name the structure.
+
+## THE PAGE WAS THE USER CLIENT -- refuted by its own dump
+
+The two dumps were byte-identical, and the first word was a signed vtable
+pointer:
+
+    page: 0x898 arg 1 +0x00 0861d828 b7b5a5f0 00020003 00000000 ...
+    page: 0xa20 arg 5 +0x00 0861d828 b7b5a5f0 00020003 00000000 ...
+
+Image offset `0x0861d828`, looked up in the kernelcache:
+
+    0xfffffff00861d818  +16  __ZTV29IOMobileFramebufferUserClient
+
+`+0x10` is where a C++ object's vptr points into its vtable, so the object is an
+**`IOMobileFramebufferUserClient`** -- the user client itself, passed along as
+an ordinary argument. There is no shared swap page. The page-alignment that
+made it look like a buffer is just how the client was allocated, and it tracked
+across swaps because a new client is made each time.
+
+Refuted cleanly and cheaply: offline, from a dump, with no boot spent on it.
+
+## THE DISPATCH TABLE SAYS WHERE A SWAP RECORD CAN ARRIVE
+
+`scratchpad/table.py` walks the 101 entries at `0xfffffff00861e380` and prints
+each selector's scalar and structure sizes. The structure inputs are the whole
+list of places a record can come from:
+
+    sel  scalIn structIn   scalOut structOut
+      5       0    0x830         0       0x0
+     17       0    0xc0c         0       0x0
+     43       0      0x4         0       0x0
+     44       0     0x10         0       0x0
+     54       1      0x0         0      0x48
+     55       1     0x48         0       0x0
+     56       0     0x9c         0       0x0
+     69       0     0x88         0       0x0
+     75       0   0x8008         0       0x0
+     93       1     0x14         0       0x0
+     95       1     0x14         0       0x0
+
+**Selector 55 is `(scalar, 0x48 struct)`** -- an id plus a record fragment, and
+selector 54 is its read-back counterpart (`1 scalar in, 0x48 struct out`). That
+pairing is what a per-swap setter/getter looks like. Selector 5's `0x830` is the
+other candidate, large enough for a whole request.
+
+Selector 52, the submit, takes **one scalar and no structure** -- which is why
+it only ever had the id to pass on, exactly as its disassembly showed.
+
+### The instrument that has been missing
+
+Every boot so far has measured the *slots*. The selectors have never been
+logged, so the call that names WindowServer's surfaces has never been seen even
+though it must be one of eleven. Hooking Apple's `externalMethod` would need
+that call site's PAC diversity, and the disassembler mis-maps `__TEXT` against
+`__TEXT_EXEC` for that address.
+
+The cheap way round: **our own userspace probe already drives the whole swap**
+(open, selector 18, selector 8, `swap_start`, submit) on our framebuffer. It
+can call selectors 55 and 5 as well, with a structure it builds, and the slot
+census then shows which slots a real set-layer call reaches. That exercises the
+candidates instead of waiting to observe them, and it needs no new patching.
