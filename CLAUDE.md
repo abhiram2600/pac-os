@@ -731,7 +731,30 @@ B. **Binary-patch kernel.macho** to force `apfs_verify_uncompressed_data` and
    `authapfs_validate_node` to succeed (xref the strings above, NOP the failure
    path / early-return 0). Reliable but multi-tick RE + kernel rebuild per try.
 
-**NEXT TICK: do path A's local test.** Parse cx.dmg APSB, clear SEALED bit, fix
+**PATH A (UNSEAL) IS DEAD (2026-12-11).** Cleared APFS_INCOMPAT_SEALED_VOLUME
+(0x21->0x01 at APSB+0x38, container block 0x1a560) and recomputed the APSB
+fletcher64 (validated the algo first: reproduced the stored cksum exactly).
+Result: `hdiutil attach` = "no mountable file systems". XNU parses the hashed
+btree's 40-byte node values BECAUSE the volume is sealed; clearing the flag makes
+it misparse the tree. Same APFS code on the phone, so dead there too. => Path B.
+
+**PATH B underway: binary-patch the two apfs verifiers in kernel.macho.**
+Both patches needed (our cache has a data-content change AND a dstream-size node
+edit): force `apfs_verify_uncompressed_data` and `authapfs_validate_node` to
+succeed. Locating them is the work -- NO symbols (kernelcache.decompressed has 0
+syms, no LC_SYMTAB), and the panic format strings are NOT referenced by adrp+add
+anywhere (apfs logging indirects the format string differently). Reliable method
+now running: `/opt/homebrew/opt/llvm/bin/llvm-objdump -d` the kernel, grep for the
+string low-addrs (d5e8f6 "Missing hash record", d1879d "can't validate modified
+node", d5f24e "apfs_verify_uncompressed_data") -> scratchpad `od-apfs-refs.txt`
+(bg task). From a hit, walk back to the function entry, patch the failure path
+(early `mov x0,#0; ret`, or invert the fail branch), re-prelink/rebuild kernel,
+rebuild payload, reflash (cache window must be re-flashed too -- stock Android
+wiped it). Segments: __TEXT_EXEC vm 0xfffffff008b40000 fo 0x1b3c000;
+__PRELINK_TEXT vm 0xfffffff00700c000 fo 0x8000; strings in __PRELINK_TEXT.
+
+**(historical path-A plan:)**
+**(historical:)** do path A's local test.** Parse cx.dmg APSB, clear SEALED bit, fix
 fletcher64, attach ro on Mac, read `.48`, compare to sc48.mod 8dbf3721.
 Note: the modified SystemOS window is likely GONE from the phone (stock Android
 reformats userdata) -- re-flash cx.dmg (or the unsealed variant) when retesting.
