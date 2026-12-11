@@ -17720,3 +17720,53 @@ failure to have**: a wrong number is visible, a hang is not.
 
 Kernel `f79e493a…` -> `a0b341f2…`, payload `caa4c6c1…` read back off
 `macosroot` and compared.
+
+## THE `0x910` FIX WORKED, AND THE HANG MOVED ONE STEP ON
+
+    swap: 2 framebuffers, using IOMobileFramebufferShim (ours)
+    swap: framebuffer opened (0xe2)
+    swap: selector 18 answered (0xe3)        <- was hanging, now answers
+    swap: selector 8 answered (0xe5)
+    swap: selector 8 gave 1080x2424 (0xf0)   <- our shim, our geometry
+
+**Our own shim now answers selector 18 and reports 1080x2424.** Then it stops:
+no `0xe7`, no `0xe8` -- `swap_start` hangs where selector 18 used to.
+
+Same method again, and it scales. Selector 4 is a **wrapper**:
+
+    +0x20  add x1, sp, #0xc
+    +0x24  bl  0xfffffff00ac192e0      <- the actual work
+    +0x28  ldr w8, [sp, #0xc]
+    +0x30  str x8, [x9]                 ; into scalarOutput
+    +0x40  retab
+
+which is exactly the tail-call shape this file already warns about -- a
+handler whose slots are not in the handler. Following the `bl`, the helper
+calls four:
+
+    0x898 / 0x3833   already answered
+    0x8d8 / 0x9b82   already answered
+    0x8e0 / 0x7dea   our own swap_submit
+    0xa20 / 0xfe6f   **never patched**
+
+And selector 52, the submit, calls `0xa20 / 0xfe6f` and `0xa28 / 0xbe74` --
+**both never patched.**
+
+So the swap path needed exactly **two** slots it has never had, and both sit
+immediately beyond the call that has been hanging since the first boot of this
+project. `{ 0xa20, 0xfe6f }` and `{ 0xa28, 0xbe74 }` are now in the table.
+
+### The decode is now a reliable procedure, not a guess
+
+Read the dispatch entry (40-byte stride), follow any `bl` out of the handler,
+and take every `movz x17, #slot` paired with its `movk ..., lsl #48` blend.
+The vtable's own `0xcda1` shows up in every one of these functions and is
+skipped, which is what makes the pairing unambiguous -- and `0xcda1` is a value
+this file derived independently weeks ago, so each decode self-checks against
+it.
+
+Three slots found and answered this way in two boots, after weeks of not
+knowing why the framebuffer was silent.
+
+Kernel `a0b341f2…` -> `11266ae9…`, payload `ba3212f4…` read back off
+`macosroot` and compared.

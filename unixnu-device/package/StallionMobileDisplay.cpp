@@ -2339,6 +2339,45 @@ stallion_display_sample (void)
 									 * strictly better failure to have.
 									 */
 									{ 0x910, 0xa972 },      // selector 18 -- was hanging
+									/*
+									 * **The two slots the swap path
+									 * itself needs, and neither was
+									 * patched.**
+									 *
+									 * With `0x910` answered, selector 18
+									 * returns and selector 8 reports
+									 * 1080x2424 from our own shim -- and
+									 * then `swap_start` hangs. Selector 4
+									 * is a wrapper (`bl` to a helper at
+									 * `0xfffffff00ac192e0`, result stored
+									 * to `scalarOutput`), exactly the
+									 * tail-call shape this file warns
+									 * about, and the helper calls four
+									 * slots:
+									 *
+									 *   0x898 / 0x3833   already answered
+									 *   0x8d8 / 0x9b82   already answered
+									 *   0x8e0 / 0x7dea   our swap_submit
+									 *   0xa20 / 0xfe6f   **unpatched**
+									 *
+									 * And selector 52, the submit, calls
+									 * `0xa20 / 0xfe6f` and
+									 * `0xa28 / 0xbe74` -- both unpatched.
+									 * So the swap path needed exactly two
+									 * slots it never had, and both sit on
+									 * the far side of the call that has
+									 * been hanging since the first boot.
+									 *
+									 * Found the same way as `0x910`: read
+									 * the handler, follow the `bl`, and
+									 * take every `movz x17, #slot` paired
+									 * with its `movk ..., lsl #48` blend.
+									 * The vtable's own `0xcda1` appears in
+									 * each one and is skipped, which is
+									 * what makes the pairing reliable.
+									 */
+									{ 0xa20, 0xfe6f },      // swap_start + submit
+									{ 0xa28, 0xbe74 },      // submit
 									{ 0x9d8, 0xa59b },      // add_notification
 									{ 0x9e0, 0x2a83 },      // remove_notification
 									/*
