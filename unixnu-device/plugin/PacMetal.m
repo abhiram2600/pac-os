@@ -553,10 +553,40 @@ pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 	id raw = class_createInstance(made, 0);
 
 	if (raw != nil) {
-		id (*begin)(id, SEL, id, id) = (id (*)(id, SEL, id, id))objc_msgSend;
+		/*
+		 * **The two-argument initialiser dies inside itself.**
+		 *
+		 * Last boot logged `principal is building an
+		 * IOGPUMetalCommandQueue`, never logged a result, and the child
+		 * was killed by a signal (type 83) -- with **no** `re-entered`
+		 * line, so the depth guard never fired and this was not the
+		 * recursion again. It died inside
+		 * `-initWithDevice:descriptor:`, which evidently expects the
+		 * device to supply things ours does not.
+		 *
+		 * So use the form that takes those things as an argument:
+		 *
+		 *     -initWithDevice:descriptor:args:argsSize:
+		 *      @44@0:8@16@24^{IOGPUDeviceNewCommandQueueArgs=[1024c]iCC[2C]}32I40
+		 *
+		 * `[1024c] i C C [2C]` is 1024 + 4 + 1 + 1 + 2 = 1032 bytes,
+		 * passed by pointer with its size. Zeroed: a queue with no
+		 * special requests is the honest starting point, and a wrong
+		 * field is a better failure than a missing one.
+		 *
+		 * `say()` here writes a property the kernel prints as it
+		 * happens, so unlike `printf` it survives a signal death; the
+		 * two lines bracket the call and localise a crash inside it.
+		 */
+		unsigned char args[1032];
+		id (*begin4)(id, SEL, id, id, void *, unsigned int) =
+			(id (*)(id, SEL, id, id, void *, unsigned int))objc_msgSend;
 
-		queue = begin(raw, sel_registerName("initWithDevice:descriptor:"),
-		              self, descriptor);
+		memset(args, 0, sizeof(args));
+		say(@"principal entering initWithDevice:descriptor:args:argsSize:");
+		queue = begin4(raw, sel_registerName("initWithDevice:descriptor:args:argsSize:"),
+		               self, descriptor, args, (unsigned int)sizeof(args));
+		say(@"principal returned from the four-argument initialiser");
 	}
 	depth--;
 

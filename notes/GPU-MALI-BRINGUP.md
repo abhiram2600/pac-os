@@ -19020,3 +19020,35 @@ Bundle rebuilt in both places, cdhash appended (107 -> 108). Digests:
     trust_cache_sha256   85f3676f...
     data_ramdisk_sha256  2d37e3f6...
     payload_sha256       2033e3cb...  read back off macosroot and compared
+
+## THE TWO-ARGUMENT INITIALISER DIES INSIDE ITSELF
+
+    plugin: principal is building an IOGPUMetalCommandQueue
+    (no result line)
+    renderer: a client opens it, type 83      <- the child killed by a signal
+
+and **no `principal re-entered the queue call` line at all**, so the depth
+guard never fired: this is not the recursion again. `-initWithDevice:descriptor:`
+dies inside itself, which says it asks the device for things ours does not
+supply -- and the four-argument initialiser exists precisely because those
+things can be passed in:
+
+    -initWithDevice:descriptor:args:argsSize:
+     @44@0:8@16@24^{IOGPUDeviceNewCommandQueueArgs=[1024c]iCC[2C]}32I40
+
+`[1024c] i C C [2C]` is 1024 + 4 + 1 + 1 + 2 = **1032 bytes**, passed by
+pointer with its size. The plugin now zeroes 1032 bytes and calls that form. A
+queue asking for nothing is the honest starting point, and a wrong field is a
+better failure than an absent one.
+
+The guard stays, and the call is bracketed by two `say()` lines. `say()` in the
+plugin sets a property the kernel prints as it happens, so unlike `printf` it
+survives the signal -- that is why the "is building" line arrived and nothing
+after it did.
+
+Bundle rebuilt in both places, cdhash appended (108 -> 109). Digests:
+
+    gpu_addon_sha256     d9febefb...
+    trust_cache_sha256   c59719b4...
+    data_ramdisk_sha256  e9ceea8d...
+    payload_sha256       de12c416...  read back off macosroot and compared
