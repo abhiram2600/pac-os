@@ -707,7 +707,36 @@ verification path, err 94) non-fatal / skipped. Unmodified boots still pass
 rebuild + reflash. ALTERNATIVE (harder): recompute APFS integrity-meta (per-chunk
 data hashes + fs-tree node Merkle hashes + root hash) = full re-seal.
 
-**NEXT TICK:** locate `authapfs_validate_node`, `apfs_verify_uncompressed_data`,
+**NO BOOT-ARG LEVER; apfs IS PREBUILT (2026-12-11).** apfs is prelinked from
+the IPSW kernelcache (`--root com.apple.filesystems.apfs`), no source -> any
+kernel fix is a BINARY patch of `kernel.macho`. No apfs integrity sysctl/boot-arg
+exists. Located (for the kernel-patch fallback): cstring
+`apfs_verify_uncompressed_data` @ vm 0xfffffff007d5f24e; a function-name list @
+0xfffffff00e5b4dd9; `can't validate modified node` @ 0xfffffff007d1879d;
+`Missing hash record` @ 0xfffffff007d5e8f6. (kxref.py needs fixing -- adrp/add
+scan didn't resolve; capstone prints adrp imm as the full page addr.)
+
+**TWO FIX PATHS:**
+A. **UNSEAL the volume in cx.dmg (try FIRST -- cheap, Mac-verifiable).** XNU runs
+   authapfs/verify_uncompressed_data because the volume is SEALED:
+   `apfs_incompatible_features` (APSB @ container block 0x1a560, field +0x38) =
+   0x21 = CASE_INSENSITIVE(0x1)|SEALED_VOLUME(0x20). Clear 0x20 -> 0x01, recompute
+   the APSB obj_phys fletcher64 (offset 0, 8 bytes). HYPOTHESIS: hashed-btree
+   nodes self-describe (BTNODE_HASHED 0x10 per node) so traversal still works,
+   while verification (volume-level) stops. RISK: if XNU keys node format off the
+   volume seal flag, traversal breaks. TEST LOCALLY: unseal cx.dmg, mount on Mac
+   (Mac also enforces the seal) -- if it reads `.48` back == sc48.mod, viable;
+   then re-sign+reflash. If mount/traverse breaks, go to B.
+B. **Binary-patch kernel.macho** to force `apfs_verify_uncompressed_data` and
+   `authapfs_validate_node` to succeed (xref the strings above, NOP the failure
+   path / early-return 0). Reliable but multi-tick RE + kernel rebuild per try.
+
+**NEXT TICK: do path A's local test.** Parse cx.dmg APSB, clear SEALED bit, fix
+fletcher64, attach ro on Mac, read `.48`, compare to sc48.mod 8dbf3721.
+Note: the modified SystemOS window is likely GONE from the phone (stock Android
+reformats userdata) -- re-flash cx.dmg (or the unsealed variant) when retesting.
+
+**(kernel-patch fallback -- see path B above):**
 `decmpfs_read_compressed` in the prelinked apfs.kext; decide boot-arg vs source
 patch (apfs is built from source in the tree? check patches/xnu + how apfs is
 prelinked). The modified SystemOS window is still on the phone (unless stock
