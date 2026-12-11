@@ -590,7 +590,30 @@ pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 	 * `ns_returns_retained` tells ARC owns it.
 	 */
 	__unsafe_unretained id queue = nil;
-	__unsafe_unretained id raw = class_createInstance(made, 0);
+	/*
+	 * **`+alloc`, not `class_createInstance`.**
+	 *
+	 * `watchdogd` creates an instance of this exact class with
+	 * `class_createInstance` and survives -- codes 101-105 all appear, 104
+	 * being "an instance was created" -- in the **same process** that then
+	 * dies on the identical call here. So the class is realizable and
+	 * "unrealizable class" is dead as an explanation; what differs is
+	 * *when*: the probe runs on the main thread before Metal has a device,
+	 * this runs inside Metal's `dispatch_once` for
+	 * `MetalContext::InitCommandQueue`.
+	 *
+	 * `class_createInstance` allocates without going through the class's
+	 * own `allocWithZone:`, so it does no realization and no cooperation
+	 * with whatever Metal is doing to that class concurrently. `+alloc`
+	 * does, and it is how every other object of this kind comes into
+	 * existence.
+	 *
+	 * Said before and after, so the next log distinguishes "alloc killed
+	 * it" from "alloc was fine and init killed it".
+	 */
+	say(@"principal is about to +alloc the queue class");
+	id (*allocate)(Class, SEL) = (id (*)(Class, SEL))objc_msgSend;
+	__unsafe_unretained id raw = allocate(made, sel_registerName("alloc"));
 
 	/*
 	 * **Pin it.** The last hand-built attempt died in
@@ -917,7 +940,7 @@ pac_uncaught (NSException *trouble)
 	class_addMethod(made, @selector(newCommandQueueWithDescriptor:),
 	                (IMP)pac_new_queue_with_descriptor, "@@:@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (queue override, step by step)");
+	say(@"principal class registered (queue override, alloc path)");
 
 	/*
 	 * What the superclass implements, so the silence can be interpreted.

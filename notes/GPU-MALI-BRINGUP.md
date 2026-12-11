@@ -19535,3 +19535,44 @@ the accelerator or a code that wants accounting for.
 
 Shim markers at build 8. Addon `203f8c0c...`, trust cache `b0b9e4c7...`
 (116 -> 117), payload `075124ac...` read back off `macosroot` and compared.
+
+## THE CLASS IS REALIZABLE -- IT IS THE *CALL SITE* THAT DIES
+
+With IOGPU loaded first, all five codes appear, twice:
+
+    type 105  IOGPU.framework opened
+    type 101  about to look for IOGPUMetalCommandQueue
+    type 102  the class is present
+    type 103  about to create an instance
+    type 104  **an instance was created**
+
+So `class_createInstance(IOGPUMetalCommandQueue, 0)` **works**, in a plain
+daemon, with no device and no descriptor -- and in the *same process* that
+later dies on the identical call inside the plugin's override, between two
+adjacent `say()` lines with nothing else between them. (Verified by reading the
+source: only that one statement separates them.)
+
+**"The class cannot be realized" is therefore dead**, and so is the reading of
+WindowServer's original `objc_class::realizeIfNeeded()` crash as proof of it.
+What differs between the two call sites is *when*: the probe runs on the main
+thread before Metal has a device; the override runs inside Metal's
+`dispatch_once` for `MetalContext::InitCommandQueue`, with Metal doing its own
+work on that class concurrently.
+
+`class_createInstance` allocates **without** going through the class's own
+`+allocWithZone:`, so it performs no realization and cooperates with nothing.
+`+alloc` does both, and it is how every other object of this kind is made. The
+override now uses it, with a line either side so the next log separates "alloc
+killed it" from "alloc was fine and init killed it":
+
+    plugin: principal is about to +alloc the queue class
+    plugin: principal made a raw queue at %p
+
+Marker: `principal class registered (queue override, alloc path)`.
+
+Bundle rebuilt in both places, cdhash appended (117 -> 118). Digests:
+
+    gpu_addon_sha256     0bf3123f...
+    trust_cache_sha256   20e8382f...
+    data_ramdisk_sha256  d12a5621...
+    payload_sha256       08473532...  read back off macosroot and compared

@@ -139,12 +139,19 @@ no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
 evidence of an unrealizable class; that class is present, realizable and
 instantiable (codes 96/97/98).
 
-**THE FAULT IS `class_createInstance(IOGPUMetalCommandQueue)`.** Per-step
-`say()` lines localised it: `is building` prints, the unconditional
-`made a raw queue at %p` on the next line never does, and the only statement
-between them is that call. Instantiating realizes the class, and WindowServer's
-first crash in this whole investigation was `objc_class::realizeIfNeeded()` --
-**very probably one fault, not two.**
+**The queue class IS realizable; the call site is what dies.** With IOGPU
+`dlopen`ed first, `watchdogd` gets codes **101-105** including **104 = an
+instance was created** -- `class_createInstance(IOGPUMetalCommandQueue, 0)`
+works on the main thread. The *same process* then dies on the identical call
+inside the plugin's override (only that one statement separates two adjacent
+`say()` lines). So "unrealizable class" is dead, and WindowServer's original
+`objc_class::realizeIfNeeded()` crash is not evidence for it.
+
+The difference is **when**: the override runs inside Metal's `dispatch_once`
+for `MetalContext::InitCommandQueue`. `class_createInstance` skips the class's
+own `+allocWithZone:` (no realization, no cooperation); the override now uses
+**`+alloc`**, with a `say()` either side to separate "alloc killed it" from
+"init killed it".
 
 **My earlier refutation was about the wrong class:** codes 96/97/98 tested
 `MTLCommandQueueDescriptor` (fine), not `IOGPUMetalCommandQueue` (the one in
