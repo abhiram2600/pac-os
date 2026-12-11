@@ -773,7 +773,32 @@ phone from the prior boot (stock Android did NOT reformat the windows this time)
 verified by read-back -> only re-flashed the PATCHED PAYLOAD to macosroot
 (read-back 01e3e2ce OK). flashboot + waitlog polling (bg).
 
-**READING THIS BOOT:** if `is_root_hash_authentication_required=0` disables the
+**PREDICATE PATCH FAILED -> PATCHED BOTH VERIFIERS DIRECTLY (2026-12-11).**
+is_root_hash_authentication_required=0 did NOT gate the verification: boot failed
+identically (authapfs_validate_node + apfs_verify_uncompressed_data still ran;
+the "is required" log prints before the patched return anyway). Restored the good
+kernel, then patched BOTH verifier ENTRIES to return success immediately, keeping
+the `bti c` landing pad (safe for indirect callers), plain `ret` (no retab, so no
+pacibsp needed):
+- `authapfs_validate_node` entry 0xfffffff00b7fd500
+- `apfs_verify_uncompressed_data` entry 0xfffffff00b81fdc8
+Each: [+4] pacibsp(0xd503237f) -> `mov x0,#0`(0xd2800000); [+8] -> `ret`(0xd65f03c0).
+Verified both disassemble `bti c; mov x0,#0; ret`. (NOTE: on this build
+pacibsp=0xd503237f, NOT 0xd503233f.) Patched kernel sha 8acf6407; good kernel
+backup scratchpad/kernel.good.macho (5bb5e461). Rebuilt payload (same inputs):
+kernel 8acf6407, payload `5a769889` (scratchpad/payload.verifierpatch.img).
+REFLASH: window (938d83a8) + vroot (455573f8) still intact on phone (verified);
+only re-flashed payload (read-back 5a769889 OK). flashboot + waitlog polling (bg).
+
+**READING THIS BOOT:** if the two entry-patches defeat APFS integrity -> decmpfs
+reads our modified .48, dyld loads the cache, launchd loads libSystem, boot
+reaches WindowServer stage. Then the modified G19P (NOPs) is live; next = REAL
+Metal overlay. If STILL failing: inspect which verifier still fires (maybe a
+3rd check, or the functions are called via a path that bypasses the entry, or
+decmpfs has its own verify). Fallback: patch decmpfs_read_compressed (err 94)
+and/or authapfs_validate_node_hash directly.
+
+**(obsolete predicate note:)** if is_root_hash_authentication_required=0 disables the
 integrity verification, launchd should load libSystem from the (modified) cache
 and boot proceeds past the prior panic -> reaches WindowServer stage. Then the
 modified G19P (NOPs) is live and the next step is the REAL Metal overlay.
