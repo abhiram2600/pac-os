@@ -18094,3 +18094,34 @@ writes eight horizontal colour bars into the surface's own memory (via its
 pixels came out of that surface through the stride handling in the reported
 format. If the screen stays black with the bars written, the copy's source is
 wrong even though its destination is right.
+
+## THE COLOUR BARS APPEARED -- the copy path is proven end to end
+
+    present: copying our surface for swap 1 onto the panel
+    paint: eight colour bars written into 1080x2424
+    mobile display: surface 1080x2424 row 4320 offset 0 format 0x42475241
+    mobile display: 2 frames shown, 0 dropped, 0 ticks stalled, 0 pixels lit
+    panel: at 405 s the pixels sum to 0x16b88871d0 with 8 distinct values;
+           swaps begun 0 shown 2 dropped 0 stalled 0 done 0
+
+**Eight distinct values for eight bars.** The previous boot's black screen was a
+real presented frame, not a copy of nothing. Everything from "write a pixel"
+to "the panel shows it" now works:
+
+- writing into the surface's `IOMemoryDescriptor` at `base + y * rowBytes`
+  reaches the memory `stallion_copy_surface()` reads;
+- the BGRA path, the row strides and the `copyWidth`/`copyHeight` clamp are
+  right for 1080x2424 row 4320;
+- `gScanout` at `0xfffffff83b16e000` is the framebuffer the panel scans out;
+- the submit really does arrive at `vptr+0xa20`, twice, and presents each time.
+
+Note `pixels lit` still reads 0 -- that counter is computed in the RGhA branch
+only, so it says nothing about a BGRA frame. Not a fault.
+
+### What is left, precisely
+
+The driver presents **its own** surface (`gSurface`, the one it handed out as
+the default) no matter which swap id arrives. WindowServer submits swaps that
+name **its** surfaces. So the next piece is the id -> surface lookup: take the
+swap id `0xa20` is given, find the surface registered under it, and copy that.
+Then whatever WindowServer draws is what reaches the panel.
