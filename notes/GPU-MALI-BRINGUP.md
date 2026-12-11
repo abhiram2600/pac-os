@@ -20670,3 +20670,31 @@ same offline technique that produced `acceleratorPort`,
 for `LoadPlugin`/`PluginBundle` finds only IOHID's loaders, so the Metal one is
 not named that way and needs finding by its xref to the `MetalPluginName`
 string instead.
+
+## FINDING METAL'S PLUGIN LOADER: THE STRING IS A CFSTRING
+
+`MetalPluginName` appears five times in the cache, twice in the Metal/IOGPU
+range (`0x1940e316d` and `0x194325d09`). Scanning every executable mapping for
+an `adrp`/`add` pair that forms either address found **nothing**, which is the
+expected answer rather than a failure: the property name is used as a
+`CFString`/`NSString` constant, so code references the object, not the bytes.
+
+Confirming that: the only pointers to those two strings live in
+`dyld_shared_cache_arm64e.25.dylddata`, at `0x1e3b3d410` and `0x1e3b5d8f8`.
+A `__cfstring` record is `{ isa, flags, data, length }`, so the data pointer at
++0x10 puts the objects themselves at **`0x1e3b3d400`** and **`0x1e3b5d8e8`**.
+
+(Cache pointers in data are stored with the low 32 bits as an offset from the
+cache base `0x180000000`, the same encoding that decoded the `MTLCopyAllDevices`
+stub -- searching for the raw 64-bit address finds nothing, which is why the
+first attempt came up empty.)
+
+An xref scan for those two objects is running; pure Python over every
+executable mapping is slow, so it is a background job rather than a wait.
+
+A symbol search in the meantime rules out the easy shortcuts: nothing in Metal
+or IOGPU is named `LoadPlugin`, `MTLDeviceLoad`, `CreateSystemDefaultDevice` or
+`deviceWithAccelerator`; the only `Plugin` symbols in Metal are the compiler's
+(`CompilerPluginInterface`, `setPluginData:`) and SkyLight's own
+`windowPluginRenderMetal`. So the loader is an unnamed static, and the xref is
+the way to it.
