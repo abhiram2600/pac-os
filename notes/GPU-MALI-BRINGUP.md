@@ -19795,3 +19795,41 @@ SDR" has nowhere to aim yet. Splitting that cluster into named handlers, the
 way the swap slots were split, is what turns it into something measurable:
 which colour property WindowServer sets, with what value, before it chooses a
 format.
+
+## THE COLOUR CLUSTER IS NAMED NOW
+
+`stallion_shim_accept` answers **thirty-seven** slots and cannot say which one
+it answered, so everything known about the traffic preceding WindowServer's
+pixel-format choice was `windowserver set a colour property and we agreed
+(1..12)`. Nine of those thirty-seven are the ones `agreeable[]` carries with no
+comment at all -- `0x990`, `0x998`, `0x9a0`, `0x9a8`, `0x9c0`, `0x9d0`,
+`0xad8`, `0xae0`, `0xb18` -- and the dithering, gamma, matrix and colour-remap
+calls land among them.
+
+They now have one named handler each, through the `talkative[]` mechanism the
+swap slots already use, generated from a single template body:
+
+    template <unsigned Where>
+    uint32_t stallion_colour_slot (void *self)   ->  "colour: slot 0x%x set (%u)"
+
+A template instantiation is a distinct function, which is what a vtable slot
+needs, so nine handlers cost one body instead of nine copies.
+
+This is deliberately only an instrument. Nothing about the answers changed --
+every slot still agrees -- because the Snapdragon port's abort says the format
+choice is fatal and nothing here yet knows *which* property drives it. Reading
+the sequence first is the rule this project learned from the swap slots, where
+patching eight on a pattern-match cost three boots and moved no symptom.
+
+### Build trap, sixth instance
+
+    error: use of undeclared identifier 'stallion_colour_slot'
+
+The panel code installs these around line 2750; the definition sits near 6400.
+This file's rule -- **forward-declare anything the panel code calls, after the
+includes** -- applies to a template exactly as to a function: the instantiation
+needs the declaration in scope. Declared beside `stallion_shim_accept` and it
+builds.
+
+Payload `e08db33b...` read back off `macosroot` and compared; kernel string
+verified by raw byte search.

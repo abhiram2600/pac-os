@@ -182,6 +182,13 @@ uint32_t stallion_shim_set_display_device (void *self, uint32_t which);
 uint32_t stallion_shim_display_area (void *self, float *area);
 uint32_t stallion_shim_accept (void *self);
 /*
+ * Declared here with the rest, because the panel code installs it around line
+ * 2750 and the definition sits near 6400 -- the same ordering trap this file
+ * has a rule about, and the sixth time it has bitten. A template is no
+ * different: the instantiation needs the declaration in scope.
+ */
+template <unsigned Where> uint32_t stallion_colour_slot (void *self);
+/*
  * One named handler per slot the swap path touches, so the log says how
  * far it gets. Answering the slots silently did not unhang `swap_start`
  * across three boots, and a shared handler cannot say which slot ran.
@@ -2734,6 +2741,26 @@ stallion_display_sample (void)
 									{ 0xa48, 0x4b6c, (const void *)&stallion_slot_a48 },
 									{ 0xab8, 0x0df3, (const void *)&stallion_slot_ab8 },
 									{ 0xb88, 0xe864, (const void *)&stallion_slot_b88 },
+									/*
+									 * The colour cluster, named. These
+									 * are the nine slots `agreeable[]`
+									 * carries with no comment, which is
+									 * where the dithering, gamma,
+									 * matrix and colour-remap calls
+									 * land. Whichever of them
+									 * WindowServer sets before it picks
+									 * a pixel format is the one worth
+									 * knowing about.
+									 */
+									{ 0x990, 0x349e, (const void *)&stallion_colour_slot<0x990> },
+									{ 0x998, 0xa6af, (const void *)&stallion_colour_slot<0x998> },
+									{ 0x9a0, 0x8378, (const void *)&stallion_colour_slot<0x9a0> },
+									{ 0x9a8, 0x8901, (const void *)&stallion_colour_slot<0x9a8> },
+									{ 0x9c0, 0xa9af, (const void *)&stallion_colour_slot<0x9c0> },
+									{ 0x9d0, 0x15d0, (const void *)&stallion_colour_slot<0x9d0> },
+									{ 0xad8, 0x72dd, (const void *)&stallion_colour_slot<0xad8> },
+									{ 0xae0, 0xfd4f, (const void *)&stallion_colour_slot<0xae0> },
+									{ 0xb18, 0x7be2, (const void *)&stallion_colour_slot<0xb18> },
 								};
 
 								for (unsigned i = 0;
@@ -6358,6 +6385,40 @@ stallion_shim_display_area (void *self, float *area)
  * an instruction to a display controller that does not exist, and the only
  * useful answer is success.
  */
+/*
+ * One named handler per colour slot, without nine copies of it.
+ *
+ * `stallion_shim_accept` answers thirty-seven slots -- dithering, video power
+ * savings, brightness correction, colour remap, gamma, matrix and the rest --
+ * and cannot say which one was called, so "WindowServer set a colour property
+ * and we agreed (1..12)" is the whole of what we know about the traffic that
+ * precedes its choice of pixel format. The Snapdragon port's abort says that
+ * choice is where the display dies (`RGhA` refused by
+ * `WSCompositeDestinationCreateWithIOSurface`), so the traffic has to become
+ * legible before anything is changed about it.
+ *
+ * A template gives a distinct function per slot, which is what the vtable
+ * needs, from one body -- the same trick the swap slots do by hand, without
+ * writing it out nine times.
+ */
+template <unsigned Where>
+uint32_t
+stallion_colour_slot (void *self)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	if (said < 4) {
+		char line[96];
+
+		said++;
+		snprintf (line, sizeof (line),
+		          "colour: slot 0x%x set (%u)", Where, said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
 uint32_t
 stallion_shim_accept (void *self)
 {
