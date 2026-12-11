@@ -20799,3 +20799,62 @@ already runs with `csr-active-config=0x7f`. Whether a rootless check can be
 satisfied on this board -- by the real system volume, by the csr configuration,
 or not at all -- is the next thing to establish, and `rootless_check_trusted_internal`
 itself is readable the same way everything else today was.
+
+## CORRECTION: THE TRUST CHECK PASSES ON THIS BOARD
+
+Reading `rootless_check_trusted_internal` to the end instead of stopping at its
+name:
+
+    mov  w0, #2                 ; CSR_ALLOW_UNRESTRICTED_FS
+    bl   csr_check
+    cbz  w0, #0x192332a8c       ; allowed -> return immediately, w0 = 0
+    ...
+    bl   fgetattrlist           ; only reached when SIP restricts the FS
+
+and the caller:
+
+    bl   <inner check>
+    cmp  w0, #1
+    b.ne -> return w0           ; 0 is returned unchanged
+    ...
+    cbz  w0, #0x19233338c       ; and 0 takes this branch
+    0x19233338c: copy the path into the caller's buffer, return 0   <-- SUCCESS
+
+This board boots `csr-active-config=0x7f`, which includes
+`CSR_ALLOW_UNRESTRICTED_FS` (bit 1), so `csr_check(2)` is permitted,
+`rootless_check_trusted_internal` returns 0 without ever calling
+`fgetattrlist`, and **`gpu_bundle_find_trusted` succeeds and hands back the
+path.**
+
+**So the previous section was wrong.** "The bundle must be rootless-trusted; a
+union mount cannot satisfy it" is true of a normal Mac and false here, because
+SIP's unrestricted-FS bit short-circuits the very check I had just named. I
+named the function and then asserted its verdict without reading what it does
+with that verdict -- the same mistake as the five null checks that told me what
+`new_compositor` needs rather than where it stops.
+
+It also means **AMFI and library validation are not retired after all.** That
+retirement was justified by this gate refusing, and this gate does not refuse.
+
+### What is actually still unexplained
+
+WindowServer reads `MetalPluginName` three times, the path resolves, and then
+`[NSBundle bundleWithPath:]` / `[bundle classNamed:]` must fail -- because not
+one `plugin: [WindowServer]` line exists, not even `bundle loaded` from
+`+load`, so the dylib is never mapped in that process.
+
+Two candidates, and they are distinguishable:
+
+1. **Library validation at map time.** WindowServer is a platform binary; our
+   dylib is ad-hoc signed. Trust-cached binaries are normally treated as
+   platform, and the cdhash *is* in the trust cache -- so this would mean the
+   trust cache is not consulted for this file, or not in that way.
+2. **`classNamed:` cannot find the class.** Our principal class is built at
+   `+load` with `objc_allocateClassPair`, so it is **not a class of the bundle's
+   image**, and `[bundle classNamed:]` looks for classes the image defines.
+   In `watchdogd` the plugin's `+load` lines appear -- consistent with
+   `classNamed:` having caused the load and then still returning nil.
+
+The second would be a real defect in our plugin rather than a policy wall, and
+it is testable: give the bundle a **statically defined** class with the name in
+`MetalPluginClassName`, instead of allocating it at runtime.

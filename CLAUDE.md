@@ -264,30 +264,25 @@ query refuses.
 Everything from the `render_update` assertion down to the sampler watch is
 **downstream of this one refusal**.
 
-**DECODED COMPLETELY:**
+**The sandbox gate PASSES on this board -- earlier claim retracted.**
+`rootless_check_trusted_internal` starts with `csr_check(2)` =
+`CSR_ALLOW_UNRESTRICTED_FS`; our `csr-active-config=0x7f` grants it, so it
+returns 0 without touching `fgetattrlist`, the caller returns 0 unchanged, and
+`gpu_bundle_find_trusted` takes its **success** path (copies the path out,
+returns 0). "The bundle must be rootless-trusted" is true of a normal Mac and
+false here. **AMFI/library validation are therefore NOT retired.**
 
-    gpu_bundle_find_trusted(dir, name, out):
-        snprintf "%s/%s.bundle" ; stat64 must succeed
-        rootless_check_trusted_internal(path, -1, "KernelExtensionManagement")
-        if == 1: return !_dyld_shared_cache_contains_path(path)
-
-The plugin must be **rootless-trusted (SIP) for the KernelExtensionManagement
-class**. Ours is on the **Data** volume (`/private/var/ngpu/addons`) presented
-over `/System/Library/Extensions` by a union mount -- not a SIP-protected path.
-The check also takes the **calling process** (`-1` = self), so root/unsandboxed
-`watchdogd` and sandboxed platform-binary WindowServer get different answers
-for the same bundle: that is why all 64 `plugin:` lines were `[watchdogd]`.
-
-**Retired for good:** AMFI/library validation, the trust cache, the cdhash,
-`-disable_ws_acceleration`, and every downstream theory (device list,
-`acceleratorPort`, samplers, libraries, pipeline states) -- all after a refusal
-that happens before the bundle is mapped.
-
-**It is the PATH, not the bundle.** Next: read
-`rootless_check_trusted_internal` to see what it would accept, and consider the
-real system volume (built here from `141-22233-021.dmg`, which already carries
-`/System/Library/Extensions/AGXMetal*.bundle`) versus
-`csr-active-config=0x7f`.
+**Still unexplained:** WindowServer reads `MetalPluginName` 3x, the path
+resolves, and the dylib is never mapped there (no `plugin: [WindowServer]`
+line, not even `bundle loaded` from `+load`). Two testable candidates:
+1. library validation at map time (but the cdhash *is* trust-cached, and
+   trust-cached binaries are normally platform);
+2. **`[bundle classNamed:]` finds no class** -- our principal class is built at
+   `+load` with `objc_allocateClassPair`, so it is not a class of the bundle's
+   **image**. In `watchdogd` the `+load` lines appear, consistent with
+   `classNamed:` triggering the load and still returning nil. This would be our
+   defect, not a policy wall: give the bundle a **statically defined** class
+   named by `MetalPluginClassName`.
 
 **Shim markers lied for three boots:** "build 7/8/9" bumps were `str.replace`
 calls that silently matched nothing (the marker stayed at 6) while the notes
