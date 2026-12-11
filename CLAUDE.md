@@ -529,12 +529,36 @@ whether dyld checks a per-subcache content hash vs. just the subcache UUID
 (UUID is in the header, untouched); amfi off + owner-VROOT loading suggest the
 cache SuperBlob is not enforced, and G19P is never mapped on this board anyway.
 
-**NEXT: assemble modified .48 into a container (disk-heavy).** Build a fresh rw
-APFS DMG, copy the cryptex files in, drop `sc48.mod` in as
-`dyld_shared_cache_arm64e.48` (uncompressed is fine), detach -> modified cryptex
-DMG. Then re-sign (PROVEN command above), bump profile `systemos_image_sha256`,
-rebuild, reflash. Disk at 98%/12 GiB free -- may need to free space first; a
-2.9 GB fresh image + the +78 MB from storing .48 uncompressed is tight.
+**CONTAINER ASSEMBLY -- fresh-volume rebuild is BLOCKED; use in-place
+decmpfs chunk patch (2026-12-11).** The SystemOS window is a HARD 2782 MiB cap
+(whole-disk gap SystemOS 0x11242fb000 -> App 0x11d20fb000 = 0xAE000000 =
+2782 MiB; original DMG is exactly 2917138432 B filling it). A fresh rw raw APFS
+container reproduces the format (`hdiutil create -size 2917138432 -layout NONE
+-fs APFS` -> NXSB at 0x20, verified), BUT populating it fails: the cache files
+carry SIP `restricted` -> `ditto` (preserves the flag) = "Operation not
+permitted"; `cp` works only by DECOMPRESSING, and the decompressed cache far
+exceeds 2782 MiB. No compression-preserving cross-volume copy on a SIP-on host.
+=> Do NOT rebuild the volume. Patch `.48` IN PLACE in a byte copy of the DMG:
+only one 64 KiB decmpfs logical chunk of `.48` changes (the 60 NOP bytes at
+G19P `__text` 0x3ee3038), and NOPs recompress tiny, so recompress that one
+chunk, PAD it to the original chunk's slot length (trailing bytes after a zlib/
+LZVN stream are never read -- decmpfs stops at the known output length), keep the
+block-table offsets unchanged, write just those bytes into the container. Result:
+exactly 2917138432 B, differs from original only inside `.48`'s one chunk,
+everything else byte-identical (incl. APFS metadata/seal, which we don't enforce).
+
+**NEXT (local, no phone): build the decmpfs in-place patcher.**
+1. Parse APFS in `141-22145-021.dmg` to locate file `.48`'s `com.apple.decmpfs`
+   xattr (compression type) and its data: inline vs resource-fork, and the
+   resource-fork block table (per-block offset+length) + the block holding
+   file off 0x3ee3038 (block index = 0x3ee3038 / 0x10000 = 1006).
+2. Recompress that one 64 KiB chunk of `sc48.mod` with the file's codec; assert
+   its length <= the original block's slot; write stream+zero-pad into the
+   container copy at the block's offset; leave the table and all else untouched.
+3. VERIFY locally: attach the patched copy ro, read `.48` back, assert its
+   sha256 == `sc48.mod` 8dbf3721; assert container size still 2917138432 and
+   only `.48`'s chunk bytes differ from the original.
+Then re-sign (PROVEN), bump profile hash, rebuild, reflash.
 
 **DMG-edit mechanics (step 1 plumbing):** the mounted cryptex volume is
 `apfs, sealed` and refuses writes even rw; no public unseal. So build a FRESH
