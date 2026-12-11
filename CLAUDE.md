@@ -175,11 +175,28 @@ appears in any of our logs.
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.
 
-**Next:** `stallion_shim_accept` answers the entire colour cluster (dithering,
-video power savings, brightness, colour remap, gamma, matrix) with one shared
-handler that cannot say which property was set. Split it into named handlers
-the way the swap slots were split, so the colour traffic becomes measurable
-before guessing at it.
+**All 37 shim slots are named now; only seven ever run:** `0x9e0`
+remove_notification (3), `0xae0` (1), **`0xa00` supported_frame_info (4)**,
+`0x9d8` add_notification (4), `0x920` get_digital_out_state (2), `0xb90`
+get_second_external_state (2), `0xa68` get_block (2). The nine "colour
+cluster" slots are dead except `0xae0` -- that guess was wrong.
+
+**`supported_frame_info` is decoded from its single call site** (found with
+`scratchpad/callers.py`, disassembled with `scratchpad/kdis.py`):
+
+    supported_frame_info (self, uint32_t which, uint32_t *outA,
+                          void *info, uint32_t *outB)
+    ... caller: ldp w9, w8, [sp, #8]; stp x8, x9, [x20];
+                str w9, [x19, #0x3c8]   <- outB kept in the framebuffer
+
+We answer `return 0` and write **neither out-parameter nor the buffer**, so the
+framebuffer records zero at `+0x3c8`. **Next: find what loads `[x?, #0x3c8]`**
+to learn what the value means, rather than inventing one -- inventing values
+for eight swap slots cost three boots and moved no symptom.
+
+Tool caveats: a dispatch entry's low 32 bits are an offset from `__TEXT`
+(`0xfffffff007004000`), and **capstone prints `movz` as `mov`**; `whichsel.py`
+is validated against `0xa20` -> selector 52.
 
     SkyLight  update_display_callback + 2572
     SkyLight  CGXUpdateDisplay + 96

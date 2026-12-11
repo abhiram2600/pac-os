@@ -19914,3 +19914,53 @@ of anything unproven, which is the rule the class probe broke when it panicked
 the board three times.
 
 Payload `2b42ba21...` read back off `macosroot` and compared.
+
+## `supported_frame_info` DECODED, ARGUMENT BY ARGUMENT
+
+The widened handler printed what it is given, four times, consistently:
+
+    frames: supported_frame_info (1) with 0x0 0xfffffffbff00883c
+                                        0xfffffff513a19810 0xfffffffbff008838
+    frames: argument 3 at 0xfffffff513a19810 holds 00000000 x8   <- a zeroed buffer
+    frames: argument 4 at 0xfffffffbff008838 holds ... stack ...
+
+`a2` and `a4` are two stack slots four bytes apart, so they are `uint32_t`
+out-parameters, and `a3` is a buffer nothing has written to.
+
+`scratchpad/callers.py` found the single call site by searching `__TEXT_EXEC`
+for the slot's PAC diversity (`movk x17, #0xbd70, lsl #48` -- exactly one
+occurrence in the whole kernel), and `scratchpad/kdis.py` disassembled it:
+
+    ldr  w1, [x8]           ; which = 0
+    ldr  x20, [x2, #0x48]   ; the caller's own output area
+    ldr  x3, [x2, #0x58]    ; the buffer, taken from the request
+    str  xzr, [sp, #8]
+    add  x2, sp, #0xc       ; out A  (uint32_t)
+    add  x4, sp, #8         ; out B  (uint32_t)
+    blraa x9, x17           ; slot 0xa00
+    ldp  w9, w8, [sp, #8]   ; w9 = out B, w8 = out A
+    stp  x8, x9, [x20]      ; both stored into the caller's area
+    str  w9, [x19, #0x3c8]  ; **out B is kept in the framebuffer at +0x3c8**
+
+So the real signature is
+
+    supported_frame_info (self, uint32_t which, uint32_t *outA,
+                          void *info, uint32_t *outB)
+
+and this driver has been answering it with `return 0` and **writing neither
+out-parameter nor the buffer**. The caller then stores a pair of zeros and
+records zero in the framebuffer object at `+0x3c8`, which is a field something
+else later reads.
+
+(Note the searcher needed two fixes before it was trustworthy: a dispatch
+entry's low 32 bits are an offset from `__TEXT` at `0xfffffff007004000`, and
+**capstone prints `movz` as `mov`**. It is validated against slot `0xa20` ->
+selector 52, the one mapping known independently.)
+
+### Next, and deliberately not a guess
+
+Two zeros are being written where a count and something else belong, and
+`+0x3c8` persists one of them. What they mean is readable: find what loads
+`[x?, #0x3c8]` in the same kext and the field's purpose follows. Filling them
+with invented values first would be the same mistake as the eight pattern-
+matched swap slots, which cost three boots and moved no symptom.
