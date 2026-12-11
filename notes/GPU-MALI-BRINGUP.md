@@ -18837,3 +18837,56 @@ device at all.
 
 Addon `179820d5...`, trust cache `09b8d6ea...` (104 -> 105), payload
 `60979241...` read back off `macosroot` and compared. Markers bumped to build 6.
+
+## THE FATAL STEP IS OURS: THE QUEUE OVERRIDE STILL RECURSES
+
+The step codes came back clean and identical for both probe calls:
+
+    type 80   a device came back
+    type 96   about to look for MTLCommandQueueDescriptor
+    type 97   the class is present
+    type 98   a bare instance was created
+    type 99   about to ask for the command queue
+              <- type 100 never appears
+    type 83   the child was killed by a signal
+
+So **`MTLCommandQueueDescriptor` is fine** -- present, realizable, instantiable
+in a daemon doing nothing else. That corrects the reading taken from
+WindowServer's backtrace: a fault inside `objc_class::realizeIfNeeded()` is not
+evidence of an unrealizable class, because the class realizes here without
+trouble. The allocation was simply the last one before the stack ran out, which
+is **exactly what the note above `pac_new_queue_with_descriptor` in PacMetal.m
+already said** about the earlier crash:
+
+> `IOGPUMetalDevice`'s `newCommandQueueWithDescriptor:` routes **through the
+> device wrapper**, and the wrapper calls back down to the device [...] The
+> `alloc` crashing on a "bad class" was never a bad class; it was the last
+> allocation before the stack ran out.
+
+I wrote that, fixed the superclass with `gBase`, and restored the `super` call
+as though `gBase` had addressed it. It had not. `gBase` makes the **first hop**
+correct -- the send now reaches Apple's implementation rather than ours -- but
+Apple's implementation returns through the wrapper to `self`, which is this
+class, which re-enters the override. The cycle is architectural and no choice
+of superclass breaks it.
+
+The measurement that pins it on us rather than on Apple: the call never returns
+and the process dies by signal **in a daemon with no compositor, no SkyLight
+and no WindowServer in it**, and that is the same `code 0xb` WindowServer dies
+with.
+
+### What now ships
+
+`pac_new_queue_with_descriptor` logs and returns `nil` without entering the
+superclass at all. A `nil` queue is a failure Metal can see and report; a stack
+overflow is not. What Metal does with `nil` is the next fact needed, and
+building a real queue is the work after that.
+
+Bundle rebuilt in **both** places (addon `GPUBundles/` and seed
+`private/var/ngpu/addons/`), cdhash `8cfc9cd0...` appended (105 -> 106). All
+four digests checked against their sources:
+
+    gpu_addon_sha256     9de45a34...
+    trust_cache_sha256   b82f342b...
+    data_ramdisk_sha256  cde2dada...
+    payload_sha256       2645b0d1...  read back off macosroot and compared

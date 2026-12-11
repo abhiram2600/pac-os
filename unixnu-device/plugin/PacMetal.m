@@ -432,25 +432,43 @@ static id
 pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 {
 	static unsigned long long asked = 0;
-	struct objc_super up = { self, gBase };
-	id (*onward)(struct objc_super *, SEL, id) =
-		(id (*)(struct objc_super *, SEL, id))objc_msgSendSuper;
 
+	(void)selector;
+	(void)descriptor;
 	asked++;
 	if (asked <= 3) {
 		say([NSString stringWithFormat:
-		     @"principal asked for a queue by descriptor (call %llu), "
-		     @"going into the superclass now", asked]);
+		     @"principal asked for a queue by descriptor (call %llu); "
+		     @"answering nil without entering the superclass", asked]);
 	}
-
-	const id queue = onward(&up, selector, descriptor);
-
-	if (asked <= 3) {
-		say([NSString stringWithFormat:
-		     @"principal queue call %llu came back with %@", asked,
-		     queue == nil ? @"NIL" : NSStringFromClass([queue class])]);
-	}
-	return queue;
+	/*
+	 * **Do not call `super` here.** `gBase` was not enough.
+	 *
+	 * The note above this function already records the mechanism and I did
+	 * not follow it to its conclusion: `IOGPUMetalDevice`'s
+	 * `newCommandQueueWithDescriptor:` *routes through the device wrapper,
+	 * and the wrapper calls back down to the device*. With `gBase` the
+	 * `super` send reaches Apple's implementation correctly -- and that
+	 * implementation comes back through the wrapper to `self`, which is
+	 * this class, which re-enters this function. Fixing which superclass
+	 * was used never addressed the cycle; it only made the first hop right.
+	 *
+	 * Measured, in a daemon with no compositor in it:
+	 *
+	 *     type 99   about to ask for the command queue
+	 *     (no type 100)
+	 *     type 83   the child was killed by a signal
+	 *
+	 * A call that never returns and a signal death is the stack running
+	 * out, which is the same SIGSEGV WindowServer dies with -- and it is
+	 * ours, not Apple's.
+	 *
+	 * So answer `nil`. A `nil` queue is a failure Metal can see and report,
+	 * instead of a stack overflow it cannot; and what Metal does with it is
+	 * the next fact worth having. Returning a real queue means building one,
+	 * which is the work after this.
+	 */
+	return nil;
 }
 
 /*

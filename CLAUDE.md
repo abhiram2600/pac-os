@@ -121,13 +121,26 @@ done. `who: 1 WindowServer alive` -- one process, stuck, no IOKit calls.
 - The shim is **not** stale: `type 80`/`type 83` appear twice per boot and only
   the two-probe build does that.
 
-**The Metal fault is now reproducible without WindowServer:** in a daemon doing
-nothing else, `MTLCreateSystemDefaultDevice` returns a device (`say 0x50` =
-type 80) and the child is then **killed by a signal** (`say 0x53` = type 83).
-Same shape as WindowServer's `code 0xb` SIGSEGV in
-`objc_class::realizeIfNeeded()` under `+[MTLCommandQueueDescriptor allocWithZone:]`.
-Codes 0x60-0x64 (96-100) now bracket each step of the command-queue path so the
-last code present names the fatal one.
+**The Metal fault is ours, and reproducible without WindowServer.** In a
+daemon doing nothing else: `say` codes show `type 80` (device obtained),
+`96`/`97`/`98` (`MTLCommandQueueDescriptor` present, realizable, instantiable),
+`type 99` (about to ask for the queue), **no `type 100`**, then `type 83`
+(killed by a signal). A call that never returns plus a signal death is a stack
+overflow -- the same `code 0xb` WindowServer dies with.
+
+Cause: `pac_new_queue_with_descriptor` called `super`. Apple's
+`newCommandQueueWithDescriptor:` **routes through the device wrapper, and the
+wrapper calls back down to `self`** -- so the override re-enters itself.
+`gBase` only fixed which superclass the first hop used; it never broke the
+cycle. The note above that function in `PacMetal.m` had already described this
+mechanism. **Never call `super` from a device method Metal routes through the
+wrapper.**
+
+It also means a fault inside `objc_class::realizeIfNeeded()` is **not**
+evidence of an unrealizable class: that class realizes fine here.
+
+Now shipping: the override logs and returns `nil`. Next fact needed is what
+Metal does with a `nil` queue; after that, building a real one.
 
 The Metal question still stands: WindowServer's first process dies
 `code 0xb` SIGSEGV in `objc_class::realizeIfNeeded()` under
