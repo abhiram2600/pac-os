@@ -18970,3 +18970,53 @@ Bundle rebuilt in both places, cdhash appended (106 -> 107). Digests:
     trust_cache_sha256   06242543...
     data_ramdisk_sha256  264bc488...
     payload_sha256       e7723d8e...  read back off macosroot and compared
+
+## THE QUEUE CLASS NAMED ITSELF, AND IT IS BEING BUILT
+
+The enumeration answered in one boot, and precisely:
+
+    plugin: queue: IOGPUMetalCommandQueue has 25 methods, superclass _MTLCommandQueue
+    plugin: queue:   -initWithDevice:descriptor: @32@0:8@16@24
+    plugin: queue:   -initWithDevice:descriptor:args:argsSize:
+                     @44@0:8@16@24^{IOGPUDeviceNewCommandQueueArgs=[1024c]iCC[2C]}32I40
+    plugin: queue: no class IOGPUCommandQueue
+
+So the real class is **`IOGPUMetalCommandQueue`**, a subclass of Metal's own
+`_MTLCommandQueue`, with two initialisers. The two-argument one takes nothing
+but the device and the descriptor, which makes it the one to try; the
+four-argument one wants an `IOGPUDeviceNewCommandQueueArgs`
+(`[1024c] i C C [2C]` -- a 1024-byte blob, an int and three bytes) that Apple's
+device fills in, and is the fallback. `IOGPUCommandQueue` -- one of the three
+names found in the cache strings -- is **not a runtime class at all**, which is
+a useful reminder that a string in the shared cache is not evidence of a class.
+
+`pac_new_queue_with_descriptor` now does:
+
+    raw   = class_createInstance(IOGPUMetalCommandQueue, 0)
+    queue = [raw initWithDevice:self descriptor:descriptor]
+
+and logs what came back by class name.
+
+### With a re-entry guard, deliberately
+
+`initWithDevice:descriptor:` may well ask the device for something that routes
+back through the wrapper into this same function -- which is exactly how the
+stack overflow happened, and it took several boots to see because the only log
+line sat after the call that never returned. A depth counter makes it
+impossible rather than unlikely:
+
+    if (depth != 0) {
+            say(@"principal re-entered the queue call; answering nil to break the cycle");
+            return nil;
+    }
+
+If that line appears, the cycle is real and the four-argument initialiser is
+next. If `principal queue came back IOGPUMetalCommandQueue` appears, Metal has
+a queue for the first time.
+
+Bundle rebuilt in both places, cdhash appended (107 -> 108). Digests:
+
+    gpu_addon_sha256     415cab04...
+    trust_cache_sha256   85f3676f...
+    data_ramdisk_sha256  2d37e3f6...
+    payload_sha256       2033e3cb...  read back off macosroot and compared

@@ -513,7 +513,56 @@ pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 			}
 		}
 	}
-	return nil;
+	/*
+	 * Build the queue Apple's own implementation would build.
+	 *
+	 * The enumeration named it exactly:
+	 *
+	 *     queue: IOGPUMetalCommandQueue has 25 methods, superclass _MTLCommandQueue
+	 *     queue:   -initWithDevice:descriptor:                 @32@0:8@16@24
+	 *     queue:   -initWithDevice:descriptor:args:argsSize:   ...
+	 *
+	 * The two-argument initialiser takes the device and the descriptor and
+	 * nothing else, so it is the one to try; the four-argument form wants an
+	 * `IOGPUDeviceNewCommandQueueArgs` ([1024c]iCC[2C]) that Apple's device
+	 * fills in, and that is the fallback if this is not enough.
+	 *
+	 * **Re-entry guard.** `initWithDevice:descriptor:` may ask the device
+	 * for something that routes back through the wrapper into this very
+	 * function -- which is exactly how the stack overflow happened, and the
+	 * reason it took several boots to see. A depth counter makes that
+	 * impossible rather than unlikely: the inner call answers `nil` and the
+	 * log says it happened.
+	 */
+	static unsigned depth = 0;
+
+	if (depth != 0) {
+		say(@"principal re-entered the queue call; answering nil to break the cycle");
+		return nil;
+	}
+
+	Class made = objc_getClass("IOGPUMetalCommandQueue");
+	if (made == Nil) {
+		say(@"principal cannot find IOGPUMetalCommandQueue");
+		return nil;
+	}
+
+	depth++;
+	say(@"principal is building an IOGPUMetalCommandQueue");
+	id queue = nil;
+	id raw = class_createInstance(made, 0);
+
+	if (raw != nil) {
+		id (*begin)(id, SEL, id, id) = (id (*)(id, SEL, id, id))objc_msgSend;
+
+		queue = begin(raw, sel_registerName("initWithDevice:descriptor:"),
+		              self, descriptor);
+	}
+	depth--;
+
+	say([NSString stringWithFormat:@"principal queue came back %@",
+	     queue == nil ? @"NIL" : NSStringFromClass([queue class])]);
+	return queue;
 }
 
 /*

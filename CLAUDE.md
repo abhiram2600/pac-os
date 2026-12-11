@@ -139,10 +139,17 @@ no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
 evidence of an unrealizable class; that class is present, realizable and
 instantiable (codes 96/97/98).
 
-**NEXT: build a command queue object Metal accepts**, instead of `nil`. It is
-the first thing in this chain that must be built rather than answered. Rule
-learned: **never call `super` from a device method Metal routes through the
-wrapper.**
+**The queue class is named:** `IOGPUMetalCommandQueue` (25 methods, superclass
+`_MTLCommandQueue`), with `-initWithDevice:descriptor:` and
+`-initWithDevice:descriptor:args:argsSize:` (the latter wants an
+`IOGPUDeviceNewCommandQueueArgs`, `[1024c]iCC[2C]`). `IOGPUCommandQueue` is a
+cache string but **not a runtime class**.
+
+`pac_new_queue_with_descriptor` now builds one with the two-argument
+initialiser, behind a **depth guard** -- if the initialiser routes back through
+the wrapper it logs `principal re-entered the queue call` instead of
+overflowing. Rule: **never call `super` from a device method Metal routes
+through the wrapper**, and guard anything that might re-enter.
 
 The Metal question still stands: WindowServer's first process dies
 `code 0xb` SIGSEGV in `objc_class::realizeIfNeeded()` under
