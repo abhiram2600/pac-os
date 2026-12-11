@@ -244,7 +244,26 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # framework reads a kernel argument from, so the argument is this board's to
 # pass. Whether WindowServer will then composite without one is the question
 # the next boot answers.
-                "-disable_ws_acceleration",
+# **Withdrawn.** It was added when the premise was the comment above: "this
+# chip has no GPU driver yet", so ask CoreDisplay for software rendering. That
+# premise is obsolete -- there is an accelerator, a Metal plugin, a principal
+# device, and a real `IOGPUMetalCommandQueue`.
+#
+# And it is now the best explanation for the thing blocking the display:
+# WindowServer **opens our accelerator** (`renderer: WindowServer opens it,
+# type 5`, twice) but **never loads the Metal plugin** -- all 64 `plugin:`
+# lines in the last boot were `[watchdogd]`. A compositor told not to
+# accelerate has no reason to load a Metal plugin for the accelerator it
+# opened, which leaves `MTLCopyAllDevices` empty in that process,
+# `new_compositor` nulling at its first `cbz`, and `render_update` failing
+# `compositor != nullptr`.
+#
+# These notes spotted this argument long ago and reasoned around it -- "the
+# compositor was told not to use acceleration, so it has no reason to open an
+# accelerator at all" -- and that inference is now disproved by the open log.
+# The argument was never actually removed. It is removed here; restoring one
+# line is the way back if the boot gets worse.
+#                "-disable_ws_acceleration",
 #
 # Mount the owner's GPU addon over the sealed system directories.
 #

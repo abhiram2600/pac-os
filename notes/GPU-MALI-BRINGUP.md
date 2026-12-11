@@ -20510,3 +20510,45 @@ and this driver has instruments for those already.
 
 Payload `21085223...` read back off `macosroot` and compared; the kernel string
 verified by raw byte search.
+
+## WINDOWSERVER OPENS THE ACCELERATOR -- AND WE TOLD IT NOT TO ACCELERATE
+
+The named open log settles the first question immediately:
+
+    2  renderer: WindowServer opens it, type 5
+    2  renderer: watchdogd opens it, type 5
+    ... and watchdogd for every probe code 80, 96-106
+
+**WindowServer does open our accelerator**, twice, with type 5 -- the Metal
+open. So it is not a registry or matching failure. It opens the accelerator and
+then never loads the plugin named in `MetalPluginName`.
+
+And the reason is in our own boot arguments, where it has been all along:
+
+    -disable_ws_acceleration
+
+`board.toml` explains why it was added, and the premise is right there in the
+comment above it: *"this chip has no GPU driver yet"*. That was true when it
+was written. It is not true now -- there is an accelerator, a Metal plugin, a
+principal device and a real `IOGPUMetalCommandQueue`. A compositor told not to
+accelerate has no reason to load a Metal plugin for the accelerator it opened,
+which leaves `MTLCopyAllDevices` empty in that process, `new_compositor`
+nulling at its first `cbz`, and `render_update` failing
+`compositor != nullptr`.
+
+**These notes spotted the argument long ago and reasoned around it** rather
+than removing it: "the compositor was told not to use acceleration, so it has
+no reason to open an accelerator at all -- that argument makes the accelerator
+a poor candidate for the thing blocking it." The open log disproves the premise
+of that inference, and the conclusion drawn from it sent the work towards
+display properties instead. The argument itself was never tested by removing
+it, across every boot since.
+
+The string is real: `disable_ws_acceleration` appears in the shared cache, so
+something reads it.
+
+It is now removed from `board.toml`, with the reasoning kept beside the
+commented-out line, because restoring one line is the way back if this boot is
+worse. Verified absent from `payload.json`'s `kernel_args` before flashing.
+
+Payload `f7e049d8...` read back off `macosroot` and compared.

@@ -222,11 +222,20 @@ All of it is past the point WindowServer never reaches. Earlier conclusions
 that "the plugin runs in WindowServer" rested only on `plugin:` lines appearing
 in the same log; they were watchdogd's.
 
-**Now measuring:** the driver's accelerator-open log names the process
-(`renderer: %s opens it, type %u`, via `proc_name(proc_selfpid())`). Metal
-loads the bundle named by `MetalPluginName` when it **opens** the accelerator,
-so WindowServer appearing there means the bundle load is the problem, and
-absent means WindowServer never matches/opens an `IOAccelerator` at all.
+**WindowServer DOES open our accelerator** -- `renderer: WindowServer opens
+it, type 5`, twice -- so this is not a matching failure. It opens it and never
+loads the plugin named by `MetalPluginName`.
+
+**Cause: `-disable_ws_acceleration` in our own boot args, now REMOVED.**
+`board.toml`'s own comment gives the premise it was added under -- "this chip
+has no GPU driver yet" -- which is obsolete: there is an accelerator, a plugin,
+a principal device and a real `IOGPUMetalCommandQueue`. A compositor told not
+to accelerate has no reason to load a Metal plugin for the accelerator it
+opened, leaving `MTLCopyAllDevices` empty, `new_compositor` null, and
+`render_update` failing. These notes spotted the argument long ago, reasoned
+around it ("no reason to open an accelerator at all" -- disproved by the open
+log), and never removed it. Restoring one commented line in `board.toml` is the
+way back.
 
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.
