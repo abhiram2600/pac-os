@@ -480,6 +480,25 @@ the UUID); (c) rebuild -> `build-sheng-source-storage.py` emits new
 The builder verifies `verification.json.image_sha256 == profile` and refuses a
 mismatch, so (b) is mandatory.
 
+**RE-SIGN HALF VALIDATED LOCALLY (2026-12-11) -- zero phone risk.**
+Regenerated the SystemOS policy over the current DMG and it reproduces the
+staged policy BYTE-EXACTLY: `manifest.header.bin` sha `44bb5cb7...` ==
+staged, `hashes.bin` `48402d8e...` (22790144 B = 712192 x 32 = `SystemOS.vroot`),
+712192 blocks verified by the real C verifier, image `14330ed9...`, uuid
+`6678E466...`. Owner key unchanged (`owner.pem` sha `851f776d...`).
+Exact command that works:
+```
+/opt/homebrew/bin/python3 scripts/make-root-policies.py \
+  --tree out/stallion/macos-27.3-26C5035r/stallion_macos/tree \
+  --output <OUTDIR> \
+  --window SystemOS=<DMG>:6678E466-2F88-4C56-9408-DC7361BAA0BA
+```
+GOTCHAS: must use `/opt/homebrew/bin/python3` (anaconda 3.9 fails `check.py`
+with openssl); `check.py` reuses existing keys (does NOT regenerate -- verified).
+A host backup of the keys sits in scratchpad `verified-root-host.backup`.
+So re-signing a MODIFIED DMG is exactly this command -> new header+hashes ->
+bump profile `systemos_image_sha256` -> `build-sheng-source-storage.py`. PROVEN.
+
 **STEP 1 OVERLAY SUB-PLAN (the hard, novel part):**
 - Target `AGXMetalG19P` (vmaddr 0x2542de000) in subcache `.48`, `__text`
   subcache file off 0x3ee3038 size 0xab5274 (~11 MiB) -- vastly bigger than our
