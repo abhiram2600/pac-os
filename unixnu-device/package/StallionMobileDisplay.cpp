@@ -2378,6 +2378,47 @@ stallion_display_sample (void)
 									 */
 									{ 0xa20, 0xfe6f },      // swap_start + submit
 									{ 0xa28, 0xbe74 },      // submit
+									/*
+									 * **The rest of the closure.** One
+									 * slot per boot is not a method.
+									 *
+									 * Patching `0xa20` and `0xa28` did
+									 * not unhang `swap_start`, because
+									 * the decoder that found them paired
+									 * each `movz` with whatever `movk`
+									 * came later and missed most of the
+									 * slots -- it even mispaired two
+									 * (`0x8d8/0x9b82` and `0x8e0/0x7dea`
+									 * where the truth is `0x8d0/0x8d8f`
+									 * and `0x8e8/0xb882`).
+									 *
+									 * Rewritten to pair each `movz xN,
+									 * #slot` with the **next** `movk ...,
+									 * lsl #48` within ten instructions,
+									 * skipping the vtable's own `0xcda1`,
+									 * and to follow `bl` two levels. That
+									 * gives the full set both selectors
+									 * can reach -- nine more slots -- and
+									 * they are all answered here at once.
+									 *
+									 * Blanket-patching every slot is not
+									 * an option and it is worth writing
+									 * down why: **each slot's PAC
+									 * diversity exists only at its call
+									 * site.** There is no way to sign a
+									 * replacement for a slot nobody
+									 * calls, so the closure of the calls
+									 * that matter is exactly the set that
+									 * can be fixed.
+									 */
+									{ 0x8d0, 0x8d8f },
+									{ 0x8e8, 0xb882 },
+									{ 0x928, 0xfc37 },
+									{ 0xa30, 0xf380 },
+									{ 0xa38, 0x6242 },
+									{ 0xa48, 0x4b6c },
+									{ 0xab8, 0x0df3 },
+									{ 0xb88, 0xe864 },
 									{ 0x9d8, 0xa59b },      // add_notification
 									{ 0x9e0, 0x2a83 },      // remove_notification
 									/*

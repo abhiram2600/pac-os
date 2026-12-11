@@ -17770,3 +17770,46 @@ knowing why the framebuffer was silent.
 
 Kernel `a0b341f2…` -> `11266ae9…`, payload `ba3212f4…` read back off
 `macosroot` and compared.
+
+## ONE SLOT PER BOOT IS NOT A METHOD -- THE WHOLE CLOSURE, AT ONCE
+
+Patching `0xa20` and `0xa28` did **not** unhang `swap_start`. The decoder that
+found them was wrong: it paired each `movz` with whatever `movk` came later in
+the function, which found two slots and missed the rest -- and **mispaired
+two of them**. It reported `0x8d8 / 0x9b82` and `0x8e0 / 0x7dea` where the
+truth is `0x8d0 / 0x8d8f` and `0x8e8 / 0xb882`. The two it got right,
+`0xa20` and `0xa28`, were right by luck of adjacency.
+
+Rewritten properly: pair each `movz xN, #slot` with the **next**
+`movk ..., lsl #48` within ten instructions, skip the vtable's own `0xcda1`,
+and follow `bl` two levels instead of stopping at the first `retab`. The full
+set the two selectors can reach:
+
+    selector 4 (swap_start), 4 functions:
+      0x898/0x3833  0x8d0/0x8d8f  0x8e8/0xb882  0xa20/0xfe6f
+      0xa28/0xbe74  0xa30/0xf380  0xa38/0x6242  0xab8/0x0df3  0xb88/0xe864
+
+    selector 52 (submit), 2 functions:
+      0x928/0xfc37  0xa20/0xfe6f  0xa28/0xbe74  0xa30/0xf380
+      0xa38/0x6242  0xa48/0x4b6c  0xb68/0x6594  0xb88/0xe864
+
+Of those, only `0x898` and `0xb68` were already handled. **Eight more are now
+answered in one change** rather than one per boot -- `0x8d0`, `0x8e8`, `0x928`,
+`0xa30`, `0xa38`, `0xa48`, `0xab8`, `0xb88`.
+
+### Why blanket-patching is not available, and it is worth knowing
+
+**Each slot's PAC diversity exists only at its call site.** The blend is an
+immediate in the calling instruction stream, not a property of the vtable, so
+a replacement can only be signed for a slot that something actually calls.
+There is no "patch all 519 slots" option; the closure of the calls that matter
+is exactly the set that *can* be fixed. That is a hard constraint, and it is
+the reason the per-slot approach is forced -- but it does not excuse doing it
+one boot at a time when the closure is computable in one pass.
+
+Three boots went into finding three slots. This change answers eight, from the
+same instruction streams I had already been reading, with a decoder that pairs
+correctly.
+
+Kernel `11266ae9…` -> `890a8fcc…`, payload `9d74f838…` read back off
+`macosroot` and compared.
