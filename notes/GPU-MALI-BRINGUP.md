@@ -20323,3 +20323,45 @@ Marker: `principal class registered (device list counted lazily)`.
 
 Payload `daa2d86d...` read back off `macosroot` and compared; bundle rebuilt in
 both places, cdhash appended (122 -> 123).
+
+## COUNTING DEVICES FROM INSIDE THE PLUGIN BROKE TWO BOOTS
+
+The lazy version was no better than the `dlopen` one, only quieter. The marker
+`device list counted lazily` appeared four times, and the plugin's log **ended
+at `conformsToProtocol:`** -- where three `feature profile` lines and a
+`maxBufferLength` line used to follow. `featureProfile` is exactly where the
+count was placed, so calling `MTLCopyAllDevices()` from inside a device's own
+method re-enters the enumeration of that device and the call never returns.
+
+So, in two boots: `dlopen` killed the process during registration, and
+`dlsym` + call stopped `featureProfile` being answered at all. Both were mine,
+and the second one also silently removed two answers this plugin had been
+giving correctly for weeks (`featureProfile` 8 and `maxBufferLength` 256 MB).
+
+**Fourth instance in this file of the measurement perturbing what it
+measures** -- after the queue override's recursion, the class probe's PAC
+panic, and the sampler and library watches that were never reached. The
+question is real: how many devices WindowServer's process can enumerate. The
+answer cannot come from inside the plugin.
+
+`pac_count_the_devices` is kept in the file, uncalled and marked
+`__attribute__((unused))`, with both failures written above it, so the next
+attempt starts from what is known.
+
+This build restores the plugin to the state that worked -- `featureProfile`,
+`maxBufferLength`, the queue override, the sampler and library watches -- with
+no counting anywhere. Marker: `principal class registered (no device
+counting)`.
+
+Payload `f9c3385e...` read back off `macosroot` and compared; bundle rebuilt in
+both places, cdhash appended (123 -> 124).
+
+### Where to look next instead
+
+The collection `new_compositor` enumerates is produced by an imported function
+called through the stub at `0x188080250`, whose GOT slot
+(`0x1e206a5a8`) holds a chained-fixup encoding rather than a plain pointer --
+`0x80140000140ec828`, which is not an address. Decoding that encoding, or
+finding the import by its position in SkyLight's bind table, names the
+collection without touching the board at all. That is the next move: it cannot
+perturb anything, and every in-process attempt so far has.

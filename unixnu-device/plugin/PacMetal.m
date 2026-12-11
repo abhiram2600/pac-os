@@ -313,30 +313,31 @@ pac_forward (id self, SEL selector, NSInvocation *invocation)
  * it is a number rather than an exception, which is the whole difference.
  */
 /*
- * Count the device list **lazily, and without `dlopen`**.
+ * **Do not count the device list from inside this plugin. Two boots, two
+ * different failures, both self-inflicted.**
  *
- * The previous attempt called `dlopen("Metal.framework/Metal")` during class
- * registration and **killed the process**: the marker printed, neither the
- * count nor the failure line did, and the next thing in the log was the child
- * dying. That is dyld reentrancy -- this bundle is being loaded *by* Metal, so
- * taking the loader lock again from inside that load is a deadlock or worse.
- * Entirely self-inflicted, and the third mistake in this file of the form
- * "measure the right thing at the wrong moment".
+ *   1. `dlopen("Metal.framework/Metal")` during class registration killed the
+ *      process outright -- dyld reentrancy, since Metal is loading this very
+ *      bundle.
+ *   2. `dlsym(RTLD_DEFAULT, "MTLCopyAllDevices")` plus a call to it on the
+ *      first `featureProfile` was no better: `featureProfile` stopped being
+ *      called at all, the plugin's log ending at `conformsToProtocol:` where
+ *      three `feature profile` lines used to follow. Enumerating devices from
+ *      inside a device's own method re-enters the thing being enumerated.
  *
- * `dlsym(RTLD_DEFAULT, ...)` loads nothing -- Metal is already in the address
- * space, or the symbol is simply absent -- and `featureProfile` is called by
- * Metal *after* registration, on its own thread, which is a safe moment.
+ * The measurement perturbs what it measures, which is the fourth instance of
+ * that in this file (the queue override's recursion, the class probe's PAC
+ * panic, the sampler/library watches that were never reached, and this). The
+ * question -- how many devices WindowServer's process can enumerate -- is
+ * real, and the way to answer it is **not** from inside the plugin.
+ *
+ * `pac_count_the_devices` is kept, uncalled, so the next attempt starts from
+ * what is already known rather than rediscovering it.
  */
-static void
+
+static void __attribute__((unused))
 pac_count_the_devices (void)
 {
-	static BOOL counted = NO;
-
-	if (counted) {
-		return;
-	}
-	counted = YES;
-
 	id (*copy_all)(void) = (id (*)(void))dlsym(RTLD_DEFAULT, "MTLCopyAllDevices");
 
 	if (copy_all == NULL) {
@@ -358,7 +359,6 @@ pac_count_the_devices (void)
 static unsigned long long
 pac_feature_profile (id self, SEL selector)
 {
-	pac_count_the_devices();
 
 	(void)self;
 	(void)selector;
@@ -1123,7 +1123,7 @@ pac_uncaught (NSException *trouble)
 	class_addMethod(made, @selector(newComputePipelineStateWithFunction:error:),
 	                (IMP)pac_new_compute_pipeline, "@@:@^@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (device list counted lazily)");
+	say(@"principal class registered (no device counting)");
 	/*
 	 * What the superclass implements, so the silence can be interpreted.
 	 *
