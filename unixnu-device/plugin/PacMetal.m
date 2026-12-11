@@ -789,10 +789,40 @@ pac_uncaught (NSException *trouble)
 	 * Metal must come down to. Inherited, so invisible until overridden.
 	 */
 	class_addMethod(made, @selector(maxBufferLength), (IMP)pac_max_buffer_length, "Q@:");
-	class_addMethod(made, @selector(newCommandQueueWithDescriptor:),
-	                (IMP)pac_new_queue_with_descriptor, "@@:@");
+	/*
+	 * **The queue override is not registered any more.**
+	 *
+	 * It was only ever a probe, and every failure in the queue path has
+	 * been a consequence of having it:
+	 *
+	 *   - calling `super` from it recursed, because Apple's
+	 *     implementation returns through the device wrapper to `self`
+	 *     (the stack overflow, several boots);
+	 *   - not calling `super` left Metal with `nil` and SkyLight shut the
+	 *     server down on a timer;
+	 *   - building the queue by hand got as far as
+	 *     `IOGPUCommandQueueCreate` (methods 7, 16, 17 and 8 all reached
+	 *     and answered) and then died in `objc_release`, and with ARC's
+	 *     locals fixed it died instead in
+	 *     `-[_MTLCommandQueue dealloc] -> dispatch_release` -- a
+	 *     half-constructed object being torn down, because
+	 *     `class_createInstance` plus one `init` is not how that class is
+	 *     meant to come into existence.
+	 *
+	 * The recursion that justified the override was **created by the
+	 * override**. Without it there is no cycle: Metal calls
+	 * `IOGPUMetalDevice`'s own implementation, which builds the queue the
+	 * way its author intended and asks this board's accelerator for
+	 * methods 7, 16, 17 and 8 -- all of which the kernel side now answers.
+	 *
+	 * The function stays in the file, unregistered, with its findings in
+	 * the comments; the next thing to debug is whichever accelerator
+	 * method Apple's own path is not satisfied by, which is a question
+	 * about this driver rather than about Objective-C ownership.
+	 */
+	(void)pac_new_queue_with_descriptor;
 	objc_registerClassPair(made);
-	say(@"principal class registered");
+	say(@"principal class registered (no queue override)");
 
 	/*
 	 * What the superclass implements, so the silence can be interpreted.

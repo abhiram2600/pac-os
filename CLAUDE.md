@@ -139,13 +139,23 @@ no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
 evidence of an unrealizable class; that class is present, realizable and
 instantiable (codes 96/97/98).
 
-**The queue chain is understood and most of it works.** Accelerator methods
-answered so far, in the order Metal asks: 2 (536 out), 0 (64), 5 (32),
-**7** = `IOGPUCommandQueueCreate` (1032 in / 16 out -- needs a **non-zero
-handle** at offset 0 or the caller aborts), **16** =
-`IOGPUNotificationQueueCreate` (2 scalars / 16 out -- needs a non-zero handle
-**and** a non-zero 32-bit word at offset 8), then **17** and **8** (1 scalar
-each), which no earlier boot ever reached.
+**The queue override is unregistered, and it was the cause of its own
+problems.** Calling `super` recursed (the wrapper returns to `self`); not
+calling it gave Metal `nil`; hand-building the queue died in `objc_release`,
+and with ARC's locals fixed it died in `-[_MTLCommandQueue dealloc] ->
+dispatch_release` with method 7 never even reached. Apple's own
+`newCommandQueueWithDescriptor:` has no cycle to break -- the cycle existed only
+because our override called `super`.
+
+**Kept from the detour (the kernel side now answers these):** accelerator
+method **7** = `IOGPUCommandQueueCreate` (1032 in / 16 out, **non-zero handle
+at offset 0 or the caller aborts**), **16** = `IOGPUNotificationQueueCreate`
+(2 scalars / 16 out, non-zero handle **and** non-zero 32-bit word at offset 8),
+plus **17** and **8** (1 scalar each). Full sequence: 2, 0, 5, 7, 16, 17, 8.
+
+**Always ship a new, verified marker string** (`no queue override` now): three
+conclusions here were wrong because a build's identity could not be checked,
+and an old marker left in the binary cannot distinguish builds.
 
 `MetalContext::InitCommandQueue` now runs, from
 `WSGetCompositorMetal -> CompositorMetal::new_compositor` via a dispatch

@@ -19246,3 +19246,55 @@ Bundle rebuilt in both places, cdhash appended (110 -> 111). Digests:
     trust_cache_sha256   117feab9...
     data_ramdisk_sha256  fa85c4ca...
     payload_sha256       d57678da...  read back off macosroot and compared
+
+## THE QUEUE OVERRIDE IS GONE, AND IT WAS THE PROBLEM ALL ALONG
+
+The marker worked: `principal is building an IOGPUMetalCommandQueue (unmanaged
+locals)` appeared twice, so the build was certainly on the board. What it
+showed was a **new** crash, one step earlier:
+
+    pc  libdispatch  _dispatch_release + 4
+    lr  Metal        -[_MTLCommandQueue dealloc] + 180
+
+and **method 7 was never called at all** -- only 2, 0 and 5 this boot. So with
+ARC no longer double-releasing, the hand-built object is torn down during
+construction instead of after it, and `_MTLCommandQueue`'s `dealloc` calls
+`dispatch_release` on a field that a `class_createInstance` plus one `init`
+never set up.
+
+Step back and the whole sub-plot collapses. Every failure in this path has been
+a consequence of having the override at all:
+
+1. calling `super` recursed -- Apple's implementation returns through the
+   device wrapper to `self` (stack overflow, several boots);
+2. not calling `super` gave Metal `nil`, and SkyLight shut the server down on a
+   timer;
+3. building the queue by hand reached `IOGPUCommandQueueCreate` and died in
+   `objc_release`;
+4. with ARC's locals fixed, it died in `-[_MTLCommandQueue dealloc]` instead.
+
+**The recursion that justified the override was created by the override.**
+Without it there is no cycle to break: Metal calls `IOGPUMetalDevice`'s own
+`newCommandQueueWithDescriptor:`, which constructs the queue the way its author
+intended and asks this board's accelerator for methods 7, 16, 17 and 8 -- all
+of which the kernel side now answers, because the hand-built attempt is what
+taught us their shapes.
+
+So the override is unregistered. The function stays in the file with its
+findings in the comments, and the log line is now
+`principal class registered (no queue override)` -- a new marker, verified
+present in the dylib before flashing, because the previous marker is still in
+the binary and could not have distinguished this build.
+
+What is kept from the detour, and it is not small: the accelerator now answers
+**7** (`IOGPUCommandQueueCreate`, non-zero handle required or the caller
+aborts), **16** (`IOGPUNotificationQueueCreate`, non-zero handle and non-zero
+32-bit word at offset 8), and sees **17** and **8**. Those were all learned by
+driving the path by hand.
+
+Bundle rebuilt in both places, cdhash appended (111 -> 112). Digests:
+
+    gpu_addon_sha256     844af3a0...
+    trust_cache_sha256   9ebd5bc1...
+    data_ramdisk_sha256  550c7586...
+    payload_sha256       ab8f922d...  read back off macosroot and compared
