@@ -19107,3 +19107,52 @@ zeroing the struct we pass was correct.
 
 Payload `02a503f6...` read back off `macosroot` and compared; the kernel string
 `queue create answered handle` verified present by raw byte search.
+
+## THE HANDLE WORKED, AND THE ABORT MOVED ONE CALL DEEPER
+
+    renderer: queue create answered handle 1
+    renderer: method 16, in 2 scalars 0 bytes, out 0 scalars 16 bytes
+    WindowServer[116] exit: code 0x6     <- SIGABRT, and 0x6 twice, same pc
+
+Symbolized with this boot's slide (`0x190f8000`):
+
+    0x180551650  libsystem_kernel  __pthread_kill + 8      <- pc
+    0x18058d960  libsystem_pthread _pthread_kill + 296     <- lr
+    0x1806214ac  libsystem_c       abort + 148
+    0x1806206f4  libsystem_c       err
+    0x1940da204  IOGPU  IOGPUNotificationQueueSetDispatchQueue.cold.1
+    0x1940beeac  IOGPU  IOGPUNotificationQueueCreate + 416
+    0x1940ccdd4  IOGPU  IOGPUCommandQueueCreate + 344
+    0x1940b45d4  IOGPU  -[IOGPUMetalCommandQueue initWithDevice:descriptor:args:argsSize:] + 264
+
+**The non-zero handle worked**: `IOGPUCommandQueueCreate` accepted it, stored
+both reply words (`stp x8, x9, [x19, #0x18]`) and went on to
+`IOGPUNotificationQueueCreate`, which is where it now aborts. WindowServer is
+walking further into Metal with every one of these, and the queue create is
+being reached by WindowServer itself, not only by our probe -- four handles
+were handed out in one boot.
+
+### What method 16 needs, read off the cache
+
+`IOGPUNotificationQueueCreate` calls this client with
+
+    mov  w1, #0x10          ; selector 16
+    ...                     ; two scalars in (0x100, 0x28)
+    bl   IOConnectCallMethod ; sixteen bytes out
+    ldr  w8, [sp, #0x20]    ; a 32-bit field at **offset 8**
+    cbz  w8, <error>
+    ldr  x9, [sp, #0x18]    ; the handle at offset 0
+    bl   <IOConnectMapMemory>
+
+-- which matches the logged shape exactly (`in 2 scalars 0 bytes, out 16
+bytes`). So the reply needs a non-zero handle **and** a non-zero 32-bit word at
+offset 8; those are what this build answers.
+
+**And then the caller maps memory from this client**, which is the next thing
+to build: `clientMemoryForType` returning a real `IOMemoryDescriptor` instead of
+nothing. The sequence of methods this client is asked for is now visible in
+full -- 2 (536 bytes out), 0 (64), 5 (32), 7 (1032 in / 16 out), 16 (2 scalars
+/ 16 out) -- and that sequence is the specification nobody wrote down for us.
+
+Payload `fdcc8e7f...` read back off `macosroot` and compared; the new kernel
+string verified by raw byte search.

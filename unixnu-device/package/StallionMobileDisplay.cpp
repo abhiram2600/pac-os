@@ -3367,6 +3367,45 @@ public:
 		 * word left at zero until something is seen to read it -- one
 		 * change, one measurement.
 		 */
+		/*
+		 * Method 16 is `IOGPUNotificationQueueCreate`, and it checks a
+		 * different field.
+		 *
+		 * With method 7 answering a real handle the caller got one step
+		 * further and aborted again, and the backtrace named the step:
+		 *
+		 *     -[IOGPUMetalCommandQueue initWithDevice:...args:argsSize:] + 264
+		 *     IOGPUCommandQueueCreate + 344
+		 *     IOGPUNotificationQueueCreate + 416
+		 *     IOGPUNotificationQueueSetDispatchQueue.cold.1
+		 *     abort
+		 *
+		 * `IOGPUNotificationQueueCreate` calls this client with
+		 * `mov w1, #0x10` -- selector 16, two scalars in, sixteen bytes
+		 * out, exactly as the log reports -- and then:
+		 *
+		 *     ldr  w8, [sp, #0x20]   ; a **32-bit** field at offset 8
+		 *     cbz  w8, <error>
+		 *     ldr  x9, [sp, #0x18]   ; the handle at offset 0
+		 *     bl   <IOConnectMapMemory>
+		 *
+		 * So this reply needs a non-zero handle *and* a non-zero 32-bit
+		 * word at offset 8, and after that the caller maps memory from
+		 * this client -- which is the next thing to build.
+		 */
+		if (selector == 16 && arguments->structureOutput != nullptr &&
+		    arguments->structureOutputSize >= 12) {
+			static uint64_t notified = 0;
+			char said[112];
+
+			notified++;
+			((uint64_t *)arguments->structureOutput)[0] = notified;
+			((uint32_t *)arguments->structureOutput)[2] = 1;
+			snprintf (said, sizeof (said),
+			          "renderer: notification queue answered handle %llu, count 1",
+			          notified);
+			stallion_log_text (said);
+		}
 		if (selector == 7 && arguments->structureOutput != nullptr &&
 		    arguments->structureOutputSize >= 8) {
 			static uint64_t handed = 0;
