@@ -19156,3 +19156,57 @@ full -- 2 (536 bytes out), 0 (64), 5 (32), 7 (1032 in / 16 out), 16 (2 scalars
 
 Payload `fdcc8e7f...` read back off `macosroot` and compared; the new kernel
 string verified by raw byte search.
+
+## THE NOTIFICATION QUEUE WAS ACCEPTED, AND TWO NEW METHODS APPEARED
+
+    renderer: queue create answered handle 1
+    renderer: notification queue answered handle 1, count 1
+    renderer: method 17, in 1 scalars 0 bytes, out 0 scalars 0 bytes
+    renderer: method 8,  in 1 scalars 0 bytes, out 0 scalars 0 bytes
+
+**Methods 17 and 8 had never been called in any boot.** The abort is gone;
+`IOGPUNotificationQueueCreate` took the handle and the non-zero word at offset
+8, and the caller went on to two methods beyond it. The known sequence is now
+2, 0, 5, 7, 16, 17, 8.
+
+### The new failure is an ownership mistake of mine
+
+    WindowServer[111] exit: code 0xb      (SIGSEGV)
+
+Symbolized with this boot's slide (`0x3c50000` -- CoreFoundation at
+`0x18836d000` against `0x18471d000`):
+
+    0x18040bbd4  libobjc      objc_release_x0 + 16                       <- pc
+    0x18292800c  SkyLight     MetalContext::InitCommandQueue()_block_invoke + 32
+    0x1855af5a0  libdispatch  _dispatch_client_callout
+    0x1828e4428  SkyLight     CompositorMetal::new_compositor + 660
+    0x182836550  SkyLight     WSGetCompositorMetal + 252
+
+**`MetalContext::InitCommandQueue` runs** -- inside a dispatch callout, from
+`new_compositor` -- and crashes *in a release*. A crash in `objc_release` is
+the signature of an ownership mismatch, not of a bad queue: the queue was
+built, handed over, and then freed more times than it was retained.
+
+The cause is in our plugin. `newCommandQueueWithDescriptor:` belongs to the
+`new` method family, so **the caller owns the result at +1**. Our IMP is a C
+function compiled with `-fobjc-arc`, and ARC does not know the selector's
+family: for a C function returning `id` it inserts
+`objc_autoreleaseReturnValue`. The queue therefore went back effectively
+balanced, Metal released it as its owner, and the object died under it.
+
+Fixed by telling ARC what the contract is:
+
+    static id pac_new_queue_with_descriptor (id, SEL, id)
+            __attribute__((ns_returns_retained));
+
+This is the second ownership-shaped bug in this file introduced by writing
+Objective-C methods as ARC C functions, after the `methodSignatureForSelector:`
+arity. **An IMP written as a C function obeys none of the selector's
+conventions unless it is told to.**
+
+Bundle rebuilt in both places, cdhash appended (109 -> 110). Digests:
+
+    gpu_addon_sha256     c2a51a5b...
+    trust_cache_sha256   e77d3870...
+    data_ramdisk_sha256  7bbdafe2...
+    payload_sha256       654e0938...  read back off macosroot and compared

@@ -428,6 +428,28 @@ pac_feature_profile (id self, SEL selector)
  * that the crash is gone, so this is the call that is failing, and its return
  * value is the next fact needed.
  */
+/*
+ * **`ns_returns_retained`, because this is a `new...` method.**
+ *
+ * `newCommandQueueWithDescriptor:` is in the `new` family: the caller owns
+ * what comes back, at +1. This IMP is a C function compiled with ARC, and ARC
+ * does not know the selector's family -- for a C function returning `id` it
+ * inserts `objc_autoreleaseReturnValue`. So the queue went back effectively
+ * balanced, Metal released it as its owner, and the object died under it:
+ *
+ *     SkyLight    WSGetCompositorMetal + 252
+ *     SkyLight    CompositorMetal::new_compositor + 660
+ *     libdispatch _dispatch_client_callout
+ *     SkyLight    MetalContext::InitCommandQueue()_block_invoke + 32
+ *     libobjc     objc_release_x0 + 16          <- SIGSEGV
+ *
+ * A crash *in a release* is the signature of an ownership mismatch, not of a
+ * bad queue -- the queue was built, handed over, and then freed twice. The
+ * attribute tells ARC the return is +1 and the autorelease goes away.
+ */
+static id pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
+	__attribute__((ns_returns_retained));
+
 static id
 pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 {

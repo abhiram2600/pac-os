@@ -139,10 +139,24 @@ no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
 evidence of an unrealizable class; that class is present, realizable and
 instantiable (codes 96/97/98).
 
-**The queue chain is now understood end to end.** `IOGPUMetalCommandQueue`'s
-four-argument initialiser calls `IOGPUCommandQueueCreate`, which calls our
-accelerator's **method 7** (1032 bytes in, 16 out) and then does
-`ldr x8, [reply]; cbz x8 -> IOGPUCommandQueueCreate.cold.4; abort`.
+**The queue chain is understood and most of it works.** Accelerator methods
+answered so far, in the order Metal asks: 2 (536 out), 0 (64), 5 (32),
+**7** = `IOGPUCommandQueueCreate` (1032 in / 16 out -- needs a **non-zero
+handle** at offset 0 or the caller aborts), **16** =
+`IOGPUNotificationQueueCreate` (2 scalars / 16 out -- needs a non-zero handle
+**and** a non-zero 32-bit word at offset 8), then **17** and **8** (1 scalar
+each), which no earlier boot ever reached.
+
+`MetalContext::InitCommandQueue` now runs, from
+`WSGetCompositorMetal -> CompositorMetal::new_compositor` via a dispatch
+callout. It crashed in `objc_release_x0` -- an **ownership** mismatch, not a bad
+queue: `newCommandQueueWithDescriptor:` is `new`-family (+1 to the caller) but
+our IMP is an ARC C function, so ARC autoreleased the return and Metal's
+release killed it. Fixed with `__attribute__((ns_returns_retained))`.
+
+**Rule: an IMP written as a C function obeys none of the selector's
+conventions unless told to** -- this is the second ownership/arity bug of that
+shape here, after `methodSignatureForSelector:`.
 
 **So answering success with a zeroed buffer is worse than refusing**: a zero
 handle is an assertion failure and the caller aborts. That -- not anything
