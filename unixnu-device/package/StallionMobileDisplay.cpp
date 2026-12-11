@@ -2761,6 +2761,33 @@ stallion_display_sample (void)
 									{ 0xad8, 0x72dd, (const void *)&stallion_colour_slot<0xad8> },
 									{ 0xae0, 0xfd4f, (const void *)&stallion_colour_slot<0xae0> },
 									{ 0xb18, 0x7be2, (const void *)&stallion_colour_slot<0xb18> },
+									/*
+									 * And the remaining seventeen, the
+									 * ones with names in the comments
+									 * but no handler of their own. Only
+									 * `0xae0` of the unnamed nine ever
+									 * ran, while twelve 'agreed' lines
+									 * came from somewhere -- so the
+									 * traffic is in these, and naming
+									 * them costs one template body.
+									 */
+									{ 0x9d8, 0xa59b, (const void *)&stallion_colour_slot<0x9d8> },
+									{ 0x9e0, 0x2a83, (const void *)&stallion_colour_slot<0x9e0> },
+									{ 0x920, 0x3ffb, (const void *)&stallion_colour_slot<0x920> },
+									{ 0x918, 0x6110, (const void *)&stallion_colour_slot<0x918> },
+									{ 0xa68, 0x09f0, (const void *)&stallion_colour_slot<0xa68> },
+									{ 0xb90, 0x49d6, (const void *)&stallion_colour_slot<0xb90> },
+									{ 0xa18, 0xfb26, (const void *)&stallion_colour_slot<0xa18> },
+									{ 0xb70, 0xe578, (const void *)&stallion_colour_slot<0xb70> },
+									{ 0xba0, 0xbd9a, (const void *)&stallion_colour_slot<0xba0> },
+									{ 0x968, 0xd85a, (const void *)&stallion_colour_slot<0x968> },
+									{ 0x948, 0xd6fb, (const void *)&stallion_colour_slot<0x948> },
+									{ 0xa40, 0xccdb, (const void *)&stallion_colour_slot<0xa40> },
+									{ 0xa00, 0xbd70, (const void *)&stallion_colour_slot<0xa00> },
+									{ 0xdd8, 0x02d6, (const void *)&stallion_colour_slot<0xdd8> },
+									{ 0x9e8, 0x729c, (const void *)&stallion_colour_slot<0x9e8> },
+									{ 0x9f0, 0xb486, (const void *)&stallion_colour_slot<0x9f0> },
+									{ 0x9f8, 0xcf2a, (const void *)&stallion_colour_slot<0x9f8> },
 								};
 
 								for (unsigned i = 0;

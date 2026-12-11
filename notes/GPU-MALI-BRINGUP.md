@@ -19833,3 +19833,31 @@ builds.
 
 Payload `e08db33b...` read back off `macosroot` and compared; kernel string
 verified by raw byte search.
+
+## ONE SLOT OF THE NINE RUNS, SO NAME THE OTHER SEVENTEEN
+
+    colour: slot 0xae0 set (1)
+    colour: slot 0xae0 set (2)
+
+and nothing else -- while `windowserver set a colour property and we agreed`
+still appears **twelve** times. So eight of the nine unnamed slots are never
+touched, `0xae0` is, and the twelve agreements come from the slots that *do*
+have names in the comments but share one handler: `set_notify`,
+`set_digital_out_mode`, `get_block`, `enable_stats`, `set_clamshell_state`,
+`get_protection_options`, `surface_is_replaceable`,
+`set_frame_info_notification_state`, the three `notify_tag_mask` calls, and the
+rest.
+
+That is worth stating because it narrows the search without a guess: whatever
+WindowServer configures before it chooses a pixel format is in **those**
+seventeen, not in the nine that looked like the colour cluster.
+
+All seventeen now have their own handler through the same template --
+`agreeable[]` has 37 entries, 20 were already named, so the remaining 17 cost
+one line each and no new code. The next log prints the whole sequence of what
+WindowServer asks this framebuffer for, in order, which is the thing that has
+never been visible.
+
+Still only an instrument: every slot answers exactly as it did.
+
+Payload `df90c4ef...` read back off `macosroot` and compared.
