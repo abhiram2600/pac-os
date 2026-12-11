@@ -18655,3 +18655,38 @@ Its notes are directly relevant and worth not rediscovering:
 
 So "force the software compositor" is not a shortcut, and that is measured
 elsewhere rather than guessed here.
+
+## THE REWRITTEN PROBE PRODUCED NOTHING EITHER, FOR A DIFFERENT REASON
+
+No `metal:` line appeared -- and no `swap:` line either, where every previous
+boot had them. So `watchdogd` reached the Metal probe (it is second in `main`
+now) and **did not come back out of it**: everything after it in `main`,
+including the swap probe, never ran.
+
+And the probe still said nothing, because its first `printf` sat **after** the
+`dlopen` check, and that check `_exit`s with only a `say()`:
+
+    void *metal = dlopen(...);
+    if (metal == NULL) { say(0x52); _exit(0); }   /* no text, ever */
+    printf("metal: Metal.framework opened\n");    /* only on success */
+
+A boot where `dlopen` failed and a boot where the probe never ran produce
+identical logs. **Eighth instrument failure**, and the same shape as the very
+first one recorded in this file: a branch that leaves no trace. I introduced it
+in the same change that fixed the seventh.
+
+Now it prints on entry, before anything that can fail, reports `dlerror()` on a
+failed `dlopen`, prints the child's pid from the parent, and prints how the
+child ended -- `the child died on signal N` or `the child returned N`. Whatever
+happens, the log distinguishes it from silence.
+
+What this boot did establish, which is not nothing:
+
+- `watchdogd` definitely runs (`renderer: /private/var/ngpu/libexecshim/watchdogd -> 0`,
+  and `renderer: watchdogd read MetalPluginName` and friends at line 1512),
+- the panel still shows the eight bars (`shown 2`, 8 distinct values),
+- and the census still reads `who: 1 WindowServer alive: 187` -- one process,
+  stuck, consistent across boots with a different pid each time.
+
+Addon `f253489c...`, trust cache `2ebb6d9a...` (101 -> 102, cdhash
+`02d705c6...`), payload `859f0b1d...` read back off `macosroot`.

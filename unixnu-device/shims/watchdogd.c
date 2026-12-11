@@ -401,9 +401,28 @@ say(unsigned type)
 static void
 ask_metal(void)
 {
+	/*
+	 * Print **before** the first thing that can fail.
+	 *
+	 * The rewritten probe's first `printf` sat after the `dlopen` check,
+	 * and that check `_exit`s with only a `say()` -- which writes no text.
+	 * So a boot where `dlopen` failed produced exactly what a boot where
+	 * the probe never ran produced: nothing. Eighth instrument failure,
+	 * and the same shape as the first of them: a branch that leaves no
+	 * trace. The entry line costs one log line and removes the ambiguity
+	 * for good.
+	 */
+	printf("metal: the probe has started\n");
+	fflush(stdout);
+
 	void *metal = dlopen("/System/Library/Frameworks/Metal.framework/Metal", RTLD_LAZY);
 
 	if (metal == NULL) {
+		const char *why = dlerror();
+
+		printf("metal: Metal.framework would NOT open -- %s\n",
+		    why != NULL ? why : "no reason given");
+		fflush(stdout);
 		say(0x52);
 		_exit(0);
 	}
@@ -483,9 +502,12 @@ ask_metal_for_a_device(void)
 		_exit(0);          /* not reached */
 	}
 	if (child < 0) {
-		/* No child to ask in, and asking here would risk the boot. */
+		printf("metal: could not fork a child to ask in\n");
+		fflush(stdout);
 		return;
 	}
+	printf("metal: asking in child %d\n", (int)child);
+	fflush(stdout);
 
 	int how = 0;
 
@@ -501,8 +523,12 @@ ask_metal_for_a_device(void)
 	 * reported 0x50 before whatever killed it, so the log carries both.
 	 */
 	if (WIFSIGNALED(how)) {
+		printf("metal: the child died on signal %d\n", WTERMSIG(how));
 		say(0x53);
+	} else {
+		printf("metal: the child returned %d\n", WEXITSTATUS(how));
 	}
+	fflush(stdout);
 }
 
 
