@@ -525,6 +525,46 @@ ask_metal(void)
 		say(0x52);
 		_exit(0);
 	}
+	/*
+	 * **Is the device *list* empty?**
+	 *
+	 * `CompositorMetal::new_compositor` has two early returns, each right
+	 * after `countByEnumeratingWithState:objects:count:` -- fast
+	 * enumeration -- and each taken when the collection yields nothing.
+	 * So a compositor is null when something it enumerates is **empty**,
+	 * and `render_update`'s `compositor != nullptr` assertion is the
+	 * downstream symptom.
+	 *
+	 * `MTLCreateSystemDefaultDevice` already works here (`say(0x50)`,
+	 * logged as `type 80`), but a default device and an enumerable device
+	 * list are different things: ours is built by hand in the plugin and
+	 * registered as a principal class, which does not by itself put it in
+	 * the array `MTLCopyAllDevices` returns.
+	 *
+	 *   0x6a (106)  MTLCopyAllDevices returned a non-empty array
+	 *   0x6b (107)  it returned an empty array or nil
+	 */
+	unsigned long (*count_devices)(void) = NULL;
+	void *(*copy_all)(void) = (void *(*)(void))dlsym(metal, "MTLCopyAllDevices");
+
+	if (copy_all != NULL) {
+		id all = (id)copy_all();
+		unsigned long how_many = 0;
+
+		if (all != nil) {
+			unsigned long (*ask)(id, SEL) = (unsigned long (*)(id, SEL))objc_msgSend;
+
+			how_many = ask(all, sel_registerName("count"));
+		}
+		printf("metal: MTLCopyAllDevices returned %lu device(s)\n", how_many);
+		fflush(stdout);
+		say(how_many != 0 ? 0x6a : 0x6b);
+	} else {
+		printf("metal: no MTLCopyAllDevices to call\n");
+		fflush(stdout);
+	}
+	(void)count_devices;
+
 	printf("metal: asking for the system default device\n");
 	fflush(stdout);
 	id device = (id)create();

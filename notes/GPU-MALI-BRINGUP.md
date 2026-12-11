@@ -20069,3 +20069,46 @@ and `new_compositor` goes on to make dispatch queues named
 `IOGPUMetalCommandQueue` is now handed back, so whatever it needs **after** the
 queue is the next thing to find -- and `new_compositor`'s own early-return
 conditions are readable in the same way this assertion was.
+
+## WHY THE COMPOSITOR IS NULL: TWO EMPTY-COLLECTION EXITS
+
+`CompositorMetal::new_compositor` has exactly two early returns in its first
+two hundred bytes, and both are the same shape:
+
+    add  x2, sp, #0x90                 ; the enumeration state
+    add  x3, sp, #0x10                 ; the object buffer
+    mov  w4, #0x10                     ; sixteen at a time
+    bl   <"countByEnumeratingWithState:objects:count:">
+    mov  x19, x0
+    cbz  x0, #0x1828e4a0c              ; **nothing enumerated -> bail**
+
+Fast enumeration, twice, each bailing to the same failure epilogue. So the
+compositor is null because **something it enumerates is empty** -- and
+`render_update`'s `compositor != nullptr` is only where that is noticed.
+
+### The candidate, and why it is worth one boot
+
+`MTLCreateSystemDefaultDevice` **works** on this board: the probe's `say(0x50)`
+has been appearing as `type 80` for several boots. But a default device and an
+enumerable device *list* are different objects. Ours is built by hand --
+`objc_allocateClassPair` over `IOGPUMetalDevice`, registered as the
+accelerator's principal class -- and nothing about that puts it in the array
+`MTLCopyAllDevices` returns. A compositor that enumerates devices would then
+find none.
+
+`watchdogd` now calls `MTLCopyAllDevices` and counts:
+
+    metal: MTLCopyAllDevices returned N device(s)
+    0x6a (106)  non-empty
+    0x6b (107)  empty or nil
+
+`106` means the list is fine and the empty collection is something else (the
+displays, most likely, since `new_compositor` takes a display count). `107`
+names the cause outright, and it would explain every "Metal starts and then
+nothing happens" symptom this project has had.
+
+Both codes go through `say()`, which the kernel prints as it happens -- the
+channel that works -- and the printf is there for the late window too.
+
+Shim markers at build 9. Addon `01b14755...`, trust cache `8b330e21...`
+(118 -> 119), payload `8a550a62...` read back off `macosroot` and compared.
