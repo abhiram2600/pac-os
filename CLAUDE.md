@@ -93,11 +93,21 @@ call* to slot `0xa20` -- `ldr w1,[x8]` (the id), provider, vtable,
 `movz x17,#0xa20`, `braa` -- so that slot's return *is* the selector's return,
 and our handler answers 0 = `KERN_SUCCESS`. Nothing is drawn.
 
-**So `0xa20` is the slot that must actually present a frame**, and implementing
-it -- take the swap id, find the surface, program the Tensor display pipe to
-scan it out -- is the remaining work. `0x8e0`, which this project implements as
-`swap_submit`, is in a path the submit never takes, which is why its
-`mobile display: swap layers` line never appears.
+**`0xa20` is the slot that presents, and it now does.** It calls
+`stallion_present_now()` -> `stallion_copy_surface()`, and on the first boot
+that ran it the panel changed: `shown 0` -> `shown 1`, and the sampler's
+reading of the scanout framebuffer went from `0x105c47196` with four distinct
+values (the GPU's magenta test band) to **0 with one** -- a black screen, the
+right contents for a surface nothing has drawn into. **No display-pipe
+programming was needed**: the Snapdragon port's stage 9 is a CPU copy, and this
+driver already had the copy, `gScanout`, `gVideo` and the console handoff. It
+was in the `0x8e0` path, which the submit never takes.
+
+**DIRECTION:** a black screen is also what copying nothing looks like, so
+`stallion_paint_surface()` writes eight colour bars into the surface before the
+copy. Bars on the panel => the copy's source is right and the next piece is
+mapping an arbitrary swap id to its surface so WindowServer's own swaps
+present. Still black => the destination is right but the source is wrong.
 
 Slots answered so far, found by reading the dispatch table (101 entries of
 **40** bytes at `0xfffffff00861e380`) and following `bl`s, pairing each
