@@ -21071,3 +21071,46 @@ bundles live in, and whether WindowServer loads it from there is the question
 this whole line of work has been narrowing towards.
 
 Payload `f16dc486...` read back off `macosroot` and compared.
+
+## THE MOUNT FAILS ON ITS PRECONDITION, NOT ITS PROBE
+
+The probe-name fix changed nothing: `addon mounts: extensions stage 1
+status 2`, exactly as before. So that was the **wrong argument** -- and the
+driver's own comment says why, which I had quoted two sections earlier without
+applying it: *"stage 1 is the source looked up, stage 2 the mount attempted"*.
+The mount never reaches stage 2, so nothing about a post-mount probe can matter.
+`status 2` is `ENOENT`.
+
+The argument that is checked at stage 1 is the other path:
+
+    native_gpu_addon_mount(..., "/System/Library/Extensions/AGXMetalA10.bundle",
+                                "<post-mount probe>", &stage, &status)
+
+and on the system volume this board actually boots:
+
+    AGXMetal13_3.bundle  AGXMetalG13X.bundle  AGXMetalG14G.bundle
+    AGXMetalG14X.bundle  AGXMetalG15G_B0.bundle  AGXMetalG15G_C0.bundle
+
+**There is no `AGXMetalA10.bundle`.** It is an A10 iOS device's bundle, from
+UniXNU upstream, and it has never existed on a macOS 27.3 system volume. The
+extensions mount has been failing its precondition in every boot for weeks, and
+the `status 2` that reported it has been in every log.
+
+### Fixed, again without shifting a byte
+
+`apfs.kext` does exist there, and padding with slashes matches the original
+length exactly:
+
+    "/System/Library/Extensions/AGXMetalA10.bundle"      (45)
+    "/System/Library/Extensions//////////apfs.kext"      (45)
+
+Verified after the build rather than assumed: `0xfffffff00861e380` still
+resolves to `__ZL13g_MethodDescs+0` and `0xfffffff00ac1a5a8` to
+`supported_frame_info+0`, and the new string is present in the kernel by raw
+byte search.
+
+The earlier probe-name change stays -- it is harmless at the same length, and
+checking for our own bundle after mounting is more correct than checking for the
+Snapdragon port's.
+
+Payload `d0b0218c...` read back off `macosroot` and compared.
