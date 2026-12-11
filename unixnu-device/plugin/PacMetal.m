@@ -450,6 +450,88 @@ pac_feature_profile (id self, SEL selector)
 static id pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 	__attribute__((ns_returns_retained));
 
+/*
+ * Log-and-forward for the calls that build a compositor.
+ *
+ * `CompositorMetal::new_compositor` ends with six null checks on its own
+ * fields (`+0x108` through `+0x128`, plus one more) and a call on `+0xa8`,
+ * every one of them bailing out -- and those fields are filled after the
+ * device, the command queue and the two dispatch queues. They are Metal
+ * libraries, functions and pipeline states.
+ *
+ * None of those calls is visible to this plugin today: `forwardInvocation:`
+ * only fires for selectors **nobody** implements, and `IOGPUMetalDevice`
+ * implements a great many, so "Metal stopped talking to us" and "Metal is
+ * talking to us through methods we cannot see" look identical. That exact
+ * confusion is written up in this file already; these overrides end it for
+ * the four calls that matter.
+ *
+ * Each one asks the superclass and reports what came back, changing nothing.
+ * `nil` from any of them names the field `new_compositor` is failing on.
+ */
+static id
+pac_new_default_library (id self, SEL selector)
+{
+	struct objc_super up = { self, gBase };
+	id (*onward)(struct objc_super *, SEL) =
+		(id (*)(struct objc_super *, SEL))objc_msgSendSuper;
+	const id library = onward(&up, selector);
+
+	say([NSString stringWithFormat:@"principal newDefaultLibrary -> %@",
+	     library == nil ? @"NIL" : NSStringFromClass([library class])]);
+	return library;
+}
+
+static id
+pac_new_library_with_data (id self, SEL selector, id data, id *error)
+{
+	struct objc_super up = { self, gBase };
+	id (*onward)(struct objc_super *, SEL, id, id *) =
+		(id (*)(struct objc_super *, SEL, id, id *))objc_msgSendSuper;
+	const id library = onward(&up, selector, data, error);
+
+	say([NSString stringWithFormat:
+	     @"principal newLibraryWithData: -> %@",
+	     library == nil ? @"NIL" : NSStringFromClass([library class])]);
+	return library;
+}
+
+static id
+pac_new_render_pipeline (id self, SEL selector, id descriptor, id *error)
+{
+	static unsigned asked = 0;
+	struct objc_super up = { self, gBase };
+	id (*onward)(struct objc_super *, SEL, id, id *) =
+		(id (*)(struct objc_super *, SEL, id, id *))objc_msgSendSuper;
+	const id state = onward(&up, selector, descriptor, error);
+
+	asked++;
+	if (asked <= 6) {
+		say([NSString stringWithFormat:
+		     @"principal newRenderPipelineState (%u) -> %@", asked,
+		     state == nil ? @"NIL" : NSStringFromClass([state class])]);
+	}
+	return state;
+}
+
+static id
+pac_new_compute_pipeline (id self, SEL selector, id function, id *error)
+{
+	static unsigned asked = 0;
+	struct objc_super up = { self, gBase };
+	id (*onward)(struct objc_super *, SEL, id, id *) =
+		(id (*)(struct objc_super *, SEL, id, id *))objc_msgSendSuper;
+	const id state = onward(&up, selector, function, error);
+
+	asked++;
+	if (asked <= 6) {
+		say([NSString stringWithFormat:
+		     @"principal newComputePipelineState (%u) -> %@", asked,
+		     state == nil ? @"NIL" : NSStringFromClass([state class])]);
+	}
+	return state;
+}
+
 static id
 pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 {
@@ -939,8 +1021,21 @@ pac_uncaught (NSException *trouble)
 	 */
 	class_addMethod(made, @selector(newCommandQueueWithDescriptor:),
 	                (IMP)pac_new_queue_with_descriptor, "@@:@");
+	/*
+	 * The four that build a compositor. Each logs and forwards; none of
+	 * them calls back through the device wrapper, so the recursion that
+	 * the queue override hit cannot apply here.
+	 */
+	class_addMethod(made, @selector(newDefaultLibrary),
+	                (IMP)pac_new_default_library, "@@:");
+	class_addMethod(made, @selector(newLibraryWithData:error:),
+	                (IMP)pac_new_library_with_data, "@@:@^@");
+	class_addMethod(made, @selector(newRenderPipelineStateWithDescriptor:error:),
+	                (IMP)pac_new_render_pipeline, "@@:@^@");
+	class_addMethod(made, @selector(newComputePipelineStateWithFunction:error:),
+	                (IMP)pac_new_compute_pipeline, "@@:@^@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (queue override, alloc path)");
+	say(@"principal class registered (library and pipeline watched)");
 
 	/*
 	 * What the superclass implements, so the silence can be interpreted.

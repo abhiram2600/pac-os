@@ -20163,3 +20163,42 @@ overrides for the specific ones a compositor needs
 `newRenderPipelineStateWithDescriptor:error:`,
 `newComputePipelineStateWithFunction:error:`) would name which one returns nil,
 and which of the six fields it corresponds to, without guessing at any of them.
+
+## WATCHING THE FOUR CALLS THAT BUILD A COMPOSITOR
+
+`new_compositor`'s six null checks are on fields filled after the device, the
+command queue and the two dispatch queues, so they are Metal libraries,
+functions and pipeline states. None of those calls has ever been visible here:
+`forwardInvocation:` fires only for selectors **nobody** implements, and
+`IOGPUMetalDevice` implements many -- the confusion this file already records
+as "Metal stopped talking to us" versus "Metal is talking to us through methods
+we cannot see".
+
+Four log-and-forward overrides end that for the calls that matter:
+
+    newDefaultLibrary                           -> pac_new_default_library
+    newLibraryWithData:error:                   -> pac_new_library_with_data
+    newRenderPipelineStateWithDescriptor:error: -> pac_new_render_pipeline
+    newComputePipelineStateWithFunction:error:  -> pac_new_compute_pipeline
+
+Each asks the superclass through `gBase` and reports the class of what came
+back, or `NIL`, and changes nothing. None of them routes back through the
+device wrapper, so the recursion the queue override hit cannot apply -- that
+cycle was specific to `newCommandQueueWithDescriptor:`, whose inherited
+implementation calls `newCommandQueueWithMaxCommandBufferCount:` and back
+again.
+
+Whichever answers `NIL` names the field `new_compositor` is failing on, and the
+render-pipeline and compute-pipeline handlers count their calls, so a first
+success followed by a later failure is distinguishable from never succeeding at
+all.
+
+Marker: `principal class registered (library and pipeline watched)`, verified
+in the dylib before flashing.
+
+Bundle rebuilt in both places, cdhash appended (119 -> 120). Digests:
+
+    gpu_addon_sha256     c77f4c19...
+    trust_cache_sha256   e9296432...
+    data_ramdisk_sha256  76306908...
+    payload_sha256       6a218352...  read back off macosroot and compared
