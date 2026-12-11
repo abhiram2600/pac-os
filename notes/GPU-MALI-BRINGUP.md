@@ -21026,3 +21026,48 @@ since the script's error names the symptom and not the cause.
 
 Addon `aba2e8f6...`, trust cache `a18137e4...`, payload `9d62aa88...` read back
 off `macosroot` and compared.
+
+## THE SEALED VOLUME REFUSES THE COPY -- AND THE MOUNT PROBE IS THE OTHER PORT'S
+
+    122 x3  present in /Library/GPUBundles
+    125 x6  absent from /System/Library/Extensions (before and after the copy)
+    127 x3  **the copy failed**
+
+So `/System/Library/Extensions` will not take a write even from root: the
+system volume is sealed, as it should be. The canonical directory is
+unreachable by copying, and the only way anything appears there is the union
+mount -- which has reported `addon mounts: extensions stage 1 status 2` in every
+log for weeks.
+
+Reading that mount's arguments explains the status:
+
+    native_gpu_addon_mount(..., "/System/Library/Extensions/AGXMetalA10.bundle",
+        "/System/Library/Extensions/NativeAdrenoMetal.bundle/Info.plist", ...)
+
+The file it checks for after mounting is **`NativeAdrenoMetal.bundle`** -- the
+**Snapdragon port's** bundle name, inherited from UniXNU upstream. Ours is
+`NativeMaliMetal.bundle`, so that probe can never exist on this board and the
+mount declares itself failed regardless of what it did.
+
+### Fixed without shifting a single byte
+
+Editing XNU risks shifting every prelinked kext and PAC-panicking before
+launchd -- the trap at the top of `CLAUDE.md`. So the replacement is
+**byte-for-byte the same length**, using extra slashes, which POSIX ignores:
+
+    "/System/Library/Extensions/NativeAdrenoMetal.bundle/Info.plist"   (62)
+    "/System/Library/Extensions///NativeMaliMetal.bundle/Info.plist"   (62)
+
+and verified afterwards rather than assumed: `0xfffffff00861e380` still lands
+exactly on `__ZL13g_MethodDescs` and `0xfffffff00ac1a5a8` on
+`IOMobileFramebufferUserClient::supported_frame_info`, both at +0. Nothing
+moved.
+
+(The patch lives in `UniXNU/patches/xnu/`, outside this repo, so a copy of the
+original is kept as `notes/zzy-native-gpu-addon-mount.patch.bak`.)
+
+If the mount now succeeds, the bundle appears in the directory Apple's own GPU
+bundles live in, and whether WindowServer loads it from there is the question
+this whole line of work has been narrowing towards.
+
+Payload `f16dc486...` read back off `macosroot` and compared.

@@ -289,6 +289,25 @@ can write -- no sealed system volume, no signing change. The addon format has a
 `GPUBundles/` prefix for it, but every boot reports
 `GPUBundles stage 1, status 2` where other mounts report `0` for success.
 
+**The bundle is ONLY in `/Library/GPUBundles`** (code 122);
+`/System/Library/Extensions` is empty (125) and **a root copy there fails**
+(127) -- the system volume is sealed. The only route into the canonical
+directory is the union mount, which has reported
+`extensions stage 1 status 2` in every log for weeks.
+
+**Why: its success probe is the other port's bundle name.**
+`native_gpu_addon_mount(...)` checks for
+`/System/Library/Extensions/NativeAdrenoMetal.bundle/Info.plist` -- the
+**Snapdragon** port's name, inherited from UniXNU upstream. Ours is
+`NativeMaliMetal.bundle`.
+
+Fixed with a **byte-identical** replacement (extra slashes, POSIX ignores
+them): `"/System/Library/Extensions///NativeMaliMetal.bundle/Info.plist"`, so
+no prelinked kext shifts. **Verified after the build:** `0xfffffff00861e380` ->
+`__ZL13g_MethodDescs+0`, `0xfffffff00ac1a5a8` ->
+`...supported_frame_info+0`. Patch lives outside this repo; original saved as
+`notes/zzy-native-gpu-addon-mount.patch.bak`.
+
 **THE LAST BOOT DIED IN THE LOADER** -- `LOADER: giving up with Compromised
 Data`, 305 lines, no kernel. `notes/BUILDING.md` names this: the loader rejects
 a trust cache that is not the bundled shape. Cause was cumulative -- every shim
