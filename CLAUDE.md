@@ -399,23 +399,48 @@ directory -- the dylib's **residence**.
    (`./unixnu` needs python 3.11 for `tomllib`; bare `python3` fails.)
 3. **Sixteen AGX plugin images, each 8-15 MiB** (`AGXMetal13_3` .. `AGXMetalG19P`).
 
-**A cache edit needs only a KILOBYTE WRITE.** `userdata-root.json` shows
-`userdata-root.img` is plain windows at fixed offsets -- system DMG at
-1048576, **cryptex at 14494466048**, third at 17411604480 -- and
-`141-22145-021.dmg` is a **raw APFS container** (`NXSB` at 0x20). So cache bytes
-can be written with a seeked `dd` into `/dev/block/by-name/userdata` at
-`14494466048 + <physical offset in container>`; no 17.6 GB rebuild or reflash.
+**RAW IN-PLACE PATCH IS DEAD -- THE CACHE IS APFS-COMPRESSED (2026-12-11).**
+Confirmed geometry first: the firmware reads WHOLE-DISK offsets on
+`/dev/block/sda` (127578144768 bytes), NOT the `userdata-root.json` windows.
+Boot log: `SystemOS 2782 MiB at byte 0x11242fb000, read-only` -- and raw
+`dd if=/dev/block/sda bs=4096 skip=17974011 count=1` returns the cryptex's
+APFS `NX_SUPERBLOCK` (`722f5599...`), byte-identical to local
+`141-22145-021.dmg` offset 0. So the cryptex base on raw storage = `0x11242fb000`.
+BUT: the mounted cryptex (`/Volumes/FizzSeedUpdate26C5035r.arm64eSystemCryptex`,
+`apfs, sealed, read-only`) shows **all 84 `dyld_shared_cache_arm64e*` files are
+`restricted,compressed`** (`ls -lO`; .48 = 46.8 MB physical for 124 MB logical).
+So the logical cache bytes do NOT appear verbatim in the container -- a content
+search for any `__text` block returns ZERO DMG matches. Writing uncompressed
+bytes over the physical (compressed) blocks would corrupt the file, and a
+recompressed chunk won't fit in place. **The "seeked dd of a few bytes" plan
+cannot work.** (Good: found before writing anything to sda.)
+
+**AGX images located (for the rebuild route):** 16 AGXMetal images G13..G19P,
+all unused on this Mali board. `AGXMetalG19P` @ vmaddr `0x2542de000`, in subcache
+`.48` (exec mapping, maxprot 5), `__text` @ subcache file off `0x3ee3038`
+size `0xab5274`. Target the last image so a size change shifts nothing after it.
+
+**NEW PATH = rebuild + reflash the SystemOS cryptex, not an in-place poke.**
+Must: make a WRITABLE unsealed copy of the cryptex, overlay our Mach-O onto G19P
+in the (decompressed) cache, recompute the APFS verified-root hash, reflash the
+`0x11242fb000` window. The Snapdragon packager already has `--root-hash` /
+`root_volume_uuid` machinery (`package_macos26_ufs.py`) -- it works WITH the
+seal by feeding the firmware a correct root hash, it never edits a live cache.
+Open sub-question before paying the 2.9 GB rebuild: is the seal actually
+*enforced at boot* on this board? (log shows no `authenticated-root`/sealed
+line, amfi + cs_enforcement off -- suggestive, not proven; the old cheap 4-byte
+test is no longer available).
 
 **The cache IS signed:** main header `codeSignatureOffset 0xb4000`,
 `codeSignatureSize 0x4000`, `0xfade0cc0` SuperBlob present. Whether it is
 *checked* on this board (`csr-active-config=0x7f`,
 `amfi_get_out_of_my_way=1`) is the gating experiment -- now cheap.
 
-**Finding the file's offset is unnecessary.** `F_LOG2PHYS_EXT` is
-unsupported on the read-only DMG mount, but the DMG is ours: modify the cache
-through a **read-write attach of a local copy**, diff against the original at
-4 KiB, and write only changed blocks to
-`14494466048 + offset` in `/dev/block/by-name/userdata`.
+**(superseded)** The old "read-write attach, diff at 4 KiB, write changed
+blocks" idea assumed verbatim uncompressed storage; compression (above) voids it.
+A read-write attach of the sealed copy also refuses writes (`No space left on
+device`, CoW on a full sealed volume). The rebuild route must create a fresh
+unsealed rw volume.
 
 **Sealing:** the manifest has `OS/SystemOS/App` windows with sha256s plus
 `*.vroot` objects (`SystemOS.vroot` 22.8 MB = APFS verified-root hash tree), so
