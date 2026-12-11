@@ -17908,3 +17908,49 @@ corrected rather than left to mislead.
 
 Payload `12e4f97b…` read back off `macosroot` and compared; the
 `slot: 0x8d8 entered` string verified present in the kernel image.
+
+## `swap_start` AND THE SUBMIT NOW COMPLETE ON OUR OWN FRAMEBUFFER
+
+Answering `0x8d8` unblocked the chain, and the named loggers show it running
+end to end:
+
+    slot: 0x898 entered (1)
+    slot: 0x8d8 entered (1)        <- was the wall
+    slot: 0xa20 entered (1)
+    ...
+    swap: step 0xe7 (0xe7)                               <- swap_start answered
+    swap: selector 52 with id 0 answered 0x0 (submitted) <- the submit succeeded
+
+**First time in this project that `swap_start` answers and a submit succeeds on
+`IOMobileFramebufferShim`.** Every previous success belonged to `Legacy`.
+
+### But it means nothing yet, and the number says why
+
+`with id 0`. The same probe against `Legacy` got **id 1**, and `shown` is still
+0. **A swap that completes with a null id has not been asked to show
+anything**, and `0x8e0` -- our own `swap_submit` -- did not run, so the path
+that would carry a frame was never taken.
+
+That is the honest shape of this step: the chain is *unblocked*, not *working*.
+Returning zero from every slot is what got control through, and returning zero
+is also why nothing happens at the end of it. Those are the same fact.
+
+### The argument, read rather than guessed
+
+Selector 4 does:
+
+    str  wzr, [sp, #0xc]      ; zero the id
+    add  x1,  sp, #0xc        ; pass its address
+    bl   helper
+
+and the helper tail-calls `0x8d8` with `mov x1, x20` -- `x20` being that same
+pointer. **So `0x8d8`'s second argument is where the swap id is written.** Its
+*return value* was never the thing that mattered, which is why answering it
+with a number let the call through and produced id 0 anyway.
+
+`stallion_slot_8d8` now takes `(void *self, uint32_t *id)` and writes 1 -- the
+id only needs to be non-zero and distinct, and `Legacy` answered 1. It logs the
+value it handed back, so the next boot says whether the id survives to selector
+52 and whether `0x8e0` finally runs.
+
+Payload `bd95c23c…` read back off `macosroot` and compared.

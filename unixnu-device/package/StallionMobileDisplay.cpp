@@ -187,7 +187,7 @@ uint32_t stallion_shim_accept (void *self);
  * across three boots, and a shared handler cannot say which slot ran.
  */
 uint32_t stallion_slot_898 (void *self);
-uint32_t stallion_slot_8d8 (void *self);
+uint32_t stallion_slot_8d8 (void *self, uint32_t *id);
 uint32_t stallion_slot_910 (void *self);
 uint32_t stallion_slot_928 (void *self);
 uint32_t stallion_slot_a20 (void *self);
@@ -6019,17 +6019,44 @@ stallion_slot_898 (void *self)
 	return 0;
 }
 
+/*
+ * `0x8d8` is where the swap id comes from, so give it one.
+ *
+ * Answering it zero unblocked `swap_start` -- `0xe7` and
+ * `selector 52 ... answered 0x0 (submitted)` both appear now, on **our**
+ * framebuffer, for the first time. But the submit went in with **id 0**, where
+ * the same probe against `Legacy` got id 1, and `shown` stayed 0. A swap that
+ * completes with a null id has not been asked to show anything.
+ *
+ * The argument is readable straight off the call set-up. Selector 4 does:
+ *
+ *   str  wzr, [sp, #0xc]      ; zero the id
+ *   add  x1,  sp, #0xc        ; pass its address
+ *   bl   helper
+ *
+ * and the helper tail-calls `0x8d8` with `mov x1, x20` -- `x20` being that
+ * same pointer. **So this slot's second argument is where the swap id is
+ * written**, and returning a number was never going to be enough.
+ *
+ * One, because the id only has to be non-zero and distinct; the probe passes
+ * whatever comes back here straight to selector 52, and `Legacy` answered 1.
+ */
 uint32_t
-stallion_slot_8d8 (void *self)
+stallion_slot_8d8 (void *self, uint32_t *id)
 {
 	static unsigned said = 0;
 
 	(void)self;
+	if (id != nullptr) {
+		*id = 1;
+	}
 	if (said < 3) {
-		char line[80];
+		char line[96];
 
 		said++;
-		snprintf (line, sizeof (line), "slot: 0x8d8 entered (%u)", said);
+		snprintf (line, sizeof (line),
+		          "slot: 0x8d8 entered (%u), handed back swap id %u", said,
+		          id != nullptr ? *id : 0);
 		stallion_log_text (line);
 	}
 	return 0;
