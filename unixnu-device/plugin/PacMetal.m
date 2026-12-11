@@ -468,6 +468,51 @@ pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 	 * the next fact worth having. Returning a real queue means building one,
 	 * which is the work after this.
 	 */
+	/*
+	 * Name the queue class and its initialisers, once.
+	 *
+	 * `nil` stops the stack overflow but SkyLight then shuts the server
+	 * down on a timer, so a real queue has to be built. The class Apple's
+	 * own implementation would build exists in the shared cache --
+	 * `IOGPUMetalCommandQueue`, alongside `IOGPUCommandQueue` -- and the
+	 * only thing missing is how to initialise one.
+	 *
+	 * Enumerating it costs nothing and settles it, where guessing an
+	 * initialiser costs a boot each time. Still returns `nil` this boot:
+	 * one change, one measurement.
+	 */
+	if (asked == 1) {
+		static const char *const names[] = {
+			"IOGPUMetalCommandQueue", "IOGPUCommandQueue", "_MTLCommandQueue"
+		};
+
+		for (unsigned which = 0; which < 3; which++) {
+			Class found = objc_getClass(names[which]);
+
+			if (found == Nil) {
+				say([NSString stringWithFormat:@"queue: no class %s", names[which]]);
+				continue;
+			}
+			unsigned count = 0;
+			Method *list = class_copyMethodList(found, &count);
+
+			say([NSString stringWithFormat:@"queue: %s has %u methods, superclass %s",
+			     names[which], count,
+			     class_getSuperclass(found) != Nil
+			         ? class_getName(class_getSuperclass(found)) : "none"]);
+			for (unsigned m = 0; list != NULL && m < count; m++) {
+				const char *spelling = sel_getName(method_getName(list[m]));
+
+				if (strncmp(spelling, "init", 4) == 0) {
+					say([NSString stringWithFormat:@"queue:   -%s %s", spelling,
+					     method_getTypeEncoding(list[m])]);
+				}
+			}
+			if (list != NULL) {
+				free(list);
+			}
+		}
+	}
 	return nil;
 }
 

@@ -18940,3 +18940,33 @@ present after %llu seconds", then abort).
 
 So the next piece is a **command queue object Metal will accept**, rather than
 `nil`: the first thing in this chain that has to be built rather than answered.
+
+## FINDING THE QUEUE CLASS BEFORE BUILDING ONE
+
+A `nil` queue removed the crash and left SkyLight shutting the server down on a
+timer, so a real queue is the next thing to build. The class Apple's own
+implementation would build is in the shared cache -- searching the subcaches
+for class names gives:
+
+    IOGPUMetalCommandQueue   (6 occurrences)
+    IOGPUCommandQueue       (11)
+    _MTLCommandQueue         (7)
+
+so the object exists and only its initialiser is unknown. Guessing an
+initialiser costs a boot per guess, and this file has a rule about that, so
+`pac_new_queue_with_descriptor` now enumerates the three classes on its first
+call -- method count, superclass, and every `init...` selector with its type
+encoding -- and still returns `nil`.
+
+    queue: IOGPUMetalCommandQueue has N methods, superclass ...
+    queue:   -initWith... <encoding>
+
+One change, one measurement: the queue is still `nil` this boot, so if anything
+else moves it is not because of a half-built queue.
+
+Bundle rebuilt in both places, cdhash appended (106 -> 107). Digests:
+
+    gpu_addon_sha256     70d44257...
+    trust_cache_sha256   06242543...
+    data_ramdisk_sha256  264bc488...
+    payload_sha256       e7723d8e...  read back off macosroot and compared
