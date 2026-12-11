@@ -18430,3 +18430,53 @@ that needs it.
 The next step is to name the selector MPS sends. `MPSDevice::GetMPSLibrary_DoNotUse
 + 2100` is the call site, in MPSCore, in the shared cache -- disassembling it
 offline names the selector without spending a boot.
+
+## THE DYING WINDOWSERVER HAD NO METAL PLUGIN -- an ordering problem
+
+Line numbers are time. WindowServer[109] trapped at line 2081; our Metal
+bundle announces itself at line **2191**:
+
+    2081  WindowServer[109] exit: code 0x5 pc ... (CF forwarding, MPS above it)
+    2191  plugin: bundle loaded
+    2195  plugin: principal class registered
+    2209  plugin: principal asked for its feature profile (call 1) and answered 8
+
+So the process that died **never had our Metal device**, which is why
+`plugin: principal has no -<selector>` never printed: the fabricate branch
+could not have run, and the three closed routes to "name the forwarded object"
+were closed for a simple reason. MPS was being asked about a device that did
+not exist yet.
+
+That is an **ordering** problem, not a Metal-API problem, and it is a new lead:
+the first WindowServer starts before the bundle is loadable.
+
+### A latent bug in our own forwarding, found while reading for this
+
+`pac_signature_for` answers `"v@:"` for unknown selectors. The comment above it
+correctly diagnoses the previous `"Q@:"` as describing "a two-argument call, so
+for a selector with arguments the `NSInvocation` built from it describes the
+wrong frame" -- and then the fix changed the **return type** from `Q` to `v`
+and kept exactly the same **arity**. The arity was the problem. A forwarded
+message with arguments makes CoreFoundation call
+`-[NSInvocation setArgument:atIndex:]` for index 2 or beyond, which is out of
+range for a two-argument signature, and NSInvocation answers that by trapping:
+
+    pc  CoreFoundation ___NSI0 + 672
+    lr  CoreFoundation -[NSInvocation setArgument:atIndex:] + 304
+
+which is the crash signature exactly. It did not cause *this* death (no plugin
+was loaded) but it will cause one the moment a loaded plugin is asked to
+forward anything with arguments.
+
+### What is honestly unsettled
+
+- `watchexit=WindowServer` printed **one** exit line all boot, yet the `who:`
+  probe reports WindowServer's pid as 206 at 330 s and **191** at 390 s. A pid
+  cannot decrease for a later start, so either WindowServer is alive and idle
+  and the probe is misreporting, or it is restarting and `watchexit` is missing
+  deaths. The probe is the more likely culprit and is worth fixing before
+  anything is concluded from it.
+- Either way, **no IOKit external method is called after line 2212**, and the
+  tracer's cap is 300 with only 53 used, so that silence is real: whatever
+  WindowServer is doing after the first death, it is not talking to the
+  framebuffer.

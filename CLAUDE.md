@@ -108,8 +108,30 @@ was in the `0x8e0` path, which the submit never takes.
 strides and `gScanout` at `0xfffffff83b16e000` are all correct, and black was a
 real frame rather than a copy of nothing.
 
-**DIRECTION -- the real blocker is named.** WindowServer's SIGTRAP is
-**Metal Performance Shaders**, reached from SkyLight:
+**DIRECTION.** WindowServer[109] trapped in CF forwarding under MPS
+(`SkyLight CompositorMetal::new_compositor` -> `MPSSupportsMTLDevice` ->
+`MPSDevice` ctor -> CF forwarding; `lr = -[NSInvocation setArgument:atIndex:]`),
+but **our Metal bundle loads at log line 2191, after that death at 2081** -- so
+the dying process had no Metal device, and `principal has no -` never printed
+because it could not. That is an ordering problem: the first WindowServer runs
+before the bundle is loadable.
+
+Two concrete jobs:
+1. **`pac_signature_for` answers `"v@:"`, a two-argument signature.** Its own
+   comment diagnosed the old `"Q@:"` as having the wrong *arity* and then only
+   changed the return type. Any forwarded selector with arguments makes CF call
+   `setArgument:atIndex:` past the end and NSInvocation traps -- the exact
+   crash signature. Fix the arity (or return nil and let the clean
+   unrecognised-selector report name it).
+2. **The `who:` probe is untrustworthy**: it reports WindowServer's pid as 206
+   at 330 s and 191 at 390 s, which cannot happen for a later start, while
+   `watchexit` printed only one exit all boot. Fix it before concluding
+   "alive" or "restarting" from it.
+
+Measured and solid: **no IOKit external method is called after line 2212**
+(tracer cap 300, only 53 used), so after the first death nothing talks to the
+framebuffer. Resolve cache addresses with `scratchpad/addr2sym.py` minus the
+slide **0x11d24000**; `scratchpad/table.py` dumps the 101 dispatch entries.
 
     SkyLight  CompositorMetal::new_compositor
     MPS       MPSSupportsMTLDevice -> MPSDevice::GetMPSDevice
