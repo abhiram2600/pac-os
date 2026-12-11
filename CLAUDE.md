@@ -464,9 +464,48 @@ code must live in the cache. (AdrenoMetal sidesteps this entirely with an
 offline/host Metal command wire + an `_MTLDevice` subclass -- a QEMU-host
 strategy, not usable on real Mali silicon.)
 
-**Next executable step:** build the modified cryptex DMG (step 1). Open the ro
-cryptex, overlay our Mach-O onto G19P in a writable copy of subcache `.48`,
-re-pack into a fresh rw APFS DMG. Then steps 2-3.
+**SIGNING INPUTS CONFIRMED (2026-12-11).** Local `141-22145-021.dmg`
+sha256 `14330ed990fe7022114b10718f4defe3049d49b6e5d52fd3ac71a487541cd1f3`
+== profile `[root] systemos_image_sha256` exactly, so this DMG IS the
+provisioned SystemOS window. Profile `profiles/os/macos-27.3-26C5035r/profile.toml`:
+`systemos_volume_uuid = 6678E466-2F88-4C56-9408-DC7361BAA0BA`. Owner key at
+`out/stallion/.../tree/build/verified-root-host/keys/owner.pem`. After editing
+the DMG: (a) `make-root-policies.py --tree TREE --output POLICIES --window
+OS=<os.dmg>:<os_uuid> --window SystemOS=<modified.dmg>:6678E466-...:... --window
+App=<app.dmg>:<app_uuid>` regenerates `policies/SystemOS/{manifest.bin,
+manifest.header.bin,verification.json}` + `build/verified-root-SystemOS/hashes.bin`;
+(b) set profile `systemos_image_sha256` to the modified DMG's new sha256 (keep
+the UUID); (c) rebuild -> `build-sheng-source-storage.py` emits new
+`root-policies.bin` into the boot image, `SystemOS.vroot` into userdata.
+The builder verifies `verification.json.image_sha256 == profile` and refuses a
+mismatch, so (b) is mandatory.
+
+**STEP 1 OVERLAY SUB-PLAN (the hard, novel part):**
+- Target `AGXMetalG19P` (vmaddr 0x2542de000) in subcache `.48`, `__text`
+  subcache file off 0x3ee3038 size 0xab5274 (~11 MiB) -- vastly bigger than our
+  ~90 KB plugin, so overwrite IN PLACE at the SAME size: keep the Mach-O header,
+  all segment vmaddrs/sizes, the image-table entry and slide info byte-identical,
+  and replace only `__text` function bytes + pad. This preserves cache structure
+  exactly (the summary's recommended "replace, don't add").
+- Our code must reference Metal/objc/IOKit via the cache's own stub/GOT
+  addresses -> emit position-dependent code at G19P's vmaddrs resolving against
+  the cache symbol table (a mini-linker; cache symbol resolution already built
+  in scratchpad `cachedis.py`/`addr2sym.py`).
+- Find the entry WindowServer calls in a loaded AGXMetal cache image (prior
+  log: Apple's AGXMetal13_3 ran methods 2/0/5) -- resolve G19P's exported
+  plugin-factory symbol; that is the one function our overlay must implement.
+- VALIDATE THE PIPELINE FIRST with a trivial inert edit (a few NOPs in G19P
+  text) through the full rebuild->resign->reflash->boot loop before paying for
+  the mini-linker. A clean boot proves resign+reflash end to end.
+
+**DMG-edit mechanics (step 1 plumbing):** the mounted cryptex volume is
+`apfs, sealed` and refuses writes even rw; no public unseal. So build a FRESH
+unsealed rw APFS DMG, `ditto` the ro cryptex contents in, strip `UF_COMPRESSED`
+on `.48` (`ditto --nopreserveHFSCompression` or rewrite the file), overlay, detach.
+`make-root-policies.py` signs the raw container bytes, so an unsealed/uncompressed
+inner volume is fine -- NativeUfs re-hashes against our policy regardless.
+CAUTION: disk at 98% (12 GiB free); a fresh 2.9 GB DMG + transient copies are
+tight -- check `df` before each large step and clean up.
 
 **The cache IS signed:** main header `codeSignatureOffset 0xb4000`,
 `codeSignatureSize 0x4000`, `0xfade0cc0` SuperBlob present. Whether it is
