@@ -755,6 +755,33 @@ funcname+line+msg). Scan for refs to the funcname cstring (scratchpad
 Tooling note: llvm-objdump mis-resolves the prelinked kernel's chained fixups
 (garbage adrp targets) -- DO NOT trust it; use the raw kfindref2 scan + kdis.py.
 
+**KERNEL PATCH APPLIED + BOOTING (2026-12-11).** Chose the clean single-insn
+lever: `is_root_hash_authentication_required` (entry 0xfffffff00b7949c8) returns
+w20 (1=required @0xb794ac4 / 0=not @0xb794b80) via `mov x0, x20` at the sole
+epilogue 0xfffffff00b794b20. Patched that one instruction to `mov x0, #0` so it
+ALWAYS returns "not required" (Apple's own mechanism for an unverified root ->
+should skip BOTH authapfs_validate_node and apfs_verify_uncompressed_data).
+Byte patch: file offset 0x4790b20 (__TEXT_EXEC vm->fo = 0x1b3c000 +
+(vaddr-0xfffffff008b40000)), `aa1403e0` -> `d2800000`; verified it disassembles
+`mov x0, #0`. Backed up `scratchpad/kernel.good.macho` (5bb5e461); patched kernel
+sha db119805.
+Rebuilt payload (same inputs; tree root-policies.bin still = cx.dmg header
+e7e6a829): payload sha `01e3e2ce`, kernel_sha256 db119805. Staged
+`scratchpad/payload.patched.img`.
+REFLASH: the SystemOS window (938d83a8) AND vroot (455573f8) SURVIVED on the
+phone from the prior boot (stock Android did NOT reformat the windows this time),
+verified by read-back -> only re-flashed the PATCHED PAYLOAD to macosroot
+(read-back 01e3e2ce OK). flashboot + waitlog polling (bg).
+
+**READING THIS BOOT:** if `is_root_hash_authentication_required=0` disables the
+integrity verification, launchd should load libSystem from the (modified) cache
+and boot proceeds past the prior panic -> reaches WindowServer stage. Then the
+modified G19P (NOPs) is live and the next step is the REAL Metal overlay.
+If STILL `authapfs_validate_node`/`apfs_verify_uncompressed_data` failure ->
+the predicate does not gate them; fall back to patching those two verifiers
+directly (apfs_verify_uncompressed_data entry 0xfffffff00b81fdc8;
+authapfs_validate_node ref 0xfffffff00b7fd960 -- find epilogue, force success).
+
 **PATH B remaining (next tick): craft + apply the patches.**
 1. Disassemble both functions fully (kdis.py KERNEL ADDR BYTES). Find each
    failure branch that sets the auth error (0x50) and returns it; patch to take
