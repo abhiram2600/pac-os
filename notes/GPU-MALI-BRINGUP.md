@@ -21634,3 +21634,44 @@ expects them, its `__LINKEDIT` references pointed into the cache's own linkedit,
 and any pointer it contains covered by the cache's slide info -- and whether the
 cache's code signature is checked at all on this board is unknown and is the
 first thing to measure, because if it is, none of the rest matters.
+
+## THE CACHE CAN BE PATCHED WITH A KILOBYTE WRITE, NOT A 17 GB REFLASH
+
+`userdata-root.img` is 17.6 GB, and `userdata-root.json` shows it is a plain
+layout of windows at fixed byte offsets:
+
+    window[0]  offset 1048576       size 14493417472   the system volume DMG
+    window[1]  offset 14494466048   size 2917138432    the cryptex (dyld cache)
+    window[2]  offset 17411604480   size 54525952
+    objects[]  from 17466130432
+
+So the cryptex begins at **byte 14494466048 of the `userdata` partition**, and
+`141-22145-021.dmg` is a **raw APFS container** -- `NXSB` sits at offset 0x20,
+the standard superblock position. Both facts together mean a change inside the
+dyld cache does **not** need the 17.6 GB image rebuilt and reflashed: the bytes
+can be written straight into the partition with a seeked `dd` over adb, the same
+way the 192 MB payload is written today, but of a few kilobytes.
+
+That turns the gating experiment -- is the cache's code signature enforced? --
+from an expensive rebuild into a cheap one. The cache does carry a signature:
+the main file's header gives `codeSignatureOffset 0xb4000`,
+`codeSignatureSize 0x4000`, and a `0xfade0cc0` SuperBlob sits there, so the
+question is whether anything checks it on a board booting
+`csr-active-config=0x7f` with `amfi_get_out_of_my_way=1`.
+
+### The one piece still missing: where the file sits in the container
+
+Searching the DMG for `dyld_v1  arm64e\0` finds the magic **84 times and never
+at a 4 KiB boundary**, so none of those are file starts and the search is the
+wrong instrument -- an APFS file's extents are block-aligned, so an unaligned
+match is data that merely contains the string.
+
+The right instrument is the filesystem's own answer. The cryptex is already
+mounted here, so `fcntl(F_LOG2PHYS_EXT)` on
+`/System/Library/dyld/dyld_shared_cache_arm64e*` gives each file's physical
+offset inside the container, and
+
+    userdata offset = 14494466048 + <physical offset in the container>
+
+is the address to seek to. That is the next step, and it is a read: no boot, no
+flash, nothing to revert if it is wrong.

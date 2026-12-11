@@ -399,6 +399,24 @@ directory -- the dylib's **residence**.
    (`./unixnu` needs python 3.11 for `tomllib`; bare `python3` fails.)
 3. **Sixteen AGX plugin images, each 8-15 MiB** (`AGXMetal13_3` .. `AGXMetalG19P`).
 
+**A cache edit needs only a KILOBYTE WRITE.** `userdata-root.json` shows
+`userdata-root.img` is plain windows at fixed offsets -- system DMG at
+1048576, **cryptex at 14494466048**, third at 17411604480 -- and
+`141-22145-021.dmg` is a **raw APFS container** (`NXSB` at 0x20). So cache bytes
+can be written with a seeked `dd` into `/dev/block/by-name/userdata` at
+`14494466048 + <physical offset in container>`; no 17.6 GB rebuild or reflash.
+
+**The cache IS signed:** main header `codeSignatureOffset 0xb4000`,
+`codeSignatureSize 0x4000`, `0xfade0cc0` SuperBlob present. Whether it is
+*checked* on this board (`csr-active-config=0x7f`,
+`amfi_get_out_of_my_way=1`) is the gating experiment -- now cheap.
+
+**Finding the file's offset:** searching the DMG for `dyld_v1  arm64e\0` finds
+84 matches, **none 4K-aligned**, so none are file starts -- wrong instrument.
+Use `fcntl(F_LOG2PHYS_EXT)` on the mounted cryptex's
+`/System/Library/dyld/dyld_shared_cache_arm64e*` to get physical offsets. That
+is a read: no boot, no flash.
+
 **Prefer REPLACING an unused AGX image over adding one:** ours is 90 KB against
 an 8 MiB budget, this board is none of G13-G19, and replacing keeps the cache's
 mappings, image table and slide info structurally identical -- then advertise
