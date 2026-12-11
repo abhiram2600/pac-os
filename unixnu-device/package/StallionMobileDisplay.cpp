@@ -188,9 +188,10 @@ uint32_t stallion_shim_accept (void *self);
  */
 uint32_t stallion_slot_898 (void *self);
 uint32_t stallion_slot_8d8 (void *self, uint32_t *id);
+static void stallion_present_now (unsigned which);
 uint32_t stallion_slot_910 (void *self);
 uint32_t stallion_slot_928 (void *self);
-uint32_t stallion_slot_a20 (void *self);
+uint32_t stallion_slot_a20 (void *self, uint32_t which);
 uint32_t stallion_slot_a28 (void *self);
 uint32_t stallion_slot_a30 (void *self);
 uint32_t stallion_slot_a38 (void *self);
@@ -6094,19 +6095,49 @@ stallion_slot_928 (void *self)
 	return 0;
 }
 
+/*
+ * `0xa20` **is** the submit, so this is where a frame has to be presented.
+ *
+ * Selector 52 is a pure tail call to this slot, so its return is the
+ * selector's return -- which is why a stub returning 0 reported
+ * `(submitted)` while nothing was drawn.
+ *
+ * And the way to draw is **not** to program the Tensor display pipe. The
+ * Snapdragon port settled that, and its own boot-stage table says so
+ * outright:
+ *
+ *     | 9 | First frame | the driver completes the first frame's CPU copy
+ *                          and write barrier |
+ *     after the first-frame copy succeeds, stop writing diagnostics to the
+ *     screen; keep the panel if the copy fails
+ *
+ * It copies pixels into the framebuffer the panel is **already scanning
+ * out**. Ours is already lit -- the GPU's magenta band is on it -- and this
+ * driver already maps that framebuffer as `gScanout` and already has
+ * `stallion_copy_surface`, which does exactly this copy and disables the
+ * console on the first frame so the boot narration stops being drawn over
+ * the image.
+ *
+ * So the presentation machinery has existed here all along, in a path the
+ * submit never takes. Nothing new has to be written; it has to be **called
+ * from the slot that is actually the submit.**
+ */
 uint32_t
-stallion_slot_a20 (void *self)
+stallion_slot_a20 (void *self, uint32_t which)
 {
 	static unsigned said = 0;
 
 	(void)self;
 	if (said < 3) {
-		char line[80];
+		char line[96];
 
 		said++;
-		snprintf (line, sizeof (line), "slot: 0xa20 entered (%u)", said);
+		snprintf (line, sizeof (line),
+		          "slot: 0xa20 entered (%u) for swap %u -- presenting", said,
+		          which);
 		stallion_log_text (line);
 	}
+	stallion_present_now (which);
 	return 0;
 }
 
@@ -6245,6 +6276,40 @@ stallion_slot_b88 (void *self)
  */
 static uint32_t gSurfaceID;
 static OSObject *gSurface;
+
+/*
+ * Put the surface we made on the panel.
+ *
+ * `stallion_copy_surface` wants the surface object; the swap id is ours (the
+ * probe asks for a swap and `0x8d8` hands back 1), so the surface to show is
+ * the one this driver created. When WindowServer drives the swap instead, the
+ * id will have to be looked up properly -- and that lookup is the next piece,
+ * not this one.
+ */
+static void
+stallion_present_now (unsigned which)
+{
+	static unsigned told = 0;
+
+	if (gSurface == nullptr) {
+		if (told < 2) {
+			told++;
+			stallion_log_text ("present: asked to show a swap with no surface "
+			                   "made yet");
+		}
+		return;
+	}
+	if (told < 2) {
+		char line[96];
+
+		told++;
+		snprintf (line, sizeof (line),
+		          "present: copying our surface for swap %u onto the panel",
+		          which);
+		stallion_log_text (line);
+	}
+	stallion_copy_surface ((void *)gSurface);
+}
 
 static uint32_t
 stallion_surface_id (void *task)

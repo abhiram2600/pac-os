@@ -18001,3 +18001,53 @@ time in this file that the remaining work has been *this* specific.
 The chain to it is now proven end to end from an ordinary userspace process
 with no WindowServer involved: open, geometry, `swap_start` with a real id,
 submit reaching `0xa20`. Everything upstream of the presentation itself works.
+
+## THE PRESENTATION MACHINERY WAS ALREADY HERE
+
+Consulting `macOS-ForSheng` **first** this time, before writing any display
+code -- which is what `CLAUDE.md` has said all along and which I skipped before
+the `IOHIDSystem` detour. Its own boot-stage table answers the question
+outright:
+
+    | 9 | First frame | 驱动完成首帧 CPU 复制和写入屏障 |
+      -- the driver completes the first frame's CPU copy and write barrier
+
+    首帧复制成功后退出诊断写屏，复制失败时保留面板
+      -- after the first-frame copy succeeds, stop writing diagnostics to the
+         screen; keep the panel if the copy fails
+
+**They do not program a display controller.** They copy pixels with the CPU
+into the framebuffer the panel is already scanning out. That is a completely
+different and much smaller piece of work than programming the Tensor display
+pipe, which is what I had written down as "what is left" one section ago.
+
+And then the better discovery: **this driver already does all of it.**
+
+- `gScanout` -- the firmware framebuffer, already mapped, already read every
+  fifteen seconds by the `panel:` sampler;
+- `stallion_copy_surface()` -- already written, already handling BGRA and
+  RGhA, row strides and the pixel-format log;
+- and it already calls `PE_initialize_console(nullptr, kPEDisableScreen)` on
+  the first frame, so the boot narration stops being drawn over the image.
+
+The sampler's own comment has been saying so for weeks: *"this driver's
+`swap_begin_gated` copies the largest surface of each swap into this very
+framebuffer with the CPU. If WindowServer were presenting, the sum would
+move."*
+
+It never moved because **that copy sits in a path the submit never takes** --
+the `0x8e0` path, not `0xa20`. Nothing new had to be written. It had to be
+**called from the slot that is actually the submit.**
+
+So `stallion_slot_a20` now calls `stallion_present_now()`, which copies the
+surface this driver created onto the panel. Looking up an arbitrary swap id is
+the next piece and is explicitly not this one: our own probe asks for the swap
+and `0x8d8` hands back id 1, so the surface to show is the one we made.
+
+If the copy works, the magenta band is replaced by the contents of that
+surface -- and since nothing has drawn into it, that most likely means a
+**black screen**, which would be the first time the panel has shown anything
+this project put there.
+
+Payload `89c12113…` read back off `macosroot` and compared; the
+`present: copying our surface` string verified in the kernel image.
