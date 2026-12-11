@@ -17683,3 +17683,40 @@ on a null DCP endpoint while holding the display manager's non-recursive
 `+0x440` lock -- and the fix then was to answer the slot directly rather than
 let the inherited path run. The same question applies here: which slot does 18
 land on, and does it touch a lock or a null endpoint.
+
+## SELECTOR 18 IS `vptr+0x910`, AND IT WAS NEVER PATCHED
+
+Read straight out of the kernel's own instruction stream, at the dispatch
+table's entry 18 (101 entries of **40** bytes at `0xfffffff00861e380` -- the
+stride this file already records, because 24 decodes into plausible nonsense):
+
+    selector 18 -> 0xfffffff00ac1bea8, checks (0 scalars in, 1 scalar out)
+
+      +0x18  ldr  x0, [x0, #0xd8]     ; provider = userclient->provider
+      +0x1c  ldr  x16, [x0]           ; its vtable
+      +0x24  movk x17, #0xcda1        ; the vtable's own blend
+      +0x2c  movz x17, #0x910         ; **the slot**
+      +0x34  ldr  x8, [x16, x17]
+      +0x38  movk x16, #0xa972        ; **the slot's blend**
+      +0x3c  braa x8
+      +0x44  ldr  x9, [x19, #0x48]    ; arguments->scalarOutput
+      +0x48  str  x8, [x9]            ; store the one number it returns
+
+**`0x910` appeared nowhere in `StallionMobileDisplay.cpp`** -- zero
+occurrences. Roughly forty slots are patched and this is not one of them, so
+the call ran Apple's implementation on a shim with no DCP behind it and never
+returned. That is the hang, and it is a one-line omission.
+
+The decode is self-checking: the vtable blend at `+0x24` comes out as
+**`0xcda1`**, which this file recorded independently weeks ago from a different
+direction. Same method, same number, so the `0xa972` from `+0x38` is the slot's
+diversity and not a guess.
+
+`{ 0x910, 0xa972 }` now sits in the `agreeable[]` table alongside the other
+forty, answering zero -- the honest answer for a one-scalar getter on a display
+with nothing behind it. **If zero turns out to mean something specific and
+wrong, selector 18 will fail instead of hang, which is a strictly better
+failure to have**: a wrong number is visible, a hang is not.
+
+Kernel `f79e493a…` -> `a0b341f2…`, payload `caa4c6c1…` read back off
+`macosroot` and compared.

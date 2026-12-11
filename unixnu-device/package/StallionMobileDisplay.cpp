@@ -2293,6 +2293,52 @@ stallion_display_sample (void)
 									 * deliver the notification, not to
 									 * refuse the registration.
 									 */
+									/*
+									 * **The slot selector 18 calls,
+									 * and it hangs.**
+									 *
+									 * `IOMobileFramebufferUserClient`
+									 * selector 18 is, in the kernel's
+									 * own instruction stream:
+									 *
+									 *   ldr  x0, [x0, #0xd8]  provider
+									 *   ldr  x16, [x0]        vtable
+									 *   movz x17, #0x910      the slot
+									 *   ldr  x8, [x16, x17]
+									 *   braa x8
+									 *
+									 * `0x910` was **never patched** --
+									 * it appeared nowhere in this file
+									 * -- so the call ran Apple's
+									 * implementation and never came
+									 * back. An ordinary process opening
+									 * our framebuffer and making one
+									 * `IOConnectCallScalarMethod` hangs
+									 * there, which is why `swaps begun`
+									 * has been 0 for our shim in every
+									 * boot: no swap has ever been
+									 * started on it.
+									 *
+									 * The diversity is read out of the
+									 * same instruction stream --
+									 * `movk x16, #0xa972` at +0x38 --
+									 * and the method is confirmed by the
+									 * vtable's own blend at +0x24
+									 * decoding to `0xcda1`, which this
+									 * file already records
+									 * independently.
+									 *
+									 * Zero is the honest answer for a
+									 * one-scalar getter on a display
+									 * that has no DCP behind it, and it
+									 * is what every other slot in this
+									 * table answers. If zero turns out
+									 * to mean something specific and
+									 * wrong, the selector will fail
+									 * instead of hang, which is a
+									 * strictly better failure to have.
+									 */
+									{ 0x910, 0xa972 },      // selector 18 -- was hanging
 									{ 0x9d8, 0xa59b },      // add_notification
 									{ 0x9e0, 0x2a83 },      // remove_notification
 									/*
