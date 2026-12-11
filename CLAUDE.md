@@ -738,6 +738,40 @@ Result: `hdiutil attach` = "no mountable file systems". XNU parses the hashed
 btree's 40-byte node values BECAUSE the volume is sealed; clearing the flag makes
 it misparse the tree. Same APFS code on the phone, so dead there too. => Path B.
 
+**BOTH apfs VERIFIERS LOCATED (2026-12-11).** KEY: the panic MESSAGE strings
+are not adrp-referenced, but the FUNCTION-NAME cstrings are (apfs log macro takes
+funcname+line+msg). Scan for refs to the funcname cstring (scratchpad
+`kfindref2.py ADDR`, raw adrp+add decode, fixup-independent):
+- `apfs_verify_uncompressed_data` funcname cstring @ vm 0xfffffff007d5f24e ->
+  3 refs in __TEXT_EXEC (0xb81ffd0, 0xb820180, 0xb820324). FUNCTION ENTRY =
+  **0xfffffff00b81fdc8** (prologue `bti c; pacibsp; stp x20,x19; stp x29,x30`;
+  the preceding function tail-branches at 0xb81fdc4). Returns an error code
+  (seen `mov w22,#0x4f/#0x16/#0`; auth-fail = 0x50=80). Fills out-params via
+  x20 (len) and x21 -- a naive `mov w0,#0;ret` at entry would skip those, so
+  patch the FAILURE path, not the entry.
+- `authapfs_validate_node` funcname cstring @ vm 0xfffffff007d1876f -> 1 ref at
+  **0xfffffff00b7fd960** (the "can't validate modified node" log); entry is just
+  before it.
+Tooling note: llvm-objdump mis-resolves the prelinked kernel's chained fixups
+(garbage adrp targets) -- DO NOT trust it; use the raw kfindref2 scan + kdis.py.
+
+**PATH B remaining (next tick): craft + apply the patches.**
+1. Disassemble both functions fully (kdis.py KERNEL ADDR BYTES). Find each
+   failure branch that sets the auth error (0x50) and returns it; patch to take
+   the success path instead (invert a b.cond, or store 0 in the return reg on
+   that path), preserving the out-param writes. Keep patches minimal.
+2. Apply to `kernel.macho` (it is the prelinked file; patch the __TEXT_EXEC
+   bytes at the chosen vmaddr->fileoff). Back up kernel.macho first.
+3. Rebuild payload (kernel.macho feeds it): `./unixnu payload` with the SAME
+   inputs (trust stallion-gpu.trustcache, gpu addon addon-gpu.bin, data seed) --
+   kernel_sha256 will change (expected). Re-flash payload -> macosroot.
+4. Re-flash cx.dmg -> SystemOS window (block 17974011) + SystemOS.vroot.new ->
+   block 18727163 (stock Android wiped them). root-policies.bin already carries
+   the cx.dmg SystemOS header, so the tree payload is still valid if rebuilt
+   from the current tree state (root-policies.bin = e7e6a829 window).
+5. Boot: if launchd starts (libSystem loads) -> APFS integrity defeated, cache
+   loads our modified G19P -> swap NOPs for the real Metal overlay.
+
 **PATH B underway: binary-patch the two apfs verifiers in kernel.macho.**
 Both patches needed (our cache has a data-content change AND a dstream-size node
 edit): force `apfs_verify_uncompressed_data` and `authapfs_validate_node` to
