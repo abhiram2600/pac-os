@@ -139,11 +139,24 @@ no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
 evidence of an unrealizable class; that class is present, realizable and
 instantiable (codes 96/97/98).
 
-**The queue class is named:** `IOGPUMetalCommandQueue` (25 methods, superclass
-`_MTLCommandQueue`), with `-initWithDevice:descriptor:` and
-`-initWithDevice:descriptor:args:argsSize:` (the latter wants an
-`IOGPUDeviceNewCommandQueueArgs`, `[1024c]iCC[2C]`). `IOGPUCommandQueue` is a
-cache string but **not a runtime class**.
+**The queue chain is now understood end to end.** `IOGPUMetalCommandQueue`'s
+four-argument initialiser calls `IOGPUCommandQueueCreate`, which calls our
+accelerator's **method 7** (1032 bytes in, 16 out) and then does
+`ldr x8, [reply]; cbz x8 -> IOGPUCommandQueueCreate.cold.4; abort`.
+
+**So answering success with a zeroed buffer is worse than refusing**: a zero
+handle is an assertion failure and the caller aborts. That -- not anything
+mysterious -- is why both initialisers "died inside themselves" (`type 83`),
+and why the depth guard never fired: there was no recursion.
+
+Method 7 now answers a **non-zero handle** (one per call, second word still
+zero). `argsSize` must exceed 1031 (we pass 1032) and Apple fills the args
+struct itself, so zeroing it was right.
+
+Offline tools, no boots needed: `scratchpad/findsym.py` (name -> address in the
+shared cache), `scratchpad/cachedis.py` (disassemble cache addresses, resolves
+selector strings), `scratchpad/addr2sym.py` (address -> name, **subtract the
+boot's own slide first**).
 
 `pac_new_queue_with_descriptor` now builds one with the two-argument
 initialiser, behind a **depth guard** -- if the initialiser routes back through

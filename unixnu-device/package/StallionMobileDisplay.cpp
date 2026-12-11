@@ -3340,6 +3340,44 @@ public:
 		if (arguments->structureOutput != nullptr && arguments->structureOutputSize != 0) {
 			bzero (arguments->structureOutput, arguments->structureOutputSize);
 		}
+		/*
+		 * Method 7 is `IOGPUCommandQueueCreate`, and a zero reply aborts.
+		 *
+		 * Disassembled from the shared cache, the caller is
+		 * `-[IOGPUMetalCommandQueue initWithDevice:descriptor:args:argsSize:]`
+		 * -> `IOGPUCommandQueueCreate`, which does:
+		 *
+		 *     mov  w1, #7            ; this selector
+		 *     mov  x4, x21           ; the 1032-byte args in
+		 *     [sp+0x10] = 16         ; sixteen bytes out
+		 *     bl   IOConnectCallMethod
+		 *     ldr  x8, [sp, #0x18]   ; the first eight bytes of the reply
+		 *     cbz  x8, ...           ; zero -> IOGPUCommandQueueCreate.cold.4
+		 *                            ;         then abort
+		 *
+		 * So answering success with zeros is *worse* than refusing: the
+		 * caller takes a zero handle as an assertion failure and aborts
+		 * the process. That is the signal death the step codes caught
+		 * (`type 83`), and it is why both initialisers "died inside
+		 * themselves" -- they were not crashing on our refusal, they
+		 * were aborting on our zero.
+		 *
+		 * A non-zero handle is the smallest thing that gets past it.
+		 * One per call, so two queues never share one, and the second
+		 * word left at zero until something is seen to read it -- one
+		 * change, one measurement.
+		 */
+		if (selector == 7 && arguments->structureOutput != nullptr &&
+		    arguments->structureOutputSize >= 8) {
+			static uint64_t handed = 0;
+			char said[96];
+
+			handed++;
+			((uint64_t *)arguments->structureOutput)[0] = handed;
+			snprintf (said, sizeof (said),
+			          "renderer: queue create answered handle %llu", handed);
+			stallion_log_text (said);
+		}
 		return kIOReturnSuccess;
 	}
 };

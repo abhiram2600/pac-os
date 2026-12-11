@@ -19052,3 +19052,58 @@ Bundle rebuilt in both places, cdhash appended (108 -> 109). Digests:
     trust_cache_sha256   c59719b4...
     data_ramdisk_sha256  e9ceea8d...
     payload_sha256       de12c416...  read back off macosroot and compared
+
+## ANSWERING WITH ZEROS WAS WORSE THAN REFUSING
+
+The four-argument initialiser got one line further and then died the same way:
+
+    plugin: principal is building an IOGPUMetalCommandQueue
+    plugin: principal entering initWithDevice:descriptor:args:argsSize:
+    renderer: method 7, in 0 scalars 1032 bytes, out 0 scalars 16 bytes
+    renderer: the client closed
+    renderer: a client opens it, type 83
+
+The kernel call is named, so the rest was read out of the shared cache with no
+boots spent. `findsym.py` located the implementation and `cachedis.py`
+disassembled it:
+
+    -[IOGPUMetalCommandQueue initWithDevice:descriptor:args:argsSize:]
+      cmp  w5, #0x407          ; argsSize must exceed 1031 -- our 1032 passes
+      ...                      ; **Apple fills the args struct itself**
+      bl   IOGPUCommandQueueCreate
+      cbz  x0, <bail>
+
+    IOGPUCommandQueueCreate
+      mov  w1, #7              ; this selector
+      mov  x4, x21             ; the 1032 bytes in
+      [sp+0x10] = 16           ; sixteen bytes out
+      bl   IOConnectCallMethod
+      ldr  x8, [sp, #0x18]     ; the first eight bytes of the reply
+      cbz  x8, 0x1940cce9c     ; zero ->
+    0x1940cce9c
+      bl   IOGPUCommandQueueCreate.cold.4
+      bl   <abort>
+
+**So a zero handle is an assertion failure, and the caller aborts the
+process.** Our accelerator client has been answering every unknown method with
+`kIOReturnSuccess` and a zeroed output buffer -- chosen deliberately, and
+written up here as "zeros are a defensible answer to most of them" -- and for
+this method it is strictly worse than the `kIOReturnUnsupported` it replaced:
+refusing makes the caller give up, zeroing makes it abort.
+
+That also re-reads the last two boots correctly. Neither initialiser "died
+inside itself" in any mysterious way: **both aborted on our zero handle.** The
+two-argument form calls the four-argument one, which calls
+`IOGPUCommandQueueCreate`, which aborts -- one cause, two symptoms, and the
+depth guard was never going to see it because there was no recursion.
+
+The fix is the smallest thing that gets past the check: method 7 now answers a
+non-zero handle, one per call, with the second word left at zero until
+something is seen to read it.
+
+Also learned, and worth keeping: `argsSize` has a floor of 1032 bytes, and the
+`IOGPUDeviceNewCommandQueueArgs` contents are filled in by Apple's code, so
+zeroing the struct we pass was correct.
+
+Payload `02a503f6...` read back off `macosroot` and compared; the kernel string
+`queue create answered handle` verified present by raw byte search.
