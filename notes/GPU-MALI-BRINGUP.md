@@ -21675,3 +21675,54 @@ offset inside the container, and
 
 is the address to seek to. That is the next step, and it is a read: no boot, no
 flash, nothing to revert if it is wrong.
+
+## THE SEALING LAYER, AND TWO LINES THAT MAKE THE CACHE ROUTE CHEAPER
+
+`F_LOG2PHYS_EXT` is **not supported** on this read-only DMG mount
+(`Operation not supported`), so the filesystem will not hand over the cache
+file's physical offset. That is fine: the DMG is ours, so the offset never has
+to be computed. Modify the cache **through a read-write attach of a local copy**,
+then diff the DMG against the original at 4 KiB granularity and write only the
+changed blocks to `14494466048 + offset` in `/dev/block/by-name/userdata`. No
+APFS parsing, no extent maths.
+
+What the manifest adds to the picture:
+
+    windows:  OS / SystemOS / App       each with a sha256
+    objects:  OS.vroot / SystemOS.vroot / App.vroot
+
+`SystemOS.vroot` is 22.8 MB -- APFS's **verified-root hash tree**, so the
+cryptex volume is sealed, and a changed block would fail verification *if the
+seal is checked*. The window sha256s look like provisioning checks rather than
+boot-time ones, but the vroot is a real runtime mechanism.
+
+### Two lines from this boot's log decide the cost
+
+    _initializeAppleMobileFileIntegrity(): signature enforcement disabled by boot-arg
+    _initializeAppleMobileFileIntegrity(): cs_enforcement disabled by boot-arg
+
+**AMFI reports signature enforcement and cs_enforcement both disabled**, which
+is this board's `amfi_get_out_of_my_way=1` and the `cs_enforcement_disable=1`
+added a few boots ago -- so that argument was not useless after all, even though
+it did not change the plugin symptom. With signature enforcement off, the dyld
+cache's own `0xfade0cc0` SuperBlob is very unlikely to be checked, and **no
+`authenticated-root`, `sealed` or vroot message appears anywhere in the log**,
+so there is no evidence the APFS seal is verified at runtime on this board
+either.
+
+That matters in two directions:
+
+- it makes patching the cache **more** feasible than the sealing layer first
+  suggested: probably neither the cache signature nor the volume seal will
+  object;
+- and it **sharpens the earlier conclusion**: with signature enforcement
+  disabled board-wide, WindowServer's refusal to map our ad-hoc disk dylib was
+  never about its signature. Residence in the cache really is the operative
+  difference, which is what the `AGXMetal13_3` experiment showed and this now
+  independently supports.
+
+Next: copy the cryptex DMG, attach it read-write, change one byte in a cache
+region nothing executes, detach, diff at 4 KiB, and write the handful of changed
+blocks to userdata. If the board boots unchanged, both the signature and the
+seal are confirmed unenforced and the real work -- laying our Mach-O over an
+unused AGX image -- can begin on solid ground.

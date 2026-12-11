@@ -411,11 +411,32 @@ can be written with a seeked `dd` into `/dev/block/by-name/userdata` at
 *checked* on this board (`csr-active-config=0x7f`,
 `amfi_get_out_of_my_way=1`) is the gating experiment -- now cheap.
 
-**Finding the file's offset:** searching the DMG for `dyld_v1  arm64e\0` finds
-84 matches, **none 4K-aligned**, so none are file starts -- wrong instrument.
-Use `fcntl(F_LOG2PHYS_EXT)` on the mounted cryptex's
-`/System/Library/dyld/dyld_shared_cache_arm64e*` to get physical offsets. That
-is a read: no boot, no flash.
+**Finding the file's offset is unnecessary.** `F_LOG2PHYS_EXT` is
+unsupported on the read-only DMG mount, but the DMG is ours: modify the cache
+through a **read-write attach of a local copy**, diff against the original at
+4 KiB, and write only changed blocks to
+`14494466048 + offset` in `/dev/block/by-name/userdata`.
+
+**Sealing:** the manifest has `OS/SystemOS/App` windows with sha256s plus
+`*.vroot` objects (`SystemOS.vroot` 22.8 MB = APFS verified-root hash tree), so
+the cryptex volume is sealed.
+
+**But two log lines make the route cheap:**
+
+    _initializeAppleMobileFileIntegrity(): signature enforcement disabled by boot-arg
+    _initializeAppleMobileFileIntegrity(): cs_enforcement disabled by boot-arg
+
+AMFI signature enforcement and cs_enforcement are **both off** on this board
+(so `cs_enforcement_disable=1` does work, even though it did not move the
+plugin symptom), and **no `authenticated-root`/sealed/vroot message appears in
+the log**. So the cache's SuperBlob and the APFS seal are both unlikely to be
+checked -- *and* it independently confirms WindowServer's refusal was never
+about our dylib's signature: **residence in the cache is the operative
+difference.**
+
+**Next:** copy the cryptex DMG, attach read-write, flip one byte in a cache
+region nothing executes, detach, diff at 4 KiB, write the changed blocks to
+userdata. An unchanged boot confirms neither signature nor seal is enforced.
 
 **Prefer REPLACING an unused AGX image over adding one:** ours is 90 KB against
 an 8 MiB budget, this board is none of G13-G19, and replacing keeps the cache's
