@@ -576,6 +576,44 @@ fork gives container offsets directly. Facts for `.48`:
   encode(modified seg, LZBITMAP) = **12016 B <= 12239 slot**, and
   decode(encode)==modified seg (kernel-decodable).
 
+**PATCH PROVEN CORRECT (2026-12-11).** Scratchpad `cx.dmg` = a byte-copy of
+the cryptex DMG with `.48`'s resource fork rewritten to carry `sc48.mod`:
+- `.48` rsrc = ONE contiguous extent at container `0x78577000`, 46829254 B.
+- Blocks are LZBITMAP frames, EXCEPT incompressible ones stored RAW as
+  `0xFF`+64 KiB (len 65537) -- blocks 1987-1989 here.
+- The kernel decmpfs decoder requires each block's slot to be EXACTLY its frame
+  (no trailing) -> can't pad. So block 1006's slot was SHRUNK 12239->12016 and
+  blocks 1007-1990 shifted left 223 B, blockmap entries 1007-1991 -=223, with
+  223 dead bytes at the fork tail. Also patched the resource-fork dstream SIZE
+  46829254->46829031 at container `0x10775834` and `0x196a37d5` (two copies) so
+  blockmap-end == declared size.
+- VERIFIED by simulating the full 1991-block decmpfs decode (LZBITMAP + 0xFF-raw)
+  from `cx.dmg`'s patched fork bytes: it reproduces `sc48.mod` sha `8dbf3721`
+  EXACTLY.
+
+**WHY THE MAC CAN'T MOUNT-VERIFY IT (and the phone will accept it):** macOS
+enforces the APFS seal -- editing a data block gives decmpfs errors and editing
+the dstream metadata node makes the file VANISH (its parent's integrity hash no
+longer matches). The phone does NOT enforce the APFS seal: per the sheng device
+records, once the owner-root override is active the FSIOC_KERNEL_ROOTAUTH gate
+"does not decide whether the data was checked, because NativeUfs authenticates
+every 4 KiB block against the owner policy." So our VROOT signature over the
+final bytes is the only integrity gate on the phone; the broken APFS node hash
+is irrelevant there. (Open, phone-only question: confirm our XNU's APFS really
+skips integrity on reads. Strongly implied, not yet observed.)
+
+**NEXT: finalize + re-sign + reflash.**
+1. `cx.dmg` is the modified SystemOS image candidate (size 2917138432, unchanged).
+2. Re-sign (PROVEN cmd): `make-root-policies.py --window SystemOS=cx.dmg:6678E466-...`
+   -> new header/hashes; set profile `systemos_image_sha256` = sha256(cx.dmg);
+   rebuild -> new `root-policies.bin` + `SystemOS.vroot`.
+3. CAREFULLY reflash the SystemOS window at raw `0x11242fb000` on /dev/block/sda
+   (+ ship new `SystemOS.vroot`, boot image). First-ever modified-cache boot =
+   the gating experiment (does G19P-NOP cache boot clean / does XNU skip APFS
+   integrity). Boot still uses the REAL GPU path (G19P unused), so a clean boot
+   confirms resign+reflash+no-APFS-seal; then swap NOPs for the real overlay.
+
+**(superseded recipe below:)**
 **PATCH RECIPE (next tick, local, no phone):** on a plain copy of the DMG:
 1. mount ro, F_LOG2PHYS_EXT the rsrc fd at offset 0x130d07d -> container byte
    offset C of block 1006 (handle the <=12239 B extent; it sat in a >=1 MiB
