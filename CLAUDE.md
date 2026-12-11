@@ -815,7 +815,29 @@ is skipped. Patched kernel 882931d3; payload `be3aa5f7` (scratchpad/
 payload.surgical.img). Window(938d83a8)+vroot(455573f8) intact on phone; reflashed
 payload only (be3aa5f7 read-back OK). flashboot + waitlog polling (bg).
 
-**READING THIS BOOT:** if the epilogue-patch avoids the 0xb80967c data abort and
+**EPILOGUE PATCH FAILED -> COMPARE-PATCH (2026-12-11).** The authapfs epilogue
+patch (mov x0,x20@0xb7fd8ac) did NOT force success: authapfs_validate_node still
+logged hash mismatch + returned 80, because the FAILURE path has its OWN exit
+(sets w20=0x50 @0xb7fdce0 -> b 0xb7fd9e0), not the mov-x0-x20 convergence I
+patched. (That boot also surfaced a 3rd data check: `apfs_announce_hash_mismatch:162
+Data hash mismatch ... offset 65929216` = our block 1006, sha256 expected
+bd644188... got 0dd19588... -- fires only when the node path fails.)
+New patch: force the HASH COMPARE to the success path. In authapfs_validate_node,
+the decision is `bl 0xb85372c (compare); cbz w0,0xb7fd890` @0xfffffff00b7fdc68;
+patched that `cbz w0` -> unconditional `b 0xb7fd890` (success path = full node
+population + return 0). Kept apfs_verify_uncompressed_data entry-patch. Kernel
+c6f65bbd, payload `34779c57` (scratchpad/payload.compare.img), flashed+verified.
+flashboot + waitlog polling (bg).
+
+**READING THIS BOOT:** take the success path -> node fully populated (avoids the
+0xb80967c abort from the blunt entry-patch) AND reports valid -> integrity
+defeated cleanly. If reaches WindowServer: DONE with integrity; swap G19P NOPs for
+the REAL Metal overlay. If still authapfs mismatch: the compare is elsewhere / a
+2nd compare path (tbnz@0xb7fdbf8->0xb7fdcec). If a data (apfs_announce) mismatch
+appears: patch that data-hash function too. If 0xb80967c returns: the modified
+.48 data itself is the problem (revisit).
+
+**(obsolete epilogue read note:)** and
 the boot reaches WindowServer -> APFS integrity fully + cleanly defeated, modified
 cache live. Then: swap G19P NOPs for the REAL Metal overlay (build a Mach-O over
 G19P, re-run patch+resign+reflash of the window). If a DIFFERENT fault appears,
