@@ -272,17 +272,26 @@ returns 0 without touching `fgetattrlist`, the caller returns 0 unchanged, and
 returns 0). "The bundle must be rootless-trusted" is true of a normal Mac and
 false here. **AMFI/library validation are therefore NOT retired.**
 
-**Still unexplained:** WindowServer reads `MetalPluginName` 3x, the path
-resolves, and the dylib is never mapped there (no `plugin: [WindowServer]`
-line, not even `bundle loaded` from `+load`). Two testable candidates:
-1. library validation at map time (but the cdhash *is* trust-cached, and
-   trust-cached binaries are normally platform);
-2. **`[bundle classNamed:]` finds no class** -- our principal class is built at
-   `+load` with `objc_allocateClassPair`, so it is not a class of the bundle's
-   **image**. In `watchdogd` the `+load` lines appear, consistent with
-   `classNamed:` triggering the load and still returning nil. This would be our
-   defect, not a policy wall: give the bundle a **statically defined** class
-   named by `MetalPluginClassName`.
+**`cs_enforcement_disable=1` changed nothing** (present in the booted args; 96
+plugin lines, all `[watchdogd]`). Third policy theory dead, after the absent
+library-validation sysctls and `-disable_ws_acceleration`.
+
+**The trusted GPU-bundle directories are a 3-entry table at `0x1e0afc050` in
+libsystem_sandbox** (`gpu_bundle_find_trusted(name, out, outlen)` -- IOGPU does
+NOT pass a directory):
+
+    /Library/GPUBundles
+    /System/Library/Extensions
+    /AppleInternal/Library/Extensions   (internal flag)
+
+**`/Library/GPUBundles` is trusted AND on the Data volume**, which this board
+can write -- no sealed system volume, no signing change. The addon format has a
+`GPUBundles/` prefix for it, but every boot reports
+`GPUBundles stage 1, status 2` where other mounts report `0` for success.
+
+**Now measuring:** say codes **122/123** (bundle present/absent in
+`/Library/GPUBundles`) and **124/125** (same for
+`/System/Library/Extensions`).
 
 **Shim markers lied for three boots:** "build 7/8/9" bumps were `str.replace`
 calls that silently matched nothing (the marker stayed at 6) while the notes

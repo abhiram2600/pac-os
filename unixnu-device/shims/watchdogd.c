@@ -53,6 +53,7 @@ extern kern_return_t task_inspect_for_pid(mach_port_t, int, mach_port_t *);
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include <sys/proc_info.h>
+#include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <sys/wait.h>
 #include <sys/wait.h>
@@ -3553,6 +3554,45 @@ main(int argc, char **argv)
 		 *   0x74/0x75/0x76  cs_enforcement
 		 *   0x77/0x78/0x79  cs_all_vnodes
 		 */
+		/*
+		 * **Which trusted directory actually holds the bundle?**
+		 *
+		 * `gpu_bundle_find_trusted` walks a three-entry table at
+		 * `0x1e0afc050` inside libsystem_sandbox, 16 bytes per entry,
+		 * and the directories are:
+		 *
+		 *     /Library/GPUBundles
+		 *     /System/Library/Extensions
+		 *     /AppleInternal/Library/Extensions   (flag 1, internal)
+		 *
+		 * `/Library/GPUBundles` is the interesting one: it is trusted,
+		 * and it lives on the **Data** volume, which this board can
+		 * write -- no sealed system volume needed. The addon format
+		 * already has a `GPUBundles/` prefix for exactly that, but the
+		 * boot log says `GPUBundles stage 1, status 2`, and 0 is what
+		 * success looks like for these mounts elsewhere in the same line.
+		 *
+		 * So: does the bundle exist in either place?
+		 *
+		 *   0x7a (122) present in /Library/GPUBundles
+		 *   0x7b (123) absent there
+		 *   0x7c (124) present in /System/Library/Extensions
+		 *   0x7d (125) absent there
+		 */
+		{
+			static const char *const where[] = {
+				"/Library/GPUBundles/NativeMaliMetal.bundle",
+				"/System/Library/Extensions/NativeMaliMetal.bundle",
+			};
+
+			for (unsigned which = 0; which < 2; which++) {
+				struct stat found;
+
+				say(stat(where[which], &found) == 0
+				    ? 0x7a + which * 2 : 0x7b + which * 2);
+			}
+		}
+
 		for (unsigned which = 0; which < 3; which++) {
 			int off = 0, before = -1;
 			size_t size = sizeof(before);

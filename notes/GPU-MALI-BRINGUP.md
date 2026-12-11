@@ -20893,3 +20893,48 @@ matters. If nothing changes, signing enforcement is not the gate either, and
 what remains is to find how a platform binary decides to map a library at all.
 
 Payload `df532fc6...` read back off `macosroot` and compared.
+
+## THE THREE TRUSTED DIRECTORIES, AND `cs_enforcement_disable` DID NOTHING
+
+`cs_enforcement_disable=1` is in the booted arguments (it appears twice in the
+log) and the tally is unchanged: **96 `plugin: [watchdogd]`, nothing else.** So
+signing enforcement is not the gate -- the third policy theory to die, after
+library-validation sysctls (absent) and `-disable_ws_acceleration` (no effect).
+
+What had never been read is the thing that decides *where* a plugin may live.
+`gpu_bundle_find_trusted` takes `(name, out, outlen)` -- the directory is
+**not** passed by IOGPU -- and walks a three-entry table at `0x1e0afc050`
+inside libsystem_sandbox, sixteen bytes per entry, `w25 = 3`:
+
+    /Library/GPUBundles
+    /System/Library/Extensions
+    /AppleInternal/Library/Extensions     (second word 1 -- internal only)
+
+for each of which it formats `"%s/%s.bundle"`, `stat64`s it, and runs the
+rootless check that `csr-active-config=0x7f` already satisfies.
+
+**`/Library/GPUBundles` is the interesting one.** It is trusted, and it is on
+the **Data** volume, which this board can write -- no sealed system volume
+required, no signing change. The addon format has had a `GPUBundles/` prefix
+for exactly this purpose since it was written, and the kernel's addon writer
+reports on it every boot:
+
+    owner Data: GPU addon 7 files, 7 written, 0 same, 0 failed (0);
+                GPUBundles stage 1, status 2, protected 11 (0)
+
+`status 2` where every other mount in that line reports `0` for success, and
+`stage 1` where the extensions mount reaches stage 2. So the bundle may never
+have been placed in the one trusted directory we can actually write.
+
+This boot asks directly, with `say()` codes:
+
+    122  present in /Library/GPUBundles
+    123  absent there
+    124  present in /System/Library/Extensions
+    125  absent there
+
+If 123 and 124 come back, the fix is to make the `GPUBundles` staging work --
+a directory this board owns, in a list the sandbox already trusts.
+
+Addon rebuilt, trust cache 128 -> 129, payload `fe792eab...` read back off
+`macosroot` and compared.
