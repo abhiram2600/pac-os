@@ -289,28 +289,30 @@ can write -- no sealed system volume, no signing change. The addon format has a
 `GPUBundles/` prefix for it, but every boot reports
 `GPUBundles stage 1, status 2` where other mounts report `0` for success.
 
-**The bundle is ONLY in `/Library/GPUBundles`** (code 122);
-`/System/Library/Extensions` is empty (125) and **a root copy there fails**
-(127) -- the system volume is sealed. The only route into the canonical
-directory is the union mount, which has reported
-`extensions stage 1 status 2` in every log for weeks.
+**`plugin: [SecurityAgent]` appeared -- the bundle DOES load in another
+process** (18 lines), sandboxed and GUI. That retires the sandbox, library
+validation and placement together.
 
-**Why: `stage 1 status 2` = `vnode_lookup("/private/var/ngpu/addons")` ->
-ENOENT.** Read `native_gpu_addon_mount` in the patch: stage 1 is the **source**
-lookup, stage 2 the mount, stage 3/4 the `visible`/`own` probes. **Two earlier
-"fixes" changed the stage-3 and stage-4 path arguments, which are never
-reached** -- guessing at arguments instead of reading the function.
+**`/Library/GPUBundles` is correct by design.** This build's profile patch
+(`UniXNU/profiles/os/macos-27.3-26C5035r/patches/xnu-12377/macos-gpu-bundles.patch`)
+**replaces** the union mount: `GPUBundles/` files go to the Data volume's
+`/Library/GPUBundles`, marked `com.apple.rootless = KernelExtensionManagement`
++ `SF_RESTRICTED` (`protected 11`). So `extensions stage 1 status 2` is a
+**status report looking for `NativeAdrenoMetal.bundle`** (the other port's
+name), **not a broken mount** -- three sections of my notes treated it as a
+failure, and two byte-identical patch edits were spent on arguments that are
+never reached. The `addons/` prefix I added is ignored (`10 files, 7 written`).
 
-The addon's prefixes are `GPUBundles/`, `libexecshim/`, `bootshim/`,
-`firmware/` -- **no `addons/`** -- so the addon writer never creates that
-directory, and the Data seed that stages it only applies to a fresh Data
-volume. Hence `/Library/GPUBundles` is populated (code 122) and
-`/System/Library/Extensions` is not (125).
+**Remaining difference is the user.** `watchdogd` and `SecurityAgent` run as
+**root**; WindowServer runs as **uid 88**. Trust attributes decide whether the
+bundle is allowed; ordinary mode bits decide whether uid 88 can open it.
+Timing is ruled out: WindowServer reads `MetalPluginName` at log lines
+1854/2284/5164 and SecurityAgent's load sits between the 2nd and 3rd.
 
-**Fix: ship the bundle under BOTH prefixes** (`GPUBundles/` and `addons/`), so
-the writer creates the mount's source before the mount is attempted.
+**Now measuring:** codes **128-133** -- world-readability of
+`/Library/GPUBundles`, the `.bundle`, and the dylib.
 
-Patch edits so far (outside this repo, original in
+Patch edits (outside this repo; original in
 `notes/zzy-native-gpu-addon-mount.patch.bak`) are byte-length-identical and
 verified: `0xfffffff00861e380` -> `__ZL13g_MethodDescs+0`.
 
