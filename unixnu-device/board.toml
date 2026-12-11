@@ -184,6 +184,14 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # This is the boot argument for the same thing. One change, reversible by
 # deleting one line.
                 "cs_enforcement_disable=1",
+# `fbmetal=2`: advertise **our own** plugin, not Apple's cache-resident
+# `AGXMetal13_3`. The AGXMetal13_3 experiment already did its job -- it caught
+# `match: WindowServer asked for one match for provider AGXAccelerator ... NOT
+# FOUND`, which is the real reason WindowServer never loaded anything -- and
+# keeping it now would mix two unknowns in one boot. With the accelerator
+# answering to `AGXAccelerator`, the question is whether WindowServer loads
+# **our** bundle.
+                "fbmetal=2",
                 "aks=1",
 #
 # watchdogd is the next thing to die -- on SIGTRAP, which makes the kernel

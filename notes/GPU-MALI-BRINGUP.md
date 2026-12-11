@@ -21419,3 +21419,47 @@ is the field to change.
 Also noted from this boot: `renderer: /System/Library/Extensions/AGXMetalG17X.bundle -> 0`,
 so **G17X** is the bundle name this build associates with the newest hardware --
 worth remembering if a cache-resident plugin name is ever needed.
+
+## THE ACCELERATOR NOW ANSWERS TO `AGXAccelerator`
+
+One class, no new surgery:
+
+    class AGXAccelerator : public StallionAccelerator {
+            OSDeclareDefaultStructors (AGXAccelerator)
+    };
+    OSDefineMetaClassAndStructors (AGXAccelerator, StallionAccelerator)
+
+and `new AGXAccelerator` where `new StallionAccelerator` was. Declaring the
+class is the half a property cannot do -- it registers the name with libkern,
+which is why the tracer said `NOT FOUND` rather than reporting a failed match.
+
+The cast chain falls out of what the driver already does. The existing line
+
+    *(uint64_t *)((uint8_t *)mine + 0x10) = kIOAcceleratorMetaClass + vm_kernel_slide;
+
+sets `StallionAccelerator`'s metaclass **superclass link**, and
+`AGXAccelerator`'s declared superclass is `StallionAccelerator`, so an instance
+walks
+
+    AGXAccelerator -> StallionAccelerator -> IOAccelerator -> ...
+
+which satisfies **both** lookups at once: `metaCast("AGXAccelerator")` for
+WindowServer's match, and `metaCast("IOAccelerator")` for
+`MTLCreateSystemDefaultDevice`, CoreDisplay and everything that already works.
+No second patch, and nothing that previously matched stops matching.
+
+### One variable this boot
+
+`fbmetal=2` is now in the boot arguments, so the accelerator advertises **our
+own** plugin again rather than Apple's `AGXMetal13_3`. That experiment has
+already paid for itself -- it is what caught the `AGXAccelerator` lookup -- and
+leaving it in would mix two unknowns. The question now is narrow: with an
+accelerator WindowServer can find, does it load our bundle?
+
+If it does, `plugin: [WindowServer]` appears for the first time and everything
+downstream -- the device, the queue, the samplers, the compositor -- gets its
+first real test in the process that matters. If it does not, the shared-cache
+constraint from two sections ago becomes the live question rather than a
+footnote, and it will be a clean result rather than a confounded one.
+
+Payload `4c5757c1...` read back off `macosroot` and compared.

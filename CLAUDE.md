@@ -355,18 +355,23 @@ validation, `cs_enforcement_disable`, trust cache, modes, GPUBundles vs
 Extensions, rootless, and the shared-cache finding as the blocker): all of it
 asked why a bundle would not load for a process that never asked for it.
 
-**A property cannot fix it** -- matching uses `metaCast` on the real class
-chain, which is why this driver already patches
-`*(uint64_t *)(mine + 0x10) = kIOAcceleratorMetaClass + vm_kernel_slide`.
-`AGXAccelerator` does not exist on this board (hence NOT FOUND), so:
-1. declare `AGXAccelerator` in the driver so the name is registered, and
-2. patch **its metaclass's superclass link** to `kIOAcceleratorMetaClass`, so
-   instances cast to both `AGXAccelerator` (WindowServer) and `IOAccelerator`
-   (`MTLCreateSystemDefaultDevice`, CoreDisplay).
-Overwriting the object's own metaclass instead would lose the AGX identity.
+**FIXED (this boot tests it):** declared
+`class AGXAccelerator : public StallionAccelerator` with
+`OSDefineMetaClassAndStructors`, and instantiate that instead. Declaring it
+registers the name with libkern (what a property cannot do). The existing patch
+sets `StallionAccelerator`'s metaclass superclass link to `IOAccelerator`'s, so
+the chain is **AGXAccelerator -> StallionAccelerator -> IOAccelerator** and
+both lookups are satisfied -- WindowServer's `metaCast("AGXAccelerator")` and
+`MTLCreateSystemDefaultDevice`'s `metaCast("IOAccelerator")`. No second
+surgery; nothing that matched before stops matching.
 
-Also: this build's newest-hardware bundle name is **`AGXMetalG17X`**.
-`fbmetal=2` restores our own plugin name.
+**`fbmetal=2` is now in the boot args** so our own plugin is advertised again
+(not Apple's `AGXMetal13_3`), keeping one variable. Watch for the first ever
+`plugin: [WindowServer]` line. If it is absent, the **shared-cache** constraint
+(all 16 GPU plugins are cache images, no disk executables) becomes the live
+question.
+
+This build's newest-hardware bundle name is `AGXMetalG17X`.
 
 Patch edits (outside this repo; original in
 `notes/zzy-native-gpu-addon-mount.patch.bak`) are byte-length-identical and

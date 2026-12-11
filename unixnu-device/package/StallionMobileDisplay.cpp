@@ -3242,6 +3242,33 @@ OSDefineMetaClassAndStructors (StallionAccelerator, IOService)
 #pragma clang diagnostic pop
 
 /*
+ * `AGXAccelerator`, because that is the name WindowServer asks for.
+ *
+ * The registry tracer caught it twice in one boot:
+ *
+ *     match: WindowServer asked for one match for provider AGXAccelerator
+ *            name - -- NOT FOUND
+ *
+ * `IOServiceMatching` tests with `metaCast`, which walks the object's real
+ * class chain, so no property can answer it -- and `NOT FOUND` rather than a
+ * failed match means this board has no such class **at all**. Declaring it
+ * here registers the name with libkern, which is the half a property cannot do.
+ *
+ * Its C++ superclass is `StallionAccelerator` so it inherits everything that
+ * already works; what makes it an `IOAccelerator` as well is the metaclass
+ * surgery at creation time. Nothing else on this board defines
+ * `AGXAccelerator`, so there is nothing to collide with.
+ */
+class AGXAccelerator : public StallionAccelerator {
+	OSDeclareDefaultStructors (AGXAccelerator)
+};
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-variable"
+OSDefineMetaClassAndStructors (AGXAccelerator, StallionAccelerator)
+#pragma clang diagnostic pop
+
+/*
  * The connection a Metal device holds to its accelerator.
  *
  * Refusing to open was enough while the question was whether anything looked;
@@ -3664,7 +3691,23 @@ stallion_accelerator_publish (IOService *platform)
 	*(uint64_t *)((uint8_t *)mine + 0x10) =
 		kIOAcceleratorMetaClass + (uintptr_t)vm_kernel_slide;
 
-	StallionAccelerator *accelerator = new StallionAccelerator;
+	/*
+	 * **An `AGXAccelerator`, so WindowServer's lookup finds it.**
+	 *
+	 * The patch above sets `StallionAccelerator`'s metaclass superclass
+	 * link to `IOAccelerator`'s, and `AGXAccelerator`'s declared
+	 * superclass is `StallionAccelerator`, so the chain an instance walks
+	 * is
+	 *
+	 *     AGXAccelerator -> StallionAccelerator -> IOAccelerator -> ...
+	 *
+	 * which satisfies **both** lookups with no second piece of surgery:
+	 * `metaCast("AGXAccelerator")` for WindowServer, and
+	 * `metaCast("IOAccelerator")` for `MTLCreateSystemDefaultDevice`,
+	 * CoreDisplay and everything that works today. Instantiating the
+	 * subclass is the whole change.
+	 */
+	AGXAccelerator *accelerator = new AGXAccelerator;
 
 	if (accelerator == nullptr || !accelerator->init ((OSDictionary *)nullptr)) {
 		stallion_log_text ("renderer: could not make an accelerator");
