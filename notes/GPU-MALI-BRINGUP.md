@@ -21114,3 +21114,51 @@ checking for our own bundle after mounting is more correct than checking for the
 Snapdragon port's.
 
 Payload `d0b0218c...` read back off `macosroot` and compared.
+
+## `stage 1 status 2` IS THE SOURCE DIRECTORY, AND THE ADDON NEVER HAD IT
+
+Reading `native_gpu_addon_mount` instead of guessing at its arguments -- the
+function was in the patch all along:
+
+    *stage = 1;
+    error = vnode_lookup(source, 0, &probe, vfs_context_current());
+    if (error) { *status = error; return; }
+    vnode_put(probe);
+    *stage = 2;                      /* the mount is attempted here */
+    ...
+    *stage = 3;  vnode_lookup(visible)    /* the sealed lower entry */
+    *stage = 4;  vnode_lookup(own)        /* our own entry through the union */
+
+So **`stage 1`, `status 2` means `vnode_lookup("/private/var/ngpu/addons")`
+returned `ENOENT`.** The source directory does not exist.
+
+**Both of my previous two fixes were to the wrong arguments.** `visible` is
+checked at stage 3 and `own` at stage 4, and neither is reached. I changed the
+A10 bundle path and then the Snapdragon probe path -- carefully, byte-for-byte,
+verifying no kext shifted -- on arguments the code never looks at, when the
+answer was six lines into a function I had already quoted from.
+
+### Why the directory is missing
+
+The addon's entries are `GPUBundles/`, `libexecshim/`, `bootshim/` and
+`firmware/`. **There is no `addons/` prefix**, so the kernel's addon writer --
+which runs long before the mount -- never creates
+`/private/var/ngpu/addons`. The Data seed stages that path, but the seed only
+applies to a freshly made Data volume, and this phone's volume has persisted
+across every boot of this session.
+
+That also explains code 122 cleanly: `/Library/GPUBundles` is populated because
+`GPUBundles/` **is** an addon prefix, and `/System/Library/Extensions` is empty
+because the mount that would present `addons/` never runs.
+
+So the bundle now ships under **both** prefixes:
+
+    GPUBundles/NativeMaliMetal.bundle/...     -> /Library/GPUBundles
+    addons/NativeMaliMetal.bundle/...         -> /private/var/ngpu/addons
+
+Three files each, written by the addon writer before the mount is attempted.
+
+Trust cache rebuilt from the IPSW base with the four distinct Mach-O hashes
+(the bundle's dylib appears twice in the addon and `sort -u` keeps one).
+Addon `ee0630c2...`, trust cache `a18137e4...`, payload `6689842d...` read back
+off `macosroot` and compared.

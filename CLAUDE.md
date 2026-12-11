@@ -295,18 +295,24 @@ can write -- no sealed system volume, no signing change. The addon format has a
 directory is the union mount, which has reported
 `extensions stage 1 status 2` in every log for weeks.
 
-**Why: its success probe is the other port's bundle name.**
-`native_gpu_addon_mount(...)` checks for
-`/System/Library/Extensions/NativeAdrenoMetal.bundle/Info.plist` -- the
-**Snapdragon** port's name, inherited from UniXNU upstream. Ours is
-`NativeMaliMetal.bundle`.
+**Why: `stage 1 status 2` = `vnode_lookup("/private/var/ngpu/addons")` ->
+ENOENT.** Read `native_gpu_addon_mount` in the patch: stage 1 is the **source**
+lookup, stage 2 the mount, stage 3/4 the `visible`/`own` probes. **Two earlier
+"fixes" changed the stage-3 and stage-4 path arguments, which are never
+reached** -- guessing at arguments instead of reading the function.
 
-Fixed with a **byte-identical** replacement (extra slashes, POSIX ignores
-them): `"/System/Library/Extensions///NativeMaliMetal.bundle/Info.plist"`, so
-no prelinked kext shifts. **Verified after the build:** `0xfffffff00861e380` ->
-`__ZL13g_MethodDescs+0`, `0xfffffff00ac1a5a8` ->
-`...supported_frame_info+0`. Patch lives outside this repo; original saved as
-`notes/zzy-native-gpu-addon-mount.patch.bak`.
+The addon's prefixes are `GPUBundles/`, `libexecshim/`, `bootshim/`,
+`firmware/` -- **no `addons/`** -- so the addon writer never creates that
+directory, and the Data seed that stages it only applies to a fresh Data
+volume. Hence `/Library/GPUBundles` is populated (code 122) and
+`/System/Library/Extensions` is not (125).
+
+**Fix: ship the bundle under BOTH prefixes** (`GPUBundles/` and `addons/`), so
+the writer creates the mount's source before the mount is attempted.
+
+Patch edits so far (outside this repo, original in
+`notes/zzy-native-gpu-addon-mount.patch.bak`) are byte-length-identical and
+verified: `0xfffffff00861e380` -> `__ZL13g_MethodDescs+0`.
 
 **THE LAST BOOT DIED IN THE LOADER** -- `LOADER: giving up with Compromised
 Data`, 305 lines, no kernel. `notes/BUILDING.md` names this: the loader rejects
