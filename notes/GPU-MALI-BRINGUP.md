@@ -19451,3 +19451,52 @@ the dylib before flashing. Bundle rebuilt in both places, cdhash appended
     trust_cache_sha256   911303b7...
     data_ramdisk_sha256  b7204bf7...
     payload_sha256       b87671cc...  read back off macosroot and compared
+
+## THE KILLER IS `class_createInstance(IOGPUMetalCommandQueue)`
+
+The per-step lines localised it to a single statement. The build was on the
+board (`step by step` twice), `is building` printed twice, and
+`principal made a raw queue at %p` -- an **unconditional** `say()` on the very
+next line -- never printed at all. The only statement between them is:
+
+    __unsafe_unretained id raw = class_createInstance(made, 0);
+
+So **creating an instance of `IOGPUMetalCommandQueue` kills the process.**
+Creating an instance realizes the class, and WindowServer's very first crash in
+this entire investigation was
+
+    libobjc  objc_class::realizeIfNeeded() + 4      <- pc
+    libobjc  __objc_rootAllocWithZone + 28
+    Metal    +[MTLCommandQueueDescriptor allocWithZone:] + 80
+
+-- the same fault. These are very probably one problem, not two, and the queue
+sub-plot has been circling it.
+
+### A refutation of mine that was about the wrong class
+
+Earlier in this file I wrote, from the probe's codes 96/97/98, that "a fault
+inside `objc_class::realizeIfNeeded()` is **not** evidence of an unrealizable
+class: that class realizes fine here." The class those codes tested is
+`MTLCommandQueueDescriptor`. The class in the crash is
+`IOGPUMetalCommandQueue`. **I refuted the theory using a different class from
+the one it was about**, and then built four boots of queue work on top of the
+refutation. That is the second time in this session a conclusion has been drawn
+from a measurement of the wrong object.
+
+### Asking about the right class, with nothing else in the way
+
+`watchdogd` now tests it directly -- no plugin, no device, no descriptor:
+
+    0x65 (101)  about to look for IOGPUMetalCommandQueue
+    0x66 (102)  the class is present
+    0x67 (103)  about to create an instance
+    0x68 (104)  an instance was created
+
+`103` with no `104` means the class cannot be instantiated in this environment
+at all, by anyone, and no amount of queue plumbing will help: the object Metal
+needs cannot be made, and the way forward is to find out **why** realization
+faults -- a missing section in the bundle's image, a class whose superclass
+chain is incomplete, or a bad `__objc_classlist` fixup in our setup.
+
+Shim markers bumped to build 7. Addon `b5f689c7...`, trust cache `83da3712...`
+(115 -> 116), payload `f389a018...` read back off `macosroot` and compared.

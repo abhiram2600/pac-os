@@ -448,6 +448,42 @@ ask_metal(void)
 	printf("metal: Metal.framework opened\n");
 	fflush(stdout);
 
+	/*
+	 * **Is `IOGPUMetalCommandQueue` instantiable at all?**
+	 *
+	 * The plugin's hand-built queue dies between two adjacent `say()`
+	 * calls, and the only statement between them is
+	 * `class_createInstance(IOGPUMetalCommandQueue, 0)`. Creating an
+	 * instance realizes the class, and WindowServer's very first crash in
+	 * this whole investigation was `objc_class::realizeIfNeeded()` -- so
+	 * these are probably one fault, not two.
+	 *
+	 * This was tested before and the answer was taken for the wrong class:
+	 * codes 96/97/98 showed `MTLCommandQueueDescriptor` present and
+	 * instantiable, and I read that as "the class realizes fine", when the
+	 * class in the crash is `IOGPUMetalCommandQueue`. Asking about the
+	 * right one, here, with no plugin and no device in the way:
+	 *
+	 *   0x65  about to look for IOGPUMetalCommandQueue
+	 *   0x66  the class is present
+	 *   0x67  about to create an instance of it
+	 *   0x68  an instance was created
+	 *
+	 * No 0x68 after an 0x67 means the class cannot be instantiated in this
+	 * environment, and the queue cannot be built out of it by anyone.
+	 */
+	say(0x65);
+	Class ioqueue = objc_getClass("IOGPUMetalCommandQueue");
+	if (ioqueue != Nil) {
+		say(0x66);
+		printf("metal: IOGPUMetalCommandQueue is %s\n", class_getName(ioqueue));
+		fflush(stdout);
+		say(0x67);
+		if (class_createInstance(ioqueue, 0) != nil) {
+			say(0x68);
+		}
+	}
+
 	Class descriptor = objc_getClass("MTLCommandQueueDescriptor");
 	printf("metal: MTLCommandQueueDescriptor is %s\n",
 	    descriptor != Nil ? "present" : "ABSENT");

@@ -139,15 +139,27 @@ no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
 evidence of an unrealizable class; that class is present, realizable and
 instantiable (codes 96/97/98).
 
-**The queue override is REQUIRED -- this device is the subclass that builds the
-queue.** Apple's `-[IOGPUMetalDevice newCommandQueueWithDescriptor:]` is just
-`[self newCommandQueueWithMaxCommandBufferCount:[descriptor maxCommandBufferCount]]`,
-and `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` calls
-`newCommandQueueWithDescriptor:` back: **the inherited pair call each other**,
-and on real hardware the AGX subclass breaks the loop. Unregistering the
-override brought back the original symptom exactly -- method 7 never called,
-Metal asks three things and stops, WindowServer at **6.35 GB** killed with
-`code 0x9` three times.
+**THE FAULT IS `class_createInstance(IOGPUMetalCommandQueue)`.** Per-step
+`say()` lines localised it: `is building` prints, the unconditional
+`made a raw queue at %p` on the next line never does, and the only statement
+between them is that call. Instantiating realizes the class, and WindowServer's
+first crash in this whole investigation was `objc_class::realizeIfNeeded()` --
+**very probably one fault, not two.**
+
+**My earlier refutation was about the wrong class:** codes 96/97/98 tested
+`MTLCommandQueueDescriptor` (fine), not `IOGPUMetalCommandQueue` (the one in
+the crash), and four boots of queue work were built on that mistake.
+
+`watchdogd` now tests the right class with nothing else in the way:
+**0x65-0x68 = 101-104** (look up / present / about to create / created).
+`103` with no `104` => the class cannot be instantiated by anyone here, and the
+real question is why realization faults (bundle image sections, superclass
+chain, `__objc_classlist` fixups).
+
+The queue override stays registered -- Apple's inherited
+`newCommandQueueWithDescriptor:` and `newCommandQueueWithMaxCommandBufferCount:`
+call each other, so without it there is no implementation (symptom: method 7
+never called, WindowServer at 6.35 GB killed `code 0x9`).
 
 Narrow truth that still holds: never call `super` from it. The wrong inference
 was that the override itself was the problem.
