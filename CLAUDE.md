@@ -139,13 +139,23 @@ no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
 evidence of an unrealizable class; that class is present, realizable and
 instantiable (codes 96/97/98).
 
-**The queue override is unregistered, and it was the cause of its own
-problems.** Calling `super` recursed (the wrapper returns to `self`); not
-calling it gave Metal `nil`; hand-building the queue died in `objc_release`,
-and with ARC's locals fixed it died in `-[_MTLCommandQueue dealloc] ->
-dispatch_release` with method 7 never even reached. Apple's own
-`newCommandQueueWithDescriptor:` has no cycle to break -- the cycle existed only
-because our override called `super`.
+**The queue override is REQUIRED -- this device is the subclass that builds the
+queue.** Apple's `-[IOGPUMetalDevice newCommandQueueWithDescriptor:]` is just
+`[self newCommandQueueWithMaxCommandBufferCount:[descriptor maxCommandBufferCount]]`,
+and `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` calls
+`newCommandQueueWithDescriptor:` back: **the inherited pair call each other**,
+and on real hardware the AGX subclass breaks the loop. Unregistering the
+override brought back the original symptom exactly -- method 7 never called,
+Metal asks three things and stops, WindowServer at **6.35 GB** killed with
+`code 0x9` three times.
+
+Narrow truth that still holds: never call `super` from it. The wrong inference
+was that the override itself was the problem.
+
+The hand-built queue reaches methods 7, 16, 17, 8 and then dies in
+`-[_MTLCommandQueue dealloc] -> dispatch_release`, i.e. torn down during
+construction, so it is now **pinned** with an explicit `objc_retain` (leaks one
+object per queue; correct trade for bring-up).
 
 **Kept from the detour (the kernel side now answers these):** accelerator
 method **7** = `IOGPUCommandQueueCreate` (1032 in / 16 out, **non-zero handle

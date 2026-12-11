@@ -19298,3 +19298,64 @@ Bundle rebuilt in both places, cdhash appended (111 -> 112). Digests:
     trust_cache_sha256   9ebd5bc1...
     data_ramdisk_sha256  550c7586...
     payload_sha256       ab8f922d...  read back off macosroot and compared
+
+## REMOVING THE OVERRIDE WAS WRONG, AND APPLE'S CODE SAYS WHY
+
+The marker (`no queue override`) appeared, so the build was certainly on the
+board, and it refuted the previous section:
+
+    renderer: method 2 / 0 / 5 only -- **method 7 never called**
+    plugin: ... feature profile (call 3) and answered 8      <- last plugin line
+    WindowServer[119] exit: code 0x9, no user state to report   (x3)
+    renderer: its memory was footprint 6350541 KB (peak 6351073 KB)
+
+`code 0x9` is SIGKILL and 6.35 GB is jetsam: **the old retry loop, back exactly
+as it was before any of this work.** Metal asks our device three things and
+stops, which is the state these notes described weeks ago.
+
+Disassembling Apple's own method explains it in four instructions:
+
+    -[IOGPUMetalDevice newCommandQueueWithDescriptor:]
+        x0 = [descriptor maxCommandBufferCount]        ; selector stub
+        return [self newCommandQueueWithMaxCommandBufferCount:x0]
+
+and `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` builds a
+descriptor and calls `newCommandQueueWithDescriptor:`. **The two inherited
+implementations call each other.** On real hardware the AGX subclass breaks the
+loop by actually creating a queue; `IOGPUMetalDevice` only converts a
+descriptor into a count.
+
+So the previous section's conclusion -- "the recursion was created by the
+override" -- is **wrong in the part that mattered**. The cycle is Apple's. Our
+`super` send joined an existing cycle, and with no override there is no
+implementation of queue creation anywhere, which is why method 7 disappeared
+and the balloon returned. **This device is the subclass that has to build the
+queue.**
+
+(The earlier observation stands in its narrow form: calling `super` from the
+override cannot work. The error was inferring from that that the override
+itself was the problem.)
+
+### Registered again, and pinned
+
+The hand-built queue reached methods 7, 16, 17 and 8 -- further than anything
+else has -- and died in `-[_MTLCommandQueue dealloc] -> dispatch_release` with
+method 7 not yet reached, i.e. torn down *during* construction. So the object
+is now pinned with an explicit `objc_retain` before `init`:
+
+    extern id objc_retain(id);      // not declared under ARC
+    (void)objc_retain(raw);
+
+It leaks one object per queue created, which during bring-up is the right
+trade: a leaked queue is a number in a footprint, a freed one is a dead
+compositor.
+
+Marker for this build: `principal class registered (queue override, pinned)`,
+verified present in the dylib before flashing.
+
+Bundle rebuilt in both places, cdhash appended (112 -> 113). Digests:
+
+    gpu_addon_sha256     1fa063cb...
+    trust_cache_sha256   4adc0bbf...
+    data_ramdisk_sha256  0d111179...
+    payload_sha256       e2fa4a23...  read back off macosroot and compared

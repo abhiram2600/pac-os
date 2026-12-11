@@ -592,6 +592,25 @@ pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 	__unsafe_unretained id queue = nil;
 	__unsafe_unretained id raw = class_createInstance(made, 0);
 
+	/*
+	 * **Pin it.** The last hand-built attempt died in
+	 * `-[_MTLCommandQueue dealloc] -> dispatch_release` with method 7 never
+	 * reached, which means the object was torn down *during* construction:
+	 * `_MTLCommandQueue`'s own initialiser evidently lets go of it on a
+	 * path our device does not satisfy, and its `dealloc` then releases a
+	 * dispatch field that was never set.
+	 *
+	 * An extra retain makes that impossible. It leaks one object per queue
+	 * created, which during bring-up is a trade worth making: a leaked
+	 * queue is a number in a footprint, a freed one is a dead compositor.
+	 */
+	if (raw != nil) {
+		// `objc_retain` is not declared by the ObjC headers under ARC.
+		extern id objc_retain(id);
+
+		(void)objc_retain(raw);
+	}
+
 	if (raw != nil) {
 		/*
 		 * **The two-argument initialiser dies inside itself.**
@@ -820,9 +839,34 @@ pac_uncaught (NSException *trouble)
 	 * method Apple's own path is not satisfied by, which is a question
 	 * about this driver rather than about Objective-C ownership.
 	 */
-	(void)pac_new_queue_with_descriptor;
+	/*
+	 * **Registered again, because there is no inherited implementation.**
+	 *
+	 * Unregistering it looked right for one boot and the next boot refuted
+	 * it: method 7 was never called, Metal asked our device three things
+	 * and stopped, and WindowServer ballooned to 6.35 GB and was killed
+	 * (`exit code 0x9`) three times -- the old retry loop, back exactly as
+	 * it was before any of this.
+	 *
+	 * Apple's own method, disassembled, is two lines:
+	 *
+	 *     -[IOGPUMetalDevice newCommandQueueWithDescriptor:]
+	 *         x0 = [descriptor maxCommandBufferCount]
+	 *         return [self newCommandQueueWithMaxCommandBufferCount:x0]
+	 *
+	 * and `-[_MTLDevice newCommandQueueWithMaxCommandBufferCount:]` builds
+	 * a descriptor and calls `newCommandQueueWithDescriptor:`. **The two
+	 * inherited implementations call each other**; on real hardware the
+	 * AGX subclass breaks the loop by actually creating a queue. So the
+	 * cycle is Apple's, not ours -- our `super` send merely joined it --
+	 * and with no override there is no implementation at all.
+	 *
+	 * This device is that subclass. It has to build the queue.
+	 */
+	class_addMethod(made, @selector(newCommandQueueWithDescriptor:),
+	                (IMP)pac_new_queue_with_descriptor, "@@:@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (no queue override)");
+	say(@"principal class registered (queue override, pinned)");
 
 	/*
 	 * What the superclass implements, so the silence can be interpreted.
