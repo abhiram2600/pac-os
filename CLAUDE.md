@@ -829,7 +829,29 @@ population + return 0). Kept apfs_verify_uncompressed_data entry-patch. Kernel
 c6f65bbd, payload `34779c57` (scratchpad/payload.compare.img), flashed+verified.
 flashboot + waitlog polling (bg).
 
-**READING THIS BOOT:** take the success path -> node fully populated (avoids the
+**NODE CHECK DEFEATED; ADDED DATA-VERIFIER PATCH (2026-12-11).** The compare-
+patch worked for authapfs_validate_node (no more node mismatch, no 0xb80967c
+abort). Remaining: a THIRD integrity check -- a per-16KiB-chunk data-hash verifier
+(logs via `apfs_announce_hash_mismatch` @0xb81f950) that fires for block 1006
+(offset 65929216). apfs_announce has 2 callers: 0xb820208 (inside the entry-patched
+apfs_verify_uncompressed_data, never reached) and 0xb81f4a4 (the ACTIVE verifier,
+a loop over chunks). In that verifier: `bl 0xb852c7c` (compare computed vs expected
+chunk hash) then `cbz w0, 0xb81f404` @0xfffffff00b81f3d8 (w0==0 => equal => success-
+continue loop; eventually mov w20,#0). Patched that `cbz w0` -> unconditional
+`b 0xb81f404` so every chunk is treated as matching. Now THREE kernel patches:
+- authapfs_validate_node compare: `cbz w0,0xb7fd890` @0xb7fdc68 -> b
+- data-chunk verifier compare: `cbz w0,0xb81f404` @0xb81f3d8 -> b
+- apfs_verify_uncompressed_data entry @0xb81fdc8 -> bti c;mov x0,#0;ret (harmless, kept)
+Kernel 23f1a31e, payload `11e9d2e4` (scratchpad/payload.3patch.img), flashed+verified.
+flashboot + waitlog polling (bg).
+
+**READING THIS BOOT:** all three integrity checks now bypassed -> decmpfs should
+read our modified .48, dyld loads the cache, launchd loads libSystem -> boot
+reaches WindowServer. If so: integrity DONE; swap G19P NOPs for REAL Metal overlay.
+If a 4th check/mismatch appears: locate+patch its compare the same way. If a new
+non-integrity fault: analyze.
+
+**(obsolete compare-read note:)** (avoids the
 0xb80967c abort from the blunt entry-patch) AND reports valid -> integrity
 defeated cleanly. If reaches WindowServer: DONE with integrity; swap G19P NOPs for
 the REAL Metal overlay. If still authapfs mismatch: the compare is elsewhere / a
