@@ -312,9 +312,54 @@ pac_forward (id self, SEL selector, NSInvocation *invocation)
  * can do. Zero is the honest answer for a plugin that advertises nothing, and
  * it is a number rather than an exception, which is the whole difference.
  */
+/*
+ * Count the device list **lazily, and without `dlopen`**.
+ *
+ * The previous attempt called `dlopen("Metal.framework/Metal")` during class
+ * registration and **killed the process**: the marker printed, neither the
+ * count nor the failure line did, and the next thing in the log was the child
+ * dying. That is dyld reentrancy -- this bundle is being loaded *by* Metal, so
+ * taking the loader lock again from inside that load is a deadlock or worse.
+ * Entirely self-inflicted, and the third mistake in this file of the form
+ * "measure the right thing at the wrong moment".
+ *
+ * `dlsym(RTLD_DEFAULT, ...)` loads nothing -- Metal is already in the address
+ * space, or the symbol is simply absent -- and `featureProfile` is called by
+ * Metal *after* registration, on its own thread, which is a safe moment.
+ */
+static void
+pac_count_the_devices (void)
+{
+	static BOOL counted = NO;
+
+	if (counted) {
+		return;
+	}
+	counted = YES;
+
+	id (*copy_all)(void) = (id (*)(void))dlsym(RTLD_DEFAULT, "MTLCopyAllDevices");
+
+	if (copy_all == NULL) {
+		say(@"principal: MTLCopyAllDevices is not in this address space");
+		return;
+	}
+	const id all = copy_all();
+	unsigned long how_many = 0;
+
+	if (all != nil) {
+		unsigned long (*ask)(id, SEL) = (unsigned long (*)(id, SEL))objc_msgSend;
+
+		how_many = ask(all, sel_registerName("count"));
+	}
+	say([NSString stringWithFormat:
+	     @"principal sees %lu Metal device(s) in this process", how_many]);
+}
+
 static unsigned long long
 pac_feature_profile (id self, SEL selector)
 {
+	pac_count_the_devices();
+
 	(void)self;
 	(void)selector;
 	/*
@@ -1078,51 +1123,7 @@ pac_uncaught (NSException *trouble)
 	class_addMethod(made, @selector(newComputePipelineStateWithFunction:error:),
 	                (IMP)pac_new_compute_pipeline, "@@:@^@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (device list counted here)");
-	/*
-	 * **Count the device list in *this* process.**
-	 *
-	 * `new_compositor` has two early returns, each taken when a fast
-	 * enumeration yields nothing, and neither the sampler override nor the
-	 * library/pipeline overrides were ever called -- so it bails before any
-	 * of them, at one of those enumerations.
-	 *
-	 * `MTLCopyAllDevices` was already counted and came back non-empty
-	 * (`type 106`), but that was measured in **watchdogd**, not in
-	 * WindowServer. A device list is per-process: it is built from what
-	 * Metal discovered in that address space, and WindowServer loads this
-	 * bundle on its own terms. Measuring the right thing in the wrong
-	 * process has happened twice in these notes already (the
-	 * `IOGPUMetalCommandQueue` class test without IOGPU loaded, and a
-	 * WindowServer crash read as the plugin's progress).
-	 *
-	 * So ask here, from inside whatever process loaded this plugin, right
-	 * after the principal class is registered.
-	 */
-	{
-		void *metal = dlopen("/System/Library/Frameworks/Metal.framework/Metal",
-		                     RTLD_LAZY);
-		id (*copy_all)(void) = metal != NULL
-			? (id (*)(void))dlsym(metal, "MTLCopyAllDevices") : NULL;
-
-		if (copy_all == NULL) {
-			say(@"principal cannot reach MTLCopyAllDevices from here");
-		} else {
-			const id all = copy_all();
-			unsigned long how_many = 0;
-
-			if (all != nil) {
-				unsigned long (*ask)(id, SEL) =
-					(unsigned long (*)(id, SEL))objc_msgSend;
-
-				how_many = ask(all, sel_registerName("count"));
-			}
-			say([NSString stringWithFormat:
-			     @"principal sees %lu Metal device(s) in this process",
-			     how_many]);
-		}
-	}
-
+	say(@"principal class registered (device list counted lazily)");
 	/*
 	 * What the superclass implements, so the silence can be interpreted.
 	 *

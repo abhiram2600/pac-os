@@ -20290,3 +20290,36 @@ Marker: `principal class registered (device list counted here)`.
 
 Payload `f49e23c3...` read back off `macosroot` and compared; bundle rebuilt in
 both places, cdhash appended (121 -> 122).
+
+## `dlopen` FROM INSIDE A METAL PLUGIN KILLS THE PROCESS
+
+The marker `device list counted here` printed twice; **neither** the count line
+nor its `cannot reach` companion did, and the next thing in the log was the
+child dying (`type 83`). None of the plugin's usual later lines --
+`initWithAcceleratorPort:`, `conformsToProtocol:`, `feature profile` -- appeared
+at all.
+
+So the `dlopen("/System/Library/Frameworks/Metal.framework/Metal")` I put in
+the class-registration path **killed the process**. This bundle is loaded *by*
+Metal, so taking the dyld loader lock again from inside that load is reentrancy
+on the loader -- a deadlock or worse, and entirely self-inflicted. It also
+destroyed the thing it was trying to measure: with registration never
+finishing, there was no device for anything to enumerate.
+
+Third mistake in this file of the same shape -- **the right measurement at the
+wrong moment** -- after the memory sampler that forked too late and the Metal
+probe that ran last in `main`.
+
+The fix removes both halves of the mistake:
+
+- `dlsym(RTLD_DEFAULT, "MTLCopyAllDevices")` loads **nothing**. Metal is
+  already in the address space or the symbol is absent, and either answer is
+  useful.
+- the count happens lazily on the first `featureProfile` call, which Metal
+  makes **after** registration, on its own thread -- a moment this plugin has
+  logged from safely for many boots.
+
+Marker: `principal class registered (device list counted lazily)`.
+
+Payload `daa2d86d...` read back off `macosroot` and compared; bundle rebuilt in
+both places, cdhash appended (122 -> 123).

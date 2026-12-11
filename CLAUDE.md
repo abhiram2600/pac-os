@@ -176,20 +176,23 @@ Refuted along the way: the device list is **not** empty (`MTLCopyAllDevices`
 -> `type 106`, twice), so the two fast-enumeration early returns are not the
 failure.
 
-**The five null-checked fields are `MTLSamplerState` objects**, filled by
-`newSamplerStateWithDescriptor:` -- found by locating the stores
-(`str x0, [x19, #0x108]` and 0x110/0x118/0x120/0x128), not by guessing. The
-four library/pipeline overrides were **never called once**, which refuted the
-earlier claim here that the compositor needs shader compilation and "real GPU
-back-end work". Sampler states are small descriptor objects; that claim
-overstated the remaining work on the strength of a guess.
+**`new_compositor` bails at one of its two early enumeration exits** -- the
+sampler watch and the library/pipeline watches were **never called**, so it
+never reaches either. Lesson: **a null check tells you what a function needs,
+not where it stops.** (The five fields at `+0x108`..`+0x128` are
+`MTLSamplerState` objects from `newSamplerStateWithDescriptor:`; correct, but
+not the failure.)
 
-`_MTLSamplerState` exists in Metal with `-initWithDevice:samplerDescriptor:`,
-the same shape as `IOGPUMetalCommandQueue`'s initialiser, so if the inherited
-call answers nil there is a known way to build one.
+**NEVER `dlopen` Metal from inside this plugin.** Doing it during class
+registration killed the process outright (marker printed, nothing after it,
+child dead) -- dyld reentrancy, since Metal is loading this very bundle. Use
+`dlsym(RTLD_DEFAULT, ...)`, which loads nothing, and measure on the first
+`featureProfile` call, which Metal makes after registration.
 
-**Now watching:** `principal newSamplerState (N) -> <class>|NIL`, up to eight,
-so "all five fail" is distinguishable from "the third one does".
+**Open question being measured:** how many Metal devices WindowServer's own
+process sees. `MTLCopyAllDevices` returned non-empty in **watchdogd**
+(`type 106`), but a device list is per-process, and that measurement said
+nothing about WindowServer.
 
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.
