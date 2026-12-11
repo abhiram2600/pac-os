@@ -3196,6 +3196,9 @@ OSDefineMetaClassAndStructors (StallionAccelerator, IOService)
  * external method is named in the log and answered as unsupported, which is
  * the same trick from the other side.
  */
+// Ports the notification queues register, by type.
+static mach_port_t gNotifyPorts[8];
+
 class StallionAcceleratorClient : public IOUserClient {
 	OSDeclareDefaultStructors (StallionAcceleratorClient)
 public:
@@ -3207,6 +3210,49 @@ public:
 		}
 		stallion_log_text ("renderer: the client started");
 		return true;
+	}
+
+	/*
+	 * The notification port, which is what actually fails.
+	 *
+	 * `clientMemoryForType` was never called -- no `mapping type` line in
+	 * the whole boot -- so the mapping is not where this stops. Reading
+	 * further into `IOGPUNotificationQueueCreate`:
+	 *
+	 *     ldr  w8, [sp, #0x20]      ; the count we answer, non-zero: ok
+	 *     ldr  x9, [sp, #0x18]      ; the handle we answer
+	 *     stp  x8, x9, [x19, #0x18]
+	 *     bl   <allocate a notification port>
+	 *     cbz  w0, <fail>
+	 *     bl   <IOConnectSetNotificationPort>
+	 *     cbz  w0, <success>        ; **non-zero return means failure**
+	 *     <fail: release the queue, return 0>
+	 *
+	 * `IOConnectSetNotificationPort` arrives in the kernel as this
+	 * client's `registerNotificationPort`, and `IOUserClient`'s default
+	 * implementation answers `kIOReturnUnsupported`. That non-zero return
+	 * is the failure: the notification queue returns 0,
+	 * `IOGPUCommandQueueCreate` returns 0, and the initialiser returns nil.
+	 *
+	 * So accept the port and keep it. Nothing is signalled on it yet --
+	 * there is no GPU work to complete -- but a queue that is never
+	 * notified is a queue that waits, where a refused registration is a
+	 * queue that is never built.
+	 */
+	IOReturn
+	registerNotificationPort (mach_port_t port, UInt32 type,
+	                          io_user_reference_t source) APPLE_KEXT_OVERRIDE
+	{
+		char line[140];
+
+		snprintf (line, sizeof (line),
+		          "renderer: a notification port for type %u, source %llu -- kept",
+		          (unsigned)type, (unsigned long long)source);
+		stallion_log_text (line);
+		if (type < 8) {
+			gNotifyPorts[type] = port;
+		}
+		return kIOReturnSuccess;
 	}
 
 	/*

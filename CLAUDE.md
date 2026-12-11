@@ -139,13 +139,25 @@ no compositor. Also: a fault in `objc_class::realizeIfNeeded()` is **not**
 evidence of an unrealizable class; that class is present, realizable and
 instantiable (codes 96/97/98).
 
-**The queue class IS realizable; the call site is what dies.** With IOGPU
-`dlopen`ed first, `watchdogd` gets codes **101-105** including **104 = an
-instance was created** -- `class_createInstance(IOGPUMetalCommandQueue, 0)`
-works on the main thread. The *same process* then dies on the identical call
-inside the plugin's override (only that one statement separates two adjacent
-`say()` lines). So "unrealizable class" is dead, and WindowServer's original
-`objc_class::realizeIfNeeded()` crash is not evidence for it.
+**The queue is built and no longer crashes; it comes back `nil`.** `+alloc`
+(not `class_createInstance`) fixed the crash, the four-argument initialiser
+returns, and the descriptor asks for **64** command buffers (so the zero-count
+theory was wrong).
+
+**The base class's defaults are refusals, and refusals here are fatal.** This
+accelerator client must now answer three things it used to leave to
+`IOUserClient`:
+- method **7** -- a **non-zero handle**, or the caller aborts;
+- method **16** -- a non-zero handle **and** a non-zero 32-bit word at offset 8;
+- **`registerNotificationPort`** -- `kIOReturnSuccess`. The default
+  `kIOReturnUnsupported` makes `IOConnectSetNotificationPort` fail, so
+  `IOGPUNotificationQueueCreate` returns 0, `IOGPUCommandQueueCreate` returns
+  0, and the initialiser returns nil.
+
+`clientMemoryForType` is implemented (64 KiB shared per type) but was **never
+called** -- the mapping happens after the port registration, so it is not the
+blocker. Don't read symbol guesses as facts: `0x198112ad0` was guessed to be
+`IOConnectMapMemory` and the instructions say otherwise.
 
 The difference is **when**: the override runs inside Metal's `dispatch_once`
 for `MetalContext::InitCommandQueue`. `class_createInstance` skips the class's

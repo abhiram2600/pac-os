@@ -19637,3 +19637,56 @@ anything to say.
 
 Payload `b8c9258d...` read back off `macosroot` and compared; kernel string
 verified by raw byte search.
+
+## THE MAPPING WAS NOT THE PROBLEM -- THE NOTIFICATION PORT IS
+
+`clientMemoryForType` was implemented and **never called**: not one
+`mapping type` line in the boot. The queue still came back nil, and the
+sequence is unchanged:
+
+    method 7  -> queue create answered handle 3
+    method 16 -> notification queue answered handle 3, count 1
+    method 17
+    method 8
+    plugin: principal queue came back NIL
+
+So `IOConnectMapMemory` is not where it stops, and my identification of
+`0x198112ad0` as that call was a **guess that happened to fit**. Reading the
+instructions instead of guessing at the symbol:
+
+    ldr  w8, [sp, #0x20]      ; the count we answer, non-zero: passes
+    ldr  x9, [sp, #0x18]      ; the handle we answer
+    stp  x8, x9, [x19, #0x18]
+    bl   <allocate a notification port>
+    cbz  w0, <fail>
+    mov  x2, x0               ; the port
+    ldr  w0, [x20, #0x14]     ; the connection
+    mov  w1, #0               ; type 0
+    bl   <IOConnectSetNotificationPort>
+    cbz  w0, <success>        ; **non-zero == failure**
+    <fail: release the queue, return 0>
+
+`IOConnectSetNotificationPort` arrives in the kernel as this client's
+`registerNotificationPort`, and `IOUserClient`'s default implementation returns
+`kIOReturnUnsupported`. That is the non-zero return: the notification queue
+returns 0, `IOGPUCommandQueueCreate` returns 0, the initialiser returns nil.
+
+It is the **same mistake as selector 7's zero handle**, in a different dress:
+the default behaviour of the base class is a refusal, and a refusal here is
+fatal rather than ignorable. This client has now answered three of them --
+method 7's handle, method 16's count, and this port.
+
+So `registerNotificationPort` is implemented: it logs the type and source,
+keeps the port in `gNotifyPorts[type]`, and returns `kIOReturnSuccess`.
+
+    renderer: a notification port for type %u, source %llu -- kept
+
+Nothing is signalled on it yet, because there is no GPU work to complete. A
+queue that is never notified waits; a queue whose registration is refused is
+never built at all.
+
+`clientMemoryForType` stays. It is correct, it is needed later (the mapping
+happens after this point), and it costs nothing while unused.
+
+Payload `065cf9df...` read back off `macosroot` and compared; the kernel string
+verified by raw byte search.
