@@ -21162,3 +21162,55 @@ Trust cache rebuilt from the IPSW base with the four distinct Mach-O hashes
 (the bundle's dylib appears twice in the addon and `sort -u` keeps one).
 Addon `ee0630c2...`, trust cache `a18137e4...`, payload `6689842d...` read back
 off `macosroot` and compared.
+
+## `plugin: [SecurityAgent]` -- THE BUNDLE LOADS IN ANOTHER PROCESS
+
+    18   plugin: [SecurityAgent]
+    128  plugin: [watchdogd]
+
+**For the first time, a process other than `watchdogd` loaded the Metal
+plugin**, and a sandboxed GUI one. That single line retires the sandbox,
+library validation and the bundle's placement all at once -- none of them can
+be a wall that SecurityAgent walks through.
+
+It also retires my `addons/` change from the previous section. The writer
+reported `GPU addon 10 files, 7 written`: the three new files were **not**
+written, because this macOS build has its own profile patch
+(`UniXNU/profiles/os/macos-27.3-26C5035r/patches/xnu-12377/macos-gpu-bundles.patch`)
+which **replaces the union mount entirely**:
+
+    -  source = "/private/var/ngpu/addons", point = "/System/Library/Extensions"
+    +  /* The plugin is a file of the Data volume's /Library/GPUBundles, not a union view. */
+    +  native_gpu_addon_status = vnode_lookup("/Library/GPUBundles/NativeAdrenoMetal.bundle/Contents/Info.plist", ...)
+
+So on macOS the design is deliberate: `GPUBundles/` files go to
+`/Library/GPUBundles`, and the patch marks them
+`com.apple.rootless = KernelExtensionManagement` and `SF_RESTRICTED` so the
+trust check passes -- the `protected 11` in the writer's line. The
+`extensions stage 1 status 2` that three consecutive sections treated as a
+broken mount is **a status report looking for `NativeAdrenoMetal.bundle`**,
+the Snapdragon port's name again. Nothing was ever wrong with where the bundle
+lives, which is exactly what code 122 had been saying.
+
+### What is left is who the process is
+
+Timing is out: WindowServer reads `MetalPluginName` at log lines 1854, 2284 and
+5164, and SecurityAgent's successful load sits between the second and third.
+
+`watchdogd` and `SecurityAgent` run as **root**. WindowServer runs as **uid 88**,
+`_windowserver`. Trust attributes decide whether the bundle is *allowed*; the
+ordinary mode bits decide whether uid 88 can *open* it at all, and the kernel
+writes those files itself.
+
+So this boot reports the mode of the whole chain:
+
+    128/129  /Library/GPUBundles                       world-readable or not
+    130/131  .../NativeMaliMetal.bundle
+    132/133  .../Contents/MacOS/NativeMaliMetal
+
+If any of the three is not world-readable, uid 88 cannot map the dylib however
+trusted it is, and the fix is a mode in the addon writer rather than anything
+to do with Metal.
+
+Addon `3c7d62cc...`, trust cache `8157d047...`, payload `8d628ba8...` read back
+off `macosroot` and compared.

@@ -3621,6 +3621,52 @@ main(int argc, char **argv)
 			 *   0x7e (126) the copy reported success
 			 *   0x7f (127) the copy failed
 			 */
+			/*
+			 * **Can uid 88 read it?**
+			 *
+			 * `plugin: [SecurityAgent]` appeared for the first time
+			 * this boot -- 18 lines -- so the bundle **does** load
+			 * in a process other than `watchdogd`, and a sandboxed
+			 * GUI one at that. That rules out the sandbox, library
+			 * validation and the bundle's placement all at once.
+			 *
+			 * It also rules out timing: WindowServer reads
+			 * `MetalPluginName` three times (log lines 1854, 2284,
+			 * 5164) and SecurityAgent's successful load sits
+			 * between the second and third.
+			 *
+			 * What is left is who they are. `watchdogd` and
+			 * `SecurityAgent` run as **root**; WindowServer runs as
+			 * **uid 88**, `_windowserver`. And the macOS profile
+			 * patch deliberately marks the `/Library/GPUBundles`
+			 * files `com.apple.rootless = KernelExtensionManagement`
+			 * and `SF_RESTRICTED` (`protected 11` in the writer's
+			 * line), which is about trust -- but the ordinary mode
+			 * bits decide whether uid 88 may open the file at all.
+			 *
+			 *   128/129  /Library/GPUBundles              world-readable?
+			 *   130/131  .../NativeMaliMetal.bundle       world-readable?
+			 *   132/133  .../Contents/MacOS/NativeMaliMetal
+			 */
+			{
+				static const char *const chain[] = {
+					"/Library/GPUBundles",
+					"/Library/GPUBundles/NativeMaliMetal.bundle",
+					"/Library/GPUBundles/NativeMaliMetal.bundle/Contents/MacOS/NativeMaliMetal",
+				};
+
+				for (unsigned step = 0; step < 3; step++) {
+					struct stat how;
+
+					if (stat(chain[step], &how) != 0) {
+						say(0x81 + step * 2);
+						continue;
+					}
+					say((how.st_mode & S_IROTH) != 0
+					    ? 0x80 + step * 2 : 0x81 + step * 2);
+				}
+			}
+
 			struct stat already;
 
 			if (stat(where[1], &already) != 0) {
