@@ -676,6 +676,45 @@ rides in the payload, not the boot img) and rebooted. `waitlog.sh` is polling in
 a HARNESS background task; boot takes 20-35 min, phone falls into fastboot by
 itself and waitlog restores stock + reads `/sys/fs/pstore/pmsg-ramoops-0`.
 
+**GATING RESULT (2026-12-11) -- re-sign+reflash WORK; APFS INTEGRITY IS ENFORCED.**
+First modified-cache boot. POSITIVE: `policies: 3 of 3 authenticated against the
+owner key` (our VROOT re-sign works), `ARV disabled: 1`, root mounted, boot
+reached launchd -- the owner-policy + raw-window path is fully sound and the
+reflash was byte-perfect (all 3 writes read-back verified). BLOCKER: XNU's APFS
+has a SEPARATE integrity layer, active even with ARV disabled, that rejects any
+modified block:
+```
+authapfs_validate_node:355: can't validate modified node (oid:6004, xid:22) ... 80
+apfs_verify_uncompressed_data:493: Missing hash record ... Authentication error(80)
+decmpfs.c:decmpfs_read_compressed: Verification failed with error 94
+dyld cache '(null)' not loaded -> libSystem.B.dylib not loaded -> initproc panic
+```
+So my earlier premise (phone ignores the APFS seal) was WRONG. The sheng records'
+"does not decide whether the data was checked" refers to the OWNER VROOT policy
+over the raw window, NOT APFS's internal sealed-volume integrity. APFS verifies
+(a) fs-tree node hashes (`authapfs_validate_node`) -- caught our dstream-size edit
+at oid 6004 -- and (b) per-chunk DECOMPRESSED data hashes
+(`apfs_verify_uncompressed_data`) -- caught our block-1006 content change. The
+unmodified cache passes both; ANY content edit fails (b) fundamentally, so the
+in-place edit cannot work without defeating this layer.
+
+**NEW DIRECTION: patch XNU/apfs to not enforce the integrity hashes (we build the
+kernel).** The project already neuters the root-auth gate
+(offline-owner-root-binding-audit.patch); add a patch making
+`authapfs_validate_node` / `apfs_verify_uncompressed_data` (and decmpfs's
+verification path, err 94) non-fatal / skipped. Unmodified boots still pass
+(hashes match); modified blocks then load. This is a kernel rebuild + payload
+rebuild + reflash. ALTERNATIVE (harder): recompute APFS integrity-meta (per-chunk
+data hashes + fs-tree node Merkle hashes + root hash) = full re-seal.
+
+**NEXT TICK:** locate `authapfs_validate_node`, `apfs_verify_uncompressed_data`,
+`decmpfs_read_compressed` in the prelinked apfs.kext; decide boot-arg vs source
+patch (apfs is built from source in the tree? check patches/xnu + how apfs is
+prelinked). The modified SystemOS window is still on the phone (unless stock
+Android reformatted userdata -- re-verify/re-flash cx.dmg if needed). cx.dmg +
+payload + vroot artifacts remain in scratchpad.
+
+**(historical read-result plan:)**
 **READING THE RESULT (next tick, when waitlog returns):** read
 `notes/uefi-debug-log.txt`.
 - CLEAN/known-good stage reached (no `LOADER: Compromised Data`, no APFS
