@@ -3684,8 +3684,57 @@ stallion_accelerator_publish (IOService *platform)
 	 * rendering.
 	 */
 	if (stallion_metal_wanted ()) {
-		accelerator->setProperty ("MetalPluginName", "NativeMaliMetal");
-		accelerator->setProperty ("MetalPluginClassName", "PacPrincipalDevice");
+		/*
+		 * **Which plugin to advertise, and why this is a measurement.**
+		 *
+		 * Every Metal GPU plugin on this build lives in the **dyld
+		 * shared cache**: all eight `AGXMetal*.bundle` directories have
+		 * an empty `Contents/MacOS`, and the cache's image table lists
+		 * sixteen of these dylibs at those exact paths. A plugin is
+		 * never loaded from disk here, which is also why
+		 * `gpu_bundle_find_trusted` ends in
+		 * `_dyld_shared_cache_contains_path`.
+		 *
+		 * Our bundle is a disk dylib. WindowServer reads
+		 * `MetalPluginName` three times a boot and never maps it, with
+		 * no complaint from AMFI, the sandbox or the kernel -- dyld's
+		 * refusal message ("code signature in <%s> '%s' not valid for
+		 * use in process") goes to `os_log`, which this board does not
+		 * capture.
+		 *
+		 * So instead of guessing at the refusal, name a plugin that is
+		 * **already in the cache**: Apple's own `AGXMetal13_3`, whose
+		 * `NSPrincipalClass` is `AGXPrincipalDevice`. It will not drive
+		 * a Mali, and it may well fail immediately -- but *where* it
+		 * fails is the answer:
+		 *
+		 *   - if WindowServer loads it, the mechanism works for
+		 *     cache-resident images and the remaining work is getting
+		 *     our code into the cache;
+		 *   - if WindowServer still loads nothing, its refusal has
+		 *     nothing to do with our bundle, and no amount of work on
+		 *     our bundle would ever have helped.
+		 *
+		 * `fbmetal=2` keeps our own plugin, so one boot argument
+		 * switches back.
+		 */
+		uint32_t which = 0;
+
+		if (PE_parse_boot_argn ("fbmetal", &which, sizeof (which)) &&
+		    which == 2) {
+			accelerator->setProperty ("MetalPluginName", "NativeMaliMetal");
+			accelerator->setProperty ("MetalPluginClassName",
+			                          "PacPrincipalDevice");
+			stallion_log_text ("renderer: advertising our own plugin "
+			                   "(fbmetal=2)");
+		} else {
+			accelerator->setProperty ("MetalPluginName", "AGXMetal13_3");
+			accelerator->setProperty ("MetalPluginClassName",
+			                          "AGXPrincipalDevice");
+			stallion_log_text ("renderer: advertising Apple's "
+			                   "cache-resident AGXMetal13_3, to see "
+			                   "whether WindowServer loads any plugin");
+		}
 	} else {
 		stallion_log_text ("renderer: fbmetal=0, so no Metal plugin is "
 		                   "advertised and SkyLight must composite in "

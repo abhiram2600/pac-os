@@ -340,14 +340,22 @@ tried (validation sysctls, `cs_enforcement_disable`,
 that may not be the operative one. It makes `watchdogd`'s success the anomaly
 and SecurityAgent's single load suspect.
 
-**Two routes:**
-1. **Put our code in the shared cache** -- large but mechanical; the cache is
-   built here from the IPSW and already parsed by `scratchpad/*.py`. It is what
-   the system is designed to load.
-2. **Find the exact userspace check that refuses a disk dylib** in a platform
-   binary (nothing in the kernel log complains, so it is dyld or AMFI's
-   userspace half) -- a read, not a build, and the cheaper question to answer
-   first.
+**Route 2 is unobservable here:** `/usr/lib/dyld` refuses with
+`code signature in <%s> '%s' not valid for use in process: %s` via **os_log**,
+and this board captures only the kernel console -- hence "nothing complains".
+Seeing it needs userspace log capture or an mmap hook in `bsd/` (which shifts
+kexts and panics). The reference port has nothing on GPUBundles or
+cache-resident plugins.
+
+**So this boot advertises Apple's cache-resident plugin instead:**
+`MetalPluginName = AGXMetal13_3`, `MetalPluginClassName = AGXPrincipalDevice`
+(from Apple's Info.plist). It cannot drive a Mali -- **where** it fails is the
+point:
+- WindowServer loads it -> the mechanism works for cache-resident images, our
+  disk dylib is the problem, and the work is getting our code into the cache;
+- WindowServer loads nothing -> its refusal is not about our bundle at all.
+
+**`fbmetal=2` restores our own plugin** (one boot argument).
 
 Patch edits (outside this repo; original in
 `notes/zzy-native-gpu-addon-mount.patch.bak`) are byte-length-identical and

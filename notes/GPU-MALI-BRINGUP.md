@@ -21324,3 +21324,40 @@ Two routes, and they are very different in size:
 Route 2 is the cheaper question to answer first: it is a read, not a build, and
 if it turns out to be library validation on a non-cache image then route 1 is
 the only remaining path and that is worth knowing before starting it.
+
+## THE DISCRIMINATING EXPERIMENT: ADVERTISE APPLE'S CACHE-RESIDENT PLUGIN
+
+Route 2 -- find the userspace check that refuses a disk dylib -- turns out to
+be unobservable from here. `/usr/lib/dyld` on the system volume carries the
+message
+
+    code signature in <%s> '%s' not valid for use in process: %s
+
+which is dyld's wording when the kernel refuses the mapping, and it goes to
+`os_log`. This board captures the kernel's console, not `os_log`, so a refusal
+leaves no trace -- exactly matching "nothing complains". Seeing it would need
+either userspace log capture or an XNU hook in the mmap path, and an XNU edit in
+`bsd/` shifts every kext and panics before launchd.
+
+The reference port has nothing on this: no mention of `GPUBundles`, shared-cache
+plugins or disk-loaded Metal bundles anywhere in its history notes.
+
+So rather than guess at the refusal, this boot names a plugin that is **already
+in the cache**:
+
+    MetalPluginName       AGXMetal13_3
+    MetalPluginClassName  AGXPrincipalDevice      (from Apple's own Info.plist)
+
+It cannot drive a Mali and may fail at once. *Where* it fails is the answer:
+
+- **WindowServer loads it** -> the mechanism works for cache-resident images,
+  our disk dylib is the problem, and the remaining work is getting our code
+  into the cache (route 1);
+- **WindowServer still loads nothing** -> its refusal has nothing to do with
+  our bundle, and no further work on the bundle would ever have helped.
+
+Either outcome is worth a boot, and both are cheaper than starting a
+cache-building project on an assumption.
+
+`fbmetal=2` restores our own plugin, so the switch back is one boot argument.
+Payload `e0ced046...` read back off `macosroot` and compared.
