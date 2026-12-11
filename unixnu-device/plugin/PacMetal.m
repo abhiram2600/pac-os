@@ -20,6 +20,7 @@
 #include <objc/runtime.h>
 #include <objc/message.h>
 #include <dlfcn.h>
+#include <stdlib.h>
 
 /*
  * The real superclass, captured once.
@@ -53,6 +54,24 @@ static io_service_t gAccelerator = IO_OBJECT_NULL;
 static void
 say (NSString *text)
 {
+	/*
+	 * **Name the process in every line.**
+	 *
+	 * Every `plugin:` line in every log so far has been ambiguous about
+	 * which process produced it, and that ambiguity has now cost real
+	 * conclusions. This boot's two `initWithAcceleratorPort:` lines were
+	 * both **watchdogd's** -- each immediately preceded by
+	 * `renderer: watchdogd read ...` -- so WindowServer never created a
+	 * device at all, which would leave its `MTLCopyAllDevices` empty and
+	 * null the compositor at the very first `cbz`. Earlier boots were read
+	 * as "WindowServer loaded the plugin" on no stronger evidence than
+	 * `plugin:` lines appearing somewhere in the same log.
+	 *
+	 * `getprogname()` is free, cannot fail, and settles it in every line
+	 * from here on.
+	 */
+	text = [NSString stringWithFormat:@"[%s] %@", getprogname(), text];
+
 	if (gAccelerator == IO_OBJECT_NULL) {
 		CFMutableDictionaryRef wanted = IOServiceMatching("IOAccelerator");
 		io_iterator_t found = IO_OBJECT_NULL;
@@ -1163,7 +1182,7 @@ pac_uncaught (NSException *trouble)
 	class_addMethod(made, @selector(newComputePipelineStateWithFunction:error:),
 	                (IMP)pac_new_compute_pipeline, "@@:@^@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (accelerator port logged)");
+	say(@"principal class registered (process named in every line)");
 	/*
 	 * What the superclass implements, so the silence can be interpreted.
 	 *

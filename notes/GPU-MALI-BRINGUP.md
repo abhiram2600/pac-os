@@ -20419,3 +20419,50 @@ Marker: `principal class registered (accelerator port logged)`.
 
 Payload `58a512c2...` read back off `macosroot` and compared; bundle rebuilt in
 both places, cdhash appended (124 -> 125).
+
+## THE PORT IS FINE -- AND BOTH DEVICES WERE WATCHDOGD'S
+
+    plugin: initWithAcceleratorPort: port 10243 (0x2803), options none
+    plugin: principal acceleratorPort answers 10243
+    plugin: initWithAcceleratorPort: port 8195 (0x2003), options none
+    plugin: principal acceleratorPort answers 8195
+
+The port is non-zero and the getter answers **exactly** what was passed, in both
+processes. Different values in different processes is expected -- mach port
+names are per-task -- so nothing is wrong with `acceleratorPort` itself.
+
+The important part is **whose** processes those were. Each `init` line is
+immediately preceded by `renderer: watchdogd read ...`, and the second is
+preceded by the whole bundle-load sequence followed by the same marker. **Both
+devices were created by `watchdogd`. WindowServer never called
+`initWithAcceleratorPort:` at all.**
+
+If WindowServer never creates a device, its `MTLCopyAllDevices` is empty, the
+first `cbz` in `new_compositor` is taken, and the compositor is null -- which
+is exactly the assertion `render_update` fails on. It also explains the whole
+run of silent watches: the samplers, libraries and pipeline states are all
+past that point, and so is the `acceleratorPort` comparison.
+
+### An ambiguity that has been costing conclusions
+
+Every `plugin:` line in every log has been anonymous. Earlier boots were read
+as "WindowServer loaded the plugin" on no stronger evidence than `plugin:`
+lines appearing somewhere in the same log -- and at least one of those readings
+has already turned out to be two processes confused for one (the SIGSEGV that
+was WindowServer's while the build lines were the probe's).
+
+So `say()` now prefixes every line with `getprogname()`:
+
+    plugin: [WindowServer] ...
+    plugin: [watchdogd] ...
+
+Free, cannot fail, and it settles authorship permanently. The next log either
+shows WindowServer creating a device -- in which case the empty-list theory is
+dead and the search by `acceleratorPort` is the suspect again -- or it shows
+WindowServer absent, which is a different and much more tractable problem: why
+Metal does not instantiate our plugin there.
+
+Marker: `principal class registered (process named in every line)`.
+
+Payload `d17d5c51...` read back off `macosroot` and compared; bundle rebuilt in
+both places, cdhash appended (125 -> 126).

@@ -207,9 +207,22 @@ Stub decoding: a cache stub's GOT slot is a **slide-info v3 auth pointer**
 whose low 32 bits are an offset from the cache base `0x180000000`. Reading it
 as a chained-fixup bind gives nonsense.
 
-**Now logging:** `initWithAcceleratorPort: port %u` (the argument, no new call)
-and `principal acceleratorPort answers %u` (the exact value compared). A zero
-or mismatched port is the cause and a small fix.
+**The port is fine:** `initWithAcceleratorPort: port 10243` and
+`acceleratorPort answers 10243` (and 8195 in another process -- mach port names
+are per-task). Nothing wrong with `acceleratorPort`.
+
+**But both of those were `watchdogd`'s** -- each `init` line is immediately
+preceded by `renderer: watchdogd read ...`. **WindowServer never called
+`initWithAcceleratorPort:`.** If it never creates a device, its
+`MTLCopyAllDevices` is empty, `new_compositor` takes its first `cbz`, and the
+compositor is null -- which is the assertion `render_update` fails. That also
+explains every silent watch: samplers, libraries, pipelines and the
+`acceleratorPort` comparison are all past that point.
+
+**Every `plugin:` line now carries `getprogname()`** -- `plugin: [WindowServer]
+...` -- because anonymous lines have already caused one two-processes-as-one
+error. Next log either shows WindowServer creating a device (empty-list theory
+dead) or absent (then: why does Metal not instantiate our plugin there).
 
 **Do NOT** read it from `__crashreporter_info__` -- that means editing
 `bsd/kern`, which shifts every kext and PAC-panics before launchd.
