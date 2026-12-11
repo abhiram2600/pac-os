@@ -19405,3 +19405,49 @@ Bundle rebuilt in both places, cdhash appended (113 -> 114). Digests:
     trust_cache_sha256   0df2c159...
     data_ramdisk_sha256  9f25559e...
     payload_sha256       f1b44324...  read back off macosroot and compared
+
+## TWO PROCESSES, READ AS ONE
+
+The build was on the board (`buffer count checked` present twice) and the
+`maxCommandBufferCount` line never printed. Before concluding anything from
+that, the line numbers settle who did what -- **line numbers are time**:
+
+    1982  WindowServer[118] exit: code 0xb  (dispatch_release / _MTLCommandQueue dealloc)
+    2094  plugin: principal is building an IOGPUMetalCommandQueue
+    2097  renderer: a client opens it, type 83      <- the probe child died
+    2267  plugin: principal is building an IOGPUMetalCommandQueue
+    2270  renderer: a client opens it, type 83
+
+**WindowServer crashed before any queue was built**, so its death and our
+override are different processes, and the two "is building" lines are our own
+`watchdogd` probe, each followed immediately by its child dying. I had been
+reading the WindowServer crash and the plugin's progress as one story.
+
+What the probe does establish: the child dies **between** `is building` and the
+next line, and the three statements in that gap --
+`class_createInstance`, `objc_retain`, and asking the descriptor for
+`maxCommandBufferCount` -- are indistinguishable from the log. Worse, the
+`maxCommandBufferCount` line was the first statement *inside*
+`if (raw != nil)`, so its absence does not even establish whether `raw` was
+nil: a nil `raw` and a crash while asking the descriptor produce the identical
+log. That is the same "branch with no trace" shape recorded several times in
+this file, and I rebuilt it while trying to measure something else.
+
+So there is now one `say()` per step:
+
+    plugin: principal made a raw queue at %p
+    plugin: principal pinned it; descriptor is %p
+    plugin: principal descriptor asks for N command buffers
+
+Each writes through to the kernel as it happens, so the last line present names
+the statement that killed the child, and the pointers say whether either object
+is real.
+
+Marker: `principal class registered (queue override, step by step)`, verified in
+the dylib before flashing. Bundle rebuilt in both places, cdhash appended
+(114 -> 115). Digests:
+
+    gpu_addon_sha256     cd3cb32f...
+    trust_cache_sha256   911303b7...
+    data_ramdisk_sha256  b7204bf7...
+    payload_sha256       b87671cc...  read back off macosroot and compared

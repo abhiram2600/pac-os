@@ -604,11 +604,28 @@ pac_new_queue_with_descriptor (id self, SEL selector, id descriptor)
 	 * created, which during bring-up is a trade worth making: a leaked
 	 * queue is a number in a footprint, a freed one is a dead compositor.
 	 */
+	/*
+	 * **One line per step, because the gap swallowed the answer.**
+	 *
+	 * Last boot logged `is building` and then the probe child died with
+	 * nothing in between -- and the three statements in that gap
+	 * (`class_createInstance`, `objc_retain`, asking the descriptor for
+	 * `maxCommandBufferCount`) are indistinguishable from the log. The
+	 * `maxCommandBufferCount` line was the first thing inside
+	 * `if (raw != nil)`, so its absence does not even establish whether
+	 * `raw` was nil.
+	 *
+	 * `say()` writes through to the kernel as it happens, so a line per
+	 * step survives the crash and names it.
+	 */
+	say([NSString stringWithFormat:@"principal made a raw queue at %p", raw]);
 	if (raw != nil) {
 		// `objc_retain` is not declared by the ObjC headers under ARC.
 		extern id objc_retain(id);
 
 		(void)objc_retain(raw);
+		say([NSString stringWithFormat:@"principal pinned it; descriptor is %p",
+		     descriptor]);
 	}
 
 	if (raw != nil) {
@@ -900,7 +917,7 @@ pac_uncaught (NSException *trouble)
 	class_addMethod(made, @selector(newCommandQueueWithDescriptor:),
 	                (IMP)pac_new_queue_with_descriptor, "@@:@");
 	objc_registerClassPair(made);
-	say(@"principal class registered (queue override, buffer count checked)");
+	say(@"principal class registered (queue override, step by step)");
 
 	/*
 	 * What the superclass implements, so the silence can be interpreted.
