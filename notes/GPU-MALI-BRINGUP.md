@@ -19500,3 +19500,38 @@ chain is incomplete, or a bad `__objc_classlist` fixup in our setup.
 
 Shim markers bumped to build 7. Addon `b5f689c7...`, trust cache `83da3712...`
 (115 -> 116), payload `f389a018...` read back off `macosroot` and compared.
+
+## THE CLASS TEST ASKED THE WRONG PROCESS
+
+    type 101  x4     about to look for IOGPUMetalCommandQueue
+    type 102  absent  the class is present
+
+So `objc_getClass("IOGPUMetalCommandQueue")` returned `Nil` in `watchdogd` --
+and that says nothing about realization. `watchdogd` never loads
+`IOGPU.framework`; the plugin does, explicitly (`plugin: IOGPU loaded by
+hand`), which is why the class is there for the plugin and absent here. **The
+test was inconclusive by construction**: it could only ever have reported the
+absence of a framework nobody had loaded.
+
+Third measurement in this session aimed at the wrong target -- after the
+`realizeIfNeeded` refutation that tested `MTLCommandQueueDescriptor` instead of
+`IOGPUMetalCommandQueue`, and the WindowServer crash read as the plugin's
+progress. The shape is the same every time: **the probe answered honestly, and
+the question it answered was not the one I asked.**
+
+Now it `dlopen`s IOGPU first and reports that too:
+
+    0x69 (105)  IOGPU.framework opened
+    0x65 (101)  about to look for the class
+    0x66 (102)  the class is present
+    0x67 (103)  about to create an instance
+    0x68 (104)  an instance was created
+
+With 105 present, 103-without-104 finally means what it was supposed to mean.
+
+Also noted from that log, unexplained and worth watching: `type 167` appears
+six times. Nothing in this code sends 0x a7, so it is either another client of
+the accelerator or a code that wants accounting for.
+
+Shim markers at build 8. Addon `203f8c0c...`, trust cache `b0b9e4c7...`
+(116 -> 117), payload `075124ac...` read back off `macosroot` and compared.

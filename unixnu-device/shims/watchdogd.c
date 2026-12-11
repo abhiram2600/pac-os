@@ -472,6 +472,27 @@ ask_metal(void)
 	 * No 0x68 after an 0x67 means the class cannot be instantiated in this
 	 * environment, and the queue cannot be built out of it by anyone.
 	 */
+	/*
+	 * **Load IOGPU first.** The previous version asked for the class
+	 * without it: `type 101` appeared four times and `type 102` never,
+	 * which says only that `IOGPUMetalCommandQueue` is absent from a
+	 * process that never loaded `IOGPU.framework` -- not that it cannot be
+	 * realized. The plugin gets the class because it loads IOGPU by hand
+	 * (`plugin: IOGPU loaded by hand`), so this has to as well, or the
+	 * test answers a question nobody asked.
+	 *
+	 *   0x69 (105)  IOGPU.framework opened
+	 */
+	if (dlopen("/System/Library/PrivateFrameworks/IOGPU.framework/IOGPU",
+	    RTLD_LAZY) != NULL) {
+		say(0x69);
+		printf("metal: IOGPU.framework opened\n");
+		fflush(stdout);
+	} else {
+		printf("metal: IOGPU.framework would NOT open -- %s\n", dlerror());
+		fflush(stdout);
+	}
+
 	say(0x65);
 	Class ioqueue = objc_getClass("IOGPUMetalCommandQueue");
 	if (ioqueue != Nil) {
