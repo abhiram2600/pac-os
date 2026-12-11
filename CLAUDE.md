@@ -547,7 +547,21 @@ block-table offsets unchanged, write just those bytes into the container. Result
 exactly 2917138432 B, differs from original only inside `.48`'s one chunk,
 everything else byte-identical (incl. APFS metadata/seal, which we don't enforce).
 
-**NEXT (local, no phone): build the decmpfs in-place patcher.**
+**SIP BLOCKS FILE-LEVEL EDITS, BUT THE CONTAINER FILE IS OURS (2026-12-11).**
+Tested empirically: a rw copy of the cryptex DMG, grown +400 MiB, mounts
+READ-WRITE (flags: no "read-only"; 537 MiB free) -- so the earlier ENOSPC was a
+SPACE problem, not a seal refusal, and the seal does NOT force RO. HOWEVER the
+cache files carry SIP `restricted`: `chflags norestricted` and opening `.48`
+for write both return "Operation not permitted"/"Permission denied" (our process
+lacks the com.apple.rootless entitlement; host SIP is on and cannot be disabled
+here). So file-level replacement on the host is impossible. KEY: the container
+DMG is a plain unrestricted file we own -- writing raw bytes INTO it while
+DETACHED is not subject to SIP. So patch the container bytes directly; the only
+thing still needed is `.48`'s byte offset inside the container (a minimal APFS
+parse). No volume growth needed for a same-slot decmpfs patch.
+
+**NEXT (local, no phone): minimal APFS parse of `141-22145-021.dmg` ->**
+**(build the decmpfs in-place patcher):**
 1. Parse APFS in `141-22145-021.dmg` to locate file `.48`'s `com.apple.decmpfs`
    xattr (compression type) and its data: inline vs resource-fork, and the
    resource-fork block table (per-block offset+length) + the block holding
