@@ -20249,3 +20249,44 @@ Bundle rebuilt in both places, cdhash appended (120 -> 121). Digests:
     trust_cache_sha256   3331ba91...
     data_ramdisk_sha256  09c8476a...
     payload_sha256       9cc5c580...  read back off macosroot and compared
+
+## THE SAMPLER WATCH NEVER FIRED EITHER -- IT BAILS BEFORE ALL OF THEM
+
+Marker `sampler states watched` appeared twice and
+`principal newSamplerState` **never printed**. So `new_compositor` does not
+reach the sampler creation at `+0x474` any more than it reaches the libraries,
+and the failure is at one of its two early exits after all:
+
+    bl   <"countByEnumeratingWithState:objects:count:">
+    cbz  x0, <fail>        ; at +0x60 and +0xc4
+
+Both the previous two sections aimed at code that never runs. The pattern is
+consistent and worth naming: **a null check tells you what a function needs,
+not where it stops.** Finding the stores to those five fields was correct work
+and the conclusion drawn from it -- that the samplers are what fail -- was
+not.
+
+### And the device-list measurement was in the wrong process
+
+`MTLCopyAllDevices` came back non-empty (`type 106`, twice), which is why the
+"empty device list" idea was dropped. But that was measured in **watchdogd**.
+A Metal device list is per-process, built from what Metal discovered in that
+address space, and WindowServer loads this bundle on its own terms. Two earlier
+mistakes in this file have exactly this shape: testing
+`IOGPUMetalCommandQueue` in a process that had never loaded IOGPU, and reading
+a WindowServer crash as the plugin's progress.
+
+So the plugin now counts the list from inside whichever process loaded it,
+immediately after registering the principal class:
+
+    principal sees N Metal device(s) in this process
+
+If WindowServer sees **0** while watchdogd sees more, that is the empty
+enumeration, and it explains every symptom from `MPSSupportsMTLDevice` onwards
+-- a device that answers when asked for directly but is absent from the list
+anything enumerates.
+
+Marker: `principal class registered (device list counted here)`.
+
+Payload `f49e23c3...` read back off `macosroot` and compared; bundle rebuilt in
+both places, cdhash appended (121 -> 122).
