@@ -21501,3 +21501,27 @@ cost boots in this file before; the cache constraint is the better-evidenced
 thread.
 
 Payload `4c5757c1...` -- the same image, verified by readback before this boot.
+
+## NOW THE CACHE-RESIDENT TEST MEANS SOMETHING
+
+`fbmetal=2` is removed, so the accelerator advertises Apple's `AGXMetal13_3`
+again. The same experiment was run two sections ago and proved nothing, because
+WindowServer never looked the accelerator up at all -- it answered a question
+nobody had asked. With `AGXAccelerator` found and opened, it is now a direct
+test of the single remaining structural difference:
+
+- **WindowServer maps `AGXMetal13_3`** -> disk versus cache is the blocker.
+  Every GPU plugin on this build is an image inside the dyld shared cache, ours
+  is a disk dylib, and the remaining work is getting our code into the cache.
+- **WindowServer maps nothing either** -> the refusal has nothing to do with
+  where the dylib lives, and `IOClassNameOverride` -- read immediately after
+  `MetalPluginClassName`, and unset by this driver -- becomes the next thread.
+
+Apple's plugin cannot drive a Mali and may fail at once; *where* it fails is the
+measurement, and the accelerator client logs every IOGPU method it is asked for,
+so AGX's own calls would be visible and distinguishable from ours.
+
+Restoring one commented line in `board.toml` switches back to our plugin.
+
+Payload `e23f4598...` read back off `macosroot` and compared; `fbmetal=2`
+verified absent from the booted arguments.

@@ -191,7 +191,29 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 # keeping it now would mix two unknowns in one boot. With the accelerator
 # answering to `AGXAccelerator`, the question is whether WindowServer loads
 # **our** bundle.
-                "fbmetal=2",
+# `fbmetal=2` removed for this boot, deliberately.
+#
+# It was added to keep one variable while the `AGXAccelerator` class was
+# tested, and that test passed: WindowServer now **finds and opens** the
+# accelerator (`-- found`, `open: WindowServer opens AGXAccelerator (type 5)`)
+# and reads `MetalPluginName`, `MetalPluginClassName` and
+# `IOClassNameOverride`. What it still does not do is map our dylib.
+#
+# Now the AGXMetal13_3 experiment finally means something: before, WindowServer
+# never looked up the accelerator at all, so advertising a cache-resident
+# plugin name proved nothing. With the lookup working, it is a direct test of
+# the one remaining structural difference -- every GPU plugin on this build is
+# an image **inside** the dyld shared cache and ours is a disk dylib.
+#
+#   - WindowServer maps Apple's AGXMetal13_3 -> disk versus cache is the
+#     blocker, and getting our code into the cache is the remaining work;
+#   - it maps nothing either -> the refusal is not about where the dylib lives,
+#     and `IOClassNameOverride` (read right after the class name, unset by us)
+#     becomes the next thread.
+#
+# Apple's plugin cannot drive a Mali, so it may fail immediately; *where* it
+# fails is the measurement. Restoring one line switches back.
+#                "fbmetal=2",
                 "aks=1",
 #
 # watchdogd is the next thing to die -- on SIGTRAP, which makes the kernel
