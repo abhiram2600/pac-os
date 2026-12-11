@@ -620,6 +620,17 @@ first.
 => **SystemOS window sda `0x11242FB000` (verified), SystemOS.vroot sda
 `0xDC44FB000 + 17579376640 = 0x11DA6FB000`.**
 
+**REFLASH OFFSETS VERIFIED READ-ONLY (2026-12-11).** Anchor off the VERIFIED
+SystemOS window block, NOT a derived udata_start (a first attempt put udata at
+0xDC44FB000 and was 1 MiB/256 blocks too high -- caught by read-back, nothing
+written). Correct method: SystemOS window = sda block **17974011** (byte
+0x11242fb000, 712192 blocks of cx.dmg); SystemOS.vroot is
+(17579376640-14494466048)=3084910592 B = +753152 blocks after it = sda block
+**18727163** (byte 0x11dc0fb000, 5564 blocks). BOTH confirmed by `dd`
+read-back: block 17974011 = APFS NXSB `722f5599...`; block 18727163 first 32 B =
+good vroot `123d8485271c5936...`. Use these exact block numbers; recompute any
+other offset the same way (from 17974011), never from udata_start.
+
 **TARGETED REFLASH PLAN (avoids the 17.6 GB rebuild -- only ~12 GB disk free):**
 1. Build modified boot image: place `policy-cx` SystemOS policy (header
    `e7e6a829`) into the tree, set profile `systemos_image_sha256` = `938d83a8...`,
