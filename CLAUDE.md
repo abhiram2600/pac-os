@@ -647,6 +647,40 @@ Backups: `root-policies.good.bin`, `profile.toml.good`, `vr-26C5035r.good`,
 `vroot-SystemOS.good` in scratchpad. Tree's policy dirs + hashes.bin left GOOD
 (used --policy-dir on a copy `policy-dir-cx`); only root-policies.bin changed.
 
+**ALL REFLASH ARTIFACTS BUILT & VERIFIED (2026-12-11).** Modified payload
+`payload.cx.img` sha `8f2baaca...` = known-good payload inputs EXACTLY except the
+new policy: kernel 5bb5e461, trust 8157d047 (`notes/stallion-gpu.trustcache`),
+gpu_addon 3c7d62cc (`notes/addon-gpu.bin`), data_ramdisk 801bfa43
+(`out/.../data-seed-role.img`) -- all match the good build; only root-policies.bin
+differs (SystemOS window header e7e6a829, verified present in the payload).
+Build cmd: `PATH=/opt/homebrew/opt/python@3.11/libexec/bin:$PATH
+UNIXNU_UNIQUE_CHIP_ID=439d490ae03e2bee ./unixnu payload --trust-cache
+../pac-os/notes/stallion-gpu.trustcache --gpu-addon ../pac-os/notes/addon-gpu.bin
+--data-ramdisk out/.../data-seed-role.img`. Good payload backed up
+`scratchpad/payload.good.img`. (Tree's payload.img + root-policies.bin are now
+the modified ones; backups exist.)
+
+Staged in scratchpad: `payload.cx.img` (8f2baaca), `cx.dmg` (938d83a8),
+`policy-cx/SystemOS.vroot.new` (455573f8). Reflash command sequence written to
+`scratchpad/reflash.sh` (NOT executed).
+
+**NEXT TICK = EXECUTE THE REFLASH (HIGH RISK, step by step, verify each write):**
+1. payload.cx.img -> /dev/block/by-name/macosroot (adb push + dd bs=4M
+   conv=fsync); read 192 MiB back, compare sha to 8f2baaca.
+2. cx.dmg -> /dev/block/sda seek=17974011 bs=4096 conv=fsync,notrunc (712192
+   blocks); re-read block 17974011 == NXSB 722f5599.
+3. SystemOS.vroot.new -> /dev/block/sda seek=18727163 bs=4096 conv=fsync,notrunc
+   (5564 blocks).
+4. flashboot.sh (fastboot flash boot + reboot); start waitlog.sh poller to
+   restore stock + read pstore log. Boot takes 20-35 min; poll in a HARNESS
+   background task.
+GATING RESULT: a clean boot (no "Compromised Data", no APFS-integrity refusal,
+reaches the same stage as the known-good boot) proves resign+reflash work and
+our XNU ignores the APFS seal -- then swap G19P NOPs for the real Metal overlay.
+If the loader/XNU refuses, that answers the APFS-integrity question negatively
+and we rethink (recompute APFS integrity tree, or another route).
+
+**(superseded build/flash sketch:)**
 **NEXT: build payload.img, then reflash.**
 1. `cd UniXNU; UNIXNU_UNIQUE_CHIP_ID=<unixnu-device/unique-chip-id> ./unixnu payload
    --trust-cache ../pac-os/notes/stallion.trustcache` -> new payload.img with the
