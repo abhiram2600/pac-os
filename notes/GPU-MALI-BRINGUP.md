@@ -18200,3 +18200,33 @@ So: widen `0x898` the way `0xa20` was just widened, print its arguments, and
 keep a record of our own per swap id -- id -> the surfaces named for it -- so
 that when the submit arrives with id N, there is something to look up. That
 record is the piece Apple's `swap_start` would have allocated.
+
+## `0xa20` TAKES ONLY `(self, id)` -- MEASURED, NOT INFERRED
+
+    slot: 0xa20 entered (1) with 0x1 0xfffffff47caf9a30 0xfffffff00861e380 0x65 0xfffffff2affaf000
+    slot: 0xa20 argument 2 at 0xfffffff47caf9a30 reads mask 0x980a3a0, layer surfaces 0 0
+    slot: 0xa20 argument 3 at 0xfffffff00861e380 reads mask 0x1, layer surfaces 0x1 0x1
+
+`a1` is `0x1`, the swap id, and the rest are leftover registers -- `a3` is
+`0xfffffff00861e380`, the **dispatch table's own address**, which is as clear a
+sign of a stale register as there is. Neither of the kernel pointers reads as a
+swap record: one gives a nonsense mask of `0x980a3a0` with null layers.
+
+So selector 52's disassembly was exactly right and complete, and there is no
+record anywhere in the submit. The id is the only thing the submit knows, and
+the thing it should index does not exist because our `swap_start` never built
+it.
+
+### Asking pointers what they are, instead of guessing
+
+The slots that run are `0xb88`, `0x898`, `0x910`, `0x8d8`, `0xa20`. Three of
+them -- `0x898`, `0x910`, `0xb88` -- have handlers declared `(void *self)` that
+ignore every other register, which is the same assumption that made `0xa20`
+look like it carried a record. All three are now widened to four arguments and
+print them.
+
+`stallion_note_a_surface()` then asks each kernel-looking, eight-aligned
+argument `getMetaClass()->getClassName()` and prints `named: slot 0xNNN
+argument K at P is a <class>`. An `IOSurface` will say so by name. This is the
+cheapest possible way to find the call that attaches WindowServer's surfaces to
+a swap, and it replaces three rounds of guessing with one boot.

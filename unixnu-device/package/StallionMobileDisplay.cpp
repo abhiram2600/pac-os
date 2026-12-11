@@ -186,10 +186,12 @@ uint32_t stallion_shim_accept (void *self);
  * far it gets. Answering the slots silently did not unhang `swap_start`
  * across three boots, and a shared handler cannot say which slot ran.
  */
-uint32_t stallion_slot_898 (void *self);
+uint32_t stallion_slot_898 (void *self, uint64_t a1, uint64_t a2,
+                            uint64_t a3, uint64_t a4);
 uint32_t stallion_slot_8d8 (void *self, uint32_t *id);
 static void stallion_present_now (void *self, unsigned which);
-uint32_t stallion_slot_910 (void *self);
+uint32_t stallion_slot_910 (void *self, uint64_t a1, uint64_t a2,
+                            uint64_t a3, uint64_t a4);
 uint32_t stallion_slot_928 (void *self);
 uint32_t stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
                             uint64_t a4, uint64_t a5);
@@ -198,7 +200,8 @@ uint32_t stallion_slot_a30 (void *self);
 uint32_t stallion_slot_a38 (void *self);
 uint32_t stallion_slot_a48 (void *self);
 uint32_t stallion_slot_ab8 (void *self);
-uint32_t stallion_slot_b88 (void *self);
+uint32_t stallion_slot_b88 (void *self, uint64_t a1, uint64_t a2,
+                            uint64_t a3, uint64_t a4);
 uint32_t stallion_shim_default_surface (void *self, void *task,
                                         uint32_t *which);
 uint32_t stallion_shim_displayed_surface (void *self, void *task,
@@ -3769,6 +3772,44 @@ stallion_program_hardware (void *self)
  * Reading a pointer out of a live object is cheap; guessing which one has cost
  * boots before.
  */
+/*
+ * Name whatever a slot was handed.
+ *
+ * `0xa20` turned out to take only `(self, id)` -- its other registers were
+ * leftovers, one of them literally the dispatch table's own address. So the
+ * surfaces WindowServer wants shown are named by some other call, and the only
+ * slots that ever run are `0xb88`, `0x898`, `0x910`, `0x8d8` and `0xa20`.
+ *
+ * Asking a pointer what class it is settles it without guessing: an `IOSurface`
+ * says so. Only kernel pointers are asked, and only the metaclass name is
+ * read, which is a constant string in the kext rather than anything derived
+ * from the object's state.
+ */
+static void
+stallion_note_a_surface (unsigned slot, uint64_t a1, uint64_t a2, uint64_t a3)
+{
+	const uint64_t args[3] = { a1, a2, a3 };
+
+	for (unsigned which = 0; which < 3; which++) {
+		char line[200];
+
+		if ((args[which] >> 48) != 0xffff || (args[which] & 7) != 0) {
+			continue;
+		}
+		OSObject *const maybe = (OSObject *)args[which];
+		const OSMetaClass *const meta = maybe->getMetaClass ();
+		const char *const name = meta != nullptr ? meta->getClassName () : nullptr;
+
+		if (name == nullptr) {
+			continue;
+		}
+		snprintf (line, sizeof (line),
+		          "named: slot 0x%x argument %u at %p is a %s", slot,
+		          which + 1, maybe, name);
+		stallion_log_text (line);
+	}
+}
+
 static void
 stallion_find_the_swap (void *self)
 {
@@ -6133,17 +6174,21 @@ stallion_shim_accept (void *self)
  * cannot flood the ring buffer that has already eaten two instruments' output.
  */
 uint32_t
-stallion_slot_898 (void *self)
+stallion_slot_898 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
+                   uint64_t a4)
 {
 	static unsigned said = 0;
 
 	(void)self;
-	if (said < 3) {
-		char line[80];
+	if (said < 4) {
+		char line[200];
 
 		said++;
-		snprintf (line, sizeof (line), "slot: 0x898 entered (%u)", said);
+		snprintf (line, sizeof (line),
+		          "slot: 0x898 entered (%u) with 0x%llx 0x%llx 0x%llx 0x%llx",
+		          said, a1, a2, a3, a4);
 		stallion_log_text (line);
+		stallion_note_a_surface (0x898, a1, a2, a3);
 	}
 	return 0;
 }
@@ -6192,17 +6237,21 @@ stallion_slot_8d8 (void *self, uint32_t *id)
 }
 
 uint32_t
-stallion_slot_910 (void *self)
+stallion_slot_910 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
+                   uint64_t a4)
 {
 	static unsigned said = 0;
 
 	(void)self;
-	if (said < 3) {
-		char line[80];
+	if (said < 4) {
+		char line[200];
 
 		said++;
-		snprintf (line, sizeof (line), "slot: 0x910 entered (%u)", said);
+		snprintf (line, sizeof (line),
+		          "slot: 0x910 entered (%u) with 0x%llx 0x%llx 0x%llx 0x%llx",
+		          said, a1, a2, a3, a4);
 		stallion_log_text (line);
+		stallion_note_a_surface (0x910, a1, a2, a3);
 	}
 	return 0;
 }
@@ -6376,17 +6425,21 @@ stallion_slot_ab8 (void *self)
 }
 
 uint32_t
-stallion_slot_b88 (void *self)
+stallion_slot_b88 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
+                   uint64_t a4)
 {
 	static unsigned said = 0;
 
 	(void)self;
-	if (said < 3) {
-		char line[80];
+	if (said < 4) {
+		char line[200];
 
 		said++;
-		snprintf (line, sizeof (line), "slot: 0xb88 entered (%u)", said);
+		snprintf (line, sizeof (line),
+		          "slot: 0xb88 entered (%u) with 0x%llx 0x%llx 0x%llx 0x%llx",
+		          said, a1, a2, a3, a4);
 		stallion_log_text (line);
+		stallion_note_a_surface (0xb88, a1, a2, a3);
 	}
 	return 0;
 }
