@@ -4357,3 +4357,16 @@ overrides (initWithAcceleratorPort etc.) + drive Mali via IOAccel* stubs (Stage 
 the only path to a rendered desktop (no CompositorSW on 27.3). Our code runs in WindowServer
 and can now call any cache fn -- the mechanics are done; the device implementation is the work.
 Space managed (truncate cxinj*.dmg right after flashing). Device safe (Android); cxinj5 flashed.
+
+## 2026-12-12 (later): blob6 (minimal getClass) BOOT IN FLIGHT -- disambiguate lookup clean vs SIGKILL
+blob6 (tools/cache-blob/blob6-getclass.s, overlay6 93B): const-offset slide (Metal_slide+0x38c000)
+-> objc_getClass("IOGPUMetalDevice") -> return it. NO class-build (isolates the libobjc LOOKUP).
+Resealed cxinj6 f3bbea9e, vroot 53e64811, payload 7e539a55 (reuse kernel 8cc3bbf4, fbmetal=2),
+reflashed all verified; DMG freed.
+READS: if WindowServer does NOT SIGKILL at our-blob pc (compositor runs like gate-v2, device =
+IOGPUMetalDevice) -> the libobjc lookup runs CLEAN in our gate; blob5's SIGKILL was the
+allocateClassPair/registerClassPair runtime-mutation OR downstream no-device -> proceed to build
+the device class carefully. If SIGKILL again at the getClass blr (pc = IOGPUMetalDevice's
+objc_getClass+N or look_up_class) -> the lookup itself hangs in our context -> must obtain the
+class pointer WITHOUT look_up_class (adrp to OBJC_CLASS_$_IOGPUMetalDevice in IOGPU's data
+subcache -- need IOGPU const-offset) or defer class work. Boot ~20-35 min; waitlog recovers.
