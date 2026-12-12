@@ -1162,6 +1162,29 @@ Open nuance: confirm data-ptr GOT loads are plain ldr not ldraa. NEXT: write
 scratchpad/emit_overlay.py (parse dylib sections/stubs/fixups -> placed blob +
 stub rewrites + filled GOT -> bytes + G19P vmaddr).
 
+**MINI-LINKER FEASIBILITY CONFIRMED (2026-12-11).** pacdylib.dylib analysis:
+- __auth_stubs are 16 B each: `adrp x17,got@page; add x17,#slot; ldr x16,[x17];
+  braa x16,x17`. REWRITE fits exactly in 16 B: cache addrs are ~33-bit so
+  `movz x16,#lo; movk x16,#mid,lsl16; movk x16,#(hi=0x1),lsl32; br x16` (4 instrs).
+  Use `br` (not blr) -- caller already did `bl stub`; target has `bti c` so br is ok.
+- DATA externals: ZERO ldraa/ldrab in __text -> all GOT data loads are PLAIN ldr
+  -> fill those __auth_got slots with RAW cache addrs (unsigned); no signing needed.
+  (__got slot 0x100 and __const@0x128 also accessed via plain ldr / adrp+add.)
+- So NO PAC-signed GOT forging needed for either calls or data. Fully viable.
+Stub->symbol map: stub N (addr 0x25e8+N*16) references __auth_got slot (add imm) =
+import index -> dyld_info -imports name -> cache_exports.json addr.
+**REMAINING DESIGN -- the entry shim.** WindowServer instantiates
+MetalPluginClassName via AGXPrincipalDevice's one method (0x25465b7e8). We overlay
+it to branch to OUR entry, which must: build PacPrincipalDevice (objc_allocateClassPair
++ class_addMethod pac_*) if not yet, alloc+initWithAcceleratorPort:(port) an
+instance, return it. Add a clean exported entry fn to PacMetal.m (e.g.
+`id pac_principal_create(id self, SEL, io_service_t port, id options)`) wrapping
+PacBootstrap + pac_init_with_port, so the overlaid 0x25465b7e8 just branches to it.
+NEXT: (1) add pac_principal_create to PacMetal.m; (2) write scratchpad/emit_overlay.py
+(place blob at free G19P vma, rewrite stubs, raw-fill GOT, absolute internal rebases,
+overlay 0x25465b7e8 -> blob entry); (3) re-seal .48 + reflash + boot; advertise
+MetalPluginName=AGXMetalG19P + MetalPluginClassName=AGXPrincipalDevice.
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
