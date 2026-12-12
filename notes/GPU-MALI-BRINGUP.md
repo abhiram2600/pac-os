@@ -21977,3 +21977,32 @@ cache-resident, to isolate (a) our-edit vs (b) cache-bundle-load. Or RE
 gpu_bundle_find_trusted's outPath to confirm it names AGXMetalG19P.bundle. Tool:
 `dyld_info <cache> <image-path> -disassemble` is the reliable cache code reader
 (raw mmap+low32 fails for split-text images); Metal base 0x18B863000.
+
+## 2026-12-12 **** ISOLATION RESULT: no cache Metal plugin loads (even Apple's 13_3) ****
+Advertised Apple's UNMODIFIED AGXMetal13_3/AGXPrincipalDevice on the real IOGPU.
+IDENTICAL to AGXMetalG19P: WindowServer reads MetalPluginName+MetalPluginClassName,
+NO device (no `bundle loaded`, no conform, no AGX activity), no panic, stable to
+525s, swaps shown 2 but pixels lit 0 (one "CHANGED" blip at 465s). So the step-4
+failure is NOT our G19P __text edit -- it is GENERAL: _getMetalPluginClassForService
+step 4 ([bundle classNamed:]/[bundle principalClass]) returns nil for ANY
+cache-resident plugin bundle here.
+THE CATCH-22 (now proven):
+ - DISK bundle (NativeMaliMetal): fails step 3 gpu_bundle_find_trusted (ends in
+   _dyld_shared_cache_contains_path; a disk path is NOT in the cache) -> nil.
+ - CACHE bundle (AGXMetalG19P / AGXMetal13_3): passes trust (step 3) but step 4
+   can't resolve the principal class -> nil.
+So on this board nothing gets a Metal device via the normal gate. The cache-bundle
+step-4 failure is the key unknown: NSBundle loading a cache-resident bundle
+(empty on-disk Contents/MacOS; code mapped from the cache by install-name) +
+[principalClass]. On real Macs this works. Here it returns nil.
+HYPOTHESES: (a) our MODIFIED running cache makes dyld refuse ON-DEMAND dlopen of a
+cache image (integrity/cdhash), even though initial mapping of all system dylibs
+worked; (b) NSBundle/dyld on this board won't redirect an empty on-disk bundle
+executable to its cache image; (c) a sandbox/trust check on the .bundle path.
+NEXT DECISIVE TEST: boot the PRISTINE (unmodified) cache window+vroot+root-policies
+with a payload that advertises AGXMetal13_3. If 13_3 then loads -> our cache edit
+broke on-demand dlopen (need a less-invasive injection or to fix on-demand cache
+integrity). If 13_3 STILL doesn't load -> it is a board/dyld issue independent of
+our edit, and the fix is in how cache plugin bundles are loaded here.
+(Isolation advert left at 13_3; revert to AGXMetalG19P once the cache-load question
+is settled, since only G19P carries our trampoline.)
