@@ -22597,3 +22597,34 @@ cache function OR segment slack near .05); (b) compile PacPrincipalDevice logic 
 that calls these vmaddrs (PC-relative) + inlines memset/bzero/strncmp; (c) reseal the blob +
 overlay getMetalPluginClassForService to build/return our device; (d) boot -> expect
 initWithAcceleratorPort reached IN WindowServer (our code running cache-resident, past LV).
+
+## 2026-12-12 (later): cache INJECTION SPACE found — 676 bytes at the overlay site
+_getMetalPluginClassForService spans 0x1942b3b20 -> 0x1942b3dc4 (next sym
+__mtlIOAccelDeviceMatched) = 0x2a4 = 676 bytes (extracted Metal:
+scratchpad/Metal.extracted). We can REPLACE THE WHOLE 676-byte function with a minimal
+cache-resident proof blob -- enough to hold BOTH the class-builder (entry) AND the
+initWithAcceleratorPort: IMP (which must persist, callable after the builder returns; it
+lives at a fixed offset inside the same 676-byte region, which is permanent in the cache).
+File offset of the region in subcache .05 = 0x3eb3b20 (the overlay site reseal_metal4.py
+already targets). ~169 ARM64 instr budget; a minimal proof is ~70.
+MINIMAL CACHE-RESIDENT PROOF blob (fits 676 B):
+ entry getMetalPluginClassForService(service): 
+   cls = objc_allocateClassPair(objc_getClass("IOGPUMetalDevice"), "PacPrincipalDevice", 0);
+   class_addMethod(cls, sel_registerName("initWithAcceleratorPort:options:"), IMP_init, "...");
+   objc_registerClassPair(cls); return cls;
+ IMP_init(self,_cmd,port,opts): say-via-property("initWithAcceleratorPort reached in <proc>")
+   then return objc_msgSendSuper2 to IOGPUMetalDevice init (or return self). 
+ The say-property path = IOServiceMatching("IOAccelerator") ->
+   IOServiceGetMatchingServices(kIOMainPortDefault) -> IOIteratorNext ->
+   IORegistryEntrySetCFProperties(acc, @{@"log": NSString}) -> IOObjectRelease x2. All via
+   cache vmaddrs (notes/cache-externals-pristine-14330ed9.json). memset/bzero/strncmp inlined.
+CODEGEN APPROACH: compile the blob as a tiny freestanding function; place it at vmaddr
+0x1942b3b20; for each external CALL, emit BL with immediate = (target_vmaddr - site_vmaddr)/4
+(both unslid; the shared cache slide cancels at runtime, PC-relative BL range +-128MB covers
+the cache); for data symbols (OBJC_CLASS_$/kIOMainPortDefault/CFConstantString) use ADRP+ADD
+to their vmaddrs. Overlay the 676 bytes via reseal_metal4.py pipeline (re-encode decmpfs
+block, fix blockmap/dstream, patch apfs data-hashes + cs CD slot, full-decode verify).
+BOOT EXPECT: `initWithAcceleratorPort reached in [WindowServer]` in the log == OUR CODE RUNS
+CACHE-RESIDENT IN WINDOWSERVER, past library validation -- the thing the disk bundle could
+never do. Then grow the blob toward a rendering-capable device (may need a separate larger
+injected region if >676 B; a trampoline BL from this site reaches anywhere in the cache).
