@@ -23262,3 +23262,30 @@ DECISION / NEXT (proven path + observability):
  3. With logs visible, continue from the prior queue-teardown death -> present -> Mali -> pixels.
 PARSER: tools/cache-objc/objc_parse.py works for class names/impOff; needs the selref/superclass
 chained-fixup region decode fixed (different DYLD_CHAINED_PTR format per region) to be fully usable.
+
+## 2026-12-12: OBSERVABILITY already exists + why cxm showed nothing (multi-path reconciled)
+say() (PacMetal.m:53) logs via IORegistryEntrySetCFProperties(IOServiceMatching("IOAccelerator"),
+{"log":text}) -> kernel setProperties override (StallionMobileDisplay.cpp:3339) emits "plugin: %s"
+to pstore. THAT is the in-WS log channel (source of the historical "plugin: initWithAcceleratorPort:
+options: entered"). 
+cxm boot: 0 "plugin:" lines => PacMetal never ran (the .48 overlay at 0x25465b7e8 was the wrong
+init) AND the logging setProperties is on OUR StallionAccelerator, NOT on the LIVE build(kIOGPU)
+IOGPU (whose vtable is IOGPUFamily's) -- so say() on the live-IOGPU path wouldn't log anyway.
+RECONCILED: the PRIOR boot that reached IOGPU methods 7/16/17/8 used the STAND-IN StallionAccelerator
+(fallback stallion_accelerator_publish -- has the logging setProperties + our logging user client)
++ getMetalPluginClassForService -> PacMetal's PacPrincipalDevice. That was PRE-SPLICE so WS found it
+oddly. Since the splice, the LIVE IOGPU path wins (published=true), the fallback stand-in never runs,
+getMetalPluginClassForService is pristine (real AGXMetalG19P), and the .48 overlay missed -> PacMetal
+never executes -> inert, no plugin: logs.
+CLEAR NEXT CONFIG (make the proven PacMetal injection run WITH the splice + visible logs):
+ Option A (preferred): on the LIVE IOGPU, (1) override its copied-vtable setProperties slot with our
+   logging handler (so say() "plugin:" logs work on the live accel), and (2) overlay the .05
+   getMetalPluginClassForService to return PacMetal's PacPrincipalDevice (pac_build_principal) --
+   the proven class that reached 7/16/17/8. Splice already makes WS find+open the live IOGPU.
+ Option B: force the fallback stand-in (no-accel on the live IOGPU so stallion_accelerator_publish
+   runs) + ensure it casts AGXAccelerator (splice-equivalent surgery) + getMetalPluginClassForService
+   -> PacMetal. Simpler logging (stand-in already has it) but the stand-in lacks a real IOGPU behind
+   the user client (prior boot's 7/16/17/8 were answered by StallionAcceleratorClient's partial impl).
+NEXT: implement Option A -- add setProperties logging override to the live IOGPU vtable (slot via
+kIOGPUDiversity, like the newUserClient attempt) + wire getMetalPluginClassForService(.05) to
+pac_build_principal. Then boot: expect "plugin:" lines showing PacMetal's path step by step.
