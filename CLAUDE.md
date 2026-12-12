@@ -4277,3 +4277,16 @@ This unlocks full libobjc/IOKit from injected code -> build+register PacPrincipa
 and ultimately the device. Our code runs in WindowServer (4x). NEXT: hand-write blob4 doing the
 stub-adrp-decode slide bootstrap (~15 instr) + the class build; reseal + reflash + boot ->
 expect no crash + PacPrincipalDevice registered. Device safe (Android); cxinj3 flashed.
+
+## 2026-12-12 (later): STUB-BOOTSTRAP BOOT IN FLIGHT (blob4 -- the class-access solution)
+blob4 (tools/cache-blob/blob4-stubbootstrap.s, overlay4 268 B): reads Metal's objc_release stub
+@0x18BA0B214 (same subcache, our adrp reaches it), decodes its dyld-fixed-up adrp/add -> GOT
+slot runtime -> ldr -> xpaci -> objc_release runtime -> libobjc_slide = that-0x180080018; then
+objc_getRequiredClass/allocateClassPair/registerClassPair at unslid+libobjc_slide; builds+
+registers PacPrincipalDevice, returns it. All adrp targets/strings/xpaci verified in overlay4.
+Resealed cxinj4 251d2373, vroot e9cefd79, root-policies signs 251d2373, payload ce6bfd43 (reuse
+kernel 8cc3bbf4, fbmetal=2). Reflashed cache+vroot+payload ALL read-back verified.
+EXPECT: NO crash (the libobjc calls now land at CORRECT addresses via the derived slide) ->
+our code runs CLEAN in WindowServer, PacPrincipalDevice registered, Metal gets our class,
+compositor proceeds. IF still crash: check the stub-decode (pc=blob+offset of the ldr[x14] or a
+blr) -- the GOT-slot decode or the libobjc call addr. Boot ~20-35 min; waitlog recovers.
