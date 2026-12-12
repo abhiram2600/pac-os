@@ -4970,3 +4970,25 @@ REALISTIC SCOPE: past the objc hurdle, a full MTLDeviceSPI + Metal->Mali backend
 effort. System is otherwise complete (boot, cache-inject, accel discovery, WS stable w/ real AGX
 device, display present path). Renderer is the one missing capability. Best stable demo state =
 PRISTINE cache (14330ed9) + splice kernel: WS stable + loginwindow, our test bars on panel.
+
+## 2026-12-12: REFINED PATH TO PIXELS -- acceleratorPort=0 -> software compositor (fix-dir-2)
+Most promising route to a VISIBLE desktop that AVOIDS the objc class-creation/PAC wall AND a full
+Metal->Mali renderer: make the (real) Metal device's `-acceleratorPort` return 0. Old recorded
+hypothesis (CLAUDE Stage-A plan): acceleratorPort==0 makes SkyLight fall back to CompositorSW
+(software compositing) -> a CPU-rendered desktop into a surface we scan out -> pixels WITHOUT
+Mali. KEY UNCERTAINTY: board.toml claims 27 has no software compositor (but that was measured with
+fbmetal=0 = NO device; a device-present-with-acceleratorPort=0 may behave differently -- worth the
+test).
+CLEANEST MECHANISM (no runtime objc, no sel_registerName/trampolines, no PAC pointer-signing):
+if AGXPrincipalDevice/IOGPUMetalDevice methods use objc RELATIVE method lists (int32 IMP offsets,
+NOT signed pointers -- standard for cache classes on recent objc), statically REPOINT the
+`acceleratorPort` method's offset to a tiny stub (`mov x0,#0; ret`) placed within int32 range in
+the cache, via the existing overlay/reseal pipeline. No objc_msgSend/sel/alloc at all.
+INVESTIGATION NEEDED (free, from mounted cache): locate AGXPrincipalDevice (or its superclass
+IOGPUMetalDevice) class in the cache, confirm relative-method-list format, find the acceleratorPort
+(or equivalent accelerator-port accessor) method entry + its IMP offset slot. Then: place stub +
+repoint + reseal (one cache cycle) + present-path fix to scan out WS's real surface (kernel,
+payload-only) -> boot -> look for a real desktop (pixels sum with MANY distinct values, not our 8
+test bars).
+If CompositorSW does not exist on 27 (acceleratorPort=0 still aborts), fall back to the full
+renderer (own Metal device driving Mali) -- the large effort.
