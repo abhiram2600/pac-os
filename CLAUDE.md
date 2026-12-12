@@ -3426,3 +3426,56 @@ place pm.dylib (scratchpad/pacdylib.dylib) at /var/pac/pm.dylib; reflash
 window(cxm @ sda 0x11242FB000)+vroot+payload+boot; watch log for
 `pac_principal_create entered (cache overlay)` / `bundle loaded`. Watch for
 WindowServer sandbox blocking the /var/pac dlopen.
+
+**POST-RESEAL PLAN / KEY DECISIONS (2026-12-11).**
+- KERNEL REBUILD LIKELY UNNEEDED: Apple defines `AGXPrincipalDevice` ONCE (shared
+  by all AGXMetal*.bundle as NSPrincipalClass); objc_getClass("AGXPrincipalDevice")
+  -> the single class @0x276163660 whose init IMP = our ENTRY, regardless of which
+  bundle MetalPluginName names. So the EXISTING on-device driver (advertises
+  AGXMetal13_3) should ALREADY reach our trampoline. => reflash cache+vroot with
+  the EXISTING kernel 2def7453 (keeps the authapfs compare-patch; no rebuild, no
+  re-find/re-apply of the binary patch at 0xb7fdc68). The committed G19P driver
+  change is more-correct but only matters if the shared-class assumption is wrong
+  (verify empirically; if 13_3 doesn't hit ENTRY, THEN rebuild kernel for G19P).
+- pm.dylib PLACEMENT: trampoline dlopens "/var/pac/pm.dylib" (short, baked into the
+  cache; a long sandbox-safe path like /System/Library/Extensions/pm.dylib does NOT
+  fit the 196-byte init slot -- would require relocating the trampoline to free .48
+  space + a 2nd cs-slot/data-hash in the reseal). macOS WindowServer is normally
+  UNSANDBOXED, so /var/pac on the data volume + amfi_get_out_of_my_way=1 should
+  dlopen fine. Place pm.dylib (= scratchpad/pacdylib.dylib, exports
+  _pac_principal_create @0x1174) at /private/var/pac/pm.dylib via the data seed
+  (packed_ramdisk, cf scripts/add-gpu-plugin-data.py). FALLBACK if dlopen fails
+  silently: relocate trampoline to free .48 space, use the addon-union path.
+- BUILD (NO kernel): (a) bump profile systemos_image_sha256 ->
+  4be9e7043c051114b4cf94f68603fae3d9458745c66b7564a519526e4af66660; (b) make-root-
+  policies already wrote hashes.bin into tree/build/verified-root-SystemOS/ +
+  policy-cxm/manifest.header.bin; (c) inject pm.dylib into data-seed-role.img ->
+  new seed; (d) `unixnu payload` (reuse kernel.macho 2def7453) with the new seed ->
+  new payload + SystemOS.vroot + boot image carrying new root-policies.bin.
+- REFLASH (proven offsets): window cxm.dmg -> sda 0x11242FB000 (block 17974011);
+  SystemOS.vroot (cefd1b17, 22790144 B) -> sda block 18727163; payload -> macosroot;
+  boot image -> `fastboot flash boot`. Then flashboot + waitlog polling; watch log
+  for `pac_principal_create entered (cache overlay)` / `bundle loaded` /
+  `IOGPUMetalDevice is here` = trampoline fired and our Metal device is live.
+
+**TRAMPOLINE OVERLAY FLASHED (2026-12-11).** Full build+reflash done WITHOUT a
+kernel rebuild (kernel.macho stays 2def7453, authapfs patch intact):
+- root-policies.bin regenerated standalone via build-sheng-source-storage.py with
+  env from profile (UNIXNU_IPSW_BUILD=26C5035r, XNU_SOURCE_STORAGE_TABLES=userdata,
+  UNIXNU_ROOT_*_SHA256/UUID, SYSTEMOS=4be9e704) after refreshing
+  tree/build/verified-root-26C5035r/SystemOS from policy-cxm. root-policies.bin
+  a7e29c2f carries the new SystemOS digest. (root-policies.bin lives in the PAYLOAD,
+  NOT the boot image -> Mu-stallion.img UNCHANGED/reused; no firmware/bootimg build.)
+- pm.dylib (=pacdylib.dylib, exports _pac_principal_create) injected into the data
+  seed at /private/var/pac/pm.dylib via packed_ramdisk -> data-seed-pm.img (961a834a).
+- payload rebuilt (unixnu payload, existing kernel) -> payload.img 6602560f,
+  kernel 2def7453, data_ramdisk 961a834a.
+- REFLASH verified byte-exact: payload 6602560f -> macosroot; cxm.dmg 4be9e704 ->
+  SystemOS window sda 17974011 (full 712192-block readback matches); vroot cefd1b17
+  -> sda 18727163 (5564-block readback matches). Boot image Mu-stallion.img reflashed
+  (fastboot flash boot), rebooted. waitlog polling for pstore log.
+- WATCH FOR in uefi-debug-log.txt: `pac_principal_create entered (cache overlay)`,
+  `bundle loaded`, `IOGPUMetalDevice is here`, `initWithAcceleratorPort` = trampoline
+  fired (WindowServer resolved AGXPrincipalDevice -> our ENTRY -> dlopen pm.dylib ->
+  pac_principal_create). Silence on those = dlopen failed (sandbox/path) OR 13_3's
+  AGXPrincipalDevice != our class (then rebuild kernel for the committed G19P advert).
