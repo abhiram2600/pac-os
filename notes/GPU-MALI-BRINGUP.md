@@ -22132,3 +22132,34 @@ RESEAL PLAN (mirror reseal_tramp.py, on .05):
    on this path); re-sign vroot; bump profile systemos_image_sha256; payload;
    reflash window+vroot+payload; keep IOGPU MetalPluginName non-null (AGXMetalG19P)
    so Metal calls the overlaid gate -> dlopen /var/pac/pm.dylib -> PacPrincipalDevice.
+
+## 2026-12-12 **** THE METAL-GATE OVERLAY EXECUTES UNDER WINDOWSERVER ****
+Boot with cxm2 (.05 gate overlay), real IOGPU, stable to 525s, no panic. KEY
+EVIDENCE the overlay ran: "WindowServer reads one property MetalPluginName on IOGPU"
+-- present in EVERY prior boot -- is ABSENT this boot. Our overlay replaced exactly
+the code in _getMetalPluginClassForService that reads MetalPluginName (it now
+dlopens immediately), so the read's disappearance means the overlaid body executed
+in WindowServer. => we can patch arbitrary Metal-framework code in the cache and it
+runs. BUT still no device (blank swaps, pixels lit 0) and no `bundle loaded`.
+TWO reasons we can't see success, both now understood:
+ 1. OBSERVABILITY LOST: pm.dylib's say() sets the "log" property on the FIRST
+    IOAccelerator -- which is now Apple's REAL IOGPU, not our StallionMobileDisplay
+    driver, so our kernel driver never prints it. So even if pm.dylib loaded, its
+    logs vanish. Need a kernel-capturable signal (e.g. pm.dylib +load opens OUR
+    driver's user client / calls a distinctive sysctl our XNU logs; or writes a
+    marker file we can read post-boot).
+ 2. DISK-DLOPEN likely refused: WindowServer is an Apple platform binary with
+    LIBRARY VALIDATION; dlopen of our unsigned disk /var/pac/pm.dylib may be refused
+    despite amfi_get_out_of_my_way=1 (this is the same wall that blocks disk Metal
+    bundles). If so, the overlay's objc_getClass("PacPrincipalDevice") returns nil
+    -> no device.
+ 3. Even on success, our PacPrincipalDevice is a FORWARD-EVERYTHING STUB -> it
+    renders nothing -> pixels stay 0. Real content needs the device to implement a
+    command queue + draw into the swap IOSurface (Metal->Vulkan->Mali), the large
+    remaining work.
+NEXT: (a) make pm.dylib load OBSERVABLE via a kernel channel; (b) determine if the
+disk dlopen is refused -- if so, either load AGXMetalG19P's CACHE dylib via dlopen
+(cache path, no library validation) to register classes, or embed the class-building
+in the overlay itself (objc_allocateClassPair inline); (c) then real rendering.
+The overlay-executes result is a landmark: the Metal device-creation path is now
+under our control in the cache.
