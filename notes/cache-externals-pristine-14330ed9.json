@@ -1,0 +1,186 @@
+{
+"__objc_empty_cache": {
+"vmaddr": 6443219360,
+"lib": "libobjc.A.dylib"
+},
+"_class_addMethod": {
+"vmaddr": 6443015956,
+"lib": "libobjc.A.dylib"
+},
+"_class_copyMethodList": {
+"vmaddr": 6443036776,
+"lib": "libobjc.A.dylib"
+},
+"_class_getName": {
+"vmaddr": 6443007288,
+"lib": "libobjc.A.dylib"
+},
+"_class_getSuperclass": {
+"vmaddr": 6443011816,
+"lib": "libobjc.A.dylib"
+},
+"_method_getName": {
+"vmaddr": 6443016912,
+"lib": "libobjc.A.dylib"
+},
+"_method_getTypeEncoding": {
+"vmaddr": 6443015908,
+"lib": "libobjc.A.dylib"
+},
+"_objc_alloc_init": {
+"vmaddr": 6443207860,
+"lib": "libobjc.A.dylib"
+},
+"_objc_allocateClassPair": {
+"vmaddr": 6443014900,
+"lib": "libobjc.A.dylib"
+},
+"_objc_autoreleaseReturnValue": {
+"vmaddr": 6443004928,
+"lib": "libobjc.A.dylib"
+},
+"_OBJC_CLASS_$_NSObject": {
+"vmaddr": 8293707760,
+"lib": "libobjc.A.dylib"
+},
+"_objc_enumerationMutation": {
+"vmaddr": 6443190236,
+"lib": "libobjc.A.dylib"
+},
+"_objc_getClass": {
+"vmaddr": 6442999832,
+"lib": "libobjc.A.dylib"
+},
+"_OBJC_METACLASS_$_NSObject": {
+"vmaddr": 8293707680,
+"lib": "libobjc.A.dylib"
+},
+"_objc_msgSend": {
+"vmaddr": 6442981376,
+"lib": "libobjc.A.dylib"
+},
+"_objc_msgSendSuper": {
+"vmaddr": 6442981888,
+"lib": "libobjc.A.dylib"
+},
+"_objc_msgSendSuper2": {
+"vmaddr": 6442981920,
+"lib": "libobjc.A.dylib"
+},
+"_objc_opt_class": {
+"vmaddr": 6443061060,
+"lib": "libobjc.A.dylib"
+},
+"_objc_registerClassPair": {
+"vmaddr": 6442996332,
+"lib": "libobjc.A.dylib"
+},
+"_objc_release": {
+"vmaddr": 6442975256,
+"lib": "libobjc.A.dylib"
+},
+"_objc_retain": {
+"vmaddr": 6442973472,
+"lib": "libobjc.A.dylib"
+},
+"_objc_retainAutorelease": {
+"vmaddr": 6443017512,
+"lib": "libobjc.A.dylib"
+},
+"_objc_retainAutoreleasedReturnValue": {
+"vmaddr": 6443000548,
+"lib": "libobjc.A.dylib"
+},
+"_objc_storeStrong": {
+"vmaddr": 6443000708,
+"lib": "libobjc.A.dylib"
+},
+"_objc_unsafeClaimAutoreleasedReturnValue": {
+"vmaddr": 6443024536,
+"lib": "libobjc.A.dylib"
+},
+"_protocol_getName": {
+"vmaddr": 6443017564,
+"lib": "libobjc.A.dylib"
+},
+"_sel_getName": {
+"vmaddr": 6443022824,
+"lib": "libobjc.A.dylib"
+},
+"_sel_registerName": {
+"vmaddr": 6443009992,
+"lib": "libobjc.A.dylib"
+},
+"_NSSetUncaughtExceptionHandler": {
+"vmaddr": 6470611464,
+"lib": "Foundation"
+},
+"_NSStringFromClass": {
+"vmaddr": 6470727404,
+"lib": "Foundation"
+},
+"_NSStringFromSelector": {
+"vmaddr": 6470724644,
+"lib": "Foundation"
+},
+"_OBJC_CLASS_$_NSString": {
+"vmaddr": 8293860272,
+"lib": "Foundation"
+},
+"___CFConstantStringClassReference": {
+"vmaddr": 8293828360,
+"lib": "CoreFoundation"
+},
+"_OBJC_CLASS_$_NSDictionary": {
+"vmaddr": 8293832400,
+"lib": "CoreFoundation"
+},
+"_OBJC_CLASS_$_NSMethodSignature": {
+"vmaddr": 8293832640,
+"lib": "CoreFoundation"
+},
+"_IOIteratorNext": {
+"vmaddr": 6512686092,
+"lib": "IOKit"
+},
+"_IOObjectRelease": {
+"vmaddr": 6512687712,
+"lib": "IOKit"
+},
+"_IORegistryEntrySetCFProperties": {
+"vmaddr": 6512738428,
+"lib": "IOKit"
+},
+"_IOServiceGetMatchingServices": {
+"vmaddr": 6512685176,
+"lib": "IOKit"
+},
+"_IOServiceMatching": {
+"vmaddr": 6512681948,
+"lib": "IOKit"
+},
+"_kIOMainPortDefault": {
+"vmaddr": 6513500340,
+"lib": "IOKit"
+},
+"___stack_chk_fail": {
+"vmaddr": 6446041740,
+"lib": "libsystem_c.dylib"
+},
+"___stack_chk_guard": {
+"vmaddr": 8293757448,
+"lib": "libsystem_c.dylib"
+},
+"_getprogname": {
+"vmaddr": 6445660844,
+"lib": "libsystem_c.dylib"
+},
+"_dlopen": {
+"vmaddr": 6447145724,
+"lib": "libdyld.dylib"
+},
+"_free": {
+"vmaddr": 6445020788,
+"lib": "libsystem_malloc.dylib"
+}
+}

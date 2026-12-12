@@ -22568,3 +22568,32 @@ Simplest first cache-injection milestone: overlay returns a PacPrincipalDevice b
 objc_allocateClassPair at call time (AdrenoMetal pattern) whose IMPs are small cache-resident
 stubs that LOG (say-equivalent) -> prove OUR device code runs in WindowServer via the cache
 (initWithAcceleratorPort reached) -- the thing the disk bundle could never achieve.
+
+## 2026-12-12 (later): cache externals map BUILT (46/49) — cache-injection foundation
+Resolved our Metal device's external symbols to their UNSLID vmaddrs in the booted PRISTINE
+dyld cache (14330ed9). Saved: notes/cache-externals-pristine-14330ed9.json (46 symbols) +
+notes/resolve-externals.py (the resolver).
+METHOD (the earlier attempt failed on hardcoded WRONG bases + parse): for each cache dylib,
+`dyld_info <cache> <dylib-path> -segments` gives the __TEXT unslid-addr; `-exports` gives
+each symbol's offset from that base; vmaddr = __TEXT_base + export_offset. (objc_msgSend =
+0x180078000 + 0x9800 = 0x180081800, verified.) Cache mounted from
+UniXNU/out/ipsw/26C5035r/141-22145-021.dmg -> /Volumes/FizzSeed.../System/Library/dyld/
+dyld_shared_cache_arm64e.
+Key addrs: objc_msgSend 0x180081800, objc_msgSendSuper2 0x180081a20, objc_allocateClassPair
+0x180089af4, objc_getClass 0x180086018, class_addMethod 0x180089f14(approx),
+OBJC_CLASS_$_NSObject 0x1ee57eff0, OBJC_METACLASS_$_NSObject 0x1ee57efa0,
+OBJC_CLASS_$_NSString 0x1ee5a43b0, kIOMainPortDefault 0x1843c20b4, IOServiceMatching
+0x1842fa3dc, IORegistryEntrySetCFProperties 0x18430807c, dlopen 0x18047a2fc,
+___CFConstantStringClassReference 0x1ee59c708, ___stack_chk_guard 0x1ee58b208.
+3 NOT resolved (memset/bzero/strncmp): re-exports to libsystem_platform __platform_* with
+ifunc dynamic-resolvers -> INLINE tiny versions in our injected code instead of calling them.
+SLIDE NOTE: these are UNSLID addrs. The whole cache shares ONE slide at runtime, so injected
+code reaches them via ADRP/PC-relative (offset preserved) without knowing the slide; absolute
+loads would need the runtime slide (derivable from the overlay's own slid PC vs its unslid
+vmaddr). The overlay site getMetalPluginClassForService is at unslid .05 vmaddr; its runtime
+PC gives the slide.
+NEXT: (a) decide cache injection space for our device-code blob (find a clobberable large
+cache function OR segment slack near .05); (b) compile PacPrincipalDevice logic to a PIC blob
+that calls these vmaddrs (PC-relative) + inlines memset/bzero/strncmp; (c) reseal the blob +
+overlay getMetalPluginClassForService to build/return our device; (d) boot -> expect
+initWithAcceleratorPort reached IN WindowServer (our code running cache-resident, past LV).
