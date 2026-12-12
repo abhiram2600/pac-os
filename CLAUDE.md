@@ -1140,6 +1140,28 @@ AGXPrincipalDevice entry 0x25465b7e8 -> our bootstrap; re-seal .48; reflash; boo
 Method: ld -image_base <freeG19Pvma> + a .tbd of the 43 cache symbols at their
 cache addrs, extract __TEXT/__DATA, splice; or hand-emit GOT+fixups.
 
+**OVERLAY EMISSION PLAN (2026-12-11) -- linked, mapped, concrete.** Compile arm64e
+via the clang DRIVER (raw ld rejects the arm64e platform): `clang -target
+arm64e-apple-macos14.0 -isysroot $SDK -dynamiclib -Wl,-undefined,dynamic_lookup
+pacmetal.o -o pacdylib.dylib` (-image_base is IGNORED under arm64e chained fixups
+-> WE place it). Layout: __TEXT{__text,__auth_stubs(32x16B),__objc_methlist,
+__cstring,__objc_methname/classname/methtype,__unwind_info}, __DATA_CONST{
+__auth_got(43),__got,__const}. All 43 externals are __auth_got auth-binds
+(div=0 ad=1 key=IA), dyld_info -imports lists them 0x00.._stack_chk_fail ..
+0x2A _OBJC_METACLASS_$_NSObject. STEPS: (1) -fno-stack-protector drops
+___stack_chk_*; (2) place TEXT+DATA_CONST as ONE contiguous blob at a free G19P
+__text vmaddr (internal adrp/add are PC-relative -> valid anywhere); (3) rewrite
+each CALL stub `adrp/ldr __auth_got; braa` -> `movz/movk x16,<cacheaddr>; br x16`
+(absolute, no signed GOT); addr from cache_exports.json, stub->symbol via GOT slot
+order; (4) DATA externals (NS* class refs, __CFConstantStringClassReference,
+kIOMainPortDefault, __objc_empty_cache, OBJC_METACLASS_$_NSObject): fill __auth_got
+slot with RAW cache addr (code loads via plain ldr as unsigned ptr); (5) apply
+internal chained rebases as absolute blobbase+offset; (6) overlay AGXPrincipalDevice
+entry 0x25465b7e8 -> branch to our bootstrap; (7) re-seal .48 + reflash + boot.
+Open nuance: confirm data-ptr GOT loads are plain ldr not ldraa. NEXT: write
+scratchpad/emit_overlay.py (parse dylib sections/stubs/fixups -> placed blob +
+stub rewrites + filled GOT -> bytes + G19P vmaddr).
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
