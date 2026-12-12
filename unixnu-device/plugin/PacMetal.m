@@ -1060,8 +1060,13 @@ pac_uncaught (NSException *trouble)
 
 @implementation PacBootstrap
 
-+ (void)load
+static Class gMade = Nil;
+
+/* Build (once) and return the PacPrincipalDevice class. Shared by +load (disk
+ * dylib) and pac_principal_create (cache overlay entry). */
+static Class pac_build_principal(void)
 {
+	if (gMade != Nil) return gMade;
 	say(@"bundle loaded");
 	NSSetUncaughtExceptionHandler(pac_uncaught);
 	say(@"uncaught handler installed");
@@ -1088,7 +1093,7 @@ pac_uncaught (NSException *trouble)
 	                                    "PacPrincipalDevice", 0);
 	if (made == Nil) {
 		say(@"could not make the principal class");
-		return;
+		return Nil;
 	}
 	class_addMethod(made, @selector(initWithAcceleratorPort:options:),
 	                (IMP)pac_init_with_port, "@@:I@");
@@ -1214,9 +1219,34 @@ pac_uncaught (NSException *trouble)
 		say([NSString stringWithFormat:@"superclass implements %u methods", many]);
 		free(list);
 	}
+	gMade = made;
+	return gMade;
+}
+
++ (void)load
+{
+	pac_build_principal();
 }
 
 @end
+
+/*
+ * Cache-overlay entry: WindowServer's call on the (overlaid) principal class's
+ * init lands here. Build our class if needed, make an instance, init it with the
+ * accelerator port, and return it.
+ */
+id pac_principal_create(id self, SEL _cmd, io_service_t port, id options);
+id pac_principal_create(id self, SEL _cmd, io_service_t port, id options)
+{
+	(void)self; (void)_cmd;
+	say(@"pac_principal_create entered (cache overlay)");
+	Class c = pac_build_principal();
+	if (c == Nil) { say(@"no principal class"); return nil; }
+	id (*msg)(id, SEL) = (id (*)(id, SEL))objc_msgSend;
+	id inst = msg((id)c, sel_registerName("alloc"));
+	if (inst == nil) { say(@"alloc gave nil"); return nil; }
+	return pac_init_with_port(inst, sel_registerName("initWithAcceleratorPort:options:"), port, options);
+}
 
 @interface PacUnusedPrincipal : NSObject
 @end

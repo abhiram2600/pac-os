@@ -1185,6 +1185,22 @@ NEXT: (1) add pac_principal_create to PacMetal.m; (2) write scratchpad/emit_over
 overlay 0x25465b7e8 -> blob entry); (3) re-seal .48 + reflash + boot; advertise
 MetalPluginName=AGXMetalG19P + MetalPluginClassName=AGXPrincipalDevice.
 
+**ENTRY SHIM ADDED (2026-12-11).** PacMetal.m refactored: the +load class-building
+body moved into `static Class pac_build_principal(void)` (cached in gMade); +load
+now just calls it (disk-dylib behavior unchanged). NEW exported entry
+`id pac_principal_create(id self, SEL _cmd, io_service_t port, id options)` =
+say(marker) -> pac_build_principal() -> [class alloc] -> pac_init_with_port(inst,
+initWithAcceleratorPort:options:, port, options) -> return device. Compiles clean
+arm64e; `_pac_principal_create` exported. OBSERVABILITY: say() sets the IOAccelerator
+"log" registry property which our driver prints -> injected cache code is visible
+in the boot log, so this full-device injection is self-reporting (no separate probe
+needed). OVERLAY: 0x25465b7e8 (AGXPrincipalDevice init) -> branch to
+pac_principal_create's placed address in the blob.
+NEXT: write scratchpad/emit_overlay.py -- relink PacMetal.o (now with the entry) ->
+dylib; place TEXT+DATA_CONST blob at a free G19P __text vmaddr; rewrite __auth_stubs
+to absolute movz/movk+br (cache_exports.json); raw-fill __auth_got/__got; absolute
+internal rebases; emit `b pac_principal_create` at 0x25465b7e8; re-seal .48; reflash.
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
