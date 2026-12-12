@@ -3626,3 +3626,32 @@ learn the required fields, RE the caller of IOGPU method 2 in Metal/IOGPU (same 
 the driver RE'd method 7 = IOGPUCommandQueueCreate). Details in
 notes/GPU-MALI-BRINGUP.md (2026-12-11 entry). The trampoline+pm.dylib+reseal
 pipeline is proven and waits downstream of this gate.
+
+**FULL MAP: top (no render) -> true frontier (IOGPU::start pure-slot walk)
+(2026-12-11).** Synthesis tying this session's trampoline work to the real path:
+1. SkyLight needs an IOAccelerator it can make surfaces on; no software composite.
+2. Metal creates a device only if it accepts the accelerator; it reads IOGPU
+   method 2 (536B, s_get_event_machine = device info). Our STAND-IN answers zeros
+   -> rejected -> no device, no plugin load (ours or Apple's). [this session]
+3. The BETTER path (pre-trampoline frontier, StallionMobileDisplay.cpp ~14071):
+   publish Apple's REAL IOGPU (kIOGPU) on a Mali nub (gpu-core-count=7, gpu_gen=13,
+   regs @0x1F000000). Then Apple's IOGPUDeviceUserClient (table to 0x3b, all named)
+   answers method 2 and everything CORRECTLY -> Metal makes the device. BUT IOGPU
+   ::start won't complete: it calls abstract ("pure") vtable slots. A generic stub
+   (gPureAnswer[512], stallion_note_pure @~line 418) replaces each pure slot with a
+   handler returning gPureAnswer[slot]. Last boot: 10 pure slots (274,278,293,296,
+   299,300,301,305,307,310); code answers only 299=1,300=1; 278 MUST stay nil
+   (caller derefs). start still bails -> stand-in. FRONTIER = walk these slots: set
+   gPureAnswer[slot], reboot, read which slot blocks next, RE what it must return
+   (disassemble IOGPU::start); repeat until start succeeds. This is an incremental
+   RE+boot loop (do NOT set slots blindly -- 278-style derefs data-abort).
+4. Even with a device, actual RENDERING needs OUR plugin (NativeMaliMetal /
+   PacPrincipalDevice, the fbmetal=2 path) backed by a userspace Metal->Vulkan->Mali
+   stack (like the reference port's Turnip/metal2vulkan) -- Apple's AGX plugins
+   cannot drive Mali. That stack is the large remaining project.
+STATUS OF THIS SESSION'S WORK: the cache trampoline + pm.dylib + reseal + reflash
+pipeline is PROVEN end-to-end and parked; it is the delivery vehicle for our
+principal device, and fires once step 2/3's gate passes. It was a useful detour but
+the critical path is IOGPU::start (step 3) then the Mali userspace GPU stack (4).
+NEXT TICK: resume the pure-slot walk -- from the last boot's 10 pure slots, pick the
+one blocking start (RE IOGPU::start around the pure-vtable calls), answer it, reboot.
