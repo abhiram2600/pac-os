@@ -22948,3 +22948,25 @@ values, not our 8 test bars). If acceleratorPort=0 still aborts (no SW composito
 back to the full own-Metal-device-on-Mali renderer.
 Device: cxinj8 (a538919e) currently flashed (WS crashes once at the objc-indexed autia then
 recovers, repaints test bars). Best stable demo = pristine 14330ed9.
+
+## 2026-12-12: key observability gap + next engineering task (renderer foundation)
+We do NOT actually know what WindowServer's (real AGX) Metal device calls on our IOGPU -- the live
+accelerator is `build(kIOGPU)` with IOGPUFamily's OWN IOGPUDeviceUserClient, so WS's externalMethod
+calls (CommandQueueCreate=7, create_shmem=14, submit=29, etc.) are UNLOGGED. ("0 GPU commands" was
+inferred from our kernel's gpu: Mali-init logs stopping, NOT from logging WS->IOGPU calls.)
+The driver HAS vtable-hook infra (copies a vtable, replaces+signs entries -- used for the
+IOMobileFramebuffer shim: stallion_shim_gate/name/swap_submit) and a logging client
+(StallionAcceleratorClient::externalMethod -> "renderer: method N"). 
+NEXT ENGINEERING TASK (payload-only, observable iteration -- do before the renderer):
+log WindowServer's IOGPU externalMethod calls. Options:
+ (a) Hook IOGPUDeviceUserClient::externalMethod (RE'd @ kc 0xfffffff00aa599d8): from our driver at
+     start, copy+patch that class's vtable slot to a logging wrapper that logs (selector, in-counts)
+     then tail-calls the original. Reuse the driver's existing vtable-copy-and-sign helper.
+ (b) OR make the live IOGPU's newUserClient return OUR StallionAcceleratorClient (which logs) for
+     type 5 -- but then our client must answer enough of the IOGPU protocol for WS to proceed
+     (why the real IOGPU was used). Observation-only variant: log then fail, to capture the
+     selector sequence once.
+This reveals EXACTLY what the real AGX device asks the IOGPU for (and whether it submits sel 29 =
+real GPU work we'd translate, or bails early). That data decides renderer path I vs II and is the
+first concrete renderer step. Then: in-WS logging for injected cache code + BTI trampolines, then
+the Metal backend.
