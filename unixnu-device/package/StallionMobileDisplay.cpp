@@ -489,6 +489,54 @@ stallion_x_other (void *self)
 	return 0;
 }
 
+/*
+ * Build a non-null stub object for one of IOGPU::start's abstract slots.
+ *
+ * The object carries a 400-slot stub vtable: slot 39 (+0x138) answers 1 (odd)
+ * and slot 5 (+0x28) is a safe destructor -- the two the slot-278 helper calls
+ * with discriminators 0xcaaf and 0x3a87. Every other slot is signed with a zero
+ * discriminator, so if start (or one of its helpers) calls a slot we have not
+ * characterised, the branch fails PAC auth and panics cleanly, naming the site,
+ * rather than running wild. The vptr is signed data-key-A with the IOGPU class
+ * discriminator 0xcda1, as every `autda x16,(&obj|0xcda1<<48)` in start expects.
+ * Returns the signed object pointer (to stash in gPureAnswer[slot]), or 0.
+ */
+static uint64_t
+stallion_make_gpu_stub_object (void)
+{
+	const unsigned kXSlots = 400;
+	uint64_t *vt = (uint64_t *)
+		IOMallocZeroData ((kXSlots + 2) * sizeof (uint64_t));
+	uint64_t *x = (uint64_t *) IOMallocZeroData (0x200);
+
+	if (vt == nullptr || x == nullptr) {
+		return 0;
+	}
+	for (unsigned i = 0; i < kXSlots; i++) {
+		uint64_t *slot = &vt[2 + i];
+		const void *fn = (const void *) &stallion_x_other;
+		uint16_t disc = 0;
+
+		if (i == 39) {
+			fn = (const void *) &stallion_x_slot39;
+			disc = 0xcaaf;
+		} else if (i == 5) {
+			fn = (const void *) &stallion_x_dtor;
+			disc = 0x3a87;
+		}
+		*slot = (uint64_t) ptrauth_sign_unauthenticated (
+			ptrauth_strip ((const void *) fn, ptrauth_key_asia),
+			ptrauth_key_asia,
+			ptrauth_blend_discriminator (slot, disc));
+	}
+	x[0] = (uint64_t) ptrauth_sign_unauthenticated (
+		(const void *) &vt[2],
+		ptrauth_key_asda,
+		ptrauth_blend_discriminator (&x[0], 0xcda1));
+	__asm__ volatile ("dsb sy" ::: "memory");
+	return (uint64_t) x;
+}
+
 uint64_t gOriginal[512];
 
 static IOTimerEventSource *gVBL;
@@ -14141,48 +14189,31 @@ stallion_mobile_display_publish (IOService *platform)
 	gPureAnswer[300] = 1;
 
 	/*
-	 * Slot 278 is not a constant: start's helper wants a real object back
-	 * (see stallion_x_slot39). Craft one with a stub vtable -- only the two
-	 * slots the helper calls (39 at +0x138/0xcaaf, 5 at +0x28/0x3a87) carry
-	 * the exact call-site discriminators; the rest are stubbed with a zero
-	 * discriminator so an unexpected call faults cleanly rather than running.
-	 * The object's vptr points at vt[2] (past the two-word C++ header) and is
-	 * signed with the data key A and the class discriminator 0xcda1, exactly as
-	 * `autda x16, (&X | 0xcda1<<48)` in the kernel expects.
+	 * Several of IOGPU::start's abstract slots must return a real sub-object,
+	 * not a constant. Hand each one its own crafted stub object (see
+	 * stallion_make_gpu_stub_object). Slot 278 was the first gate; passing it
+	 * advanced start to slot 301, which likewise stores its result and bails
+	 * (into a teardown that then PAC-faults) when it is null -- so 301 gets one
+	 * too. 274/293/305/307/310 remain and will be added as the walk reaches them.
 	 */
 	{
-		const unsigned kXSlots = 400;
-		uint64_t *vt = (uint64_t *)
-			IOMallocZeroData ((kXSlots + 2) * sizeof (uint64_t));
-		uint64_t *x = (uint64_t *) IOMallocZeroData (0x200);
+		static const unsigned kObjectSlots[] = { 278, 301 };
 
-		if (vt != nullptr && x != nullptr) {
-			for (unsigned i = 0; i < kXSlots; i++) {
-				uint64_t *slot = &vt[2 + i];
-				const void *fn = (const void *) &stallion_x_other;
-				uint16_t disc = 0;
+		for (unsigned i = 0; i < sizeof (kObjectSlots) / sizeof (kObjectSlots[0]); i++) {
+			uint64_t obj = stallion_make_gpu_stub_object ();
+			char line[80];
 
-				if (i == 39) {
-					fn = (const void *) &stallion_x_slot39;
-					disc = 0xcaaf;
-				} else if (i == 5) {
-					fn = (const void *) &stallion_x_dtor;
-					disc = 0x3a87;
-				}
-				*slot = (uint64_t) ptrauth_sign_unauthenticated (
-					ptrauth_strip ((const void *) fn, ptrauth_key_asia),
-					ptrauth_key_asia,
-					ptrauth_blend_discriminator (slot, disc));
+			if (obj != 0) {
+				gPureAnswer[kObjectSlots[i]] = obj;
+				snprintf (line, sizeof (line),
+				          "renderer: slot %u returns a crafted object",
+				          kObjectSlots[i]);
+			} else {
+				snprintf (line, sizeof (line),
+				          "renderer: no memory for the slot-%u object",
+				          kObjectSlots[i]);
 			}
-			x[0] = (uint64_t) ptrauth_sign_unauthenticated (
-				(const void *) &vt[2],
-				ptrauth_key_asda,
-				ptrauth_blend_discriminator (&x[0], 0xcda1));
-			__asm__ volatile ("dsb sy" ::: "memory");
-			gPureAnswer[278] = (uint64_t) x;
-			stallion_log_text ("renderer: slot 278 returns a crafted object");
-		} else {
-			stallion_log_text ("renderer: no memory for the slot-278 object");
+			stallion_log_text (line);
 		}
 	}
 
