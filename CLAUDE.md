@@ -3803,3 +3803,12 @@ device over our real IOGPU -> either a working/partly-working device (SkyLight r
 -> pixels lit > 0) or a fault in its init (recoverable) that names the next need.
 Watch: pixels lit, swaps, any panic, device/conform lines. Reseal pipeline:
 scratchpad/reseal_metal4.py (.05 @0x3eb3b20); gate variants gate.bin(dlopen)/gate2.bin(getClass).
+
+**PANEL THUMBNAIL OBSERVABILITY (2026-12-12).** Added driver logging of a 48x18
+ASCII thumbnail of the scanout framebuffer (on first/changed frame) -> `panel: |...|`
+lines in the log reveal WHAT is on the phone screen. Kernel 8cc3bbf4 (authapfs
+re-patched), payload ed41e086 reflashed (cache cxm3 gate-v2 + vroot unchanged).
+Booting. This tells us whether the composited frame (8 distinct values) is a real
+macOS login screen, a solid fill, or the boot test bands -- i.e. how close "seeing
+macOS render" actually is, and guides whether the render-backend work is the only
+gap. Read the `panel: |...|` block in notes/uefi-debug-log.txt.
