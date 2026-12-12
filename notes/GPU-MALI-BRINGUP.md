@@ -22718,3 +22718,43 @@ REMAINING to boot (careful device writes):
  WINDOWSERVER CACHE-RESIDENT, PAST LV (first ever). (If it shows [watchdogd] only, the advert
  path differs; if absent, getMetalPluginClassForService not reached -- check MetalPluginName
  read as in Stage-A.)
+
+## 2026-12-12: CACHE-INJECTION FOUNDATION (reusable) — const-offset table + cache fn addresses
+Mechanics solved (blob5 proved libobjc_slide = Metal_slide + 0x38c000). General recipe for
+injected code at our overlay site (getMetalPluginClassForService, unslid 0x1942b3b20, in
+Metal's subcache):
+  Metal_slide = (our runtime PC) - 0x1942b3b20          [adr x,entry; sub]
+  fn_runtime  = fn_unslid + Metal_slide + SUBCACHE_OFFSET[fn's dylib]
+CONST SUBCACHE OFFSETS (subcache_slide - Metal_slide), measured constant across boots:
+  libobjc       = +0x38c000     (unslid __TEXT 0x180078000)
+  Foundation    = -0x5bf0000    (unslid __TEXT 0x1867b3000)
+  CoreFoundation= +0x423c000    (unslid __TEXT 0x1804e1000)
+  IOKit         = TBD (not in the 48-image cap; unslid __TEXT 0x1842F9000) -- measure from a
+                  boot that calls an IOKit fn (crash pc - fn_unslid - Metal_slide), or extend
+                  the driver's image dump past 48.
+CACHE FN UNSLID ADDRESSES (add Metal_slide + its subcache offset):
+  libobjc: objc_getClass 0x180086018, objc_getRequiredClass 0x1800b39c4, objc_allocateClassPair
+    0x180089af4, objc_registerClassPair 0x18008526c, class_addMethod 0x180089f14,
+    sel_registerName 0x1800887c8, objc_msgSend 0x180081800, objc_release 0x180080018.
+  CF: CFStringCreateWithCString 0x1804e3b78, CFDictionaryCreate 0x180518c1c, CFRelease 0x1804eba18
+    (CFDictionaryCreateMutable/AddValue/CFNumberCreate also present -- re-list offsets as needed).
+  IOKit: IORegistryEntrySetCFProperties 0x18430807c, IOServiceGetMatchingServices 0x1842fb078,
+    IOIteratorNext 0x1842fb40c, IOObjectRelease 0x1842fba60, IOServiceMatching 0x1842fa3dc,
+    IORegistryEntryGetRegistryEntryID 0x1842fcf98.
+STRATEGIC: every cache-injection boot (gate-v2, blob1-5) ended with WindowServer dying and the
+panel at our colour-bars -- the common cause is NO FUNCTIONAL Metal device, NOT the gate. The
+SIGKILL (blob5) was during look_up_class (gate's first call), likely class realization touching
+IOKit/+initialize OR (more fundamentally) SkyLight killing WindowServer for lack of a working
+device. => STOP probing the gate; BUILD THE DEVICE (Stage C).
+DEVICE PLAN (PacPrincipalDevice, cache-resident, via const-offsets + Metal's IOAccel stubs):
+ - getMetalPluginClassForService returns a class that, when Metal instantiates it, satisfies
+   SkyLight: implement the method chain AdrenoMetal documented (initWithAcceleratorPort:options:
+   not calling super; initLimits/name/registryID/isLowPower/hasUnifiedMemory/
+   maxThreadsPerThreadgroup/recommendedMaxWorkingSetSize/supportsFamily:; IOGPU shim incl.
+   acceleratorPort!=0 so SkyLight doesn't bail; newCommandQueue/newBuffer/encoders).
+ - Build the class once (not per gate call -- guard with objc_getClass check), IMPs cache-
+   resident in a LARGER injected region (trampoline from the 676B site) since full methods >676B.
+ - Drive GPU via Metal's IOAccel* stubs (IOAccelDeviceCreateWithAPIProperty,
+   IOAccelCommandQueueCreateWithQoS, IOAccelResourceCreate, ...SubmitCommandBuffers) -> our Mali
+   CSF ring (already proven to execute + paint the panel) -> CARenderServer renders into gSurface
+   (our present path already scans it out). This is the long Stage-C road to a rendered desktop.
