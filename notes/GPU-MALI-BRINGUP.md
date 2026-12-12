@@ -23235,3 +23235,30 @@ Then re-overlay/boot and SEE: does pac_* run? which init selector fires? where d
 re-target the overlay to the real :options: init (find its imp via the parser / which superclass
 defines it) and/or fix the dynamic-class path. (Observability also lets the Mali present path be
 debugged live.)
+
+## 2026-12-12: parser limits + decision -- use the PROVEN getMetalPluginClassForService->our-class path + sysctl observability
+objc method-list decode: header entsize 0xe000000f masks to 12 (relative), impOff correct
+(0x25465b7e8 = AGXPrincipalDevice's 1 own method), BUT the name(selref) and superclass pointers use
+a chained-fixup region format my parser decodes wrong (selref slot = raw 0x0005007200050072 = chain
+data, not my arm64e rebase). So I can't reliably get :options:'s imp via the ad-hoc parser, and the
+.48 overlay at 0x25465b7e8 (AGXPrincipalDevice's OWN method, likely :simultaneousInstances:) did NOT
+run (boot == pristine inert; tracer 0 IOGPU calls).
+KEY REFRAME from the phase-plan log: a PRIOR boot logged "plugin: initWithAcceleratorPort:options:
+entered" -- that was OUR code, via getMetalPluginClassForService -> OUR PacPrincipalDevice (which
+implements :options: = pac_init_with_port) -- and that path reached IOGPU methods 7/16/17/8. So the
+WORKING injection is getMetalPluginClassForService returning PacMetal's full class (NOT the .48
+init overlay, NOT a minimal .05 dynamic-class blob which hit objc-PAC). PacMetal's full class built
+via emit_overlay/pacdylib evidently registered cleanly in that path.
+DECISION / NEXT (proven path + observability):
+ 1. OBSERVABILITY: add a kernel log channel the PacMetal dylib can call cleanly (its binds are
+    resolved by emit_overlay, so sysctlbyname/a chosen export works): register sysctl
+    "kern.stallion_log" in the driver -> stallion_log_text -> pstore; change PacMetal say() to it.
+    (PacMetal CAN call it, unlike a raw blob -- no trampoline issue.)
+ 2. INJECTION: overlay getMetalPluginClassForService (.05, reseal7 tooling) to return PacMetal's
+    PacPrincipalDevice (pac_build_principal) -- the path that reached 7/16/17/8 -- NOW WITH the
+    splice (WS finds+opens the accel) AND sysctl logging so we SEE every step. Reconcile why the
+    recent minimal .05 blobs hit objc-PAC but PacMetal's full registration did not (timing: build
+    the class once, early; or the full class_ro is well-formed).
+ 3. With logs visible, continue from the prior queue-teardown death -> present -> Mali -> pixels.
+PARSER: tools/cache-objc/objc_parse.py works for class names/impOff; needs the selref/superclass
+chained-fixup region decode fixed (different DYLD_CHAINED_PTR format per region) to be fully usable.
