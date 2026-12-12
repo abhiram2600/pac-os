@@ -1030,6 +1030,31 @@ subcaches), advertise AGXMetalG19P/AGXPrincipalDevice, boot, and read what SkyLi
 demands next -- each boot reveals the next requirement. Consult macOS-ForSheng
 AdrenoMetal for the device/queue shape.
 
+**PHASE-2 PLAN CLARIFIED (2026-12-11) -- overlay confined to .48, mini-linker.**
+PacMetal.m (plugin/, 1261 lines) builds its device class AT RUNTIME: PacBootstrap
+`+load` does objc_allocateClassPair below IOGPUMetalDevice -> names it
+PacPrincipalDevice -> class_addMethod for pac_feature_profile,
+pac_new_queue_with_descriptor, pac_max_buffer_length, etc. IOGPUMetalDevice (in
+the cache) carries most device behavior. KEY CONSEQUENCES:
+- No STATIC objc metadata needed in the cache -> the overlay is CODE ONLY ->
+  confined to subcache .48 (re-seal apfs-data + cs page-hash per changed 16KiB
+  chunk, proven machinery). The objc relative-method-NAME parse I got stuck on is
+  OFF the critical path (imp resolution already works if ever needed).
+- Mechanism: overlay G19P's load entry (its +load / a __mod_init_func) to jump to
+  PacBootstrap's logic, and lay all pac_* code + its cstrings/selrefs into G19P's
+  spare .48 __text. Advertise MetalPluginName=AGXMetalG19P (so WindowServer
+  dlopens G19P's cache dylib and runs our overlaid +load, registering
+  PacPrincipalDevice) + MetalPluginClassName=PacPrincipalDevice (so WS then
+  instantiates our runtime-built class). (This is the fbmetal=2 class, but now
+  cache-resident via G19P.)
+MINI-LINKER steps: (1) compile PacMetal.m -> arm64e object; (2) list its external
+symbols (objc_msgSend/objc_allocateClassPair/class_addMethod/objc_getClass/
+sel_registerName, Foundation/Metal classes, our say/log); (3) resolve each to its
+cache vmaddr (addr2sym.py/findref.py); (4) place code+data at a chosen unused G19P
+__text vmaddr, apply adrp/add fixups to those cache addresses; (5) overlay G19P's
+load entry -> our init; (6) re-seal + reflash + boot, then read what SkyLight
+needs next. Find G19P's load/mod-init entry next.
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
