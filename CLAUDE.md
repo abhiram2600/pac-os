@@ -3692,3 +3692,14 @@ the driver's IOAVDisplayConnection wide-table trick): slot39 returns 1, slot5
 (+0x28) safe destructor; point gPureAnswer[278] at it; reboot; read the next gate.
 Full disasm in notes/GPU-MALI-BRINGUP.md (2026-12-11). GPU firmware runs; this is
 the one gate to a real accelerator.
+
+**SLOT-278 OBJECT CRAFTED + FLASHED (2026-12-11).** Implemented the fake object X
+for IOGPU::start slot 278 (StallionMobileDisplay.cpp: stallion_x_slot39 returns 1,
+stallion_x_dtor no-op, stub vtable, vptr signed DA/0xcda1; gPureAnswer[278]=X).
+Kernel rebuilt 7b48ea4b -> authapfs re-patched @0x47f9c68 -> 1b0fd86c; payload
+008f40b4 reflashed (cache cxm.dmg 4be9e704 + vroot cefd1b17 untouched). Booting;
+waitlog polling. EXPECT one of: (a) "renderer: slot 278 returns a crafted object"
+then start proceeds -- next pure slot asked, or "an IOGPU stands below the platform"
+(SUCCESS = real accelerator over the running GPU); (b) a PAC-auth fault/panic when
+start calls another slot on X with a discriminator we didn't sign -> read the fault
+PC, RE that call site's slot+disc, add it, repeat. Either way it advances the walk.
