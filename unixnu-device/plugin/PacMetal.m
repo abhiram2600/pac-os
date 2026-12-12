@@ -1218,6 +1218,65 @@ static Class pac_build_principal(void)
 	return made;
 }
 
+/*
+ * **Swizzle the REAL AGXPrincipalDevice instead of creating a class.**
+ *
+ * objc_allocateClassPair/registerClassPair from injected cache code in
+ * WindowServer corrupts objc's indexed-class/ptrauth tables -> an autia fault
+ * in libobjc on object_getClass of our dynamic class's instances (blob6/7/8).
+ * The real AGXPrincipalDevice is already realized and correctly signed; adding
+ * our IMPs to IT with class_replaceMethod attaches a method list to its rw
+ * (no registerClassPair, no indexed-isa slot), and its instances keep a valid
+ * raw isa -> no PAC fault. WindowServer's getMetalPluginClassForService returns
+ * this same real class, now carrying our method implementations.
+ */
+static Class pac_swizzle_principal(void)
+{
+	Class c = objc_getClass("AGXPrincipalDevice");
+	if (c == Nil) {
+		dlopen("/System/Library/Extensions/AGXMetalG19P.bundle/Contents/MacOS/AGXMetalG19P",
+		       RTLD_LAZY);
+		c = objc_getClass("AGXPrincipalDevice");
+	}
+	if (c == Nil) { say(@"AGXPrincipalDevice missing for swizzle"); return Nil; }
+	say(@"swizzling the real AGXPrincipalDevice (no new class)");
+	class_replaceMethod(c, @selector(initWithAcceleratorPort:options:),
+	                    (IMP)pac_init_with_port, "@@:I@");
+	class_replaceMethod(c, @selector(conformsToProtocol:), (IMP)pac_conforms, "c@:@");
+	class_replaceMethod(c, @selector(featureProfile), (IMP)pac_feature_profile, "Q@:");
+	class_replaceMethod(c, @selector(methodSignatureForSelector:),
+	                    (IMP)pac_signature_for, "@@::");
+	class_replaceMethod(c, @selector(forwardInvocation:), (IMP)pac_forward, "v@:@");
+	class_replaceMethod(c, @selector(maxBufferLength), (IMP)pac_max_buffer_length, "Q@:");
+	class_replaceMethod(c, @selector(newCommandQueueWithDescriptor:),
+	                    (IMP)pac_new_queue_with_descriptor, "@@:@");
+	class_replaceMethod(c, @selector(newSamplerStateWithDescriptor:),
+	                    (IMP)pac_new_sampler_state, "@@:@");
+	class_replaceMethod(c, @selector(newDefaultLibrary), (IMP)pac_new_default_library, "@@:");
+	class_replaceMethod(c, @selector(newLibraryWithData:error:),
+	                    (IMP)pac_new_library_with_data, "@@:@^@");
+	class_replaceMethod(c, @selector(newRenderPipelineStateWithDescriptor:error:),
+	                    (IMP)pac_new_render_pipeline, "@@:@^@");
+	class_replaceMethod(c, @selector(newComputePipelineStateWithFunction:error:),
+	                    (IMP)pac_new_compute_pipeline, "@@:@^@");
+	say(@"real AGXPrincipalDevice swizzled");
+	return c;
+}
+
+/*
+ * Cache-overlay entry for getMetalPluginClassForService(service) -> Class.
+ * WindowServer calls this (it reads MetalPluginName every boot); returning the
+ * swizzled REAL class runs our device logic in WS, past library validation,
+ * with no class creation and thus no objc-PAC fault.
+ */
+Class pac_get_metal_plugin_class(void *service);
+Class pac_get_metal_plugin_class(void *service)
+{
+	(void)service;
+	say(@"getMetalPluginClassForService overlaid -- returning swizzled principal");
+	return pac_swizzle_principal();
+}
+
 + (void)load
 {
 	pac_build_principal();
