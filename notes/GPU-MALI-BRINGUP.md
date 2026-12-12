@@ -22309,3 +22309,29 @@ layer surfaces 0x1 0x1", "page: 0xa20 arg 5 ...") -- then present THAT surface (
 aware) instead of our colour bars and thumbnail it. If it carries content, SkyLight
 rendered (maybe via the device we returned); if blank, macOS 27 definitively needs
 the Metal->Mali render backend (the documented campaign). Either way it is decisive.
+
+## 2026-12-12: swap-record RE -- actionable plan to present WindowServer's surface
+stallion_slot_a20 reads kSwapLayerMask(0x478)/kSwapLayerSurface(0xd08) from each
+heap-pointer arg; on macOS 27.3 these read 0 (arg2 mask 0x980a3a0 layer surfaces 0 0;
+arg3 @fixed 0x...861e380 mask 0x1 layer surfaces 0x1 0x1 -- not real surfaces). The
+offsets are from the iPadOS reference and are WRONG for macOS 27.3. Three ways to get
+WindowServer's real layer surface (pick for next session):
+ 1. KERNEL DISASM (offline, decisive): disassemble macOS 27.3 IOMobileFramebufferAP's
+    swap_submit / the swap-record consumer (program_hardware_gated) in kernel.macho
+    (IOMobileGraphicsFamily kext) to find the layer-surface field offset in the swap
+    record, replacing kSwapLayerSurface. Use `dyld_info`-style/capstone on the kext
+    (it's in the kernelcache, not the dyld cache; find IOMobileFramebufferAP vtable).
+ 2. FULL-RECORD DUMP (boot): extend stallion_slot_a20 to dump 0x200 bytes of each
+    heap-pointer arg (and arg5's page) and scan for an IOSurface (a kernel ptr whose
+    getMetaClass is IOSurface -- but test safely) or a surface ID matching one we can
+    look up; triangulate the offset across a couple of boots.
+ 3. IOSURFACEROOT ENUMERATION (pragmatic, no record layout): instead of parsing the
+    record, find WindowServer's display-sized (1080x2424) layer surface via
+    IOSurfaceRoot (we already call IOSurfaceRoot::createSurface/getSurfaceID). Present
+    the largest/display-sized surface. Then b3a8-aware copy (grow stallion_copy_surface
+    to accept the two-plane 'b3a8' format: source row width*4 from plane 0).
+Then thumbnail it: if content -> SkyLight rendered (close to GUI); if blank -> macOS 27
+needs the Metal->Mali render backend (the campaign). This is the decisive next task.
+STATE unchanged: macOS TEXT CONSOLE renders on the panel (milestone held); device
+boots stably to WindowServer+loginwindow with our code throughout; everything else
+(GPU run, accelerator, compositor swaps, Metal gate overlay, thumbnail logging) in place.
