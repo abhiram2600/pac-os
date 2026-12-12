@@ -4647,3 +4647,29 @@ HYPOTHESES for the PAC auth fail (device-construction objc path):
      returned pointer is garbage, signed-as-if-valid -> auth fail downstream.
 NEXT: inspect cxinj6's Metal subcache (is AGXMetalG19P principal-init the pm.dylib trampoline or
 pristine?) to decide (a); then the isolation boot.
+
+## 2026-12-12: DECISION after splice boot -- the Metal plugin is the sole remaining blocker
+board.toml (L244) records fbmetal=0 was ALREADY tried -> SkyLight "No suitable Metal devices
+present after 30 seconds" + abort. There is NO software compositor on 27.3, so the Metal plugin
+is MANDATORY. => do NOT re-run fbmetal=0. The PAC-auth crash (AUTIBSP, libobjc+0xe020) with
+fbmetal=2 happens because cxinj6's getMetalPluginClassForService overlay = blob6, which only does
+`return objc_getClass("IOGPUMetalDevice")` (the minimal const-offset-slide VALIDATION blob). That
+returns the bare abstract IOGPUMetalDevice class; WindowServer instantiates it as the principal
+and auth-faults (hollow device / abstract base cannot serve as the MTLDeviceSPI principal).
+blob6 itself runs clean (proven prior); the crash is DOWNSTREAM in WindowServer's objc use of the
+returned class.
+FORWARD PATH (validated plan, CLAUDE L4074 "NEXT IF PROVEN"): return a proper REGISTERED
+PacPrincipalDevice **subclass** of IOGPUMetalDevice from getMetalPluginClassForService. The
+earlier blob2 (objc_getRequiredClass->objc_allocateClassPair("PacPrincipalDevice")->
+objc_registerClassPair->return c) implemented exactly this but its boot CRASHED on the subcache-
+slide bug -- which was only fixed LATER (the const-offset discovery that blob6 validates). So the
+subclass device path has NEVER had a clean boot. blob7 = blob2 logic + blob6 const-offset slide
+(libobjc_slide = Metal_slide + 0x38c000; all 3 funcs are pacibsp-padded => blr-safe:
+objc_getRequiredClass 0x1800b39c4, objc_allocateClassPair 0x180089af4, objc_registerClassPair
+0x18008526c). This is the first CLEAN test of the subclass principal. Outcome:
+ - device exists / compositor proceeds (swaps, pixels) -> then implement the ~9 device method
+   IMPs (BTI-padded tail trampolines for no-pad objc_msgSend/sel_registerName) to drive Mali.
+ - crash moves INTO initWithAcceleratorPort / a device method -> tells us which method/data the
+   hollow IOGPU must provide next.
+COST: cache reseal (overlay blob7 into sc05 at .05 0x3eb3b20) + 2.9GB cache reflash + vroot +
+root-policies + payload. (Kernel 22f5d988 + splice STAYS -- it is what makes WS reach the plugin.)
