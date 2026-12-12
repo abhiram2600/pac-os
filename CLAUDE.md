@@ -4703,3 +4703,28 @@ Mu-stallion.img; waitlog. EXPECT: WS finds+opens AGXAccelerator (as before), get
 ClassForService returns our registered PacPrincipalDevice subclass -> WS instantiates it; either
 a device exists (compositor proceeds -> swaps/pixels) OR the crash moves into
 initWithAcceleratorPort/a device method (tells us which method the hollow IOGPU must implement).
+
+## 2026-12-12: BLOB7/cxinj7 BOOT IN FLIGHT (PacPrincipalDevice subclass + splice kernel)
+Root-policies regenerated via re-run `unixnu kernel` (raw 4a644a75) -> authapfs re-applied
+(0x47f9c68 40e1ff34->0affff17) -> kernel 22f5d988. Payload fd757870 (embeds 4ec0eb71 [x1], NOT
+f3bbea9e [x0]; kernel 22f5d988, trust 55399d75, addon 40a6ee56, seed dc0cd869, fbmetal=2).
+FULL reflash -- ALL read-back VERIFIED byte-exact:
+ - payload fd757870 -> macosroot (sda35).
+ - vroot d71b4921 -> sda blk 18727163 (5564 blks).
+ - cache cxinj7 4ec0eb71 -> sda blk 17974011 (712192 blks, full 2.7G read-back == 4ec0eb71).
+ - boot Mu-stallion.img (fastboot). Rebooted. waitlog poller b1cgzu6s5. Local cxinj7.dmg
+   truncated post-verify (disk managed, 17Gi free).
+This cache's getMetalPluginClassForService returns a REGISTERED PacPrincipalDevice **subclass**
+of IOGPUMetalDevice (blob5/overlay5), vs blob6's bare IOGPUMetalDevice. With the splice kernel,
+WindowServer FINDS+OPENS the accelerator and will actually USE the returned class.
+WATCH notes/uefi-debug-log.txt WHEN BOOT RETURNS:
+ - "renderer: spliced AGXAccelerator into the IOGPU class chain" + "IOGPU casts to AGXAccelerator"
+   + "match ... AGXAccelerator ... found" + "WindowServer opens IOGPU (type 5)"  (gates, as before).
+ - THEN: did the PAC-auth crash (AUTIBSP, pc libobjc+0xe020, exit 0x9) move or vanish?
+   * GONE / device exists -> WindowServer builds the PacPrincipalDevice; compositor proceeds ->
+     watch for swaps / IOMFB present / pixels on panel. NEXT: implement the device method IMPs
+     (BTI-padded tail trampolines) to drive Mali CSF -> gSurface.
+   * Crash MOVED (new pc, e.g. inside initWithAcceleratorPort / an IOGPUMetalDevice method) ->
+     tells us which method/data the hollow IOGPU must provide; implement that next.
+   * SAME crash -> returning a subclass is insufficient; the device needs real method overrides
+     before WindowServer can use it (go straight to the method-IMP injection).
