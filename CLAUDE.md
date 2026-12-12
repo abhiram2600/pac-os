@@ -5059,3 +5059,32 @@ cache 14330ed9 + vroot 48402d8e stay on device), payload read-back VERIFIED. boo
 bf7nfkzyy. EXPECT now: "IOGPU user client externalMethod hooked" then "IOGPU externalMethod
 selector N" sequence = what WS's real AGX device asks. KEY: selector 29 present? Also watch the
 boot-1 swap panic (if it recurs).
+
+## 2026-12-12: DEFINITIVE -- real AGX device is INERT at the IOGPU (generic tracer answered it)
+The hook never fired (both slot 247 and 246; the generic IOKit tracer's open path bypasses our
+copied-vtable newUserClient patch), BUT the tracer ALSO logs externalMethod selectors
+("call: WindowServer calls selector N on <client>"), and it already answers the question:
+ - selector calls by WS: 105 on IOMobileFramebufferUserClient, 57 IOSurfaceRootUserClient,
+   25 IOHIDUserClient, 5 AppleDisplayManagerUserClient, 5 IOHIDEventSystemUserClient --
+   and ZERO on the IOGPU / IOGPUDevice client.
+ - WS OPENS the IOGPU (type 5) but issues NO externalMethod selector on it (no 7/14/16/29).
+=> The real AGXMetalG19P device is INERT at the IOGPU-kernel level: it never submits command
+buffers (sel 29) or even sets up queues. So path B2 (feed the real AGX device -> translate its
+AGX cmd buffers -> Mali) is DEAD -- there are no cmd buffers. (This also matches "0 gpu: lines
+after WS" and the empty swap record.) The externalMethod hook is therefore moot (nothing to log).
+ - "pure: slot 274" is the IOGPU SERVICE's abstract slot (seen every boot) -- coincidental index,
+   unrelated to the client's externalMethod. The recurring boot panic (pc 0xc25d098 in the swap
+   path, far ...375de6e8, x17 poison 0xaaaa..ab) is a FRAMEBUFFER-SWAP bug, independent of the
+   hook; macOS reboots and the next boot comes up WS-stable to 525s.
+CONFIRMED PATH TO PIXELS = B1 but via STATIC method-list repoint (NOT objc class creation):
+WS's Metal framework DOES call the device's OBJC methods (the device is created, WS comes up) --
+it is only the IOGPU-kernel submission that no-ops. So repoint AGXPrincipalDevice's render/present/
+drawable objc methods IN THE CACHE (relative method lists in subcache .48) to OUR stubs that drive
+Mali and present into the surface -- this intercepts WS's Metal calls to the device, drives Mali,
+and AVOIDS objc_allocateClassPair/registerClassPair (no objc-PAC corruption). Large but the
+mechanism is sound (same reseal pipeline; relative method lists = int32 offsets, no PAC signing).
+NEXT: RE AGXPrincipalDevice's objc method list in .48 -- confirm relative-method-list format, find
+the method WS calls to render/present a frame (initWithAcceleratorPort, newCommandQueue, the
+drawable/present path), repoint one to a logging stub first (to confirm interception), then build
+up the Mali render path. (Revert the non-firing externalMethod hook or leave it inert; it is
+harmless.)
