@@ -4290,3 +4290,23 @@ EXPECT: NO crash (the libobjc calls now land at CORRECT addresses via the derive
 our code runs CLEAN in WindowServer, PacPrincipalDevice registered, Metal gets our class,
 compositor proceeds. IF still crash: check the stub-decode (pc=blob+offset of the ldr[x14] or a
 blr) -- the GOT-slot decode or the libobjc call addr. Boot ~20-35 min; waitlog recovers.
+
+## 2026-12-12 (later): *** KEY: inter-subcache slide offset is CONSTANT (0x38c000) *** 
+blob4 crash: SIGSEGV code 0xb, x16=0xffffffe5..(garbage), lr=0x199ea3b98=our blob+0x78 (return
+after the objc_getRequiredClass blr). So stub-decode produced a WRONG libobjc_slide -> x16
+garbage -> blr -> fault. BUT the fix is far simpler than decoding:
+MEASURED (two boots): libobjc_slide - Metal_slide = 0x38c000 BOTH times:
+  boot3: libobjc 0x1970c000 - Metal 0x19380000 = 0x38c000
+  boot4: libobjc 0x5f7c000  - Metal 0x5bf0000  = 0x38c000  (libobjc_rt 0x185ff4000 - unslid
+         0x180078000 = 0x5f7c000; our blob rt 0x199ea3b20 - unslid 0x1942b3b20 = 0x5bf0000)
+=> dyld does NOT ASLR each subcache independently; subcaches keep a CONSTANT relative offset
+(cache-build-determined), with a single base slide varying per boot. So:
+  libobjc_slide = Metal_slide + 0x38c000, where Metal_slide = (our runtime PC) - (our unslid PC).
+NO stub decode, NO GOT read, NO xpaci needed. blob5:
+  adr x9, entry; x10=0x1942b3b20 (entry unslid); Metal_slide=x9-x10;
+  x20 = Metal_slide + 0x38c000 = libobjc_slide; call objc_getRequiredClass(0x1800b39c4)/
+  allocateClassPair(0x180089af4)/registerClassPair(0x18008526c) at unslid+x20; build+register
+  PacPrincipalDevice; return it.
+(For IOKit/CF later: measure their constant offsets from Metal the same way from a clean boot's
+image list -- IOKit base, CF base vs Metal -> constant deltas, bake them.)
+Our code runs in WindowServer (5x). This should finally run CLEAN. Device safe; cxinj4 flashed.
