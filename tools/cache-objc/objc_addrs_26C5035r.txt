@@ -1,0 +1,10 @@
+# REAL unslid objc addresses in 141-22145 SystemOS cache (ipsw extract + nm), libobjc __TEXT base 0x180404000
+objc_getClass 0x180410934
+class_replaceMethod 0x18041e668
+class_getMethodImplementation 0x180411f1c
+class_getInstanceMethod 0x1804132c0
+method_getName 0x1804147a0
+sel_registerName 0x180412ffc
+objc_allocateClassPair 0x180414124
+class_addMethod 0x1804143e4
+objc_registerClassPair 0x18040fc18
