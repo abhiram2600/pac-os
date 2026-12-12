@@ -4946,3 +4946,27 @@ submission (gpu: lines after WS opens IOGPU), swaps/present? OUTCOME:
  - crash moved -> read new pc (disasm from mounted cache) to find the next objc/Metal gap.
  - same crash -> raw-isa flags insufficient/mis-located; try fix-dir-2 (method-swizzle a real
    class, no dynamic class).
+
+## 2026-12-12: BLOB8 raw-isa result -- did NOT fix it; damage is at class REGISTRATION
+cxinj8 boot (log 12:09): WS crash UNCHANGED -- exit 0x9 pc 0x195eb79c8 (= libobjc+0x3b9c8, the
+same autia disc 0xdac11230) as blob7. So forcing RW_REQUIRES_RAW_ISA/FAST_CACHE after
+registerClassPair had NO effect. Also locationd (1x, 0xdac11a30) + watchdogd (2x) FATAL in the
+SAME libobjc objc-indexed-class fn -- and those procs do NOT open our IOGPU/accelerator (only WS
+does). WS recovers (pid 221 up 510..525s), repaints test bars (9 distinct values).
+CONCLUSION: the objc corruption happens at objc_allocateClassPair/registerClassPair time (our
+injected blob creating "PacPrincipalDevice" adds a bad-ptrauth-signed entry to objc's class
+tables); setting class flags AFTER registration cannot undo the already-added bad entry, and the
+bad table state then faults OTHER objc operations (hence multi-process; watchdogd crash is also a
+known recurring issue, but locationd+WS in this exact fn is new with our injected class).
+=> Creating a runtime class in the injected cache context is the wrong approach. 
+NEXT = fix-direction-2: DO NOT create a class. Make getMetalPluginClassForService return an
+EXISTING, already-realized+signed cache class (objc_getRequiredClass("AGXPrincipalDevice") -- the
+real principal, which pristine proves objc-safe), and inject OUR behaviour by swizzling ONE of its
+methods (class_replaceMethod with an overlay IMP) rather than by subclassing. This avoids the
+allocateClassPair/registerClassPair corruption entirely. (Blob needs sel_registerName +
+class_replaceMethod via const-offset slide + BTI tail-trampolines for no-pad fns; the overlay IMP
+drives Mali / logs via an IOGPU ioctl for in-WS observability.)
+REALISTIC SCOPE: past the objc hurdle, a full MTLDeviceSPI + Metal->Mali backend remains a large
+effort. System is otherwise complete (boot, cache-inject, accel discovery, WS stable w/ real AGX
+device, display present path). Renderer is the one missing capability. Best stable demo state =
+PRISTINE cache (14330ed9) + splice kernel: WS stable + loginwindow, our test bars on panel.
