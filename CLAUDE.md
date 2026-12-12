@@ -5088,3 +5088,21 @@ the method WS calls to render/present a frame (initWithAcceleratorPort, newComma
 drawable/present path), repoint one to a logging stub first (to confirm interception), then build
 up the Mali render path. (Revert the non-firing externalMethod hook or leave it inert; it is
 harmless.)
+
+## 2026-12-12: *** RENDERER LIVE TEST -- cxm (.48 PacMetal init overlay) + splice kernel, flashing ***
+Resealed sc48.metal (AGXPrincipalDevice init 0x25465b7e8 overlaid with our pac_principal_create,
+block 1061) into pristine via reseal_tramp.py (fixed a GC'd-mmap bug) -> cxm.dmg 4be9e704
+(re-decode==final EXACTLY; data-hash chunks 4246+7956 patched). vroot cefd1b17, root-policies signs
+4be9e704, splice kernel 62b396b1 (raw + authapfs), payload eb231acc (fbmetal=2, embeds 4be9e704).
+Full reflash: payload+vroot read-back VERIFIED; cxm cache 4be9e704 -> sda 17974011 (2.9G, verifying).
+THE TEST: pristine .05 (real getMetalPluginClassForService -> real AGXMetalG19P/AGXPrincipalDevice)
++ our .48 overlay of that class's init + the SPLICE (WS finds+opens the accelerator). So WS creates
+the AGX device and calls initWithAcceleratorPort -> OUR pac_principal_create runs (PacMetal.m:
+builds PacPrincipalDevice, drives IOGPU methods 7/16/17/8 -> queue -> present -> Mali). PRIOR
+PacMetal boots were PRE-SPLICE (WS never reached init); this is the first boot where WS actually
+exercises our device through its real Metal flow.
+WATCH log: pac_principal_create/"bundle loaded"/"IOGPUMetalDevice is here"/pac_init_with_port;
+IOGPU externalMethod selectors 7/16/17/8 (tracer); "principal is building an IOGPUMetalCommandQueue";
+queue built (vs the prior teardown death); present/swap; Mali CSF submit; pixels. Also whether the
+objc_allocateClassPair in pac_build_principal hits the objc-PAC autia (it reached methods 7/16/17/8
+before, so likely OK in this path). Boot ~20-35m; waitlog recovers.
