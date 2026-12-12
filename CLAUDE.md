@@ -905,7 +905,36 @@ with nothing to suppress it. The carrier as written matches a specific config
 (/private/preboot/.../com.apple.dyld, root UUID 04769D26, cache UUID 8846FE78) --
 NOT our union-mounted cryptex cache (root 84581E99, systemos 6678E466).
 
-**NEXT (full XNU rebuild): enable + force the carrier.**
+**CARRIER IS THE WRONG FIX (2026-12-11) -- it guards cache LOCATION, not the
+SIGNATURE.** Read offline-owner-cache-carrier.patch fully: `owner_carrier` only
+bypasses two checks in `_shared_region_map_and_slide_setup` -- "not on root/preboot
+volume" and `scdir_enforce` (cache DIRECTORY path). It does NOT touch the code-
+signature validation. Our error is EBADEXEC (85) = a dyld-cache PAGE-HASH mismatch
+(our edited page 0x3ee3000 vs the cache CodeDirectory hash), from the kernel cs
+path (`check_signature[pid:1]: error=85`). So the carrier would not help.
+
+**REAL REMAINING GATE: shared-cache page-hash cs validation (EBADEXEC).** On a
+normal boot the cache loads because its signature/page-hashes are VALID; our .48
+edit invalidated one page's hash. cs_enforcement_disable=1 / amfi_get_out_of_my_way
+do NOT cover this (dyld requires a valid cache). Two ways:
+  B. Kernel: make the shared-cache page-hash check non-fatal (cs_validate_page /
+     the fn returning EBADEXEC). XNU is built from source (commit d8b80295) but
+     the source is cloned transiently (not on disk now) and binary string-xref for
+     the fn keeps failing -> need the source to locate/patch precisely.
+  C. Re-seal: recompute the ONE changed page's hash (sha256 of sc48.mod[0x3ee3000:
+     0x3ee4000]) into .48's CodeDirectory (at .48 codeSignatureOffset). Works ONLY
+     if the kernel checks page-hash-vs-CD but NOT the CD's own RSA sig (likely,
+     amfi off). Cascade: the CD lives in a compressed decmpfs chunk at the end of
+     .48 -> re-encode that chunk + update its apfs data-hash (reuse the block-1006
+     machinery) + window reflash.
+
+**NEXT TICK:** clone xnu @ d8b80295 (apple-oss-distributions/xnu) to read the
+shared-cache cs path (bsd/kern/ubc_subr.c cs_validate_page / osfmk/vm vm_fault cs),
+then pick B (precise source patch -> full rebuild -> payload-only reflash) or C.
+On-phone now: window 8e22be8b, vroot 5a412001, payload 7afd5867, kernel 2def7453
+(authapfs compare-patch). APFS integrity fully defeated; ONLY the cache cs remains.
+
+**(obsolete carrier plan:)** enable + force the carrier.
 1. In stallion config enable `XNU_OWNER_CACHE_CARRIER=1` (needs DEVELOPMENT/DEBUG
    kernel -- we have it -- and !CONFIG_CSR). Check configs/stallion_macos_defconfig
    + how XNU defines are set.
