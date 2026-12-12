@@ -3568,3 +3568,27 @@ device -> no compositing -> no First frame. Key facts:
   path exists? dyld closure membership?). Then make StallionAcceleratorClient's
   IOGPU methods 2/0/5 return whatever that gate needs. The trampoline + pm.dylib +
   reseal pipeline all stay; they fire once the gate passes.
+
+**SHARPENED CONCLUSION -- THE GATE IS UNIVERSAL, NOT ABOUT OUR BUNDLE
+(2026-12-11).** The GPU-MALI-BRINGUP frontier posed the discriminating test:
+advertise Apple's OWN cache-resident AGXMetal13_3; if WindowServer still loads
+nothing, "its refusal has nothing to do with our bundle." BOTH my boots settle it:
+boot 1 advertised AGXMetal13_3 (cache-resident, Apple's own) -> WindowServer read
+the name, instantiated NOTHING. boot 2 advertised AGXMetalG19P -> same. So
+WindowServer/Metal does NOT create a device for ANY plugin on this board, not even
+Apple's. => The blocker is Metal's DEVICE-CREATION GATE (MTLCopyAllDevices /
++[IOGPUMetalDevice registerAcceleratorService:]), which runs (it reads
+MetalPluginName) but then does NOT proceed to dlopen+instantiate -- because the
+accelerator is a STAND-IN (IOGPU would not start; Mali firmware never ran). All
+the cache/disk/trampoline bundle work was the wrong layer; the trampoline+reseal
+pipeline is proven and stays, but is unreachable until this gate passes.
+THE critical RE: disassemble +[IOGPUMetalDevice registerAcceleratorService:] (and
+its caller in Metal) to find the exact condition on the accelerator it checks
+after reading MetalPluginName and before instantiating, then make
+StallionAcceleratorClient present that so device creation fires (then the plugin
+loads and our trampoline/pm.dylib runs). (Objc-cache superclass walk from
+AGXPrincipalDevice@0x276163660 is buggy -- jumped straight to NSObject; fix the
+superclass@+8 chained-pointer decode or find the IMP via selector xref / exports.)
+Even once the gate passes, our PacMetal is a forward-everything STUB with no render
+backend -- a real device needs a userspace GPU stack (Metal->Vulkan->Mali) OR the
+real Mali running. "See it render" ultimately needs one of those.
