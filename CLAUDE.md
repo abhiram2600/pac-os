@@ -4536,3 +4536,27 @@ hard-require the AGXAccelerator class? -- SkyLight/CoreDisplay disasm of the GPU
 then implement A (and/or B). When SkyLight opens our accelerator, Metal creates the device ->
 sel 7/16 -> "renderer: method" lines appear -> THEN the already-RE'd sel-29 submit + IOShared-
 DataQueue completion becomes live. (Kernel change -> payload-only reflash, cache cxinj6 unchanged.)
+
+## 2026-12-12: REPUBLISH-FIX BOOT IN FLIGHT (diagnose + fix the device-creation gate)
+Rebuilt the KERNEL with the driver change (republish thread + AGXAccelerator diagnostics):
+kernel f67d3da6 (unixnu kernel; root-policies MATCHED existing f3bbea9e records -- no DMG regen
+needed; authapfs patch RE-APPLIED at 0x47f9c68 cbz->b, verified; driver strings present). Payload
+73ad8411 (reuse kernel, fbmetal=2, addon/trust/seed as before). Reflashed PAYLOAD ONLY -- cache
+cxinj6 (f3bbea9e) + vroot (53e64811) UNCHANGED on device (NXSB verified), read-back verified.
+(First payload-only cycle -- no 2.9GB cache write; this is the fast iteration path for kernel-
+driver work.)
+EXPECT in notes/uefi-debug-log.txt:
+ - "renderer: ... casts to AGXAccelerator" (yes/NO) -> settles whether the class surgery works.
+ - "republish: round N -- re-registered; casts AGX yes/no; IOServiceMatching(AGXAccelerator)
+   FOUND/not found" every 15s -> whether WE can find our own AGXAccelerator (if not found by us,
+   the class/registration is broken; if found by us but SkyLight still NOT FOUND, it is timing).
+ - After a republish round, does SkyLight open our accelerator? watch for "WindowServer ... opens
+   ... Accel" / "renderer: <proc> opens it, type N" (N from WindowServer) / "renderer: method N"
+   (= device creation reached our client at last) / any device/pixels progress.
+OUTCOME -> next step:
+ - If our self-match FINDS AGXAccelerator + republish makes SkyLight open us -> device creation
+   proceeds -> sel 7/16/29 reachable -> implement the sel-29 IOSharedDataQueue completion.
+ - If self-match does NOT find AGXAccelerator -> fix the metaclass surgery (class identity).
+ - If self FINDS but SkyLight never opens despite republish -> SkyLight hard-requires something
+   else (RE SkyLight GPU-discovery) or needs IOGPU-as-provider, not a bare IOAccelerator.
+Boot ~20-35 min; waitlog recovers. Device safe; cxinj6 cache intact.
