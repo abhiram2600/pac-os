@@ -4186,3 +4186,29 @@ EXPECT in notes/uefi-debug-log.txt:
  NEXT IF CLEAN: add method overrides (initWithAcceleratorPort to log via CF property route --
  CF builders are padded; use the same GOT-slide trick for CF + IOKit) -> drive toward the
  Metal->Mali backend. Boot ~20-35 min; waitlog recovers + reads pstore.
+
+## 2026-12-12 (later): 3rd crash -> adrp from injected code reaches ONLY Metal's text region
+Boot3 (GOT-slide blob): SIGBUS (code 0xa) at pc 0x1ad633b3c, x8=0x208946850, x16=0xffff..d1.
+Metal slide this boot = 0x208946850-0x1ef5c6850 = 0x19380000; our blob runtime = 0x1942b3b20+
+0x19380000 = 0x1ad633b20; pc = blob+0x1c = the `ldr x9,[x8]` that reads the objc_release GOT
+slot. So OUR CODE RAN (4th proof) and FAULTED reading the slot: x8 = 0x1ef5c6850 (slot unslid)
++ Metal_slide = 0x208946850, but the slot's __DATA_CONST region SLIDES INDEPENDENTLY from
+Metal text -> wrong address -> SIGBUS.
+ROOT UNDERSTANDING (generalized): dyld fixes up the ORIGINAL cache code's cross-region adrp
+immediates (split-seg) at load, but NOT our injected bytes. So a baked adrp from our injected
+code reaches ONLY addresses in Metal's OWN TEXT slide-region. Everything else -- libobjc/IOKit
+text (other subcaches), __DATA_CONST GOT slots, Metal's own __auth_got (0x37B..), the shared
+data regions -- is in a DIFFERENTLY-sliding region and is UNREACHABLE by our adrp.
+THE FIX: do NOT compute addresses or read GOT slots. CALL METAL'S EXISTING STUBS. The stubs
+(e.g. objc_release @0x18BA0B214, IOServiceMatching @0x18BA0A304, objc_retain, objc_alloc_init,
+objc_msgSend) live in Metal's TEXT region (0x18B.. -- reachable by our adrp, same slide) and
+are themselves dyld-fixed-up (their adrp to the GOT is patched at load), so calling a stub via
+adrp/add/blr to the STUB ADDRESS correctly reaches the real function. Limitation: only
+functions Metal IMPORTS have stubs.
+NEXT: enumerate Metal's stubs (which libobjc/IOKit/CF funcs Metal imports -> callable). Design
+the device blob using ONLY those stubs. If objc_msgSend has a stub, we can message; to get a
+Class pointer we still need a class (cross-region data) -- but a stub for objc_getClass /
+NSClassFromString would bootstrap. Build the minimal proof with whatever stubs exist, confirm
+clean run (no crash) + an observable (property-route log needs IOServiceMatching(stub)+
+IO*(stubs)+ a dict; CF builders may have stubs too). Our code runs in WindowServer -- proven 4x.
+Device back in Android (safe); cxinj3 61751841 + vroot/policies flashed.
