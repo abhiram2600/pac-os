@@ -3752,3 +3752,13 @@ NEXT OPTIONS (pick one next tick):
 The DISPLAY PATH (accelerator->surfaces->swaps->scanout->panel) WORKS; only GPU
 CONTENT rendering is missing. The phone's panel is driven by us; it shows the boot
 test bands (blank swaps) until a Metal device fills the surfaces.
+
+**ISOLATION BOOT (2026-12-12):** real IOGPU advertises UNMODIFIED AGXMetal13_3/
+AGXPrincipalDevice. Kernel c77b4818 (authapfs re-patched), payload 5584b4d0
+reflashed (cache cxm.dmg + vroot untouched). Reading: does a cache Metal plugin
+load at all? Watch for `bundle loaded`/`pac_principal_create` (if 13_3 shares our
+overlaid AGXPrincipalDevice init), Apple AGX13_3 device behavior, or still nil
+(MetalPluginName+ClassName read, no device). Result decides: our G19P edit broke
+loadability vs NSBundle cache-plugin load broken generally. (Note: if a device
+loads but no `bundle loaded`, the trampoline may have run and dlopen(/var/pac/
+pm.dylib) failed -- pm.dylib +load logs "bundle loaded" on successful dlopen.)
