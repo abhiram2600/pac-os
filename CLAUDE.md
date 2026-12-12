@@ -4887,3 +4887,14 @@ DIRECTION (two independent, both needed for the real desktop):
 NEXT CHOSEN: (A) first -- it is cheap (payload-only) and directly targets "pixels on the panel":
 make the present path blit WS's real surface. Inspect the driver's current frame-submit/swap
 handler + the IOMFB swap struct to find the submitted IOSurface, then scan it out.
+
+## 2026-12-12: swap-record-dump boot IN FLIGHT (payload-only; pristine cache stays)
+Driver change (commit) = widen stallion_shim_swap_submit to dump WS's IOMFBSwapRec 64 words.
+Kernel 698fe61b (raw 8e880356 + authapfs 0x47f9c68), payload 7a461d24 (embeds pristine 14330ed9,
+fbmetal=2). PAYLOAD-ONLY reflash: payload -> macosroot (read-back 7a461d24 VERIFIED). Cache
+14330ed9 + vroot 48402d8e UNCHANGED on device. boot + waitlog poller byerwgewk.
+GOAL: read the 64-word IOMFBSwapRec WindowServer submits (words[0..5] were all-zero before) to
+find the layer IOSurface id(s)/offset -> then the present path can scan out WS's REAL surface
+(path A) instead of test bars, and we learn whether WS composites any content at all (vs the real
+AGX device rendering nothing). EXPECT in log: "panel: A FRAME WAS SUBMITTED TO US (1) record=...
+client=..." then 8 lines "panel:   [NN] w w w w w w w w". Look for non-zero words = surface ids.
