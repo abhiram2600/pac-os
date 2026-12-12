@@ -23188,3 +23188,24 @@ tracer), queue built, present -> Mali -> pixels. Reconcile reseal_tramp (cxm.dmg
 .48) with reseal7 (.05) -- both patch the same pristine 141-22145-021.dmg; for the renderer we want
 pristine .05 (real getMetalPluginClassForService -> real AGXPrincipalDevice class whose init we
 overlaid) + .48 init overlay. Verify emit_overlay/sc48.metal are current vs pacdylib.
+
+## 2026-12-12: renderer live test -- overlay did NOT visibly intercept (behavior == pristine inert)
+cxm (.48 init overlay) + splice boot (log 15:12): IDENTICAL to the pristine real-AGX boot -- pixel
+sum 0x16b88871d0, 8 distinct values (our driver's test bars), shown 1, WS up to 525s, 0 crashes,
+and 0 IOGPU externalMethod selector calls (tracer). So our overlaid pac_principal_create either did
+not run, or ran and returned an inert device -- indistinguishable because PacMetal.m say() logs via
+os_log/NSLog (NOT captured in the kernel pstore we read). No in-WS observability = can't tell.
+STRONGEST READ: behavior byte-identical to pristine => the .48 overlay at 0x25465b7e8 is NOT on the
+init WS actually calls. WS's Metal flow calls -initWithAcceleratorPort:OPTIONS: on the principal
+(notes/GPU-PHASE-PLAN.md:164 "plugin: initWithAcceleratorPort:options: entered"), but 0x25465b7e8
+= AGXPrincipalDevice's ONE OWN method whose selector I never actually decoded (parser selref decode
+was garbled). If that method is :simultaneousInstances: (not :options:), WS never calls it ->
+overlay never runs -> real inert device -> what we see. 
+TWO FIXES NEEDED: (1) decode 0x25465b7e8's real selector; if != initWithAcceleratorPort:options:,
+find the method WS calls (:options: -- likely INHERITED from AGXMetalDeviceClassName/IOGPUMetalDevice;
+overlay THAT impOff) . (2) in-WS observability: make PacMetal say() reach the pstore (e.g. a kernel
+IOGPU/sysctl log entry the stub calls) so we can SEE whether/where our code runs -- without it every
+cache cycle is blind. 
+NEXT: mount cache, decode AGXPrincipalDevice's method selector (fix selref decode: relative method_t
+nameOff points to a SELECTOR-REF list entry -> deref -> methname string). Then re-target the overlay
+to the :options: init WS calls.
