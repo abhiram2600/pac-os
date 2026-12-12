@@ -4435,3 +4435,45 @@ PLAN:
     device config64/caps so Metal doesn't reject the device.
 First milestone: STUB submit + completions -> SkyLight no longer times out. This is PAYLOAD-only
 reflash (fast). Device safe (Android); cxinj6 gate flashed.
+
+## 2026-12-12: IOGPUFamily RE -> EXACT completion contract + SUBMIT = selector 29 (correction)
+(kernel.macho is a fileset kernelcache; use `xcrun nm`, not anaconda nm.)
+CORRECTION: submit is NOT selector 1. IOGPUDeviceUserClient::externalMethod (kc
+0xfffffff00aa599d8) has ONE user client, selectors 0..59, 24-byte dispatch entries, two tables
+(normal @0x..85a87c0 / restricted @0x..85a8220). Key selectors:
+  7  s_new_command_queue        (stIn var, stOut 16)   -- our driver handles (fake handle)
+  14 s_create_shmem             (2 scalar in, stOut 16)
+  16 s_create_notificationqueue (2 scalar in, stOut 16) -- returns {u64 queue_address; u32 id}
+  17 s_destroy_notificationqueue
+  28 s_set_notification_queue   (2 scalar in)
+  29 s_submit_command_buffers   (4 scalar in, stIn var=cmdbuf array, 1 scalar OUT=err)  <== SUBMIT
+Our externalMethod handles 7 and 16 but NOT 29 -> submit falls to zero-fill success with NO
+completion -> SkyLight timeout. (Earlier "selector 1" was the IOAccel userspace wrapper's
+internal call; the kernel dispatch is 29.)
+COMPLETION CONTRACT (IOSharedDataQueue-backed):
+ - IOGPUNotificationQueue wraps an IOSharedDataQueue (field +0x10), maps it to the task via
+   IOMemoryDescriptor::createMappingInTask, keeps the ipc_port at +0x20.
+ - create_notificationqueue (sel 16) returns {u64 queue_address; u32 queue_id} (16 bytes).
+ - registerNotificationPort -> IOSharedDataQueue::setNotificationPort(port).
+ - COMPLETION: IOGPUFenceMachine::sendCompletionNotification (kc 0xfffffff00aa61d1c) builds a
+   40-BYTE record and calls IOSharedDataQueue::enqueue(&rec,0x28); enqueue internally does
+   sendDataAvailableNotification (mach kick). Record (40B):
+     +0x00 u64 cmdbuf_id/token ; +0x08 u64 ts1_ns ; +0x10 u64 ts2_ns ; +0x18 u32 status ; +0x20 u64 data
+   (IO path alt: IOGPUIOCommandQueue::sendNotification, 16B {u64 token; u32 status}.)
+ - submit handler s_submit_command_buffers (kc 0xfffffff00aa574e8): scalarInputCount==4; struct
+   input = header{elementSize@0x10,count@0x18}+ 32-byte elements; notification token at
+   element+0x20; per-element -> IOGPUCommandQueue::submit_command_buffers; err -> scalarOut[0].
+RECOMMENDATION (agent): Option 2 HAND-ROLL (~50 lines) -- keep our IOUserClient; back the notif
+queue with a real IOSharedDataQueue; setNotificationPort on it; on submit enqueue a completion
+record -> port kick -> Metal completes. (Option 1, subclassing IOGPU, needs ~10 pure-virtuals +
+~30 factory overrides against private PAC vtables -- fragile; avoid.)
+IMPLEMENT in StallionMobileDisplay.cpp (payload-only reflash, cache cxinj6 unchanged; kernel
+rebuild -> RE-APPLY authapfs patch):
+ 1. sel 16: create IOSharedDataQueue::withEntries(nEntries,entrySize), getMemoryDescriptor() for
+    clientMemoryForType(notif type), return {address-or-maptype, id}. Store queue per type.
+ 2. registerNotificationPort: queue->setNotificationPort(port).
+ 3. sel 29 (SUBMIT): read struct-input header+elements; for each, read token@+0x20; STUB =
+    enqueue 40B record {token,0,0,0,0} into the IOSharedDataQueue (-> auto port kick); set
+    scalarOut[0]=0. -> command buffers COMPLETE -> SkyLight stops timing out.
+ 4. Later: real work -- translate the submitted kernel-command shmem -> Mali CSF ring -> render.
+First milestone: stub sel-29 completion -> timeout gone, compositor proceeds.
