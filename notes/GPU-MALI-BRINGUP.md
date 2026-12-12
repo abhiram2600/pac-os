@@ -23097,3 +23097,20 @@ CAREFULLY (verify chained-fixup decode on a known pointer first); a wrong offset
 => a wasted 2.9GB cache cycle. Then: Mali render stub + repoint + reseal + boot.
 STATE: OS/display/stable-WS/Metal-device all working; renderer (path-I Mali backend) is the large
 remaining build, now reduced to: parser -> locate method_t -> stub -> reseal. Device safe.
+
+## 2026-12-12: *** PATH I CONFIRMED FEASIBLE -- relative method lists (no PAC repoint) ***
+Built a dyld-cache objc parser (tools/cache-objc/objc_parse.py): global vmaddr->(subcache,fileoff)
+map from every subcache header's mappings; chained-fixup decode (plain rebase target=raw&0x7ff..ff
+[43b], or auth->raw&0xffffffff; runtime=0x180000000+target -- VERIFIED: class names decode
+correctly, e.g. GPUSorter/AccelerationStructureBuilder/AGXPrincipalDevice). 
+AGXPrincipalDevice: cls 0x276163660, ro 0x26df3b740, baseMethods 0x254d9d368 with entsize
+0xe000000f => bit31 set => **RELATIVE method list** (method_t = {int32 nameOff,typesOff,impOff},
+12B). => repointing a method's impOff to a stub in int32 range needs NO PAC signing = CLEAN STATIC
+CACHE EDIT via the reseal pipeline. PATH I IS FEASIBLE.
+AGXPrincipalDevice has only 1 OWN method (count 1) -> initWithAcceleratorPort:simultaneousInstances:
+is INHERITED (superclass, likely AGXMetalDevice/IOGPUMetalDevice). The parser walks the superclass
+chain (class+0x8) to find which class defines it + its impOffField (the exact bytes to repoint).
+A per-method-read None bug stopped the walk; parser saved, fix = read the 1 method + walk supers.
+NEXT: run objc_parse.py to dump AGXPrincipalDevice + superclasses' methods, locate
+initWithAcceleratorPort (and present/drawable) impOffField; then build a Mali render stub, place it
+in free cache space (int32 of the impOffField), repoint impOff, reseal, boot.
