@@ -3771,12 +3771,21 @@ stallion_accelerator_publish (IOService *platform)
 			stallion_log_text ("renderer: advertising our own plugin "
 			                   "(fbmetal=2)");
 		} else {
-			accelerator->setProperty ("MetalPluginName", "AGXMetal13_3");
+			/*
+			 * Default: advertise the cache-resident AGXMetalG19P bundle
+			 * (NSPrincipalClass AGXPrincipalDevice). Its
+			 * initWithAcceleratorPort:options: IMP in subcache .48 has
+			 * been overlaid with a trampoline that dlopens our on-disk
+			 * /var/pac/pm.dylib and tail-calls pac_principal_create, so
+			 * naming G19P makes WindowServer run OUR Metal device without
+			 * touching the (non-functional) real G19P code.
+			 */
+			accelerator->setProperty ("MetalPluginName", "AGXMetalG19P");
 			accelerator->setProperty ("MetalPluginClassName",
 			                          "AGXPrincipalDevice");
-			stallion_log_text ("renderer: advertising Apple's "
-			                   "cache-resident AGXMetal13_3, to see "
-			                   "whether WindowServer loads any plugin");
+			stallion_log_text ("renderer: advertising AGXMetalG19P "
+			                   "(principal init overlaid with pm.dylib "
+			                   "trampoline)");
 		}
 	} else {
 		stallion_log_text ("renderer: fbmetal=0, so no Metal plugin is "

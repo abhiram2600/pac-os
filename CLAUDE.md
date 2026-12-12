@@ -3396,3 +3396,33 @@ dylib (dyld then does the full objc image-load for us) and tail-calls into it.
   then re-seal sc48.metal (decmpfs block 1061 + apfs data hash + cs CD slot) into
   cx.dmg, re-sign vroot, rebuild payload, place pm.dylib, reflash, boot, watch log
   for `pac_principal_create entered (cache overlay)` / `bundle loaded`.
+
+**TRAMPOLINE RESEAL COMPLETE + VERIFIED (2026-12-11).** Built the resealed cache
+image for the trampoline overlay, fresh from PRISTINE (no NOP layering):
+`scratchpad/cxm.dmg` sha256 `4be9e7043c05...`. Mechanics (script
+`scratchpad/reseal_tramp.py`, all verified in-memory before writing):
+- Trampoline (183 B, `tramp.bin`) written at .48 decompressed 0x425b7e8 (ENTRY)
+  -> `scratchpad/sc48.metal`. Edit stays in decmpfs block 1061 and 16KiB chunk 4246.
+- decmpfs: block 1061 (LZBITMAP) re-encodes 28869->28469 B (fits slot, delta 400);
+  blocks 1062..1990 shifted left 400, blockmap[1062..1991]-=400, 400 dead bytes at
+  fork tail, dstream size 46829254->46828854 at 0x10775834 and 0x196a37d5.
+- Data hashes are LOGICAL (decompressed) so only the 2 logically-changed chunks
+  rehash (confirmed by NOP precedent): chunk 4246 (our code) and chunk 7956 (the
+  CD block, because the cs slot edit changes its bytes). Records LOCATED BY VALUE
+  SEARCH (B-tree, not linear): chunk4246 data-hash @0x196e4db0; cs CD slot (page
+  4246) pristine fork @0x7b202d38 (block 1989, decompressed 0x7c513a2). Both
+  pristine=4586d388, new=a63c0d19; chunk7956 pristine=573fe656 new=6dd55087.
+- cs slot edited inside the (shifted) fork; data-hash records patched outside fork.
+- VERIFIED: re-decoding .48 from cxm.dmg reproduces final (trampoline + updated cs
+  slot) EXACTLY; trampoline bti c present at ENTRY; cs slot & data-hash = new.
+- RE-SIGN PASSED over cxm.dmg (712192 blocks C-verified): new vroot (hashes.bin)
+  sha `cefd1b17b1ad` 22790144 B, manifest.header.bin `13a4f5cd`, policy at
+  scratchpad/policy-cxm/. (image 4be9e704, uuid 6678E466-..., owner.pem unchanged.)
+- DRIVER: StallionMobileDisplay.cpp default branch now advertises
+  MetalPluginName=AGXMetalG19P / AGXPrincipalDevice (was AGXMetal13_3 stand-in).
+REMAINING: bump profile systemos_image_sha256 -> 4be9e7043c051114b4cf94f68603fae3
+d9458745c66b7564a519526e4af66660; rebuild (root-policies.bin + payload + driver);
+place pm.dylib (scratchpad/pacdylib.dylib) at /var/pac/pm.dylib; reflash
+window(cxm @ sda 0x11242FB000)+vroot+payload+boot; watch log for
+`pac_principal_create entered (cache overlay)` / `bundle loaded`. Watch for
+WindowServer sandbox blocking the /var/pac dlopen.
