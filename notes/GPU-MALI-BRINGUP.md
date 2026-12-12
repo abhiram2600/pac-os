@@ -21879,3 +21879,21 @@ RE of method 2's caller in Metal (harder tooling: large-cache cfstring/bind
 resolver). Either way, actual RENDERING still needs our NativeMaliMetal plugin
 backed by a userspace Metal->Vulkan->Mali stack. The GPU hardware WORKS; these are
 the software layers left.
+
+## 2026-12-11: slot-278 craft WORKS; start advanced to slot 301 (next object)
+Boot (kernel 1b0fd86c): "renderer: slot 278 returns a crafted object" -> H accepted
+X (slot39 returned 1) -> start passed the teardown and reached NEW slot 301
+(ret 0xaa87064), which previously was never hit. Walk now: 299,296,278,301.
+Slot 301 call site (0xaa8704c): x16=obj vtable +0x968 (=slot 301), blraa disc
+0xf34e, result stored [this+0xd0], `cbz x0 -> 0xaa8712c` (bail/teardown if null).
+Our gPureAnswer[301]=0 -> null -> teardown. Teardown faulted: PAC IA failure at
+pc 0xaa878d4 `blraa x8,x16` -- it loads [this+0x148] (an object start made), autda
+its vtable (disc 0xcda1), +0x180 (slot 48), blraa disc 0x6b3a. That object's slot48
+isn't signed for 0x6b3a -> clean PAC panic (recovered to Android by waitlog).
+FIX: slot 301 must ALSO return a non-null crafted object (like 278), so start does
+NOT take the teardown. Then start uses slot-301's object (stored this+0xd0): after
+0xaa87068 it does `mov x1,x0; ldr x0,[this+0x1d8]; bl 0xaa5278c; ...` -- need to
+trace which methods it calls on the object to sign the right slots. This is the
+iterative object-by-object walk of IOGPU::start; 278 done, 301 next, then 274/293/
+305/307/310 remain. Each returned object needs its start-called slots signed with
+the call-site discriminators.
