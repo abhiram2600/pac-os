@@ -22091,3 +22091,21 @@ exact (long, unique) sequence to get the physical file+offset -> reseal that sub
 (Watch disk: ~15GB free; extracting all dylibs is large -- extract to a temp and keep
 only Metal, or find a single-dylib path.) Overlay bytes ready: scratchpad/gate.bin.
 DEVICE: on pristine cache (14330ed9)+vroot(48402d8e)+13_3 advert, Android, safe.
+
+## 2026-12-12 **** FOUND the gate function via dsc_extractor: .05 @ 0x3eb1be0 ****
+Used /usr/lib/dsc_extractor.bundle (via a tiny -fblocks C helper, run from an
+exec-allowed dir -- scratchpad is noexec) to extract Metal.framework as a clean
+Mach-O (dsc_out/.../Metal.framework/Versions/A/Metal, __TEXT vm 0x1940eb000). nm
+gives _getMetalPluginClassForService @ 0x1942b3b20 (fo 0x1c8b20). Its first 48 real
+bytes (7f2303d5 fc6fbca9 f65701a9 f44f02a9 fd7b03a9 fdc30091 ff4315d1 f40300aa
+c8f82590 ...) occur UNIQUELY in subcache .05 at file offset 0x3eb1be0 -> that is the
+physical reseal target. NOTE: the earlier dyld_info metal.dis (addr 0x18B9DF9B0,
+sub sp #0x510, add #0x4d0) was a DIFFERENT/stale disassembly -- the REAL function
+has sub sp,#0x550 and add x1,x1,#0x8e8 (the MetalPluginName cfstring), confirmed by
+the extracted Mach-O; that mismatch caused the whole va paradox. The gate LOGIC is
+unchanged (read MetalPluginName -> trust -> bundle principalClass -> subclass check)
+so gate.bin (dlopen /var/pac/pm.dylib + return objc_getClass PacPrincipalDevice,
+97 bytes) still replaces the whole body. NEXT: overlay gate.bin at .05 off 0x3eb1be0
+(verify >=97 bytes room to the next function), reseal .05 (decmpfs block + apfs data
+hash + cs CD slot, per reseal_tramp.py but on .05), re-sign vroot, bump profile,
+payload, reflash. Extracted dsc_out is 6.5G in scratchpad (clean up later).
