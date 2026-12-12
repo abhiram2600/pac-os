@@ -418,14 +418,18 @@ static uint64_t gPureCalled[512];
 uint64_t gPureAnswer[512];
 
 static void
-stallion_note_pure (unsigned slot)
+stallion_note_pure (unsigned slot, void *ret)
 {
 	if (gPureCalled[slot]++ != 0) {
 		return;
 	}
-	char line[80];
+	char line[112];
 
-	snprintf (line, sizeof (line), "pure: slot %u was asked for", slot);
+	/* The return address is a PC inside the caller (e.g. IOGPU::start) right
+	 * after the blraa to this stub -- disassembling the kernel there shows
+	 * what the caller does with the answer and why it bails. */
+	snprintf (line, sizeof (line), "pure: slot %u was asked for, ret %p",
+	          slot, ret);
 	stallion_log_text (line);
 }
 
@@ -433,7 +437,7 @@ template <unsigned Slot>
 static uint64_t
 stallion_pure_slot (void *)
 {
-	stallion_note_pure (Slot);
+	stallion_note_pure (Slot, __builtin_return_address (0));
 	return gPureAnswer[Slot];
 }
 
