@@ -4080,3 +4080,37 @@ NEXT IF PROVEN: grow the blob -- build a real PacPrincipalDevice (objc_allocateC
 IOGPUMetalDevice + method IMPs) in a LARGER injected cache region reached by a trampoline from
 this 676B site; drive it toward the metal2vulkan->Mali backend so WindowServer renders the GUI.
 Boot ~20-35 min; phone drops to fastboot, waitlog restores stock + reads pstore.
+
+## 2026-12-12 (later): *** CACHE INJECTION WORKS — OUR CODE RAN IN WINDOWSERVER (past LV) *** (then BTI crash)
+The cache-injection proof boot: WindowServer SIGILL'd (exit code 0x4) repeatedly at pc
+0x19213a3dc, x16=0x19213a3dc, lr=0x1a20f3b4c (log notes/log-cacheinject-1-bti-crash-1212.txt).
+PROVEN by arithmetic: cache slide this boot = 0xDE40000. Our blob (unslid entry 0x1942b3b20)
+ran at 0x1a20f3b20; the first `blr x16` is at blob+0x28 so lr = 0x1942b3b4c+slide = 0x1a20f3b4c
+-- lr IS INSIDE OUR BLOB. And x16 = 0x1842fa3dc(IOServiceMatching)+slide = 0x19213a3dc exactly.
+=> OUR 548-BYTE CACHE-RESIDENT BLOB EXECUTED IN WINDOWSERVER, computed IOServiceMatching's
+correct runtime address, and branched to it. Library validation is BYPASSED (we're in the
+cache). This is the thing the disk bundle could NEVER do. Cache injection is VALIDATED.
+THE CRASH = arm64e BTI (Branch Target Identification). A guarded indirect branch (blr/br)
+must land on a BTI/pacibsp instruction. Our targets split:
+  PADDED (pacibsp first -> blr OK): objc_allocateClassPair, class_addMethod,
+    objc_registerClassPair, objc_getRequiredClass, IOServiceGetMatchingServices,
+    IOIteratorNext, IORegistryEntrySetCFProperties.
+  NO PAD (thunk/leaf -> blr SIGILLs): objc_msgSend(cmp), objc_getClass(cbz),
+    sel_registerName(mov), objc_lookUpClass(cbz), objc_opt_class(cbz),
+    IOServiceMatching(mov->MakeOneStringProp), IOObjectRelease(mov).
+We crashed on the FIRST call (IOServiceMatching, no pad). objc_msgSend/getClass/sel_registerName
+being no-pad means the ObjC-messaging log/class-build can't blr them directly.
+FIX (general, needed for the real device too): a BTI-padded TAIL TRAMPOLINE per no-pad func:
+  tramp: `bti c ; b <func>`  (b is a DIRECT branch -> sets no BTYPE -> no BTI check at func;
+  func returns to our blob's LR since our blr set it). Our blob does adrp/add/`blr x16`->tramp
+  (lands on `bti c`, OK). Trampolines must sit within +-128MB of their func (direct b range).
+  libobjc 0x18008xxxx and IOKit 0x1842xxxxx are ~69MB apart, so ONE trampoline region near
+  ~0x182xxxxx reaches both. => need a 2nd clobberable cache injection site near 0x182xxxxx
+  for the trampoline table; the main blob stays at the Metal overlay 0x1942b3b20.
+  (Padded funcs can still be blr'd directly, no trampoline needed.)
+NEXT: (1) find a clobberable cache region near ~0x182xxxxx (within 128MB of libobjc+IOKit)
+big enough for ~10 8-byte trampolines; (2) rebuild the blob to blr padded funcs directly and
+route no-pad funcs through trampolines; (3) reseal (two edits now: main blob + trampoline
+region -> may touch >1 hash chunk) + reflash + boot -> expect `PAC: cache-resident overlay ran
+[WindowServer]` cleanly. Device back in Android (safe); cxinj cache + its vroot/policies still
+flashed.
