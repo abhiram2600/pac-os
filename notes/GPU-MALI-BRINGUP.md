@@ -22335,3 +22335,26 @@ needs the Metal->Mali render backend (the campaign). This is the decisive next t
 STATE unchanged: macOS TEXT CONSOLE renders on the panel (milestone held); device
 boots stably to WindowServer+loginwindow with our code throughout; everything else
 (GPU run, accelerator, compositor swaps, Metal gate overlay, thumbnail logging) in place.
+
+## 2026-12-12 DECISIVE: display path is fully wired; GUI content strictly needs the GPU render backend
+Traced the surface ownership definitively: our driver CREATES the displayed surface
+in WindowServer's TASK (IOSurfaceRoot::createSurface @0xfffffff00aef4218, id returned
+from get_displayed_surface/get_default_surface), so WindowServer uses OUR gSurface as
+its displayed surface, looks it up (lookupSurface, task-scoped -- the kernel_task bug
+is fixed), and SUBMITS SWAPS on it ("A FRAME WAS SUBMITTED TO US"). We present gSurface
+to the panel. BUT the surface content stays our 8 colour bars: stallion_present_now
+paints bars once (gPainted, line 7183) then copies; later presents copy gSurface
+UNCHANGED, and the panel thumbnail stayed bands -> WindowServer did NOT render the UI
+into the surface. Reason: macOS 27 composites its layer surfaces into the displayed
+surface via the GPU; with no working Metal render backend, the displayed surface is
+never filled. So the swap-record RE (routes above) is NOT needed -- we already hand
+WindowServer the right surface and it swaps on it; the ONLY missing piece is GPU
+rendering of content into it.
+=> FINAL PICTURE: text console renders on the panel (milestone, done). The GUI display
+path is COMPLETE (surface handoff -> swap -> present -> panel, all ours and working).
+The sole remaining gap for the GUI is the Metal->Mali RENDER BACKEND (the campaign:
+reuse metal2vulkan+bridge, swap Turnip for Mali PanVk submitting to the CSF firmware;
+stage 1 = a Valhall clear command stream via our working CSF ring submit). When the
+device renders into gSurface, our present already puts it on the panel. Optional cheap
+cleanup: skip the colour-bar paint so the surface shows WindowServer's clear/background
+rather than our bars (one-line change, next payload).
