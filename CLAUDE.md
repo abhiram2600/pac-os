@@ -3703,3 +3703,13 @@ then start proceeds -- next pure slot asked, or "an IOGPU stands below the platf
 (SUCCESS = real accelerator over the running GPU); (b) a PAC-auth fault/panic when
 start calls another slot on X with a discriminator we didn't sign -> read the fault
 PC, RE that call site's slot+disc, add it, repeat. Either way it advances the walk.
+
+**SLOTS 278+301 CRAFTED (2026-12-11).** Refactored the craft into
+stallion_make_gpu_stub_object() and gave slots 278 and 301 each a crafted object.
+Kernel bc3b1861 (authapfs re-patched), payload 03e6495d reflashed (cache+vroot
+untouched). Booting. EXPECT: start passes 301 (stores obj at this+0xd0) and either
+(a) reaches the next abstract slot (274/293/305/307/310) -> craft that too, or
+(b) a REAL IOGPU helper in start's path fails/faults -- after 301 start calls
+bl 0xaa5278c, 0xaa859fc, 0xaa9a194, and 0xaa99be4(this,0x400,1) which ALLOCATES
+another object at this+0x108 then calls its slot40(+0x140,disc 0x8c0c); these real
+helpers may need real GPU state. Read the log to see how far it gets.
