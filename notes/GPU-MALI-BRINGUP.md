@@ -22109,3 +22109,26 @@ so gate.bin (dlopen /var/pac/pm.dylib + return objc_getClass PacPrincipalDevice,
 (verify >=97 bytes room to the next function), reseal .05 (decmpfs block + apfs data
 hash + cs CD slot, per reseal_tramp.py but on .05), re-sign vroot, bump profile,
 payload, reflash. Extracted dsc_out is 6.5G in scratchpad (clean up later).
+
+## 2026-12-12: gate located, overlay ready; reseal needs .05 decmpfs-fork offset in the DMG
+CONFIRMED: _getMetalPluginClassForService is in subcache .05 at decompressed offset
+0x3eb3b20 (prologue 7f2303d5fc6fbca9...), function size 0x2a4 (next fn
+__mtlIOAccelDeviceMatched). Built scratchpad/sc05.orig (= open(.05).read(),
+131301376 B) and sc05.metal (gate.bin overlaid at 0x3eb3b20). Edit stays in ONE
+16KiB chunk (0x3eb0000; chunk index 4012) and ONE 64KiB decmpfs block (1003).
+Metal mach-o kept at scratchpad/Metal.extracted (rest of dsc_out freed).
+RESEAL PLAN (mirror reseal_tramp.py, on .05):
+ - need .05 resource-fork container offset in the pristine DMG (= DMG file offset,
+   as for .48's 0x78577000). F_LOG2PHYS now returns "Operation not supported" on
+   this read-only mount, so locate the fork another way: (a) APFS parse (scratchpad
+   apfs*.py / apfsdrec.py) for the .05 file's rsrc extent, or (b) scan the DMG for
+   .05's decmpfs blockmap (u32[0]=(nblocks+1)*4; .05 nblocks~2004 -> entry0 0x1f54)
+   and confirm by decoding block 0 == sc05.orig[0:0x10000].
+ - then: re-encode decmpfs block 1003 (LZBITMAP) with the gate edit (fits slot? if
+   smaller, shrink+shift+blockmap/dstream fix as .48); re-seal apfs data hash for
+   chunk 4012 (search DMG for sha256(sc05.orig chunk4012) -> new) and for the CD
+   chunk whose cs slot we change; patch the cs CD slot (page 4012) inside the fork.
+ - fresh cxm2.dmg = pristine copy + this .05 edit (the .48 trampoline is NOT needed
+   on this path); re-sign vroot; bump profile systemos_image_sha256; payload;
+   reflash window+vroot+payload; keep IOGPU MetalPluginName non-null (AGXMetalG19P)
+   so Metal calls the overlaid gate -> dlopen /var/pac/pm.dylib -> PacPrincipalDevice.
