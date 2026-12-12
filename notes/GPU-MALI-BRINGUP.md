@@ -23289,3 +23289,35 @@ CLEAR NEXT CONFIG (make the proven PacMetal injection run WITH the splice + visi
 NEXT: implement Option A -- add setProperties logging override to the live IOGPU vtable (slot via
 kIOGPUDiversity, like the newUserClient attempt) + wire getMetalPluginClassForService(.05) to
 pac_build_principal. Then boot: expect "plugin:" lines showing PacMetal's path step by step.
+
+## 2026-12-12: *** TRUE CORE BLOCKER identified -- objc class creation in injected WindowServer ***
+Decisive reframing from in-file evidence: PacMetal's prior "reached IOGPU methods 7/16/17/8" ran in
+WATCHDOGD, not WindowServer (PacMetal.m say() comment: "both initWithAcceleratorPort: lines were
+watchdogd's"; CLAUDE.md:3757 "all 64 plugin: lines were [watchdogd]"). watchdogd loads the disk
+bundle (+load) as a test harness; WindowServer CANNOT (library validation blocks disk dylibs in WS
+-- the entire reason for cache injection). So:
+ - PacMetal's DEVICE LOGIC is proven (queue 7/16/17/8 in watchdogd) -- not the blocker.
+ - PacMetal has NEVER run inside WindowServer. 
+ - To run it in WS we MUST inject via the cache (past LV). The injection builds the principal class
+   with objc_allocateClassPair/registerClassPair IN WS -- which hits the arm64e objc-PAC autia fault
+   (libobjc indexed-class / registerClassPair corruption; blob6/7/8; raw-isa didn't fix it).
+=> THE ONE REMAINING BLOCKER = create/register PacPrincipalDevice (an IOGPUMetalDevice subclass) in
+the injected WindowServer objc runtime WITHOUT the PAC fault. Everything else is solved: boot,
+cache injection runs code in WS past LV (proven), splice makes WS find+open the accel + call the
+Metal plugin path, the device logic works (watchdogd), display present path works.
+APPROACHES to beat objc-PAC class-creation-in-WS:
+ 1. Don't create a class: overlay the REAL AGXPrincipalDevice :options: init (the one WS calls) so
+    `self` is the already-valid AGX instance; customize it in place / swizzle just the few methods
+    we need via class_replaceMethod on the REAL class (modifies an existing, properly-signed class
+    -- no new class realized -> no indexed-isa/registerClassPair PAC). Needs the :options: imp
+    (inherited; parser selref decode TBD) + class_replaceMethod from the overlay.
+ 2. Make allocateClassPair/registerClassPair in the injected context sign the new class's objc
+    tables correctly (deep objc-runtime work; understand exactly which signed pointer the autia
+    rejects and fix/avoid it -- likely the class's entry in the preoptimized/indexed structures).
+ 3. Build the class_ro_t/method lists BY HAND in the overlay (static, correctly arm64e-signed
+    method IMPs) instead of the runtime objc API -- bypasses the runtime registration entirely.
+NEXT: approach 1 is most tractable -- find the :options: init imp (fix the objc parser selref/
+superclass chained-fixup decode, different region format), overlay it to class_replaceMethod the
+few device methods on the REAL AGXPrincipalDevice; logs via the existing say()->plugin: path once
+our code runs on the real (logging-capable? no -- real IOGPU) ... (also wire setProperties logging
+onto whatever accel WS opens). This is the crux; everything else is done.
