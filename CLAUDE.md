@@ -3990,3 +3990,41 @@ OUTCOME FORK:
  - NOT MAPPED (MetalPluginName read 3x then nothing, as before) -> disk LV wall confirmed;
    pivot to CACHE INJECTION of our device code (reseal pipeline), not a disk bundle.
 Boot ~20-35 min; phone drops to fastboot by itself, waitlog restores stock + reads pstore.
+
+## 2026-12-12 (later): STAGE-A RESULT — disk trusted-bundle FAILS WindowServer library validation; fork resolved -> CACHE INJECTION
+Booted pristine cache + fbmetal=2 (NativeMaliMetal/PacPrincipalDevice, trust-cached). Log
+notes/uefi-debug-log.txt (03:59, 173808 B). FINDINGS:
+ - Pristine cache boots macOS CLEANLY to the GUI stage: "WindowServer is up and loginwindow
+   is up" at 495-525 s. (Pristine cache is a good, known-bootable base.)
+ - WindowServer finds our accelerator (IOAccelerator publish) and READS MetalPluginName +
+   MetalPluginClassName (log 1821-1822). The separate one-shot "match AGXAccelerator NOT
+   FOUND" (1819/2171) is a different probe, not the gate -- we DO define AGXAccelerator :
+   StallionAccelerator : IOAccelerator (driver 3385) and WindowServer reached the plugin-name
+   read on our IOGPU.
+ - The addon writer placed the bundle at /Library/GPUBundles ("GPU addon 10 files, 7 written,
+   3 same, 0 failed", log 906) -- the FIRST trusted dir gpu_bundle_find_trusted checks.
+ - YET our code NEVER loaded: grep count of initWithAcceleratorPort:/plugin:[WindowServer]/
+   PacPrincipal/bundle-loaded = 0. Panel still our 8 colour-bars, swaps begun 0.
+ => CONCLUSION: the bundle is placed and found, but WindowServer (uid 88, Apple PLATFORM
+   binary) does NOT MAP our ad-hoc-signed disk code. This is the LIBRARY VALIDATION wall
+   board.toml predicted; the trust-cache entry did NOT confer platform-binary status
+   sufficient for LV via the sanctioned trusted-bundle path either. The disk-bundle approach
+   (dlopen OR gpu_bundle_find_trusted) is a DEAD END for WindowServer LV on 27.3.
+ (Residual uncertainty: could not confirm /Library/GPUBundles readability by uid 88 from the
+  log this boot -- watchdogd say-codes 0x7a-0x85 not seen; but placement+find is established
+  and LV is the standing explanation.)
+RESOLVED DIRECTION: CACHE INJECTION. Our Metal device code must live INSIDE the dyld shared
+cache (where every Apple GPU plugin lives and which WindowServer maps without LV refusal),
+not on disk. Mechanism we already have: overlay a cache function (getMetalPluginClassForService
+or the AGXPrincipalDevice principal init) to run cache-resident code, via the reseal pipeline
+(reseal_metal*.py) -- but the overlay must run a REAL device, not a dlopen of a disk dylib
+(that was refused) and not return bare IOGPUMetalDevice (gate-v2 -> no device). The device
+must ultimately DRIVE RENDERING (no CompositorSW on 27.3).
+NEXT: design the cache-resident device. Option (i) overlay getMetalPluginClassForService to
+build, at call time IN WindowServer, a PacPrincipalDevice via objc_allocateClassPair (as
+AdrenoMetal's NativeBridgeMetalDevice does) with method IMPs that are cache-resident -- but
+the IMPs (initWithAcceleratorPort, initLimits, acceleratorPort!=0, the backend) are
+substantial code that must be injected into the cache (large reseal). Option (ii) find spare
+executable space in the cache to host our compiled device code and point the overlay at it.
+Device is back in Android (safe). Pristine cache + pristine vroot + pristine root-policies +
+fbmetal=2 payload currently flashed.
