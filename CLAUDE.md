@@ -4310,3 +4310,19 @@ NO stub decode, NO GOT read, NO xpaci needed. blob5:
 (For IOKit/CF later: measure their constant offsets from Metal the same way from a clean boot's
 image list -- IOKit base, CF base vs Metal -> constant deltas, bake them.)
 Our code runs in WindowServer (5x). This should finally run CLEAN. Device safe; cxinj4 flashed.
+
+## 2026-12-12 (later): disk recovered + BLOB5 (const-offset) BOOT IN FLIGHT
+Transient full-disk (surplus cxinj DMGs) cleared; committed finding+blob5 (head 0a8ab78).
+Resealed blob5 (overlay5, const-offset slide) into pristine -> cxinj5 4ec0eb71, vroot d71b4921,
+root-policies signs 4ec0eb71, payload e312f830 (reuse kernel 8cc3bbf4, fbmetal=2). Reflashed
+cache+vroot+payload ALL read-back verified; local DMG truncated after (space managed -- ONE
+2.9GB DMG at a time from now on; truncate cxinj*.dmg immediately after flashing).
+EXPECT: NO crash (libobjc calls land correctly via libobjc_slide = Metal_slide + 0x38c000) ->
+our code runs CLEAN in WindowServer; PacPrincipalDevice built+registered; Metal gets our class;
+compositor proceeds. Check notes/uefi-debug-log.txt for: absence of the SIGILL/SIGSEGV at
+our-blob pc; WindowServer not crash-looping; any device/class progress.
+IF CLEAN: next add method overrides (initWithAcceleratorPort to log via CF property route; CF
+builders reachable at CF's const-offset from Metal) + drive the device via IOAccel* stubs ->
+toward Metal->Mali backend. IF still crash: read pc; if = our blob + a blr offset, the
+0x38c000 const or a fn unslid addr is off; if inside libobjc, the call landed but something
+deeper (realization) faults. Boot ~20-35 min; waitlog recovers.
