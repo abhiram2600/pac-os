@@ -4506,3 +4506,33 @@ NEXT (the true prerequisite): make SkyLight find+open an accelerator and create 
    method" lines appear). 
  - Only THEN does the submit (sel 29) + IOSharedDataQueue completion work become reachable.
 The IOGPUFamily/submit RE stays valid and recorded for when the client is finally opened.
+
+## 2026-12-12: diagnosis of the device-creation blocker (AGXAccelerator NOT FOUND)
+Our driver (SMD ~3833) creates `new AGXAccelerator` (chain intended AGXAccelerator ->
+StallionAccelerator -> IOAccelerator via metaclass surgery), sets IOClass/IOMatchCategory=
+IOAccelerator, attach(platform)+start+registerService -- in the DISPLAY DRIVER's start (early
+boot). blob6 log shows SkyLight does TWO lookups, both miss:
+ (1) one-shot `IOServiceMatching("AGXAccelerator")` -> NOT FOUND (1892/2202).
+ (2) `IOServicePublish` subscription for `IOAccelerator` -> "asked" (1894) -- EDGE-triggered
+     (only NEW publishes AFTER subscription).
+WHY BOTH MISS:
+ (1) The IOAccelerator-masquerade surgery likely makes metaCast("AGXAccelerator") FAIL (the
+     object reports as IOAccelerator; registry walk 1189-1200 shows IOAccelerator/IOGPU/
+     IOGPUDevice, never AGXAccelerator). So SkyLight's AGXAccelerator class match finds nothing.
+ (2) Our accelerator registerService's in early boot; SkyLight subscribes to IOServicePublish
+     ~120s later -> edge-triggered publish ALREADY fired -> SkyLight never notified of our
+     already-registered IOAccelerator.
+=> No accelerator found -> no Metal device -> our user client never opened -> "No suitable
+Metal device" timeout. THIS is the gate before submit/completion.
+TWO CANDIDATE FIXES (either should let SkyLight find+open our accelerator):
+ A. Make metaCast("AGXAccelerator") actually succeed so the one-shot match finds us (fix the
+    masquerade so the object casts to BOTH AGXAccelerator and IOAccelerator; verify with a log
+    line `metaCast("AGXAccelerator") != null`). Most robust (no timing dependence).
+ B. RE-REGISTER (re-publish) our accelerator AFTER WindowServer/SkyLight is up (e.g. a delayed/
+    repeated registerService, or re-attach a fresh IOAccelerator nub), so the edge-triggered
+    IOServicePublish fires while SkyLight is watching -> it opens our accelerator.
+NEXT: confirm SkyLight's requirement (does it proceed on an IOAccelerator publish alone, or
+hard-require the AGXAccelerator class? -- SkyLight/CoreDisplay disasm of the GPU-discovery path),
+then implement A (and/or B). When SkyLight opens our accelerator, Metal creates the device ->
+sel 7/16 -> "renderer: method" lines appear -> THEN the already-RE'd sel-29 submit + IOShared-
+DataQueue completion becomes live. (Kernel change -> payload-only reflash, cache cxinj6 unchanged.)
