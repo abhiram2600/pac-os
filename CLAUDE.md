@@ -3791,3 +3791,15 @@ PacPrincipalDevice -> Metal creates the device -> initWithAcceleratorPort ->
 If `bundle loaded` absent: dlopen of /var/pac/pm.dylib failed (sandbox/path) -- next
 relocate pm.dylib to a WindowServer-allowed path (the overlay's cstring would need a
 re-reseal) OR the gate isn't called (caller gates on MetalPluginName -- it is set).
+
+**GATE OVERLAY v2: return IOGPUMetalDevice (no dlopen) -- FLASHED (2026-12-12).**
+Changed the .05 getMetalPluginClassForService overlay (gate2.bin, 53B) to just
+`return objc_getClass("IOGPUMetalDevice")` -- cache-resident, no disk dlopen (the v1
+dlopen of /var/pac/pm.dylib was refused by WindowServer library validation). Resealed
+.05 -> cxm3.dmg b8c0fe4d; vroot 48b2a8be; profile sha b8c0fe4d; payload 7bcefa8d
+(kernel c77b4818). Reflashed window+vroot+payload, all byte-verified. Booting.
+EXPECT: Metal gets IOGPUMetalDevice class -> instantiates Apple's generic IOGPU Metal
+device over our real IOGPU -> either a working/partly-working device (SkyLight renders
+-> pixels lit > 0) or a fault in its init (recoverable) that names the next need.
+Watch: pixels lit, swaps, any panic, device/conform lines. Reseal pipeline:
+scratchpad/reseal_metal4.py (.05 @0x3eb3b20); gate variants gate.bin(dlopen)/gate2.bin(getClass).
