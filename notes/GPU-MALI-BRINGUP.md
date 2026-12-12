@@ -22039,3 +22039,27 @@ block + apfs data hash + cs CD slot for the changed chunk, same pipeline as .48)
 re-sign vroot -> payload -> reflash. Profile systemos_image_sha256 must track the new
 modified image (currently reverted to pristine 14330ed9).
 TOOL: `dyld_info <cache> <image> -disassemble` is the reliable cache code reader.
+
+## 2026-12-12: Metal-gate overlay READY; reseal blocked on split-cache storage location
+Assembled the replacement body for _getMetalPluginClassForService (scratchpad
+gate.s -> gate.bin, 97 bytes, fits the function's ~0x190-byte extent; next function
+__mtlIOAccelDeviceMatched @0x18B9DFB40): stp frame; dlopen("/var/pac/pm.dylib",
+RTLD_NOW) [0x18045ff73]; objc_getClass("PacPrincipalDevice") [0x18040e9ae]; ret.
+Pure externals + inline cstrings, no selrefs (same shape as the .48 trampoline).
+BLOCKER for the reseal: need getMetalPluginClassForService's location in the DMG's
+subcache STORAGE (which subcache file + decompressed offset). The split cache
+decouples vmaddr from file: .03's own mapping header claims va 0x188400000 linear,
+but the bytes at the linear offset for Metal vmaddrs are STRINGS, and a
+position-independent 20-byte signature from the function is NOT found in any mounted
+subcache -- so the code is stored via the MAIN cache's subcache mapping table, not
+the per-file headers. NEXT: parse the main cache header (dyld_shared_cache_arm64e,
+no suffix) subcache array / its own mapping table to resolve vmaddr 0x18B9DF9B0 ->
+(subcache file, decompressed offset); OR use dyld_info -shared_region / the generic
+prologue hits (prologue 7f2303d5fc6fbca9f65701a9f44f02a9fd7b03a9fdc30091ff4314d1
+found in .01/.05/.07/.13/.15/.17/.28/.42/.44/.46/.50/.57/.65/.67/.69/.71/.75 -- one
+is this function; disambiguate by the bytes after) to find the file+offset. Then
+reseal that subcache (decmpfs block + apfs data hash + cs CD slot, same pipeline as
+.48/reseal_tramp.py), re-sign vroot, bump profile systemos_image_sha256, payload,
+reflash. KEEP a non-null IOGPU MetalPluginName so Metal calls the (overlaid) gate.
+DEVICE STATE: currently on the PRISTINE cache (14330ed9) + pristine vroot (48402d8e)
++ 13_3 advert, booted & recovered to Android. Profile sha reverted to pristine.
