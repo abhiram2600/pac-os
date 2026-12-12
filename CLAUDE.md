@@ -3524,3 +3524,47 @@ AGXMetalG19P -> Metal should load the G19P cache bundle -> G19P AGXPrincipalDevi
 init = our ENTRY trampoline -> dlopen /var/pac/pm.dylib -> pac_principal_create.
 WATCH: `pac_principal_create entered (cache overlay)`, `bundle loaded`,
 `IOGPUMetalDevice is here`.
+
+**BOOT 2 (G19P ADVERT) -- ROOT CAUSE: NOTHING INSTANTIATES THE METAL PLUGIN
+(2026-12-11).** Driver now advertises AGXMetalG19P (log 695: "advertising
+AGXMetalG19P (principal init overlaid...)"). WindowServer opens AGXAccelerator
+(type 5), calls IOGPU methods 2 (536B out)/0 (64B)/5 (32B) on StallionAcceleratorClient,
+reads MetalPluginName+MetalPluginClassName (log 1795-1799, 2188). WindowServer UP
+and STABLE 135s..525s, no panic. BUT the trampoline NEVER fired and there is NO
+`initWithAcceleratorPort`, NO bundle load, NO MTLDevice/MTLCreate, NO compositor
+anywhere in the log. => Reading MetalPluginName does NOT cause the plugin to load;
+NOTHING in any process (WindowServer, watchdogd, backboardd) instantiates
+AGXPrincipalDevice. Our ENTRY trampoline is downstream of a step that never
+happens. Because "IOGPU would not start -> falling back to the stand-in
+accelerator" (log 693-694), Metal is not convinced there is a usable GPU and never
+proceeds to create a device. The cache-overlay-at-principal-init is correct but
+UNREACHABLE until something makes Metal actually create the device. NEXT: consult
+macOS-ForSheng (AdrenoMetal) for how it gets a Metal device CREATED -- it uses a
+disk bundle discovered by backboardd (NativeAdrenoMetalPlugin.mm) + addon publish,
+a DIFFERENT path than MetalPluginName/cache. The real question is what triggers
+device creation, not where the principal init lands.
+
+**STRATEGIC PIVOT -- THE BLOCKER IS METAL'S PLUGIN-LOAD GATE, NOT OUR TRAMPOLINE
+(2026-12-11).** Re-read notes/DISPLAY-STATUS.md + consulted macOS-ForSheng: both
+ports sit at the SAME wall -- WindowServer up, framebuffer present, but no Metal
+device -> no compositing -> no First frame. Key facts:
+- Our driver ALREADY has a working scanout: on swap it copies the family queue's
+  largest surface into the firmware framebuffer; with no frame it draws a green
+  block in the panel corner (so geometry/stride are checkable on the phone).
+- SkyLight requires an IOAccelerator it can create surfaces on (IOAccelCreateSurface,
+  IOAccelSetSurfaceFramebufferShape, IOAccelWriteLockSurfaceWithOptions); there is
+  NO software-composite escape and NO preference to drop the accelerator requirement.
+- The reference port (Adreno) reaches First swap/frame via a Metal plugin delivered
+  by --gpu-addon; cache-vs-disk bundle is a RED HERRING.
+- THE REAL BLOCKER: Metal reads MetalPluginName (AGXMetalG19P or NativeMaliMetal,
+  either path) but then NEVER dlopens the bundle / instantiates NSPrincipalClass /
+  calls initWithAcceleratorPort -- in ANY process, for ANY advertised name. There
+  is a GATE between "read MetalPluginName" and "load plugin" that our stand-in
+  accelerator fails. Our cache trampoline at AGXPrincipalDevice init is correct but
+  UNREACHABLE until that gate passes.
+- NEXT (offline, cryptex mounted): RE Metal.framework / MetalPlugInSupport device
+  enumeration -- find the code that reads MetalPluginName and the condition it
+  checks before dlopening the plugin (GPU family id? a registry property? bundle
+  path exists? dyld closure membership?). Then make StallionAcceleratorClient's
+  IOGPU methods 2/0/5 return whatever that gate needs. The trampoline + pm.dylib +
+  reseal pipeline all stay; they fire once the gate passes.
