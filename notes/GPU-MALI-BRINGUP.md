@@ -22688,3 +22688,33 @@ REMAINING to boot the proof:
 EXPECT: `PAC: cache-resident overlay ran` with [WindowServer] in the log == OUR CODE RUNS IN
 WINDOWSERVER CACHE-RESIDENT, PAST LIBRARY VALIDATION -- first time ever. Then grow the blob
 (class build + real device) in a larger region via trampoline.
+
+## 2026-12-12 (later): RESEAL DONE — blob overlaid into pristine cache -> cxinj.dmg bec9d92f
+Ran reseal_inject.py (tools/cache-blob/, = reseal_metal4.py with IMG=cxinj.dmg (fresh pristine
+copy) + metal=sc05.metal3 (= sc05.orig with the 548-byte overlay.bin at 0x3eb3b20)). Output:
+  pristine fork OK; cs slot block 2001 slotdec 0x7d17662; block1003 29753->29226 delta 527;
+  NEW fork re-decodes to final EXACTLY; dstream recs patched; data-hash chunks 4012 + 8005
+  patched; DONE.
+=> scratchpad/cxinj.dmg (sha bec9d92fa3b40bea071e73166055aedcc2e8805960cd72eb8ee0a5e45a303355)
+is the pristine SystemOS cache with OUR getMetalPluginClassForService overlay (548 B blob),
+fully resealed (decmpfs + apfs data-hashes + cs CD slot all consistent; re-decode verified).
+REPRO: cp pristine 141-22145-021.dmg -> cxinj.dmg; python3.11 reseal_inject.py (needs
+sc05.orig, sc05.metal3=orig+overlay.bin@0x3eb3b20, in scratchpad).
+REMAINING to boot (careful device writes):
+ 1. Regenerate policy for bec9d92f: /opt/homebrew/bin/python3 scripts/make-root-policies.py
+    --tree out/stallion/macos-27.3-26C5035r/stallion_macos/tree --output <OUTDIR>
+    --window SystemOS=<cxinj.dmg>:6678E466-2F88-4C56-9408-DC7361BAA0BA  (uses owner.pem; MUST
+    use homebrew python3, not anaconda). -> OUTDIR/SystemOS/manifest.header.bin +
+    tree/build/verified-root-SystemOS/hashes.bin (new SystemOS.vroot).
+ 2. Set profile systemos_image_sha256 = bec9d92fa3b40bea071e73166055aedcc2e8805960cd72eb8ee0a5e45a303355 (keep UUID).
+ 3. Regenerate tree/build/sheng-source-storage/root-policies.bin signing bec9d92f (the
+    build-sheng-source-storage step / or the manifest-combine the earlier cxm3 build used).
+ 4. unixnu payload (reuse kernel 8cc3bbf4) with new root-policies + addon 40a6ee56 + trust
+    55399d75 + seed dc0cd869 + fbmetal=2 -> verify payload embeds bec9d92f, not 14330ed9.
+ 5. CAREFUL reflash: cache cxinj.dmg -> sda blk 17974011 (712192 blks); vroot new hashes.bin
+    -> sda blk 18727163 (5564 blks); payload -> macosroot; read-back verify EACH; flashboot;
+    waitlog.
+ EXPECT in log: `PAC: cache-resident overlay ran` with [WindowServer] -> OUR CODE RUNS IN
+ WINDOWSERVER CACHE-RESIDENT, PAST LV (first ever). (If it shows [watchdogd] only, the advert
+ path differs; if absent, getMetalPluginClassForService not reached -- check MetalPluginName
+ read as in Stage-A.)
