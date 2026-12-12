@@ -928,7 +928,30 @@ do NOT cover this (dyld requires a valid cache). Two ways:
      .48 -> re-encode that chunk + update its apfs data-hash (reuse the block-1006
      machinery) + window reflash.
 
-**NEXT TICK:** clone xnu @ d8b80295 (apple-oss-distributions/xnu) to read the
+**CS SLOT WAS THE "COINCIDENTAL" MATCH -- RE-SEALED IT (2026-12-11).** The dyld
+cache CodeDirectory uses 16 KiB pages / sha256 (hashType 2), codeLimit 0x7c30000
+(excludes the CS region, so no self-reference). .48's CD is at decompressed
+0x7c30000 (SuperBlob, 3 blobs: CodeDirectory type0, Requirements type2, CMS
+type0x10000). CD slot 4024 = sha256 of the 16 KiB chunk @0x3ee0000 = EXACTLY the
+same value as the APFS data hash (bd644188). So the bd644188 at container
+0x7b201098 I'd called "coincidental in-fork" is the REAL cs slot (stored verbatim
+in raw decmpfs block 1988); the cs check kept failing because I'd only fixed the
+APFS copy (0x196e0766), not the cs slot. Fix (image-only, kernel unchanged):
+- cx.dmg @0x7b201098 (cs slot, raw fork) bd644188 -> 0dd19588 (sha of modified chunk).
+- that edit changed apfs chunk 7955 (holds the slot) -> its apfs data hash
+  @0x1971da68 db4fc86b -> c137b096.
+Verified cx.dmg .48 decodes to sc48.final with all hashes consistent. Re-signed:
+cx.dmg c9656845, SystemOS.vroot.cx3, payload da5c43e3 (kernel 2def7453 = authapfs
+compare-patch only, NO cs kernel patch). FULL reflash verified (window c9656845
+@17974011, vroot @18727163, payload da5c43e3). flashboot + waitlog polling.
+
+**READING THIS BOOT:** if re-sealing the cs slot clears EBADEXEC -> cache loads
+(if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
+-> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
+need the kernel route (patch cs_validate / clone xnu @ d8b80295). If a NEW fault:
+analyze -- but all content hashes (apfs node+data, cs page) are now consistent.
+
+**(fallback if cs re-seal insufficient:)** clone xnu @ d8b80295 (apple-oss-distributions/xnu) to read the
 shared-cache cs path (bsd/kern/ubc_subr.c cs_validate_page / osfmk/vm vm_fault cs),
 then pick B (precise source patch -> full rebuild -> payload-only reflash) or C.
 On-phone now: window 8e22be8b, vroot 5a412001, payload 7afd5867, kernel 2def7453
