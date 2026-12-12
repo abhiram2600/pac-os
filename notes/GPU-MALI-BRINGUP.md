@@ -22219,3 +22219,19 @@ stack returned as the device (the reference AdrenoMetal port's approach), OR eno
 of IOGPU's command-submission wired to real Mali firmware command execution. That is
 the next major project; all the surrounding plumbing above is done and the device
 boots stably to WindowServer+loginwindow with our code throughout.
+
+## 2026-12-12 **** MACOS TEXT IS ON THE PHONE SCREEN (verbose console renders) ****
+The driver's 48x18 ASCII framebuffer thumbnail (panel: |...| lines) shows STRUCTURED
+TEXT content on the panel, not blank/solid/noise: rows of character-density clusters
+(. : -) on black, left-aligned with line spacing and a denser top bar -- the macOS
+VERBOSE-BOOT TEXT CONSOLE (boot args have -v vc-text=1). It UPDATES between frames
+(the thumbnail at ~0s differs from the later one), i.e. live macOS text output. So
+macOS's kernel video console IS rendering to the Pixel's display through our
+StallionMobileDisplay framebuffer + scanout. This is a concrete "see macOS on the
+phone screen" result: the verbose text console is visible.
+What this clarifies about the swaps: the "8 distinct values / CHANGED" frames are the
+text console, not a GPU-composited GUI. The GRAPHICAL login/desktop still needs the
+Metal render backend (SkyLight surfaces stay blank without GPU rendering). But the
+display path end-to-end (kernel console -> our framebuffer -> panel) WORKS and shows
+real macOS output. Next for the GUI: the Metal->Mali render backend (large). The
+thumbnail logging stays as a cheap on-device "screenshot" for future boots.
