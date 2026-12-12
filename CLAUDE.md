@@ -1086,6 +1086,32 @@ B. Inject a `+load` + minimal objc class (PacPrincipalDevice) metadata so our
    name parse; matches PacMetal's runtime-class design directly.
 Landmark (cache injection) stands; this is the open GPU-device road.
 
+**UNBLOCKED: ENTRY FOUND WITHOUT THE NAME PARSE (2026-12-11).** AGXPrincipalDevice
+(the NSPrincipalClass, 0x276163660) has exactly ONE method; its IMP resolves to
+**0x25465b7e8** (in .48 __text) via `imp=ent+8+int32[2]` -- no selector decode
+needed. Disasm: `pacibsp; sub sp,#0x30; ...` then checks (bl 0x258034f80 with a
+cstring+0x49+1; bl 0x258035350 w1=0x10 then w1=1 -- csr/entitlement-ish) then
+touches G19P base 0x2542de000 -- i.e. the device-creation/init WindowServer calls
+on the principal class. OVERLAY TARGET = 0x25465b7e8. And since this board is Mali
+(never runs G19P's Apple-GPU code), ALL of G19P __text (vm 0x2542e3038, size
+0xab5274 = ~11 MiB) is FREE space for our code -> no name parse, no metadata
+injection, everything stays in .48.
+
+**MINI-LINKER PLAN (scoped):** (1) compile PacMetal.m -> arm64e; (2) link/position
+its code at a chosen free G19P __text vmaddr, with its 43 externals bound to a
+small GOT we also place in G19P text, the GOT filled with the cache vmaddrs of
+those symbols (resolve via addr2sym/export tries); handle @"..." CFConstantString
++ selectors similarly (place the data in G19P text). (3) overlay 0x25465b7e8 to
+branch to our entry (PacBootstrap: build PacPrincipalDevice via objc_allocateClassPair
++ class_addMethod for pac_* , then create+return the device). WindowServer then
+drives our device (featureProfile/newCommandQueueWithDescriptor: -> pac_* IMPs in
+G19P text). (4) re-seal .48 (apfs data + cs page hash per changed 16KiB chunk,
+proven), reflash payload+window+vroot, boot, read what SkyLight needs next.
+Advertise MetalPluginName=AGXMetalG19P + MetalPluginClassName=AGXPrincipalDevice
+(whose init we overlaid) -- OR keep AGXPrincipalDevice and just return our device.
+NEXT: produce the positioned, GOT-resolved PacMetal bytes (use ld -image_base +
+a .tbd of cache symbols at their cache addresses, or hand-fixup adrp/add).
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
