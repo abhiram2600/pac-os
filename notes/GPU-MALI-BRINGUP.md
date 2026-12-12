@@ -23370,3 +23370,28 @@ REMAINING BUILD to boot:
 EXPECT: WS getMetalPluginClassForService -> .05 tramp -> .48 pac_get_metal_plugin_class -> swizzle
 real AGXPrincipalDevice (NO objc-PAC crash) -> WS instantiates it -> our init/queue/present run ->
 IOGPU 7/16/17/8 (tracer) -> Mali -> pixels. This is the crux boot.
+
+## 2026-12-12: pacdylib rebuilt -- but NOT cache-overlay-safe (writable statics + rodata past 0x8000)
+Rebuilt pacdylib.dylib from the swizzle PacMetal.m (72816 B). Offsets: pac_get_metal_plugin_class
+0xef8, pac_swizzle_principal 0xf28, pac_principal_create 0x1640; all IMPs (pac_init_with_port 0x17d4
+... pac_new_compute_pipeline 0x3374, pac_uncaught 0x3594) are < 0x8000 (code fits the embed). BUT
+emit_overlay embeds ONLY dyl[0:0x8000], and:
+ - rodata `_pac_new_queue_with_descriptor.names` @ 0x8180 is JUST PAST 0x8000 (referenced by the
+   queue method).
+ - WRITABLE static once-guards in __bss @ 0xc378+ (pac_feature_profile.asked, pac_signature_for.
+   unknowns, pac_max_buffer_length.said, pac_new_queue_with_descriptor.asked/.depth,
+   pac_new_sampler_state.asked, pac_new_render/compute.asked).
+In a READ-ONLY cache overlay these are unreachable/unwritable -> the FIRST method that hits a static
+guard (e.g. pac_feature_profile checking `asked`) faults or corrupts. say() was already made overlay-
+safe (no writable globals); the other methods were NOT -- they ran fine before only because the
+PROVEN path was watchdogd loading the FULL disk dylib (no 0x8000 truncation, writable data present).
+=> The cache-overlay (WS) path needs PacMetal made CACHE-OVERLAY-SAFE:
+ 1. Remove ALL writable statics (the `static unsigned said/asked/...` once-guards) -- either drop the
+    once-limiting or store state in a read path (like say() re-finds the accel; or gate via an objc
+    associated object / a property on the device).
+ 2. Ensure all rodata the running methods touch is < 0x8000 (move/shrink, or raise the embed slot
+    size in emit_overlay AND the .48 free region -- but 0x8000 matches the chosen slot).
+ 3. Then rebuild pacdylib, emit_overlay (.48 PacMetal + .05 getMetalPluginClassForService trampoline
+    to pac_get_metal_plugin_class), reseal both, boot.
+This is likely WHY the cache-overlay never ran cleanly before (watchdogd masked it). Making PacMetal
+overlay-safe is the concrete next code task; then the swizzle path can finally run in WS.
