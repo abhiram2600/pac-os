@@ -3365,3 +3365,34 @@ Written down because it has happened repeatedly:
   one measured pass instead.
 - Confidence in local reasoning about *purpose* -- what a field is for, what a
   doorbell means -- has been wrong more often than the hardware.
+
+**TRAMPOLINE OVERLAY -- MINIMAL & FIXUP-FREE (2026-12-11).** Overlaying the whole
+compiled ObjC PacMetal into cache free space is the WRONG shape: its __DATA holds
+`__objc_selrefs/classrefs/superrefs` that the objc runtime only fixes up at IMAGE
+LOAD -- which never happens for raw cache bytes, so every `[NSString ...]`/message
+send would use unrelocated selrefs and crash. PIVOT: overlay a tiny PURE-C
+trampoline at the principal init IMP that `dlopen`s PacMetal as a normal ON-DISK
+dylib (dyld then does the full objc image-load for us) and tail-calls into it.
+- Trampoline (`scratchpad/tramp.s`->`tramp.bin`, 183 bytes): `bti c` landing pad;
+  save self/_cmd/port/options in x19-x22; `dlopen("/var/pac/pm.dylib", RTLD_NOW)`;
+  `dlsym(h,"pac_principal_create")`; restore args; `br` to it. ZERO fixups --
+  adr-relative cstrings + ABSOLUTE movz/movk for dlopen=0x18045ff73, dlsym=
+  0x18045ff9c (unslid; cache maps no-slide here, same assumption as the raw-addr
+  stub approach). Addrs from scratchpad/cache_exports.json ("all" map, 21597 syms).
+- ENTRY = 0x25465b7e8 (AGXMetalG19P AGXPrincipalDevice initWithAcceleratorPort:options:,
+  in .48 __text). Original init body is EXACTLY 196 bytes (next prologue @0x425b8ac);
+  trampoline 183 fits with margin. Overlaid in place -> `scratchpad/sc48.metal`
+  (sha d47c0e70, off 0x425b7e8). Stays within ONE 16KiB chunk (0x4258000) and ONE
+  64KiB decmpfs block (1061) -> MINIMAL re-seal (1 apfs data hash + 1 cs CD slot).
+- PacMetal.m edited to remove ALL writable globals (gMade/gBase/gAccelerator) --
+  cache/disk-safe: class one-time guard via objc_getClass("PacPrincipalDevice"),
+  super via objc_getClass("IOGPUMetalDevice"), say() re-finds IOAccelerator each
+  call. Builds clean arm64e -> scratchpad/pacdylib.dylib, exports _pac_principal_create.
+- PAIRS WITH driver change: advertise MetalPluginName=AGXMetalG19P +
+  MetalPluginClassName=AGXPrincipalDevice so WindowServer instantiates the G19P
+  principal whose init is our ENTRY. And the dylib must be placed at /var/pac/pm.dylib
+  (data volume) during reflash; watch for WindowServer sandbox blocking the dlopen.
+- NEXT: verify 0x25465b7e8 is AGXMetalG19P's principal init IMP (method-list parse);
+  then re-seal sc48.metal (decmpfs block 1061 + apfs data hash + cs CD slot) into
+  cx.dmg, re-sign vroot, rebuild payload, place pm.dylib, reflash, boot, watch log
+  for `pac_principal_create entered (cache overlay)` / `bundle loaded`.

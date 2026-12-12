@@ -43,10 +43,8 @@
  * The superclass is fixed at registration and never changes, so storing it is
  * both correct and simpler than asking at every call.
  */
-static Class gBase;
 
 
-static io_service_t gAccelerator = IO_OBJECT_NULL;
 
 // Everything this plugin learns has to leave the process somehow, and the
 // kernel log is the only thing read back after a boot. A property set on the
@@ -72,22 +70,24 @@ say (NSString *text)
 	 */
 	text = [NSString stringWithFormat:@"[%s] %@", getprogname(), text];
 
-	if (gAccelerator == IO_OBJECT_NULL) {
-		CFMutableDictionaryRef wanted = IOServiceMatching("IOAccelerator");
-		io_iterator_t found = IO_OBJECT_NULL;
+	/* Cache overlay: no writable globals. Re-find the IOAccelerator each call
+	 * (it lives in a read-only cache page; a cached global cannot be written). */
+	io_service_t acc = IO_OBJECT_NULL;
+	CFMutableDictionaryRef wanted = IOServiceMatching("IOAccelerator");
+	io_iterator_t found = IO_OBJECT_NULL;
 
-		if (wanted == NULL ||
-		    IOServiceGetMatchingServices(kIOMainPortDefault, wanted, &found) != KERN_SUCCESS) {
-			return;
-		}
-		gAccelerator = IOIteratorNext(found);
-		IOObjectRelease(found);
+	if (wanted == NULL ||
+	    IOServiceGetMatchingServices(kIOMainPortDefault, wanted, &found) != KERN_SUCCESS) {
+		return;
 	}
-	if (gAccelerator == IO_OBJECT_NULL) {
+	acc = IOIteratorNext(found);
+	IOObjectRelease(found);
+	if (acc == IO_OBJECT_NULL) {
 		return;
 	}
 	NSDictionary *line = @{ @"log": text };
-	IORegistryEntrySetCFProperties(gAccelerator, (__bridge CFDictionaryRef)line);
+	IORegistryEntrySetCFProperties(acc, (__bridge CFDictionaryRef)line);
+	IOObjectRelease(acc);
 }
 
 @interface PacDevice : NSObject
@@ -196,10 +196,7 @@ pac_init_with_port (id self, SEL selector, io_service_t port, id options)
 	     @"initWithAcceleratorPort: port %u (0x%x), options %@",
 	     (unsigned)port, (unsigned)port,
 	     options != nil ? NSStringFromClass([options class]) : @"none"]);
-	if (port != IO_OBJECT_NULL) {
-		gAccelerator = port;
-	}
-	struct objc_super up = { self, gBase };
+	struct objc_super up = { self, objc_getClass("IOGPUMetalDevice") };
 	id (*send) (struct objc_super *, SEL, io_service_t, id) =
 		(id (*) (struct objc_super *, SEL, io_service_t, id))objc_msgSendSuper;
 	id result = send(&up, selector, port, options);
@@ -281,7 +278,7 @@ pac_signature_for (id self, SEL selector, SEL wanted)
 	 * **says which one**, because that name is the actual fix: a selector
 	 * worth implementing properly rather than absorbing.
 	 */
-	struct objc_super up = { self, gBase };
+	struct objc_super up = { self, objc_getClass("IOGPUMetalDevice") };
 	id (*onward)(struct objc_super *, SEL, SEL) =
 		(id (*)(struct objc_super *, SEL, SEL))objc_msgSendSuper;
 	const id known = onward(&up, selector, wanted);
@@ -600,7 +597,7 @@ static id
 pac_new_sampler_state (id self, SEL selector, id descriptor)
 {
 	static unsigned asked = 0;
-	struct objc_super up = { self, gBase };
+	struct objc_super up = { self, objc_getClass("IOGPUMetalDevice") };
 	id (*onward)(struct objc_super *, SEL, id) =
 		(id (*)(struct objc_super *, SEL, id))objc_msgSendSuper;
 	const id sampler = onward(&up, selector, descriptor);
@@ -617,7 +614,7 @@ pac_new_sampler_state (id self, SEL selector, id descriptor)
 static id
 pac_new_default_library (id self, SEL selector)
 {
-	struct objc_super up = { self, gBase };
+	struct objc_super up = { self, objc_getClass("IOGPUMetalDevice") };
 	id (*onward)(struct objc_super *, SEL) =
 		(id (*)(struct objc_super *, SEL))objc_msgSendSuper;
 	const id library = onward(&up, selector);
@@ -630,7 +627,7 @@ pac_new_default_library (id self, SEL selector)
 static id
 pac_new_library_with_data (id self, SEL selector, id data, id *error)
 {
-	struct objc_super up = { self, gBase };
+	struct objc_super up = { self, objc_getClass("IOGPUMetalDevice") };
 	id (*onward)(struct objc_super *, SEL, id, id *) =
 		(id (*)(struct objc_super *, SEL, id, id *))objc_msgSendSuper;
 	const id library = onward(&up, selector, data, error);
@@ -645,7 +642,7 @@ static id
 pac_new_render_pipeline (id self, SEL selector, id descriptor, id *error)
 {
 	static unsigned asked = 0;
-	struct objc_super up = { self, gBase };
+	struct objc_super up = { self, objc_getClass("IOGPUMetalDevice") };
 	id (*onward)(struct objc_super *, SEL, id, id *) =
 		(id (*)(struct objc_super *, SEL, id, id *))objc_msgSendSuper;
 	const id state = onward(&up, selector, descriptor, error);
@@ -663,7 +660,7 @@ static id
 pac_new_compute_pipeline (id self, SEL selector, id function, id *error)
 {
 	static unsigned asked = 0;
-	struct objc_super up = { self, gBase };
+	struct objc_super up = { self, objc_getClass("IOGPUMetalDevice") };
 	id (*onward)(struct objc_super *, SEL, id, id *) =
 		(id (*)(struct objc_super *, SEL, id, id *))objc_msgSendSuper;
 	const id state = onward(&up, selector, function, error);
@@ -998,7 +995,7 @@ static unsigned long long
 pac_max_buffer_length (id self, SEL selector)
 {
 	static BOOL said = NO;
-	struct objc_super up = { self, gBase };
+	struct objc_super up = { self, objc_getClass("IOGPUMetalDevice") };
 	unsigned long long (*onward)(struct objc_super *, SEL) =
 		(unsigned long long (*)(struct objc_super *, SEL))objc_msgSendSuper;
 	const unsigned long long inherited = onward(&up, selector);
@@ -1060,13 +1057,13 @@ pac_uncaught (NSException *trouble)
 
 @implementation PacBootstrap
 
-static Class gMade = Nil;
-
 /* Build (once) and return the PacPrincipalDevice class. Shared by +load (disk
- * dylib) and pac_principal_create (cache overlay entry). */
+ * dylib) and pac_principal_create (cache overlay entry). No writable global:
+ * the one-time guard is the runtime's own class table (objc_getClass). */
 static Class pac_build_principal(void)
 {
-	if (gMade != Nil) return gMade;
+	Class already = objc_getClass("PacPrincipalDevice");
+	if (already != Nil) return already;
 	say(@"bundle loaded");
 	NSSetUncaughtExceptionHandler(pac_uncaught);
 	say(@"uncaught handler installed");
@@ -1088,7 +1085,6 @@ static Class pac_build_principal(void)
 		base = objc_getClass("IOGPUMetalDevice");
 	}
 	say(base != Nil ? @"IOGPUMetalDevice is here" : @"IOGPUMetalDevice is missing");
-	gBase = base != Nil ? base : [NSObject class];
 	Class made = objc_allocateClassPair(base != Nil ? base : [NSObject class],
 	                                    "PacPrincipalDevice", 0);
 	if (made == Nil) {
@@ -1214,13 +1210,12 @@ static Class pac_build_principal(void)
 		 * taken should stop taking itself.
 		 */
 		unsigned int many = 0;
-		Method *list = class_copyMethodList(gBase, &many);
+		Method *list = class_copyMethodList(objc_getClass("IOGPUMetalDevice"), &many);
 
 		say([NSString stringWithFormat:@"superclass implements %u methods", many]);
 		free(list);
 	}
-	gMade = made;
-	return gMade;
+	return made;
 }
 
 + (void)load
@@ -1278,9 +1273,6 @@ id pac_principal_create(id self, SEL _cmd, io_service_t port, id options)
 	self = [super init];
 	if (self == nil) {
 		return nil;
-	}
-	if (port != IO_OBJECT_NULL) {
-		gAccelerator = port;
 	}
 	say(@"initWithAcceleratorPort");
 	// What Metal does with a device is the question; what it does with this
