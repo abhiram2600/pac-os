@@ -21914,3 +21914,32 @@ AGXPrincipalDevice init, but the REAL IOGPU advertises NativeMaliMetal/
 PacPrincipalDevice (our DISK bundle pm.dylib). With a real IOGPU answering method 2,
 the disk-bundle path may now load directly (the earlier universal-gate = method 2
 zeros is gone). If so, the trampoline/cache overlay is not even needed on this path.
+
+## 2026-12-12 **** COMPOSITOR PIPELINE RUNS ON THE REAL ACCELERATOR ****
+With the real IOGPU/IOAccelerator published (slots 278+301 crafted), SkyLight now
+CREATES SURFACES and SUBMITS SWAPS -- a first on this board. Log (real IOGPU,
+MetalPluginName=AGXMetalG19P, no panic, WindowServer stable to 525s):
+  slot 0x8d8 entered (2), handed back swap id 1
+  slot 0xa20 ... layer surfaces 0x1 0x1
+  present: copying our surface for swap 1 onto the panel
+  mobile display: 2 frames shown, 0 dropped, 0 ticks stalled, 0 pixels lit
+  panel: swaps begun 0 shown 2 ... pixels sum unchanged, 8 distinct values
+So the FRAME PIPELINE works end-to-end: real accelerator -> SkyLight surfaces ->
+swaps -> our scanout copies the surface onto the firmware framebuffer. BUT the
+surfaces are EMPTY ("0 pixels lit", panel pixels unchanged = still the boot test
+bands) because nothing RENDERS into them -- there is still no working Metal device
+(WindowServer reads MetalPluginName on the real IOGPU but never instantiates the
+plugin; the plugin-load gate is inside Metal.framework and fires for no config
+tried: stand-in/13_3, stand-in/G19P, real-IOGPU/NativeMaliMetal, real-IOGPU/G19P).
+TWO things now clearly separable:
+ (A) DISPLAY PATH -- WORKS: the real accelerator let SkyLight composite and swap;
+     our driver puts the swapped surface on the panel. The screen is driven by us.
+ (B) CONTENT -- MISSING: surfaces are blank; filling them needs a Metal device that
+     actually renders on the GPU. That needs either Metal to load our plugin (RE the
+     Metal.framework device-creation gate -- why it reads MetalPluginName but does
+     not dlopen/instantiate) OR another route to render into the SkyLight surfaces.
+NEXT: RE Metal.framework's MTLCopyAllDevices / registerAcceleratorService path (the
+cfstring "MetalPluginName" reader) to find the condition it checks after reading the
+name and before loading the plugin -- now with a REAL accelerator underneath, that
+condition is the last thing between us and a Metal device. (Needs the large-cache
+cfstring/bind resolver noted earlier.)
