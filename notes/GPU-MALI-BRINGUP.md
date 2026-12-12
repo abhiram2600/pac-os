@@ -22410,3 +22410,26 @@ nops), submit (doorbell, as the nops were), wait, read the page -> if it holds V
 GPU WRITE IS PROVEN and the render-backend path is live. Then grow toward PanVk's
 vkQueueSubmit (src/panfrost/vulkan/csf) + metal2vulkan. Mesa panfrost checkout kept at
 scratchpad/mesa-panfrost as the reference for the full port.
+
+## 2026-12-12: stage-1 implementation plan (in-driver) + risk
+The command ring: `uint8_t *ring = stallion_pages_new(16, &ringPhysical)` (64KB, zero
+-filled so implicitly all NOP=0), mapped at GPU VA ringAt=0x40000000 (and 0x07000000)
+via stallion_mali_map; bound as CS_BASE/CS_SIZE with CS_USER_INPUT=insertAt /
+CS_USER_OUTPUT=extractAt cursor addresses (StallionMobileDisplay.cpp ~11578-11800).
+STAGE-1 IMPLEMENTATION (next coding task):
+ 1. Write the 3-instr CS stream (w0 MOVE32 r0,V; w1 MOVE48 r2,ADDR; w2 STORE_MULTIPLE
+    [r2],r0 mask1) as little-endian uint64 into ring[0],ring[8],ring[16]. Use
+    ADDR = ringAt + 0x1000 (same ring page, GPU-mapped AND CPU-readable via ring+0x1000).
+ 2. Set the insert cursor (at insertPhysical / the value the firmware reads as
+    CS_USER_INPUT points to) to 0x18 (3 instructions) instead of 0x40; keep extract 0.
+ 3. Ring the stream doorbell (as the nop path does) and CS_REQ_STATE_START.
+ 4. After a short wait, read ring[0x1000] from the CPU `ring` pointer -> if it holds V
+    (e.g. 0xCAFEBABE), a GPU WRITE IS PROVEN. Log it (stallion_log_text).
+RISK: the driver's ring bind is historically fragile -- per the long comments, the
+firmware acknowledged CS_REQ (group req/ack 1/1) but `extract` has NOT been observed
+advancing, i.e. it is unconfirmed the firmware actually CONSUMED the ring (the "THE
+GPU RAN THEM" line was about 8 nops at a zeroed head, extract 0x82c8 -- ambiguous).
+So stage 1 may also require fixing the ring-consume (insert/extract/doorbell) before
+the STORE lands. The readback of ring[0x1000] is the unambiguous success test either
+way. Encodings + Mesa reference in scratchpad/mesa-panfrost; cs_builder.h is the
+authority for operand packing (register pairs via cs_dst64, etc.).
