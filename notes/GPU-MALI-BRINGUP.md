@@ -22788,3 +22788,36 @@ NEXT: RE the IOAccelerator user-client call sequence Metal makes during device c
 frame submit (disasm MTLIOAccelService initWithAcceleratorPort:deviceClass: and the command
 queue submit path in Metal.extracted) to enumerate the selectors our kernel driver must answer.
 Mechanics (cache injection, const-offsets) are DONE; this is the backend design/build.
+
+## 2026-12-12: SUBMIT SELECTOR resolved -> kernel implementation plan
+From IOAccelerator.framework disasm (cache):
+ - _IOAccelCommandQueueCreateWithQoS (0x18B85B...) does IOServiceOpen -> the command QUEUE is a
+   SEPARATE user-client connection (opened on the accelerator service with a queue user-client
+   TYPE), distinct from the device/accelerator client.
+ - _IOAccelCommandQueueSubmitCommandBuffers (0x18B85BF98): loops over command buffers; per buffer
+   calls IOConnectCallMethod(queue_conn=[x19+0x18], selector=1, input=NULL inCnt=0,
+   inputStruct=<submit descriptor> inputStructCnt=0x20 (32 bytes), output=NULL). 
+   => SUBMIT = selector 1 on the QUEUE connection, 32-byte struct input (the submit descriptor:
+   command-buffer shmem index + segment-list index + sizes/flags -- parse to find which shmem to
+   execute).
+Our StallionAcceleratorClient handles the ACCELERATOR client's creation selectors (7/16/
+clientMemory/notifPort) but NOT: (a) being opened as the QUEUE user-client type via newUserClient,
+(b) the queue client's selector 1 (submit), (c) completion signalling.
+KERNEL IMPLEMENTATION PLAN (StallionMobileDisplay.cpp; payload-only reflash, cache unchanged):
+ 1. In StallionAccelerator::newUserClient, recognize the command-queue user-client TYPE and return
+    a queue client (either a 2nd IOUserClient subclass or StallionAcceleratorClient tagged as a
+    queue). Identify the queue type number (disasm IOAccelCommandQueueCreateWithQoS's IOServiceOpen
+    2nd arg) + its create selector(s) (it likely also calls an externalMethod to init the queue +
+    IOConnectMapMemory for the queue's shmem).
+ 2. Queue client externalMethod selector 1 = SUBMIT: read the 32-byte input struct, (STUB FIRST)
+    immediately signal the notification port + write a completion record into the notification-
+    queue shmem so Metal's MTLCommandBuffer completes -> SkyLight stops timing out.
+ 3. Then REAL: parse the kernel-command shmem (the clientMemoryForType buffer Metal wrote: opcode
+    stream at [+0x28] base.. [+0x30] cursor) -> translate IOGPU/AGX opcodes to our Mali CSF ring
+    (proven to execute + paint) -> render into gSurface. 
+ 4. clientMemoryForType: give correctly-sized/typed buffers for the kernel-command buffer +
+    segment list + notification queue (not one generic 64KB for all).
+FIRST BOOT MILESTONE: stub submit + completion -> "No suitable Metal device" timeout GONE,
+compositor proceeds (blank/garbage ok) -- proves the device path is live end to end. Then grow
+the opcode translation. NEXT RE: queue user-client TYPE number + queue create/map selectors
+(disasm IOAccelCommandQueueCreateWithQoS fully) + the notification-queue completion-record format.
