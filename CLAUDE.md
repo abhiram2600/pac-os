@@ -3683,3 +3683,12 @@ disassemble kernel.macho there (kdis.py / capstone; __TEXT_EXEC vm
 0xfffffff008b40000 fileoff 0x1b3c000) to see what IOGPU::start checks after slot
 300 and why it bails -> set the right gPureAnswer[300] (and next slots) or satisfy
 the non-virtual check.
+
+**IOGPU::start FAILURE PINNED (2026-12-11):** slot 278 must return a REAL non-null
+object X with X->slot39(+0x138)(X,this) returning ODD; our constant 0 -> helper
+returns null -> start fails -> teardown calls slot 300. Constants can't satisfy it
+(0=null-fail, 1=deref-abort). NEXT: craft a fake object+vtable for slot 278 (like
+the driver's IOAVDisplayConnection wide-table trick): slot39 returns 1, slot5
+(+0x28) safe destructor; point gPureAnswer[278] at it; reboot; read the next gate.
+Full disasm in notes/GPU-MALI-BRINGUP.md (2026-12-11). GPU firmware runs; this is
+the one gate to a real accelerator.

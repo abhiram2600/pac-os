@@ -21800,3 +21800,31 @@ right gPureAnswer[300] (and whatever slot 274/293/301 need once reached), reboot
 re-read the walk. Each boot advances one slot. Goal: IOGPU::start completes ->
 Apple's IOGPUDeviceUserClient answers method 2 etc. correctly -> Metal creates the
 device -> our NativeMaliMetal/PacPrincipalDevice plugin loads over a WORKING GPU.
+
+## 2026-12-11: EXACT IOGPU::start failure RE'd -- slot 278 must return a real object
+Pure-stub return addresses (introspection kernel 118a4090): slot 299 ret
+0xaa85f30, 296 ret 0xaa861c0, 278 ret 0xaa88954, 300 ret 0xaa87a34. Slot 300's
+caller (0xaa87a10..) is the TEARDOWN path (calls cleanup(this,0), str xzr,[this+
+0x138], tail-call release) -- so 300 is a destructor run during start's failure
+unwind, NOT the decision. The real failure is at slot 278's caller, a helper H
+(0xaa888..0xaa889cc):
+  blraa slot278(this)            ; x19 = result  [ret 0xaa88954]
+  cbz   x0, 0xaa889c0            ; 278==null -> H returns null
+  w2 = [this+0x284]*1000 ; w3 = [this+0x248]
+  x8 = x19->vtable[+0x138]       ; slot 39 of the returned object
+  blraa x8 (x19, this)           ; must return ODD
+  tbnz  w0,#0, 0xaa889c0         ; odd -> H returns x19 (success)
+  x19->vtable[+0x28](x19)        ; else destroy it
+  x19 = 0                        ; and H returns null
+So H needs slot 278 to return a NON-NULL object X whose X->slot39(X,this) returns
+odd (low bit set); X->slot5 (+0x28) is its destructor. Our gPureAnswer[278]=0 ->
+H null -> start fails (then teardown calls slot 300). gPureAnswer[278]=1 was a deref
+of 1 (abort) -- the prior "278 must be nil" note. NEITHER constant works: 278 needs
+a REAL sub-object.
+FIX (next): craft a fake object for slot 278 exactly as the driver already crafts
+the IOAVDisplayConnection wide table -- a small allocation with a vtable where
+slot39(+0x138) returns 1 (odd), slot5(+0x28, destructor) is a safe no-op/free, and
+whatever else H/start touches on X is stubbed. Set gPureAnswer[278] to that object
+pointer. Then re-read: H returns X, start proceeds past 278 (watch for the next
+pure slot / check). Iterate. This is the real shape of faking IOGPU::start without
+the AGX hardware: supply the sub-objects its abstract slots are meant to build.
