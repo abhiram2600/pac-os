@@ -4926,3 +4926,23 @@ PATH B -- two sub-routes, both hard:
 NEXT: pursue B1. Study objc's indexed-isa/class path (free, from mounted cache) to pin the exact
 raw-isa fix, THEN one cache cycle to test. (Each cache test = 2.9GB reflash; maximize hypothesis
 first.)
+
+## 2026-12-12: BLOB8/cxinj8 RAW-ISA BOOT IN FLIGHT (B1 fix-dir-1)
+Overlay8 (blob5 subclass + force RAW ISA: class_rw_t.flags|=RW_REQUIRES_RAW_ISA(1<<15) via
+bits@0x20 & FAST_DATA_MASK 0x7ffffffffff8; cache._flags@cls+0x18 |= FAST_CACHE_REQUIRES_RAW_ISA
+(1<<13)) resealed -> cxinj8 a538919e (re-decodes EXACTLY). vroot c4270842, root-policies signs
+a538919e, kernel 698fe61b (raw 8e880356 + authapfs; driver unchanged = swap-dump build), payload
+465c81bb (fbmetal=2, embeds a538919e). FULL reflash ALL read-back VERIFIED: payload->macosroot;
+vroot c4270842->sda 18727163; cache a538919e->sda 17974011 (2.7G read-back ==). boot + waitlog
+b03zhovp6. Local cxinj8.dmg truncated post-verify.
+HYPOTHESIS: forcing raw isa on our runtime PacPrincipalDevice class makes WS's object_getClass on
+its instances take the raw-pointer path, skipping the objc_indexed_classes ptrauth autia (disc
+0x3af1 @libobjc+0x3b9c8) that crashed blob7.
+WATCH log: (1) does the objc-PAC crash (libobjc+0x3b9c8 autia / exit 0x9) VANISH? (2) does WS get
+further with our class -- initWithAcceleratorPort, method calls into our class/IOGPU, any GPU cmd
+submission (gpu: lines after WS opens IOGPU), swaps/present? OUTCOME:
+ - crash gone + WS uses our class -> we have a Metal principal WE control; next implement its
+   MTLDeviceSPI methods to drive Mali (large).
+ - crash moved -> read new pc (disasm from mounted cache) to find the next objc/Metal gap.
+ - same crash -> raw-isa flags insufficient/mis-located; try fix-dir-2 (method-swizzle a real
+   class, no dynamic class).
