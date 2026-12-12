@@ -22163,3 +22163,31 @@ disk dlopen is refused -- if so, either load AGXMetalG19P's CACHE dylib via dlop
 in the overlay itself (objc_allocateClassPair inline); (c) then real rendering.
 The overlay-executes result is a landmark: the Metal device-creation path is now
 under our control in the cache.
+
+## 2026-12-12: overlay runs but dlopen(/var/pac/pm.dylib) FAILED -> avoid disk dlopen
+Analysis of the cxm2 boot: the overlay executed (MetalPluginName read gone), but
+0 `plugin:` lines. The real IOGPU IS our-instrumented (our copyProperty logged its
+reads in prior boots; 300 poke: lines elsewhere this boot), so our setProperties
+"log" channel would print `plugin:` IF pm.dylib's +load ran say(). It didn't -> pm.
+dylib +load never executed -> dlopen("/var/pac/pm.dylib") returned NULL. Cause:
+WindowServer is an Apple platform binary with LIBRARY VALIDATION; dlopen of our
+UNSIGNED disk dylib is refused even with amfi_get_out_of_my_way=1 (same wall that
+blocks disk Metal bundles; dyld's refusal goes to os_log, uncaptured). Then the
+overlay's objc_getClass("PacPrincipalDevice") -> nil (never registered) -> no device.
+=> AVOID the disk dlopen. Best next options for the overlay (re-reseal .05 via
+reseal_metal3.py with a new gate.bin; pipeline proven):
+ 1. Return objc_getClass("IOGPUMetalDevice") -- a CACHE-resident class (IOGPU.fw is
+    in WindowServer's closure, already registered; no dlopen, no LV). Metal would
+    instantiate Apple's GENERIC IOGPU Metal device over our real IOGPU. May create a
+    working-ish device (our IOGPU answers the IOGPU user-client methods) or fault in
+    its init -- either is informative and recoverable. (Subclass check: IOGPUMetalDevice
+    is the device base; should pass.)
+ 2. dlopen the AGXMetalG19P CACHE dylib by path (cache-resident Apple code, no LV)
+    to register AGXPrincipalDevice, then return it -- but its init drives AGX HW
+    (would need our .48 trampoline on its init, which cxm2 doesn't have).
+ 3. Build the class INLINE in the overlay (objc_allocateClassPair below
+    IOGPUMetalDevice + class_addMethod init-IMP) -- no dlopen, but the code is bigger
+    than the 0x2a4-byte function slot; would need a separate free-space blob + branch.
+Recommended: try option 1 first (smallest gate.bin change: just
+objc_getClass("IOGPUMetalDevice"); ret). Even a generic/stub device that Metal
+accepts unblocks SkyLight to render; content quality is the next phase.
