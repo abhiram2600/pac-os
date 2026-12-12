@@ -4728,3 +4728,27 @@ WATCH notes/uefi-debug-log.txt WHEN BOOT RETURNS:
      tells us which method/data the hollow IOGPU must provide; implement that next.
    * SAME crash -> returning a subclass is insufficient; the device needs real method overrides
      before WindowServer can use it (go straight to the method-IMP injection).
+
+## 2026-12-12: BLOB7/cxinj7 RESULT -- crash MOVED (subclass path runs further), still a libobjc PAC fault
+Log 10:47 (361KB). Gates STILL cleared (splice L684/698; AGXAccelerator FOUND L1996/2356/4485;
+"WindowServer opens IOGPU (type 5)" L1998/2357/4486). So reflash + splice + find/open all good.
+Crash MOVED vs blob6:
+ - blob6 (bare IOGPUMetalDevice): pc libobjc+0xe020, subcode 0xd50323ff (AUTIBSP).
+ - blob7 (PacPrincipalDevice subclass): pc **libobjc+0x3b9c8** (x16=pc-4=+0x3b9c4), subcode
+   0xdac11230 (an AUT* PAC instr). WS[114/193] exit 0x9 x7 (3x pc 0x18ea8b9c8, 4x 0x1982579c8 --
+   same +0x3b9c8 at two different cache slides across boot attempts).
+ - watchdogd[108] ALSO FATAL at libobjc+0x3ba34 (type 0x6 EXC_BREAKPOINT, subcode 0x198257a34)
+   -- a SECOND process faults in the SAME libobjc region when touching the GPU (it opened IOGPU
+   type 0). => the fault is tied to objc operations on our registered class, not WS-specific.
+Crash is right after "opens IOGPU (type 5)" = INSIDE the plugin's device init (getMetalPlugin
+ClassForService returned our class -> WS [cls alloc] initWithAcceleratorPort -> inside init it
+opens type5 -> then first objc msg to the class/instance -> AUT fault at libobjc+0x3b9c8).
+HYPOTHESIS: objc_allocateClassPair+registerClassPair run from our INJECTED cache code leaves the
+new class half-realized (method cache / IMP-table / superclass link) such that the first real
+objc_msgSend (+alloc / +initialize / lazy realization) authenticates a bad signed IMP -> fault.
+A no-method subclass should fall through to IOGPUMetalDevice's (cache-signed) IMPs, so something
+in the dynamic registration or the returned-Class handoff is the miss.
+NEXT (no boot needed): disassemble libobjc at +0xe020 and +0x3b9c8 (pristine shared cache in
+out/ipsw/26C5035r) to identify the exact objc function + which pointer auth-fails -> design the
+correct blob (complete class realization, or return base + inject the needed MTLDeviceSPI method
+IMPs, or a fully hand-built class). This pins the fix before paying another 2.9GB cache cycle.
