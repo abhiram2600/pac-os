@@ -1055,6 +1055,37 @@ __text vmaddr, apply adrp/add fixups to those cache addresses; (5) overlay G19P'
 load entry -> our init; (6) re-seal + reflash + boot, then read what SkyLight
 needs next. Find G19P's load/mod-init entry next.
 
+**MINI-LINKER GROUNDWORK + OBJC WALL (2026-12-11).** PacMetal.m compiles clean
+to arm64e; with `-fno-objc-msgsend-selector-stubs` it has 43 undefined symbols,
+ALL cache-exported (objc_msgSend/objc_allocateClassPair/class_addMethod/
+objc_getClass/sel_registerName/objc_msgSendSuper2/objc_registerClassPair/
+objc_retain/objc_opt_class, class_getSuperclass/getName, method_getName/TypeEncoding,
+class_copyMethodList, IOServiceMatching/GetMatchingServices/IteratorNext/
+ObjectRelease/RegistryEntrySetCFProperties, kIOMainPortDefault, NSStringFromClass/
+Selector, NSSetUncaughtExceptionHandler, OBJC_CLASS_$_NS{Object,String,Dictionary,
+MethodSignature}, OBJC_METACLASS_$_NSObject, __CFConstantStringClassReference,
+__objc_empty_cache, bzero/memset/free/dlopen/getprogname/strncmp/__stack_chk_*)
+-- a bounded resolver set for the mini-linker.
+G19P has NO __mod_init_func -> load-time code is objc `+load` (needs metadata).
+**WALL: the cache's relative method_list_t is a non-standard variant.** For
+AGXG19FamilyDevice ml @0x254d99b90 (ef 0xe000000f -> entsize 12, 255 methods):
+`imp = ent+8 + int32[2]` RESOLVES to .48 __text (good, overlay targets reachable),
+but int32[0]("name") is increasing (0x1080,0x1286,0x1880,..) and int32[1]("types")
+is CONSTANT 0x047e437b across all entries, and ent+int32[0] lands back INSIDE the
+methlist region (not a selector/selref). So name->selector mapping is uncracked;
+cannot map featureProfile/initWithAcceleratorPort: -> IMP yet.
+
+**TWO FORWARD OPTIONS (pick next):**
+A. Crack the method_list_t variant (need the exact dyld/objc4 layout for this cache
+   build -- clone objc4/dyld source for d8b80295-era; the constant int32[1] and
+   name-into-methlist suggest a selector-table-relative or "direct-selector"
+   encoding) -> then overlay specific IMPs IN .48 (code-only).
+B. Inject a `+load` + minimal objc class (PacPrincipalDevice) metadata so our
+   bootstrap runs at image load -- spans .48 (code) + DATA/AUTH subcaches
+   (classlist/class_ro/methlist), each re-sealed. More subcaches but avoids the
+   name parse; matches PacMetal's runtime-class design directly.
+Landmark (cache injection) stands; this is the open GPU-device road.
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
