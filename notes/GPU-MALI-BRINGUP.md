@@ -22235,3 +22235,36 @@ Metal render backend (SkyLight surfaces stay blank without GPU rendering). But t
 display path end-to-end (kernel console -> our framebuffer -> panel) WORKS and shows
 real macOS output. Next for the GUI: the Metal->Mali render backend (large). The
 thumbnail logging stays as a cheap on-device "screenshot" for future boots.
+
+## 2026-12-12: RENDER-BACKEND CAMPAIGN PLAN (the GUI gate), from the AdrenoMetal reference
+The reference port (UniXNU/drivers/AdrenoMetal) renders the macOS GUI via:
+  Metal -> metal2vulkan (UniXNU fork, GPU-AGNOSTIC Metal->Vulkan translator) ->
+  Turnip (Mesa Adreno Vulkan driver) -> Adreno GPU; frames to scanout (GpuScanoutClient).
+  The device is `native_bridge_metal_open(vulkanLoaderPath, cacheDir, registryID, miss)`
+  (NativeBridgeMetalFrontend.mm) returned as the IOGPU principal; CARenderServer draws
+  through it. Validated end-to-end on sheng (Adreno 740): live window dragging.
+MALI ADAPTATION (reuse most, swap the Vulkan driver):
+  - REUSE: metal2vulkan (targets Vulkan, not GPU-specific) + NativeBridgeMetalFrontend
+    (the Metal->Vulkan bridge, mostly GPU-agnostic) + the plugin discovery shape
+    (return the bridge device from PacPrincipalDevice, the way we already overlay the
+    Metal gate -- our getMetalPluginClassForService overlay can return the bridge
+    device instead of a stub, once it exists).
+  - BUILD: a MALI Vulkan driver = Mesa PanVk (panfrost/panvk) for Mali-G715 CSF,
+    submitting command streams to THIS device's CSF FIRMWARE (already running --
+    "THE GPU RAN THEM") through a userspace submit path. On Linux PanVk uses
+    DRM/kbase; here it must submit via our IOGPU user client / the CSF ring our
+    StallionMobileDisplay driver already drives (doorbell, group/global req-ack,
+    address spaces at 0xfb600000 -- see earlier in this file).
+FIRST IMPLEMENTABLE STEP (bounded, provable): a userspace "submit one Mali CSF
+command stream that clears/blits an IOSurface" via our IOGPU, proving the submit path
+end-to-end (userspace -> CSF firmware -> writes an IOSurface the scanout shows). That
+clear-on-GPU is the kernel of PanVk's queue submit. Then grow it into PanVk's
+vkQueueSubmit, then plug metal2vulkan on top, then return the bridge device from the
+gate overlay. Order: (1) CSF userspace submit of a clear -> visible solid fill;
+(2) minimal PanVk (clear/blit/copy) on that submit; (3) metal2vulkan -> real draws;
+(4) wire into the gate overlay / PacPrincipalDevice -> CARenderServer renders the GUI.
+This is a multi-stage campaign; stage 1 (CSF clear submit) is the next concrete task
+and reuses the Mali firmware/ring knowledge already in this file.
+STATE: text console renders on the panel NOW (done). GUI needs this backend. All
+other layers (GPU run, accelerator, compositor swaps, Metal gate under our control,
+on-device framebuffer thumbnail) are in place.
