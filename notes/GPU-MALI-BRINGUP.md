@@ -23348,3 +23348,25 @@ IMPLEMENTATION:
     say() log via a method that reaches our kernel. (Needed to SEE the steps.)
 EXPECT: "plugin:" lines showing pac_init_with_port -> conform MTLDeviceSPI -> newCommandQueue ->
 IOGPU 7/16/17/8 (tracer) -> present -> Mali -> pixels. This is the crux build; everything else done.
+
+## 2026-12-12: swizzle code written + compiles; remaining build (two-subcache overlay)
+PacMetal.m now has pac_swizzle_principal() (class_replaceMethod the 12 device methods onto the REAL
+AGXPrincipalDevice) + pac_get_metal_plugin_class(service) (overlay entry for
+getMetalPluginClassForService, returns the swizzled real class). Compiles clean (xcrun clang
+-target arm64e-apple-macos15.0 -dynamiclib -fobjc-arc -framework Foundation -framework IOKit).
+REMAINING BUILD to boot:
+ 1. Rebuild pacdylib from the new PacMetal.m (the cache-embeddable dylib; the existing pipeline that
+    produced pacdylib.dylib -- codesign - etc.), note pac_get_metal_plugin_class's dylib offset.
+ 2. emit_overlay.py: keep PacMetal embedded in .48 at V=0x2542e4000 (sc48.metal), and ADD a SMALL
+    .05 trampoline overlay at getMetalPluginClassForService (unslid 0x1942b3b20) that computes the
+    cache slide and calls .48's pac_get_metal_plugin_class via the const-offset inter-subcache slide
+    (proven: Metal_slide + fixed offsets). (Embedding full 32KB PacMetal directly at 0x1942b3b20
+    would clobber adjacent .05 code; keep it in .48, trampoline from .05.)
+ 3. Reseal BOTH .05 (trampoline, reseal7 tooling) and .48 (PacMetal, reseal_tramp tooling) into one
+    cache DMG; regen vroot+root-policies; payload (splice kernel); flash + boot.
+ 4. Logging: WS's live IOGPU lacks our setProperties "log" handler, so say() won't emit "plugin:".
+    Add a setProperties-log override to the live IOGPU's copied vtable (slot via kIOGPUDiversity,
+    like the newUserClient attempt) so say() is visible; else rely on the tracer (IOGPU 7/16/17/8).
+EXPECT: WS getMetalPluginClassForService -> .05 tramp -> .48 pac_get_metal_plugin_class -> swizzle
+real AGXPrincipalDevice (NO objc-PAC crash) -> WS instantiates it -> our init/queue/present run ->
+IOGPU 7/16/17/8 (tracer) -> Mali -> pixels. This is the crux boot.
