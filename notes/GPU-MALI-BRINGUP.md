@@ -21726,3 +21726,29 @@ region nothing executes, detach, diff at 4 KiB, and write the handful of changed
 blocks to userdata. If the board boots unchanged, both the signature and the
 seal are confirmed unenforced and the real work -- laying our Mach-O over an
 unused AGX image -- can begin on solid ground.
+
+## 2026-12-11: Metal device-creation gate = +[IOGPUMetalDevice registerAcceleratorService:]
+Reference port (drivers/AdrenoMetal/NativeAdrenoMetalPlugin.mm) states the macOS
+discovery chain authoritatively:
+  IOAcceleratorES -> MetalPluginName -> NSBundle -> principal class (must subclass
+  IOGPUMetalDevice) -> initWithAcceleratorPort:
+and "+[IOGPUMetalDevice registerAcceleratorService:] takes the bundle's
+MetalPluginClassName only if it subclasses IOGPUMetalDevice." Their init does
+`[super init]` (NOT super initWithAcceleratorPort:, which would open an IOGPU user
+client) and returns the Turnip/metal2vulkan frontend's device (published mode) or
+nil (stage 1, after a userspace GPU test). So their device is a USERSPACE
+Metal->Vulkan->Turnip stack, not the AGX kernel driver.
+OUR boot (2026-12-11): WindowServer reads MetalPluginName but registerAcceleratorService
+never instantiates anything -> no initWithAcceleratorPort in any process. Because
+IOGPU "would not start" (Mali firmware never runs -- bus/S2MPU refuses the GPU's
+DRAM access, see earlier in this file) we fall back to a stand-in accelerator that
+does not trigger Metal's registration. TWO distinct blockers stacked:
+ (1) NEAR: the stand-in accelerator doesn't make Metal call registerAcceleratorService
+     / load the plugin -> even our STUB PacPrincipalDevice never instantiates.
+ (2) DEEP: no real rendering backend -- our PacMetal is a forward-everything stub;
+     a real device needs a userspace GPU stack (Metal->Vulkan->Mali, like Turnip),
+     which is the large remaining work.
+NEXT (offline): RE +[IOGPUMetalDevice registerAcceleratorService:] in the cache to
+find exactly what it checks on the accelerator before loading the plugin, then make
+StallionAcceleratorClient present that (so blocker 1 clears and initWithAcceleratorPort
+fires -- proving the plugin path end-to-end under WindowServer).
