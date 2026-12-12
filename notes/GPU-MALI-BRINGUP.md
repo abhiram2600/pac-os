@@ -21772,3 +21772,31 @@ make it accept the accelerator; then fill those in method 2's reply so device
 creation fires and the plugin (our trampoline -> pm.dylib) finally loads. This is
 more tractable than the cfstring/MTLCopyAllDevices xref because method 2's reply is
 a struct we control and the caller will name fields by how it reads them.
+
+## 2026-12-11 CORRECTION + PRECISE FRONTIER: the Mali firmware RUNS; IOGPU::start bails after pure slot 300
+CORRECTION to earlier entries this session that said "Mali firmware never runs":
+WRONG. This boot (gpu-power=1 gpu-mcu=1), the GPU powers on, identifies
+(GPU_ID 0xb8a21030, Mali arch 11.8.10 product 2 ver 0x1030 = G715), sets up MMU/
+page tables, loads 299008 B firmware at 0xfb700000, and the FIRMWARE IS ALIVE:
+  "the ping asked for 0x100, the firmware answered 0x100 after 10us -- it is talking"
+  "eight nops at a zeroed head ... extract 0x82c8 ... -- THE GPU RAN THEM"
+  mcu 0x1 enabled, GLB_VERSION 0x2080000, groups 8. So the DRAM/bus(S2MPU) refusal
+is resolved on this path and the GPU executes commands. The real accelerator is
+within reach.
+PRECISE FRONTIER: IOGPU::start invokes its pure (abstract) vtable slots in this
+order and then bails:
+  pure: slot 299 asked (answered 1 -> OK, start needs low bit set)
+  pure: slot 296 asked (answered 0 -> OK, a notification, result discarded)
+  pure: slot 278 asked (answered 0/nil -> OK, caller handles nil)
+  pure: slot 300 asked (answered 1) -> then "renderer: the IOGPU would not start"
+So start fails AT or AFTER slot 300. Slots 274,293,301,305,307,310 are pure but
+NOT reached (start bails first). gPureAnswer currently: 299=1,300=1; rest 0.
+NEXT RE (kernel-side, IOGPUFamily in kernel.macho; tools kdis.py/kfindref2.py/
+whatis.py): find IOGPU::start, disassemble around the slot-300 vtable call
+(vtable+0x? for index 300) to see what it does with 300's return and why it bails
+after -- slot 300 may need a value other than 1, or start makes a non-virtual
+check (a property, an allocation, a hardware handshake) right after. Fix: set the
+right gPureAnswer[300] (and whatever slot 274/293/301 need once reached), reboot,
+re-read the walk. Each boot advances one slot. Goal: IOGPU::start completes ->
+Apple's IOGPUDeviceUserClient answers method 2 etc. correctly -> Metal creates the
+device -> our NativeMaliMetal/PacPrincipalDevice plugin loads over a WORKING GPU.

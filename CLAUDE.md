@@ -3655,3 +3655,13 @@ principal device, and fires once step 2/3's gate passes. It was a useful detour 
 the critical path is IOGPU::start (step 3) then the Mali userspace GPU stack (4).
 NEXT TICK: resume the pure-slot walk -- from the last boot's 10 pure slots, pick the
 one blocking start (RE IOGPU::start around the pure-vtable calls), answer it, reboot.
+
+**CORRECTION (2026-12-11): THE MALI FIRMWARE RUNS.** Earlier entries this session
+said the Mali GPU never starts -- WRONG. The latest boot shows the GPU powers on,
+identifies (G715, GPU_ID 0xb8a21030), loads 299KB firmware, the MCU pings back
+("it is talking"), and "THE GPU RAN THEM" (executed nops). The DRAM/S2MPU bus
+refusal is resolved on the gpu-power path. The ONLY gate to a real accelerator is
+IOGPU::start, which calls pure vtable slots 299,296,278,300 (in order) then bails
+after 300. See notes/GPU-MALI-BRINGUP.md (2026-12-11 CORRECTION) for the precise
+walk and the next kernel-RE step (disassemble IOGPU::start around the slot-300 call).
+This is MUCH closer than the trampoline detour implied: GPU works; one start gate left.
