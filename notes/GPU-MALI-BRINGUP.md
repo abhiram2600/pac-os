@@ -22758,3 +22758,33 @@ DEVICE PLAN (PacPrincipalDevice, cache-resident, via const-offsets + Metal's IOA
    IOAccelCommandQueueCreateWithQoS, IOAccelResourceCreate, ...SubmitCommandBuffers) -> our Mali
    CSF ring (already proven to execute + paint the panel) -> CARenderServer renders into gSurface
    (our present path already scans it out). This is the long Stage-C road to a rendered desktop.
+
+## 2026-12-12: Stage-C architecture — thin userspace device forwards to OUR kernel driver (Mali already works there)
+Injection-region scouting: functions right after the gate (0x1942b3dc4+) are CORE Metal device
+infra -- MTLIOAccelServiceGlobalContext, MTLIOAccelService initWithAcceleratorPort:deviceClass:,
+MTLRegisterDevices, _MTLIOAccelCopyDeviceForRegistryID, MTLIOAccelCommandBufferStorage* -- all
+used by WindowServer. NOT clobberable. A large injected device blob needs a genuinely-dead
+Metal-subcache region (hard to prove) OR a different hosting approach.
+KEY ARCHITECTURE INSIGHT from those symbol names: macOS Metal is a THIN userspace layer over
+the kernel's IOAccelerator family -- MTLIOAccelService wraps an IOAccelerator user client;
+command buffers are MTLIOAccelCommandBufferStorage (shared memory with the kernel driver);
+submission goes through IOAccelCommandQueueSubmitCommandBuffers to the KERNEL accelerator
+driver, which does the actual GPU work. The heavy GPU lifting is in the KERNEL driver
+(AGXAccelerator), NOT userspace.
+=> We ALREADY have a kernel GPU driver (StallionMobileDisplay / the gpu-addon) that drives
+Mali and has PAINTED THE PANEL. The right Stage-C split:
+ (A) Userspace (cache-injected, thin): a Metal device accepted by SkyLight whose command
+     queue / command buffer / encoders forward work to our kernel driver via the IOAccelerator
+     user-client path (IOAccel* stubs, reachable).
+ (B) Kernel (StallionMobileDisplay, large + writable + ours + already-drives-Mali): implement
+     the IOAccelerator user-client selectors Metal calls (create device/queue/resource, submit
+     command buffers) and translate the submitted command stream -> Mali CSF ring -> render.
+This moves the bulk of the work into the KERNEL driver where we have space and Mali already
+runs, and keeps the cache-injected userspace part small (just enough to be an accepted device
+that routes to the kernel). The hard part becomes the IOAccelerator user-client protocol
+(what selectors Metal invokes, the shared-memory command-buffer format) -- RE Metal's
+MTLIOAccelService/CommandBufferStorage (we have the symbols) + the vendor kbase submit side.
+NEXT: RE the IOAccelerator user-client call sequence Metal makes during device create + a
+frame submit (disasm MTLIOAccelService initWithAcceleratorPort:deviceClass: and the command
+queue submit path in Metal.extracted) to enumerate the selectors our kernel driver must answer.
+Mechanics (cache injection, const-offsets) are DONE; this is the backend design/build.
