@@ -4589,3 +4589,28 @@ BUILD IN FLIGHT: `unixnu kernel -D unixnu-device` (py3.11 PATH shim) -> re-apply
 EXPECT in log: "renderer: spliced AGXAccelerator into the IOGPU class chain",
 "renderer: and the IOGPU casts to AGXAccelerator", then SkyLight AGXAccelerator FOUND ->
 Metal device build attempt -> "renderer: method N" (our client opened at last) / pixels.
+
+## 2026-12-12: SPLICE BOOT IN FLIGHT (live-IOGPU AGXAccelerator identity)
+Built + flashed the live-path AGXAccelerator splice (commit eae926c):
+- `unixnu kernel` (py3.11) -> raw kernel 4a644a75; splice strings present
+  ("spliced AGXAccelerator into the IOGPU class chain" x1, "the IOGPU casts to AGXAccelerator" x1),
+  AGXMetalG19P x2 (13_3 isolation reverted). authapfs re-applied at SAME off 0x47f9c68
+  (sig e20316aa...00e4 unique; 40e1ff34->0affff17) -> patched kernel 22f5d988.
+- `unixnu payload` (reuse patched kernel) -> payload 05740419: kernel 22f5d988, trust 55399d75,
+  addon 40a6ee56, seed dc0cd869 (all 3 staged inputs from scratchpad/pacmetal-build/), fbmetal=2.
+- PAYLOAD-ONLY reflash: payload 05740419 -> macosroot (sda35), read-back 48x4M VERIFIED byte-exact.
+  Cache cxinj6 (f3bbea9e) + vroot (53e64811) UNCHANGED on device (not touched). boot image
+  Mu-stallion.img reflashed (fastboot), rebooted. waitlog poller (b3i8yx3fw) recovering + reading
+  pstore.
+EXPECT in notes/uefi-debug-log.txt:
+ - "renderer: spliced AGXAccelerator into the IOGPU class chain"
+ - "renderer: and the IOGPU casts to AGXAccelerator (SkyLight's match should find it)"
+ - then SkyLight: AGXAccelerator FOUND (not the old "NOT FOUND" at 1915/2282/4364) -> Metal
+   device build attempt over our IOGPU -> "renderer: method N" (our user client opened at last)
+   / getMetalPluginClassForService -> AGXPrincipalDevice -> pm.dylib trampoline / pixels.
+ - WindowServer should STOP crash-looping (no more exit 0x9 pc 0x19ed6a020) if a device is built.
+OUTCOME -> next:
+ - If IOGPU casts to AGXAccelerator AND SkyLight FINDS it AND opens it ("renderer: method") ->
+   implement sel-29 IOSharedDataQueue submit completion (RE recorded) -> then Mali CSF.
+ - If casts but SkyLight still NOT FOUND -> SkyLight match path needs more (RE GPU-discovery).
+ - If splice log says "could NOT splice" -> AGXAccelerator::metaClass null / getMetaClass wrong.
