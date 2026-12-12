@@ -23209,3 +23209,29 @@ cache cycle is blind.
 NEXT: mount cache, decode AGXPrincipalDevice's method selector (fix selref decode: relative method_t
 nameOff points to a SELECTOR-REF list entry -> deref -> methname string). Then re-target the overlay
 to the :options: init WS calls.
+
+## 2026-12-12: diagnosis -- overlay didn't run (wrong init selector); OBSERVABILITY is the blocker
+Decoded AGXPrincipalDevice's 1 own method: impOff -> 0x25465b7e8 (confirmed), but nameOff/typesOff
+selref decode garbled (chained-fixup selref needs proper decode). KEY INFERENCE: cxm behavior is
+BYTE-IDENTICAL to the pristine real-AGX boot -> pac_principal_create did NOT run; if it had (instead
+of the real init we overwrote at 0x25465b7e8) behavior would DIFFER (it builds PacPrincipalDevice +
+drives IOGPU). So WS does NOT call the method at 0x25465b7e8. WS calls -initWithAcceleratorPort:
+**options:** (phase-plan log), which is INHERITED (AGXMetalDevice/IOGPUMetalDevice), whereas
+0x25465b7e8 is AGXPrincipalDevice's OWN method = likely :simultaneousInstances: (a DIFFERENT init WS
+does not call in this flow). => the .48 overlay targeted the wrong init variant.
+TENSION between the two injection paths:
+ - getMetalPluginClassForService -> return OUR PacPrincipalDevice: WS calls OUR init (pac_init_with_
+   port) -- a PRIOR boot reached IOGPU 7/16/17/8 this way -- BUT my recent .05 blobs returning a
+   dynamic class hit the objc-PAC autia crash. (Timing/context differ; the old path built the class
+   when objc was stable.)
+ - .48 overlay of AGX init: avoids our class, but WS calls :options: not the overlaid method.
+GATING BLOCKER = NO in-WS observability. PacMetal say() -> os_log (uncaptured); the pstore only has
+kernel "renderer:/panel:" + the generic IOKit tracer. Without seeing whether/where our code runs,
+every 2.9GB cache cycle is blind guessing (as this one was).
+NEXT (build FIRST, unblocks everything): a kernel log channel WS userspace can call --
+register a sysctl in the stallion driver (e.g. "kern.stallion_log") whose handler stallion_log_text's
+the written string to pstore; change PacMetal say() to sysctlbyname("kern.stallion_log",0,0,cstr,len).
+Then re-overlay/boot and SEE: does pac_* run? which init selector fires? where does it fail? THEN
+re-target the overlay to the real :options: init (find its imp via the parser / which superclass
+defines it) and/or fix the dynamic-class path. (Observability also lets the Mali present path be
+debugged live.)
