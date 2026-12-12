@@ -22282,3 +22282,30 @@ Valhall framebuffer + job (RUN_FRAGMENT / tiler, or a RUN_COMPUTE writing a colo
 descriptors -- that descriptor setup is the bulk of stage 1. Ring/doorbell/address-
 space plumbing is DONE. This is the concrete next coding task for the render-backend
 campaign (toward the GUI). The text console already renders; this is for graphics.
+
+## 2026-12-12: display architecture mapped; opi5plus reconciled; next = present WindowServer's real surface
+Traced the GUI present path fully:
+ - Shared GopFramebuffer driver (drivers/GopFramebuffer/NativeGOPPresenter.cpp) is a
+   kernel swap queue fed by native_gop_gpu_offer(surface, stride, w, h, format) from
+   a GPU backend; AdrenoMetal's GpuScanoutPresenter offers the Turnip-rendered frame.
+ - Our StallionMobileDisplay has its OWN present: it currently copies OUR probe
+   surface (8 colour bars, "paint: eight colour bars") to the panel, confirmed by the
+   thumbnail (horizontal brightness bands). WindowServer DID submit a frame ("A FRAME
+   WAS SUBMITTED TO US (1)") but the swap-record layout for WHERE its layer surface
+   lives is NOT yet pinned for macOS 27.3 (kSwapLayerMask 0x478 / kSwapLayerSurface
+   0xd08 read zero -> wrong offsets); so we present our bars instead.
+OPI5PLUS RECONCILED (do NOT over-apply it): it reached the lock screen on iPadOS
+17.7.11 via CPU COMPOSITING + direct scanout (forked IOMobileFramebufferLegacy,
+"scanout-racing-CPU-writes"). macOS 27 has NO software composite (SkyLight aborts
+"No suitable Metal devices present") so that CPU path does NOT transfer -- macOS 27
+needs a working Metal DEVICE to render the compositor's surfaces. The reusable bit is
+the surface format: Apple two-plane lossless 'b3a8', pixels in plane 0, copy width*4
+(the accessor reports the narrow last-plane row), and our stallion_copy_surface bails
+on exactly that (rowBytes < width*4, format != BGRA/RGhA) -- it must grow a b3a8 case.
+CONCRETE NEXT STEP (bounded, no GPU backend needed to LEARN the answer): finish the
+macOS-27.3 swap-record RE -- find where WindowServer's submitted layer surface lives
+in the 0xa20/swap_submit record (our driver has the probe lines: "slot 0xa20 ...
+layer surfaces 0x1 0x1", "page: 0xa20 arg 5 ...") -- then present THAT surface (b3a8-
+aware) instead of our colour bars and thumbnail it. If it carries content, SkyLight
+rendered (maybe via the device we returned); if blank, macOS 27 definitively needs
+the Metal->Mali render backend (the documented campaign). Either way it is decisive.
