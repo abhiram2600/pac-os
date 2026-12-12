@@ -4212,3 +4212,40 @@ NSClassFromString would bootstrap. Build the minimal proof with whatever stubs e
 clean run (no crash) + an observable (property-route log needs IOServiceMatching(stub)+
 IO*(stubs)+ a dict; CF builders may have stubs too). Our code runs in WindowServer -- proven 4x.
 Device back in Android (safe); cxinj3 61751841 + vroot/policies flashed.
+
+## 2026-12-12 (later): cache region/slide architecture MAPPED + stub menu (the real constraint)
+BREAKTHROUGH: getMetalPluginClassForService (0x1942b3b20, our blob region ".05"/0x194) is
+called by DIRECT bl from 0x18B9DFDC4 / 0x18B9DFFC4 (Metal __TEXT, 0x18B). A direct bl across
+9.2MB only works if both share ONE slide => our blob's region (0x194) and Metal __TEXT+stubs
+(0x18B) SHARE A SLIDE. So our adrp CAN reach Metal's stubs (0x18BA0xxx) -- the boot1/2/3
+crashes were from calling the RAW cross-subcache functions (libobjc 0x180, IOKit 0x1842,
+__DATA_CONST GOT 0x1ef -- each a DIFFERENT subcache/slide, dyld fixes up original adrp but not
+ours). FIX DIRECTION: call Metal's dyld-fixed-up STUBS (in 0x18B, same slide, reach their
+targets correctly), not raw functions.
+METAL STUB MENU (callable from our blob via adrp+blr to the stub vmaddr):
+ - objc: _objc_release(0x18BA0B214) _objc_retain _objc_alloc_init  (NO allocateClassPair/
+   getClass/registerClassPair/msgSend/sel_registerName -- Metal messages via __objc_stubs
+   selector-stubs @0x317324640, a different region).
+ - CF (rich): CFDictionaryCreateMutable, CFDictionaryAddValue, CFStringCreateWithCString(NoCopy),
+   CFStringCreateMutable, CFStringAppendFormat, CFNumberCreate, CFArrayCreate(Mutable),
+   CFRetain, CFRelease, CFBundleGetMainBundle, CFPreferencesCopyAppValue, ...
+ - IOAccel (the REAL GPU device primitives!): IOAccelDeviceCreateWithAPIProperty,
+   IOAccelCommandQueueCreateWithQoS, IOAccelCommandQueueSubmitCommandBuffers,
+   IOAccelResourceCreate, IOAccelDeviceGetConfig64, IOAccelGLDrawableCreate, ... -- these are
+   how Metal drives the IOAccelerator; directly relevant to the real device backend.
+ - IOServiceMatching(0x18BA0A304), IOIteratorNext(0x18BA0A1F4), IOObjectRelease(0x18BA0A254).
+   NO IOServiceGetMatchingServices / IORegistryEntrySetCFProperties stub.
+CORE UNSOLVED: building/returning an ObjC device CLASS from injected code -- no objc
+class-runtime stubs. To reach objc_allocateClassPair/getClass (libobjc, other subcache) we need
+libobjc's slide, and no reachable fixed-up pointer gives it (Metal's __got is in __DATA_CONST,
+another region). Candidate solutions to design next:
+ (a) Derive Metal-text slide from LR at entry (LR = 0x18B9DFDC4 or ..FFC4 + slide) -> reach any
+     0x18B stub even if blob/0x18B DIDN'T share slide (belt-and-suspenders).
+ (b) Reach libobjc via an __objc_stub (selector stub) on the `service` object (x0, an io
+     object) -> [service class]/messaging to bootstrap a Class, then message to build.
+ (c) Or skip class-building: return a cache-resident class pointer we can obtain -- but none of
+     the stubs returns an ObjC Class.
+ (d) Reconsider: the IOAccel* stubs may let our overlay (or a minimal device) create the GPU
+     device/queue directly -- the real backend path, not a toy class.
+Our code RUNS in WindowServer, cache-resident, past LV -- PROVEN 4x. The blocker is purely
+cross-subcache addressing for class-runtime. Device safe (Android); cxinj3 61751841 flashed.
