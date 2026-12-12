@@ -5039,3 +5039,23 @@ real device is a no-op, our-own-device path mandatory)? Also confirm WS still ST
 regress -- it wraps, doesn't replace). This decides renderer path I(translate AGX cmds) vs II(own
 device). RISK: untested ptrauth/vtable code -> if the client vptr disc != 0xcda1 or layout differs,
 panic; waitlog recovers to Android. If panic, read where.
+
+## 2026-12-12: hook v1 result -- armed but WRONG newUserClient overload; fix -> slot 246 (5-arg)
+Boot (log 13:16): hook ARMED ("IOGPU newUserClient overridden") but NEVER fired ("externalMethod
+hooked" x0, no selector lines) though WS opened IOGPU (type 5, L3519/3909). Cause: I patched the
+4-arg newUserClient (kIOGPUDiversity idx 245 = vtable entry 247, disc 0x808e), but IOServiceOpen
+calls the 5-ARG overload newUserClient(task,security,type,OSDictionary*,IOUserClient**) = idx 244
+(entry 246, disc 0x82cd). Our override's signature already has the 5 args; only the slot/disc were
+wrong. FIX (committed): patch idx 244 / disc 0x82cd. (Also a boot-1 kernel panic in the SWAP path
+-- "swap: step 0xe7" then data abort pc 0xc25d098, far ...375de6e8, x17 0xaaaa..ab = poison; it
+rebooted and boot-2 came up WS-stable to 525s. That swap panic is in the framebuffer present path,
+not our hook; watch if it recurs.) Device still has PRISTINE cache 14330ed9 -> this is a
+PAYLOAD-ONLY reflash.
+
+## 2026-12-12: hook v2 BOOT IN FLIGHT (5-arg newUserClient slot 246)
+Fixed hook (patch idx 244/entry 246/disc 0x82cd = 5-arg newUserClient). Kernel 62b396b1 (raw
+bcabe31a + authapfs), payload 052746df (embeds pristine 14330ed9). PAYLOAD-ONLY reflash (pristine
+cache 14330ed9 + vroot 48402d8e stay on device), payload read-back VERIFIED. boot + waitlog poller
+bf7nfkzyy. EXPECT now: "IOGPU user client externalMethod hooked" then "IOGPU externalMethod
+selector N" sequence = what WS's real AGX device asks. KEY: selector 29 present? Also watch the
+boot-1 swap panic (if it recurs).
