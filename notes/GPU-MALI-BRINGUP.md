@@ -23016,3 +23016,24 @@ IMPLEMENTATION (driver, payload-only; reuse existing ptrauth sign helper ~L527 a
 This logs the REAL AGX device's IOGPU selector sequence (esp. whether sel 29 submit fires = real
 GPU work to translate) WITHOUT regressing WS. Observe on a PRISTINE-cache boot. First renderer
 build step; decides path I vs II.
+
+## 2026-12-12: final prerequisite for the externalMethod hook -- full client vtable disc array
+Blocker found: arm64e vtable slots are ADDRESS-DIVERSIFIED (addrDiv=1, confirmed in the decode).
+So pointing the IOGPUDeviceUserClient at a COPIED vtable requires RE-SIGNING EVERY slot for the
+copy's address (auth at &orig[slot] disc, resign at &copy[slot] disc) -- which needs EVERY slot's
+discriminator, exactly like build_using does with which.diversity[] (L5378-5385). I only had slot
+274's (0xb352). 
+=> Prerequisite: extract the FULL IOGPUDeviceUserClient vtable {size, per-slot disc[]} and bake it
+as a StallionClass-style diversity[] array, then the hook reuses build_using's copy/resign on the
+client. The IOUserClient vtable (__ZTV12IOUserClient @ fffffe0007ef8358, decoded) already gives
+the INHERITED-slot discs (same disc per method signature across subclasses); the IOGPU-specific
+added slots' discs need the IOGPUDeviceUserClient vtable (__ZTV21IOGPUDeviceUserClient -- defined
+in the IOGPUFamily kext fileset entry, needs fileset LINKEDIT parse to locate its address, then
+decode its chained-fixup entries like the IOUserClient one).
+Reusable constants already in the driver: object vtable-ptr sign = key_asda + blend(&obj[0],
+0xcda1) (stallion_copy ~L532); vtable-slot sign = key_asia + blend(&slot, disc) (build_using).
+newUserClient disc 0x808e; externalMethod slot 274 disc 0xb352.
+STATUS: this observability hook is INFORMATIVE (does the real AGX device submit sel 29?) but does
+NOT shortcut the renderer -- either answer still needs a large Metal->Mali effort. It is the right
+first renderer step (decides path I vs II) but is itself a careful multi-step kernel task +
+pristine-cache boot. Fully specified; execution queued.
