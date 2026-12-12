@@ -4166,3 +4166,23 @@ slots (xpaci), then call objc_getRequiredClass/allocateClassPair/registerClassPa
 and the IO fns at unslid+slide. Reseal + reflash + boot. This finally makes cross-subcache
 calls from cache-injected code correct. (Our code DOES run in WindowServer -- proven twice.)
 Device back in Android (safe); cxinj2 (6743aab9) + its vroot/policies flashed.
+
+## 2026-12-12 (later): SUBCACHE-SLIDE-FIX BOOT IN FLIGHT (GOT-derived slide)
+Rebuilt the blob (tools/cache-blob/blob3-gotslide.s, overlay3 232 B) to fix the independent-
+subcache-slide bug: reads Metal's auth_got slot for objc_release (0x1ef5c6850, slide-invariant
+from Metal) -> xpaci -> objc_release runtime -> libobjc_slide = that - 0x180080018; then calls
+objc_getRequiredClass(0x1800b39c4)/allocateClassPair(0x180089af4)/registerClassPair(0x18008526c)
+at unslid+libobjc_slide (CORRECT cross-subcache addrs); builds+registers PacPrincipalDevice,
+returns it. All adrp targets + strings + xpaci verified in overlay3.
+Resealed into pristine -> cxinj3 61751841 (re-decode exact). vroot c6abecea, root-policies
+signs 61751841, profile=61751841, payload 299bf25a (reuse kernel 8cc3bbf4, fbmetal=2, addon
+40a6ee56/trust 55399d75/seed dc0cd869). Reflashed cache+vroot+payload, ALL read-back VERIFIED.
+EXPECT in notes/uefi-debug-log.txt:
+ - NO SIGILL crash at our-blob-driven pc (the 0x19213a3dc / 0x1837ff9c4 crashes should be GONE)
+   -> cross-subcache calls now land correctly -> our code runs CLEAN in WindowServer.
+ - Metal gets our registered "PacPrincipalDevice" class. Compositor proceeds (device exists).
+ - If still SIGILL: check the crash pc vs objc_release slot read / xpaci (auth key wrong?) or
+   the GOT slot not in Metal's slide group.
+ NEXT IF CLEAN: add method overrides (initWithAcceleratorPort to log via CF property route --
+ CF builders are padded; use the same GOT-slide trick for CF + IOKit) -> drive toward the
+ Metal->Mali backend. Boot ~20-35 min; waitlog recovers + reads pstore.
