@@ -23424,3 +23424,51 @@ orig/super init, logs), DO NOT swizzle the queue/sampler/pipeline methods yet (a
 statics), remove statics at 290/432/997, raise embed if needed. First milestone: our init runs in WS
 with NO objc-PAC crash + "plugin:" logs (needs live-IOGPU setProperties-log override too). Then add
 the queue->Mali path incrementally, each piece overlay-safe.
+
+## 2026-12-12: *** overlay-safe swizzle stub written + verified (NO writable globals) ***
+unixnu-device/plugin/pac_overlay.c -- minimal, cache-overlay-safe: no ARC, no NSString, no static
+state. getMetalPluginClassForService(service) -> objc_getClass("AGXPrincipalDevice") +
+class_replaceMethod(:options: init -> pac_init) -> return the REAL class. pac_init does
+objc_msgSendSuper to IOGPUMetalDevice's init:options: (no stored original needed, no writable
+global) -> a base IOGPU-backed Metal device (which drives the IOGPU 7/16/17/8).
+Compiled (xcrun clang -target arm64e-apple-macos15.0 -dynamiclib -fno-objc-arc -O2 -framework
+Foundation): sections __text 0xc4, __cstring 0x4b, __auth_stubs 0x40, __unwind_info 0x60,
+__DATA_CONST __auth_got 0x20 -- and ZERO __bss/__data/__common = OVERLAY-SAFE. pac_get_metal_plugin_
+class @ 0x4b0, pac_init @ 0x514. The compiler emits BTI-safe __auth_stubs for objc_getClass/
+sel_registerName/class_replaceMethod/objc_msgSendSuper that emit_overlay rewrites -> no hand-asm
+BTI/no-pad trampoline issue.
+REMAINING to boot the FIRST swizzle test:
+ 1. Adapt emit_overlay.py for this stub: embed pac_overlay.dylib (tiny) at a free V, resolve its
+    binds/stubs via cache_exports.json, and overlay a trampoline at getMetalPluginClassForService
+    (unslid 0x1942b3b20, .05) -> V + 0x4b0 (pac_get_metal_plugin_class). Placement options: (a)
+    single-subcache -- put the stub in clobberable space at/after 0x3eb3b20 in sc05 (check function
+    size in sc05.orig; blob6's 548B fit, stub ~0x600); or (b) stub in .48 free space (V=0x2542e4000)
+    + a cross-subcache const-offset trampoline at .05 0x1942b3b20 (like blob5's slide).
+ 2. Reseal the touched subcache(s) (reseal7 for .05; reseal_tramp if .48), payload (splice kernel),
+    flash, boot.
+ 3. SUCCESS SIGNAL (tracer, already captured): IOGPU externalMethod selectors 7/16/17/8 appear
+    (= our swizzled device reached queue creation via IOGPUMetalDevice) AND no objc-PAC crash
+    (exit 0x9 / autia) -- proving the swizzle beats the PAC wall and runs our device in WS. Then
+    add present->Mali in pac_init (overlay-safe, incrementally).
+
+## 2026-12-12: placement decided -- getMetalPluginClassForService is 0x2a4 B -> stub in .48, .05 cross-subcache trampoline
+sc05.orig: getMetalPluginClassForService spans 0x3eb3b20..~0x3eb3dc4 = 0x2a4 (676) bytes before the
+next function (prologue: pacibsp; stp x28,x27,[sp,#-0x40]!; ...; sub sp,sp,#0x550). 676 B fits a
+small const-offset trampoline but NOT the whole stub (mach-o header + sections). So:
+ - .05 overlay at 0x3eb3b20 (runtime 0x1942b3b20): a blob5-style trampoline -- compute cache slide
+   from own PC vs 0x1942b3b20, branch to the stub's pac_get_metal_plugin_class in .48 at
+   (0x2542e4000 + 0x4b0) + slide. (~0x30-0x40 B, fits the 0x2a4 space.) WS calls getMetalPlugin
+   ClassForService -> trampoline -> .48 stub.
+ - .48 overlay: embed pac_overlay.dylib at V=0x2542e4000 (the free region pacdylib used);
+   emit_overlay resolves its __auth_stubs/binds (objc_getClass/sel_registerName/class_replaceMethod/
+   objc_msgSendSuper) via cache_exports.json -> real funcs (cross-subcache OK).
+EMIT_OVERLAY ADAPTATION: run it with DYL=pac_overlay.dylib (not pacdylib), V=0x2542e4000, and emit
+TWO overlays: (1) the .48 embed of the stub at V; (2) the .05 trampoline at 0x1942b3b20 -> V+0x4b0
+(cross-subcache const-offset branch). Then reseal .48 (reseal_tramp-style, recompute for the new
+sc48 content) + .05 (reseal7-style trampoline at 0x3eb3b20); one cache DMG; vroot+policies; payload
+(splice kernel); flash; boot.
+SUCCESS SIGNAL (tracer, captured): IOGPU externalMethod 7/16/17/8 appear + NO objc-PAC crash -> our
+swizzled device ran in WS and reached queue creation. Then iterate present->Mali in pac_init
+(overlay-safe additions).
+STATE: objc-PAC beaten (swizzle) + overlay-safe stub verified (no writable globals); remaining is
+this emit_overlay/two-subcache reseal plumbing, then the Mali present path. Everything else done.
