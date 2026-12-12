@@ -794,6 +794,45 @@ stallion_display_sample (void)
 	stallion_log_text (line);
 
 	/*
+	 * A coarse ASCII thumbnail of the panel, so the log shows WHAT is on
+	 * screen, not just a pixel-sum. The phone has no way to read back the
+	 * framebuffer otherwise. 48x18 cells, each the average luminance of its
+	 * block mapped to a brightness ramp. This tells a blank/solid frame from
+	 * a real composited login screen at a glance.
+	 */
+	if (gScanout != nullptr && gVideo.v_width >= 48 && gVideo.v_height >= 18 &&
+	    (when == 0 || sum != before)) {
+		static const char ramp[] = " .:-=+*#%@";
+		const unsigned cols = 48, rows = 18;
+		const uint64_t cw = gVideo.v_width / cols, ch = gVideo.v_height / rows;
+
+		for (unsigned ry = 0; ry < rows; ry++) {
+			char tn[64];
+			unsigned p = 0;
+
+			for (unsigned rx = 0; rx < cols; rx++) {
+				uint64_t acc = 0, n = 0;
+
+				for (uint64_t yy = 0; yy < ch; yy += 8) {
+					const uint32_t *r = (const uint32_t *)
+						(gScanout + (ry * ch + yy) * gVideo.v_rowBytes);
+					for (uint64_t xx = 0; xx < cw; xx += 8) {
+						const uint32_t px = r[rx * cw + xx];
+						acc += (px & 0xff) + ((px >> 8) & 0xff) + ((px >> 16) & 0xff);
+						n++;
+					}
+				}
+				unsigned lum = n ? (unsigned)(acc / (n * 3)) : 0;
+				tn[p++] = ramp[(lum * 9) / 255];
+			}
+			tn[p] = '\0';
+			char tl[80];
+			snprintf (tl, sizeof (tl), "panel: |%s|", tn);
+			stallion_log_text (tl);
+		}
+	}
+
+	/*
 	 * And once a minute, whether the display is discoverable yet.
 	 *
 	 * Counting the registry straight after registerService still read zero
