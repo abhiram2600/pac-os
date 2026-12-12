@@ -4560,3 +4560,32 @@ OUTCOME -> next step:
  - If self FINDS but SkyLight never opens despite republish -> SkyLight hard-requires something
    else (RE SkyLight GPU-discovery) or needs IOGPU-as-provider, not a bare IOAccelerator.
 Boot ~20-35 min; waitlog recovers. Device safe; cxinj6 cache intact.
+
+## 2026-12-12: ROOT CAUSE of "AGXAccelerator NOT FOUND" -- my fix was in DEAD code
+The f67d3da6 boot log (09:43, 359KB) showed NONE of my republish/AGXAccelerator diagnostic
+strings, yet the kernel binary contained them. Reason: those edits live in
+`stallion_accelerator_publish` (SMD ~3848), which is the FALLBACK only -- called at line 14489
+`if (!published)`. The LIVE boot path builds a REAL IOGPU via `build(kIOGPU)` (~14397),
+attaches+starts+registers it -> `published=true` -> the fallback NEVER runs. So the live
+accelerator is the IOGPU, which metaCasts to IOAccelerator (log confirms) but NOT AGXAccelerator.
+SkyLight's one-shot `IOServiceMatching("AGXAccelerator")` therefore misses it (NOT FOUND at log
+1915/2282/4364), no Metal device is built, and WindowServer CRASH-LOOPS (exit 0x9, pc
+0x19ed6a020, pid 120->180...). This is exactly CLAUDE.md's predicted branch: "self FINDS but
+SkyLight never opens ... needs IOGPU-as-provider, not a bare IOAccelerator."
+
+FIX (commit eae926c): in the LIVE path, just before registerService, splice OUR real
+AGXAccelerator metaclass (OSDefineMetaClassAndStructors built it; className OSSymbol
+"AGXAccelerator") in above IOGPU in the object's class chain:
+    IOGPU -> AGXAccelerator -> IOAccelerator -> IOService
+via the superClassLink slot at OSMetaClass+0x10 (same slot the fallback patches):
+    agx->super = iogpuMeta->super;  iogpuMeta->super = agx;
+Now `gpu->metaCast("AGXAccelerator")` succeeds while IOGPU/IOAccelerator still do, keeping full
+IOGPUFamily user-client behaviour (method 2 et al.). Only our single IOGPU exists, so retargeting
+the shared IOGPU metaclass parent is safe. Also reverted the AGXMetal13_3 isolation experiment
+-> AGXMetalG19P (the pm.dylib principal-init trampoline). Added live-path cast-result logs.
+BUILD IN FLIGHT: `unixnu kernel -D unixnu-device` (py3.11 PATH shim) -> re-apply authapfs
+(scratchpad/authapfs_patch.py: sig e20316aa...00e4, word 40e1ff34->0affff17 at sig+8) ->
+`unixnu payload` -> PAYLOAD-ONLY reflash (cache cxinj6/vroot unchanged) -> boot -> waitlog.
+EXPECT in log: "renderer: spliced AGXAccelerator into the IOGPU class chain",
+"renderer: and the IOGPU casts to AGXAccelerator", then SkyLight AGXAccelerator FOUND ->
+Metal device build attempt -> "renderer: method N" (our client opened at last) / pixels.
