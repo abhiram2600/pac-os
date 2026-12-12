@@ -4055,3 +4055,28 @@ space for the device blob + build the minimal cache-resident proof (overlay
 getMetalPluginClassForService -> trampoline to injected blob that logs via the property
 route + builds PacPrincipalDevice via objc_allocateClassPair -> initWithAcceleratorPort
 reached IN WindowServer).
+
+## 2026-12-12 (later): CACHE-INJECTION PROOF BOOT IN FLIGHT
+Overlaid our 548-byte blob into _getMetalPluginClassForService in the cache, resealed, and
+reflashed. ALL 3 device writes read-back VERIFIED:
+ - payload 105f85e4 -> macosroot (kernel 8cc3bbf4 reused; embeds NEW root-policies eab494d3
+   signing cache bec9d92f; addon 40a6ee56, trust 55399d75, seed dc0cd869, fbmetal=2).
+ - cache cxinj.dmg bec9d92f -> sda blk 17974011 (712192 blks): whole-window read-back
+   == bec9d92f. (= pristine 14330ed9 + our blob at .05 0x3eb3b20, resealed.)
+ - vroot a42443c6 (tree/build/verified-root-SystemOS/hashes.bin, the hash tree of cxinj)
+   -> sda blk 18727163 (5564 blks): read-back == a42443c6.
+Profile systemos_image_sha256 = bec9d92f. All artifacts mutually consistent (make-root-policies
+PASSED real-C verification; build-sheng-source-storage emitted eab494d3; payload embeds it).
+THE PROOF: WindowServer calls getMetalPluginClassForService on our accelerator -> OUR 548-byte
+cache-resident blob runs -> logs via the IOAccelerator property route -> returns
+IOGPUMetalDevice. 
+WATCH notes/uefi-debug-log.txt WHEN BOOT RETURNS:
+ - `PAC: cache-resident overlay ran` with [WindowServer]  == OUR CODE RAN IN WINDOWSERVER,
+   CACHE-RESIDENT, PAST LIBRARY VALIDATION (first ever; disk bundle could never do this).
+ - If [watchdogd] instead: our code runs but WindowServer took a different path.
+ - If absent: getMetalPluginClassForService not reached (check MetalPluginName read like
+   Stage-A) OR the overlay faulted (watch for a WindowServer crash at ~0x1942b3b20 slid).
+NEXT IF PROVEN: grow the blob -- build a real PacPrincipalDevice (objc_allocateClassPair over
+IOGPUMetalDevice + method IMPs) in a LARGER injected cache region reached by a trampoline from
+this 676B site; drive it toward the metal2vulkan->Mali backend so WindowServer renders the GUI.
+Boot ~20-35 min; phone drops to fastboot, waitlog restores stock + reads pstore.
