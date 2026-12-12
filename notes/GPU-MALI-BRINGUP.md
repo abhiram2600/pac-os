@@ -21897,3 +21897,20 @@ trace which methods it calls on the object to sign the right slots. This is the
 iterative object-by-object walk of IOGPU::start; 278 done, 301 next, then 274/293/
 305/307/310 remain. Each returned object needs its start-called slots signed with
 the call-site discriminators.
+
+## 2026-12-11 **** IOGPU::start SUCCEEDS -- REAL ACCELERATOR OVER THE RUNNING GPU ****
+With slots 278 AND 301 each returning a crafted stub object, IOGPU::start COMPLETED:
+log 695 "renderer: an IOGPU stands below the platform, and casts to IOAccelerator"
+(NO stand-in fallback). WindowServer UP and STABLE 120s..525s, no panic. The GPU
+firmware ran ("THE GPU RAN THEM"). Slots 274/293/305/307/310 were pure but start
+did NOT call them (start returned true after 301). WindowServer reads MetalPluginName
+on the REAL IOGPU (log 1783) -- which our driver sets to NativeMaliMetal /
+PacPrincipalDevice (the disk-bundle path), since this is the real IOGPU branch, not
+the stand-in. So the two crafted objects were the whole gate to a real accelerator.
+NEXT: does Metal now load the plugin + create a device (method 2 answered by Apple's
+IOGPUDeviceUserClient on the real IOGPU)? Investigating the post-1783 sequence.
+NOTE on trampoline mismatch: the cache trampoline hijacks AGXMetalG19P's
+AGXPrincipalDevice init, but the REAL IOGPU advertises NativeMaliMetal/
+PacPrincipalDevice (our DISK bundle pm.dylib). With a real IOGPU answering method 2,
+the disk-bundle path may now load directly (the earlier universal-gate = method 2
+zeros is gone). If so, the trampoline/cache overlay is not even needed on this path.
