@@ -23395,3 +23395,32 @@ PROVEN path was watchdogd loading the FULL disk dylib (no 0x8000 truncation, wri
     to pac_get_metal_plugin_class), reseal both, boot.
 This is likely WHY the cache-overlay never ran cleanly before (watchdogd masked it). Making PacMetal
 overlay-safe is the concrete next code task; then the swizzle path can finally run in WS.
+
+## 2026-12-12: cache-overlay-safety is the real gate -- PacMetal needs rework for the WS cache path
+Enumerated the writable static once-guards (all rate-limit logging, __bss @ 0xc378+): lines 290
+(signature unknowns), 432 (featureProfile asked), 599/644/662 (sampler/render/compute asked), 680
+(queue asked), 783 (queue DEPTH = recursion guard, NOT just logging), 997 (maxBuffer said). A read-
+only cache overlay CANNOT write these. Worse, emit_overlay embeds only dyl[0:0x8000]; PacMetal code
+ends ~0x3594 but its rodata/data (e.g. .names @ 0x8180, plus NSString/__cstring/__cfstring/selref
+data) spill PAST 0x8000 -> references there point into adjacent .48 content = garbage. So the full
+ObjC/ARC PacMetal is NOT cache-overlay-safe; only say() was deliberately made so. This is the deep
+reason the cache-overlay (WS) path never ran -- every success was watchdogd loading the FULL disk
+dylib (no 0x8000 truncation, writable data present).
+TWO REWORK OPTIONS for the WS cache path:
+ (A) MINIMAL PIC STUB (like the blob*.s): a small position-independent, no-writable-global overlay
+     that does objc_getClass("AGXPrincipalDevice") + class_replaceMethod(:options:, our_init) +
+     return class, where our_init (also in the stub) logs via say()-style setProperties + calls the
+     original init + sets up the queue/present path in minimal C driving the kernel IOGPU (sel 7/16/
+     29) + Mali. Big (reimplement the device path in overlay-safe C) but definitively correct.
+ (B) Make PacMetal.m itself overlay-safe: remove ALL writable statics (the guards), avoid ARC-
+     writable data, keep all touched rodata < embed, and RAISE emit_overlay's embed to cover the
+     ObjC rodata (if the .48 free region allows, e.g. 0x10000) -- but writable globals are a hard
+     NO regardless of embed size, so every mutable static/ivar-less state must go. Then only swizzle
+     the methods whose code+rodata are overlay-safe (start: init only; the queue recursion guard
+     (depth) needs non-global state -> store on the device via an associated object or skip queue
+     swizzle initially, letting IOGPUMetalDevice's inherited queue path run).
+RECOMMEND starting (B)-minimal: swizzle ONLY :options: init to a guard-free pac_init_with_port (calls
+orig/super init, logs), DO NOT swizzle the queue/sampler/pipeline methods yet (avoids depth + their
+statics), remove statics at 290/432/997, raise embed if needed. First milestone: our init runs in WS
+with NO objc-PAC crash + "plugin:" logs (needs live-IOGPU setProperties-log override too). Then add
+the queue->Mali path incrementally, each piece overlay-safe.
