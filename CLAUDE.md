@@ -4801,3 +4801,34 @@ WATCH notes/uefi-debug-log.txt WHEN BOOT RETURNS (key questions):
      * panic in AGX code -> note the panic site (what HW it touched).
 Boot ~20-35 min; waitlog recovers. Device safe. cxinj7/blob7 + overlay5 preserved for the
 dynamic-class path if the real principal rejects us.
+
+## 2026-12-12: *** LANDMARK -- WindowServer PRESENTS COMPOSITED FRAMES TO THE PANEL ***
+Pristine cache (14330ed9) + splice kernel (22f5d988) boot (log 11:14, 158KB). THE BEST RESULT YET.
+ - Gates clear: IOGPU casts to AGXAccelerator; WS "match ... AGXAccelerator ... found" (L1819);
+   "WindowServer opens IOGPU (type 5)" (L1820).
+ - objc PAC crash GONE (0x grep "exit: code 0x9"). The injected-class blob WAS the objc-PAC
+   trigger; the REAL cache-resident AGXMetalG19P/AGXPrincipalDevice over our found+opened IOGPU
+   does NOT objc-PAC-crash. (One early WS breakpoint at L1910: exit code 0x6 pc 0x1844d1650 @165s,
+   then WS RESTARTS pid 228/250 and stays up -- investigate later for a fully clean boot.)
+ - WindowServer STABLE + loginwindow up 225s..525s (pids 228/250), no crash loop.
+ - *** "panel: A FRAME WAS SUBMITTED TO US (1)" @225s (L2120) -> panel pixels CHANGED to
+   0x16b88871d0, 8 distinct values, "shown 1". @405s "shown 2". *** WindowServer composited and
+   PRESENTED frames; our StallionMobileDisplay scanned them out at 1080x2424 depth32. The panel
+   ASCII (L2127-2144) shows horizontal BANDS (a gradient -- the loginwindow background).
+ - Mali GPU live (gpu: shaders present 0x1110055 ready, l2/tilers ready, CSF flushes status 0,
+   GLB_VERSION 0x2080000); display path up ("scanout 1080x2424 ... frame clock is running").
+INTERPRETATION: macOS WindowServer is running on the Pixel and putting composited frames on the
+screen. Content is simple (8 distinct values = a gradient/background, not the full crisp UI) and
+only 2 frames in ~5 min (static login, redraw-on-change). "swaps begun 0" but "shown 1/2": WS
+presents via the display-manager FRAME-SUBMIT path ("A FRAME WAS SUBMITTED TO US"), not the IOMFB
+swap API.
+OPEN QUESTIONS / NEXT:
+ - Is the real AGX Metal device actually GPU-rendering (and if so, does it reach Mali), or is WS
+   CPU-compositing the simple background while GPU-drawn UI elements never render? 8-value content
+   suggests the latter -> the login UI's Metal-rendered layers may be blank.
+ - To get the FULL UI + confirm GPU: either (a) make our IOGPU translate the submitted AGX/Metal
+   command buffers -> Mali CSF -> render into the surface WS presents, or (b) revisit our own
+   Mali-native Metal device (injected-class path) now armed with the libobjc PAC disasm.
+ - Fix the one early WS breakpoint crash (pc 0x1844d1650) for a clean first-frame.
+ARTIFACTS: pristine triple on device (cache 14330ed9 / vroot 48402d8e / payload 1306c917, kernel
+22f5d988). cxinj7/overlay5 preserved for the injected-class path.
