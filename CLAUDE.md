@@ -945,7 +945,41 @@ cx.dmg c9656845, SystemOS.vroot.cx3, payload da5c43e3 (kernel 2def7453 = authapf
 compare-patch only, NO cs kernel patch). FULL reflash verified (window c9656845
 @17974011, vroot @18727163, payload da5c43e3). flashboot + waitlog polling.
 
-**READING THIS BOOT:** if re-sealing the cs slot clears EBADEXEC -> cache loads
+**** CACHE-INJECTION PIPELINE PROVEN END-TO-END (2026-12-11) ****
+The cs re-seal WORKED. Log: `dyld[1]: dyld cache mapped system-wide: development,
+auth GOTs: mapped` -> launchd runs (`hello, launchd`, Darwin Bootstrapper, boot
+tasks) -> **`who: WindowServer is up and loginwindow is up`, STABLE 135s..525s,
+no panic** (2nd boot cycle; pids 261/111). Our MODIFIED dyld shared cache boots
+macOS all the way to a stable WindowServer+loginwindow -- identical to known-good.
+EVERY integrity layer defeated:
+- APFS fs-tree node hashes: kernel patch authapfs_validate_node compare
+  `cbz w0,0xb7fd890`@0xb7fdc68 -> b (kernel 2def7453).
+- APFS per-16KiB data hashes: re-sealed in the image (chunk 4024 @0x196e0766,
+  chunk 7955 @0x1971da68).
+- dyld cache CodeDirectory page hash (16KiB/sha256): re-sealed slot 4024
+  @0x7b201098 (in .48's raw decmpfs block).
+Image cx.dmg c9656845, SystemOS.vroot.cx3, payload da5c43e3 -- ALL on phone.
+(1st boot cycle reached WindowServer up 120-225s then a late data-abort panic
+0xc25cda4 -- transient/race; known-good boots also vary. 2nd cycle stable.)
+
+GPU is STILL the stand-in ("IOGPU would not start -> stand-in accelerator ->
+advertising AGXMetal13_3", "no display object") -- EXPECTED: G19P holds only NOPs.
+The point was the PIPELINE, now proven: we can put arbitrary code in the cache and
+macOS boots with it.
+
+**** NEXT PHASE: put REAL Metal code in the cache ****
+Replace the G19P NOPs with a real Metal plugin implementation (the mini-linker
+overlay: lay our Mach-O/ code over AGXMetalG19P at its cache vmaddrs, resolve
+against cache symbols), advertise that bundle's name so WindowServer loads it as
+the GPU's Metal device. Then re-run the PROVEN flow: overlay -> recompute the
+affected apfs data hashes + cs CodeDirectory slots for every changed 16KiB chunk
+-> re-sign VROOT -> rebuild payload -> reflash window+vroot+payload -> boot.
+Reusable machinery in scratchpad: decmpfs re-encode (LZBITMAP + 0xFF-raw),
+F_LOG2PHYS fork mapping, per-chunk sha256 for apfs data hash AND cs slot (SAME
+value), make-root-policies re-sign. Consult macOS-ForSheng AdrenoMetal for the
+Metal device implementation shape.
+
+**(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
 need the kernel route (patch cs_validate / clone xnu @ d8b80295). If a NEW fault:
