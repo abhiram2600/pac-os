@@ -4898,3 +4898,31 @@ find the layer IOSurface id(s)/offset -> then the present path can scan out WS's
 (path A) instead of test bars, and we learn whether WS composites any content at all (vs the real
 AGX device rendering nothing). EXPECT in log: "panel: A FRAME WAS SUBMITTED TO US (1) record=...
 client=..." then 8 lines "panel:   [NN] w w w w w w w w". Look for non-zero words = surface ids.
+
+## 2026-12-12: CONCLUSIVE -- renderer is the sole remaining blocker (path A dead, WS stable+empty)
+swap-record-dump boot (log 11:38, 175KB; payload-only, pristine cache 14330ed9):
+ - WS's submitted IOMFBSwapRec is ENTIRELY ZERO: "A FRAME WAS SUBMITTED TO US (1)
+   record=0xfffffff727003814" then all 64 words [00..63] == 0. No surface id, no rects.
+ - WindowServer is NOW STABLE: one early exit (0x6 @libdyld 0x194211650), then pid 238 alive
+   345s..525s continuously, loginwindow up. shown stays 1 (one empty frame, then static).
+ - 0 GPU commands after WS opens IOGPU (confirmed prior). 
+=> DEFINITIVE: the real AGXMetalG19P Metal device satisfies WS's presence check but RENDERS
+NOTHING (no GPU cmds, empty swap). WS is up+stable with nothing to draw. Path A (scan out WS's
+surface) is DEAD -- there is no surface/content to scan. The ONLY route to pixels is a Metal
+device that actually RENDERS on Mali (path B).
+PATH B -- two sub-routes, both hard:
+ (B1) OUR OWN Metal principal (we write the render methods -> drive Mali CSF directly; no AGX
+      translation). Blocked by the objc-PAC fault when WS uses our injected class: libobjc
+      0x3b874 locked fn -> helper 0x3b928 walks objc's preoptimized INDEXED-CLASS table
+      (cmp #0x800; autia disc 0x3af1 on [table+0x950]). HYPOTHESIS: our objc_allocateClassPair
+      class's instances get a nonpointer-isa class INDEX beyond the preoptimized table range, so
+      object_getClass's indexed path authenticates a garbage entry -> autia fail. FIX IDEAS:
+      force RAW isa for our class/instances (avoid the indexed path), or hand-build a class_ro_t
+      with arm64e-signed method IMPs, or register the class so it is NOT indexed. (Preferred route
+      because WE control the device methods -> can render straight to Mali/gSurface.)
+ (B2) Feed the REAL AGXPrincipalDevice enough that it submits GPU cmds -> translate AGX cmd
+      buffers -> Mali CSF. Avoids objc-PAC (real class) and is payload-only to probe what init
+      checks, BUT AGX->Mali cmd translation is a massive undertaking. Lower priority.
+NEXT: pursue B1. Study objc's indexed-isa/class path (free, from mounted cache) to pin the exact
+raw-isa fix, THEN one cache cycle to test. (Each cache test = 2.9GB reflash; maximize hypothesis
+first.)
