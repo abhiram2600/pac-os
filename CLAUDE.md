@@ -860,7 +860,33 @@ success -> decmpfs gets 0. Clean kernel re-patched from good with THREE patches:
 `92e44988` (scratchpad/payload.epilogue.img), flashed+verified. flashboot+polling.
 pacibsp=0xd503237f, mov x0,x20=0xaa1403e0, mov x0,#0=0xd2800000 on this build.
 
-**READING THIS BOOT:** node + data checks both bypassed -> decmpfs reads modified
+**DATA CHECK: KERNEL-PATCH OPAQUE -> RE-SEAL THE HASH INSTEAD (2026-12-11).**
+Patching the data verifier (fn @0xb81eec8, single fn confirmed, announce@0xb81f4a4,
+epilogue mov x0,x20@0xb81f578) did NOT stop the data mismatch -- decmpfs's err 94
+propagates through a path that is NOT that fn's return (opaque; maybe a UPL/struct
+error field). So instead RE-SEALED the data hash: the per-16KiB-chunk hash is plain
+sha256 of the DECOMPRESSED chunk; log gave expected bd644188... (=sha of orig
+chunk@0x3ee0000) vs got 0dd19588... (=sha of our modified chunk) -- VERIFIED by
+computing both. The expected hash is a 32-byte record in a hash TABLE at container
+0x196e0766 in cx.dmg (the ONLY real copy; the other match 0x7b201xxx is coincidental
+INSIDE .48's compressed fork). Rewrote it bd644188->0dd19588 so the data verifies
+legitimately. The hash record lives in an fs-tree node (authapfs-validated) -- still
+need the authapfs node patch to accept the changed node + the earlier dstream edit.
+Final minimal set:
+- KERNEL (2def7453): ONLY authapfs_validate_node compare `cbz w0,0xb7fd890`@0xb7fdc68 -> b.
+- IMAGE (cx.dmg 8e22be8b): .48 fork patched (NOPs in G19P) + dstream size 46829031
+  + data hash record @0x196e0766 = 0dd19588.
+Re-signed: header f46a609e, SystemOS.vroot 5a412001; root-policies.bin updated.
+Payload 7afd5867. FULL reflash done+verified: window 8e22be8b (block 17974011),
+vroot 5a412001 (block 18727163), payload 7afd5867 (macosroot). flashboot+polling.
+
+**READING THIS BOOT:** data hash now matches our chunk + node check bypassed ->
+decmpfs reads .48, dyld loads cache, launchd -> WindowServer stage. If reached:
+integrity fully handled; move to the REAL Metal overlay. If a 4th check / new fault:
+analyze (there may be more per-chunk hashes if more chunks changed -- but only chunk
+0x3ee0000 changed, verified).
+
+**(obsolete 2-check note:)** -> decmpfs reads modified
 .48, dyld loads cache, launchd+libSystem -> WindowServer stage. If reached:
 integrity DONE; swap G19P NOPs for the REAL Metal overlay. (Note: earlier in these
 boots the renderer log already shows "IOGPU would not start -> falling back to
