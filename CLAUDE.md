@@ -4397,3 +4397,41 @@ and it renders via Mali. Concretely:
    gSurface (our present path scans it out). This is the metal2vulkan-scale backend -- the long
    road, now fully unobstructed mechanically.
 Device safe (Android); cxinj6 f3bbea9e flashed; disk 15Gi free (DMGs truncated post-flash).
+
+## 2026-12-12: *** PIVOTAL REFRAME *** — remaining work is our KERNEL driver's SUBMIT selector, not a cache device
+IOAccelerator-protocol RE (agent): macOS Metal is a THIN userspace layer over the kernel
+IOGPU/IOAccelerator user client. The IOGPU client lib (not Metal.extracted) makes the
+IOServiceOpen/IOConnectCall*/IOConnectMapMemory calls. OUR kernel driver StallionAcceleratorClient
+(in StallionMobileDisplay.cpp) ALREADY masquerades as IOAccelerator and HANDLES device creation:
+ - sel 7  IOGPUCommandQueueCreate   -> returns non-zero handle (SMD ~3726-3736)
+ - sel 16 IOGPUNotificationQueueCreate -> non-zero handle + count=1 (SMD ~3713-3725)
+ - registerNotificationPort (SMD 3448-3462), clientMemoryForType -> 64KB shared (SMD 3486-3527),
+   newUserClient/start/IOAccelerator-masquerade (SMD 3280-3288, 3354, 3743).
+That is why gate-v2 / blob6 (gate returns IOGPUMetalDevice) got Metal to CREATE a device and do
+"swaps shown 2". The device IS created; it just never renders.
+THE GAP (why SkyLight times out -> watchdog SIGKILL): the SUBMIT selector
+(IOGPUCommandQueueSubmitCommandBuffers / IOAccelCommandQueueSubmitCommandBuffers) is NOT handled
+-> falls through to zero-fill -> nothing consumes the command-buffer shmem -> frames never
+complete -> SkyLight "No suitable Metal device" timeout. Also missing: completion signalling on
+the kept notification port; correctly-sized/typed command-buffer + segment-list shmem.
+COMMAND BUFFER = shared memory (our clientMemoryForType buffers): a kernel-command shmem (opcode
+stream) + a segment-list shmem (resource descriptors). Metal grows them via
+MTLIOAccelCommandBufferStorageGrowKernelCommandBuffer (Metal.extracted 0x1942b4bac); storage
+fields: [+0x28]=base, [+0x30]=cursor, [+0x38]=end; segment list start/cur/end at [+0x50/0x58/0x60].
+=> STAGE-C IS NOW A KERNEL-DRIVER TASK (StallionMobileDisplay.cpp -- large, writable, ours,
+already drives Mali + paints panel), NOT a huge cache-injected userspace device. Iteration =
+kernel rebuild (re-apply authapfs patch) + payload + reflash PAYLOAD+BOOT (cache cxinj6 UNCHANGED
+-- NO 2.9GB reseal!). The cache gate (blob6 returns IOGPUMetalDevice) already makes Metal create
+the device; keep it.
+PLAN:
+ 1. Resolve the SUBMIT selector number (disasm IOGPUCommandQueueSubmitCommandBuffers in the cache,
+    as sel 7/16 were found). 
+ 2. Implement it in StallionAcceleratorClient::externalMethod: FIRST a STUB that just signals the
+    notification port + writes a completion record (so Metal's command buffers "complete" ->
+    SkyLight stops timing out -> compositor proceeds, even if blank/garbage). 
+ 3. Then grow: parse the kernel-command shmem (AGX/IOGPU opcode stream) and translate to our Mali
+    CSF ring (proven to execute + paint) -> real rendering into gSurface (our present path scans out).
+ 4. Give clientMemoryForType correctly-sized/typed buffers (cmd buffer + segment list) and correct
+    device config64/caps so Metal doesn't reject the device.
+First milestone: STUB submit + completions -> SkyLight no longer times out. This is PAYLOAD-only
+reflash (fast). Device safe (Android); cxinj6 gate flashed.
