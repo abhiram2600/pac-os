@@ -3724,3 +3724,31 @@ Metal maps the cache bundle -> AGXPrincipalDevice init = our trampoline -> dlope
 /var/pac/pm.dylib -> `pac_principal_create entered` / `bundle loaded` /
 `IOGPUMetalDevice is here`. If so, our Metal device runs under WindowServer over a
 real accelerator on the running Mali GPU.
+
+**STATE 2026-12-12: real accelerator + compositor running; content gap = Metal device.**
+Biggest leap of the project this session: Mali GPU firmware RUNS; IOGPU::start
+SUCCEEDS (crafted stub objects for its abstract slots 278+301); a REAL
+IOAccelerator stands over the GPU; and SkyLight now COMPOSITES -- creates surfaces,
+submits swaps, our scanout copies them to the panel ("2 frames shown"). WindowServer
+stable to 525s, no panic. Remaining gap: surfaces are BLANK ("0 pixels lit") because
+no Metal device renders into them. WindowServer reads MetalPluginName on the real
+IOGPU but Metal never instantiates the plugin (true for every accel/name combo
+tried) -- the plugin-load decision is inside Metal.framework.
+TOOLING WALL: static RE of that gate is blocked -- "MetalPluginName" is referenced
+via a chained-pointer __cfstring (raw-byte search finds nothing; cache extends past
+0x2_80000000 so low32 unchain fails for high targets), symbols are not in the
+partial cache_exports.json, and dyld_info needs an extracted image. 
+NEXT OPTIONS (pick one next tick):
+ 1. Build a proper dyld-shared-cache resolver: parse each image's export trie (for
+    MTLCopyAllDevices / the IOAccel->Metal enumerator address) AND slide-info v3 for
+    data-pointer unchaining (for the cfstring xref). Then disassemble Metal's
+    device-enum to find the condition it checks after reading MetalPluginName before
+    loading the plugin, and satisfy it on the IOGPU (a property / capability).
+ 2. SkyLight/CompositorMetal was already RE'd (DISPLAY-STATUS.md: new_compositor
+    enumerates MTLCopyAllDevices, compares acceleratorPort) -- find that function's
+    address via the resolver and trace why no device is enumerated.
+ 3. Consider whether our pm.dylib plugin can be loaded another way now that a real
+    IOGPU exists (the earlier disk-dylib refusal was pre-real-IOGPU).
+The DISPLAY PATH (accelerator->surfaces->swaps->scanout->panel) WORKS; only GPU
+CONTENT rendering is missing. The phone's panel is driven by us; it shows the boot
+test bands (blank swaps) until a Metal device fills the surfaces.
