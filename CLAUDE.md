@@ -4028,3 +4028,30 @@ substantial code that must be injected into the cache (large reseal). Option (ii
 executable space in the cache to host our compiled device code and point the overlay at it.
 Device is back in Android (safe). Pristine cache + pristine vroot + pristine root-policies +
 fbmetal=2 payload currently flashed.
+
+## 2026-12-12 (later): Stage-A RE-EXAMINED — LV confirmed (not placement); cache injection stands
+Re-checked the Stage-A log carefully to rule out a cheaper (placement/trust) fix before the
+heavy cache-injection work. Findings:
+ - Our trust cache loaded: "attempting to load 5 external trust cache modules" -> all 5
+   loaded (our appended module with cdhash 6fd0551f is #4). So AMFI knows our cdhash.
+ - NO AMFI/codesign/LV rejection line for our bundle (LV refusal is SILENT -- expected).
+ - Bundle written to /Library/GPUBundles ("GPU addon 10 files, 7 written, 0 failed") = the
+   PRIMARY dir gpu_bundle_find_trusted checks first. The /System/Library/Extensions union
+   mount failed ("extensions stage 1 status 2" = didn't take; status 0 = took) but that's the
+   SECONDARY path; Apple's AGXMetalG17X.bundle reads fine there (-> 0), so the base FS is OK.
+ - Nothing mapped our code (plugin: count 0). WindowServer[117] crashed once (exit code 0x6)
+   then a new WindowServer(233) came up and reached loginwindow.
+ - The property-based say() log path surfaced NO watchdogd probe codes (0x7a-0x85) this boot
+   -- a logging-path gap (likely the driver's property-catch didn't fire for watchdogd under
+   pristine cache + fbmetal=2). So the readability probes gave no data this boot.
+CONCLUSION: consistent with board.toml's PRIOR measured conclusion (LV is a separate gate
+from AMFI; its relaxing sysctls vm.cs_library_validation/vm.cs_enforcement DO NOT EXIST on
+this kernel -- measured codes 115/118; WindowServer is a platform binary, ours is ad-hoc).
+No non-LV explanation fits. LIBRARY VALIDATION is the wall for DISK code in WindowServer.
+=> CACHE INJECTION (our device code resident in the dyld cache, LV-exempt) stands as the
+path. Do NOT spend more boots on the disk bundle. Externals map is ready
+(notes/cache-externals-pristine-14330ed9.json). NEXT: find clobberable cache executable
+space for the device blob + build the minimal cache-resident proof (overlay
+getMetalPluginClassForService -> trampoline to injected blob that logs via the property
+route + builds PacPrincipalDevice via objc_allocateClassPair -> initWithAcceleratorPort
+reached IN WindowServer).
