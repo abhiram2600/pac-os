@@ -22268,3 +22268,17 @@ and reuses the Mali firmware/ring knowledge already in this file.
 STATE: text console renders on the panel NOW (done). GUI needs this backend. All
 other layers (GPU run, accelerator, compositor swaps, Metal gate under our control,
 on-device framebuffer thumbnail) are in place.
+
+## 2026-12-12: stage-1 starting point confirmed in-tree
+StallionMobileDisplay.cpp already performs a working CSF ring submit (~lines
+9886-10809): it maps the firmware ring (size/insert/extract/data fields), writes
+commands at the ring data, advances insert (*insertWord=cursorAt;
+*extractWord=cursorAt+64 for the 8-nop region), and rings the kernel doorbell
+(CSF_KERNEL_DOORBELL_NR 0, a 32-bit 1 at doorbell block 0 @0x80000). The GPU executed
+those nops ("THE GPU RAN THEM"). So stage 1 = replace the nop stream with a Valhall
+(Mali-G715, arch 11.8.10) CS instruction stream that CLEARS/fills a target buffer
+(IOSurface), then read the buffer back to prove a GPU write. A real clear needs the
+Valhall framebuffer + job (RUN_FRAGMENT / tiler, or a RUN_COMPUTE writing a color)
+descriptors -- that descriptor setup is the bulk of stage 1. Ring/doorbell/address-
+space plumbing is DONE. This is the concrete next coding task for the render-backend
+campaign (toward the GUI). The text console already renders; this is for graphics.
