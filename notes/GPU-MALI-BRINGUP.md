@@ -22821,3 +22821,30 @@ FIRST BOOT MILESTONE: stub submit + completion -> "No suitable Metal device" tim
 compositor proceeds (blank/garbage ok) -- proves the device path is live end to end. Then grow
 the opcode translation. NEXT RE: queue user-client TYPE number + queue create/map selectors
 (disasm IOAccelCommandQueueCreateWithQoS fully) + the notification-queue completion-record format.
+
+## 2026-12-12: PRECISE GAP = COMPLETION SIGNALLING on submit (not an unhandled selector)
+Read the driver: newUserClient returns StallionAcceleratorClient for every type<0x50 (incl.
+queue type 8). So submit (selector 1 on the queue connection, 32B struct in) ALREADY reaches
+externalMethod and falls through to return kIOReturnSuccess. registerNotificationPort keeps the
+port in gNotifyPorts[type] (SMD 3405-3462) but -- per its own comment -- "Nothing is signalled
+on it yet." clientMemoryForType returns a generic 64KB kIOMemoryKernelUserShared buffer per type.
+=> THE GAP: on submit, the kernel never (a) writes a completion record into the notification-
+queue shmem, nor (b) signals gNotifyPorts[notif_type]. So Metal's MTLCommandBuffer never
+completes -> SkyLight waits for frames -> "No suitable Metal device" timeout -> watchdog SIGKILL.
+(This is the single fix that should make the compositor proceed.)
+IMPLEMENTATION (StallionMobileDisplay.cpp; payload-only reflash, cache cxinj6 unchanged):
+ On externalMethod selector 1 (SUBMIT) -- distinguish the queue connection (it was opened with
+ newUserClient type 8; tag the client with its open type so sel 1 is treated as submit, not a
+ display-client selector): 
+   1. read the 32B input struct -> the submitted command-buffer id/token.
+   2. write a completion record for that id into the notification-queue shmem (the
+      clientMemoryForType buffer for the notif type) in IOGPU's expected format.
+   3. signal the kept notification port gNotifyPorts[notif_type] so Metal wakes and reads it.
+ FIRST STUB: complete EVERY submit immediately (echo the id) to kill the timeout; correctness of
+ rendering comes later (translate the kernel-command shmem -> Mali CSF ring).
+RE STILL NEEDED (next): the notification-queue shmem FORMAT -- disasm how Metal consumes it
+after a port signal: IOGPUNotificationQueue read path / whether it's an IOSharedDataQueue
+(header enqueue/dequeue indices + record) or an IOGPU ring; and the exact completion-record
+layout (likely the command-buffer id + status). Also the submit input-struct (32B) layout.
+And how the kernel signals the port (IODataQueue::sendDataAvailableNotification vs a raw
+mach_msg). Tag clients by open-type in newUserClient so submit is unambiguous.
