@@ -6544,7 +6544,7 @@ stallion_shim_swap_submit (void *self, void *record, void *client,
 	(void)self;
 	(void)client;
 
-	if (said < 4) {
+	if (said < 2) {
 		char line[240];
 
 		said++;
@@ -6552,16 +6552,33 @@ stallion_shim_swap_submit (void *self, void *record, void *client,
 			const uint32_t *const words = (const uint32_t *)record;
 
 			snprintf (line, sizeof (line),
-			          "panel: A FRAME WAS SUBMITTED TO US (%u) -- "
-			          "%08x %08x %08x %08x %08x %08x",
-			          said, words[0], words[1], words[2], words[3],
-			          words[4], words[5]);
+			          "panel: A FRAME WAS SUBMITTED TO US (%u) record=%p "
+			          "client=%p -- dumping 64 words:",
+			          said, record, client);
+			stallion_log_text (line);
+			/*
+			 * Dump the IOMFBSwapRec wide (64 u32 = 256 B) so the layer
+			 * IOSurface ids/offsets are visible -- words[0..5] came back
+			 * all-zero, so the surface reference is further in. This tells
+			 * the present path which surface WindowServer actually wants
+			 * shown, so it can scan THAT out instead of our test bars.
+			 */
+			for (unsigned base = 0; base < 64; base += 8) {
+				snprintf (line, sizeof (line),
+				          "panel:   [%02u] %08x %08x %08x %08x "
+				          "%08x %08x %08x %08x",
+				          base, words[base + 0], words[base + 1],
+				          words[base + 2], words[base + 3],
+				          words[base + 4], words[base + 5],
+				          words[base + 6], words[base + 7]);
+				stallion_log_text (line);
+			}
 		} else {
 			snprintf (line, sizeof (line),
 			          "panel: a frame was submitted with no record (%u)",
 			          said);
+			stallion_log_text (line);
 		}
-		stallion_log_text (line);
 	}
 	if (which != nullptr) {
 		*which = 0;
