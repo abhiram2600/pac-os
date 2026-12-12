@@ -22502,3 +22502,42 @@ Reference files: AdrenoMetal/NativeAdrenoMetalPlugin.mm (principal, init, creati
 NativeBridgeMetalFrontend.mm (open, dynamic device, NBDeviceMethods, commit/submit),
 IOGPUMetalDeviceShim.h (iogpu::install), GpuScanout{Presenter,Client}.h,
 GopFramebuffer/NativeGOPWire.h + NativeGOPPresenter.cpp.
+
+## 2026-12-12 (later): Stage-A build PROGRESS — bundle+trustcache+addon rebuilt (verified, device untouched)
+Rebuilt from CURRENT PacMetal.m (the stale artifact). All in scratchpad/pacmetal-build/
+(scratchpad is NOT durable; these commands reproduce deterministically):
+ 1. BUNDLE: `xcrun clang -target arm64e-apple-macos15.0 -dynamiclib -fobjc-arc -framework
+    Foundation -framework IOKit -o NativeMaliMetal <plugin>/PacMetal.m`; assemble
+    NativeMaliMetal.bundle/Contents/{Info.plist (NSPrincipalClass=PacPrincipalDevice,
+    CFBundleExecutable=NativeMaliMetal, id com.apple.NativeMaliMetal), MacOS/NativeMaliMetal};
+    `codesign --force --deep --sign - --identifier com.apple.NativeMaliMetal <bundle>`.
+    RESULT: exec cdhash = 6fd0551f5281898f040bbf28158f01310cb73bb7 (90768 B, 18848 B sig).
+ 2. TRUSTCACHE: `python3 UniXNU/scripts/trust-append-module.py notes/stallion-gpu.trustcache
+    OUT 6fd0551f5281898f040bbf28158f01310cb73bb7` -> 4->5 modules, sha 55399d75 (451440 B).
+ 3. ADDON: `python3 unixnu-device/scripts/make-addon.py OUT --from notes/addon-gpu.bin
+    GPUBundles/NativeMaliMetal.bundle=<bundle> addons/NativeMaliMetal.bundle=<bundle>` ->
+    sha 40a6ee56 (113288 B, 10 files; libexecshim/watchdogd + firmware + both bundle copies).
+    VERIFIED: embedded exec cdhash == 6fd0551f (matches trustcache). Consistent set.
+REMAINING Stage-A build+flash (next focused unit):
+ 4. DATA-SEED: `python3 unixnu-device/scripts/seed-add-metal-plugin.py BASE OUT <bundle>
+    [extra DEST=SRC ...]` -- stages the bundle into /private/var/ngpu/addons of the seed so
+    it's present at union-mount time. BASE = the pristine packed data seed
+    (UniXNU/out/.../data-seed.img or data-seed-role.img's base); produce data-seed-role.img.
+    Confirm which BASE the last good build used (rebuild.sh uses $OUT/data-seed-role.img as
+    the ramdisk). Refuses to overwrite OUT.
+ 5. PAYLOAD (reuse kernel, NO `unixnu kernel`): `unixnu payload -D unixnu-device
+    --unique-chip-id <file> --trust-cache <new .trustcache> --data-ramdisk <new seed>
+    --gpu-addon <new addon-gpu.bin>` (PATH shim for python3.11 per rebuild.sh). Add kernel
+    arg `fbmetal=2` (advertise NativeMaliMetal/PacPrincipalDevice) -- via board.toml/payload
+    args. Confirm payload.json gpu_addon/trust_cache/data_ramdisk hashes all MOVED to the
+    new ones (3c7d62cc->new40a6ee56, 8157d047->new55399d75, 961a834a->new seed).
+ 6. PRISTINE CACHE: stage pristine SystemOS window 141-22145-021.dmg (14330ed9) + pristine
+    vroot (48402d8e) + pristine root-policies + revert profile systemos hash to 14330ed9
+    (so getMetalPluginClassForService runs normally, no gate-v2 overlay).
+ 7. CAREFUL REFLASH (each read-back verified): payload->macosroot(sda35);
+    cache->/dev/block/sda blk 17974011 (712192 blks); vroot->sda blk 18727163 (5564 blks);
+    `fastboot flash boot firmware/Mu-stallion.img`; then waitlog poller.
+ 8. FIRST device-method experiment once it loads: PacPrincipalDevice -acceleratorPort
+    returns 0 -> SkyLight CompositorSW -> software desktop into a scanned-out surface.
+EXPECT in log: watchdogd say codes 0x7a-0x85 (bundle placement/uid-88 readability),
+getMetalPluginClassForService -> PacPrincipalDevice, initWithAcceleratorPort:, init chain.
