@@ -22541,3 +22541,30 @@ REMAINING Stage-A build+flash (next focused unit):
     returns 0 -> SkyLight CompositorSW -> software desktop into a scanned-out surface.
 EXPECT in log: watchdogd say codes 0x7a-0x85 (bundle placement/uid-88 readability),
 getMetalPluginClassForService -> PacPrincipalDevice, initWithAcceleratorPort:, init chain.
+
+## 2026-12-12 (later): CACHE-INJECTION PLAN (after Stage-A proved disk bundle fails WindowServer LV)
+Stage-A boot (pristine cache + fbmetal=2 trusted bundle): macOS boots to loginwindow;
+WindowServer places+finds our bundle at /Library/GPUBundles and reads MetalPluginName, but
+does NOT map our ad-hoc disk code (initWithAcceleratorPort count=0) -> library validation
+wall. Disk bundle (dlopen or gpu_bundle_find_trusted) is a DEAD END for WindowServer LV.
+KEY ENABLER: the gate-v2 overlay PROVED cache-resident patched code (bytes inside the Metal
+dylib in the dyld cache) EXECUTES in WindowServer with NO LV refusal -- because it IS the
+cache. So our device code must run cache-resident.
+PLAN:
+ 1. Compile the PacPrincipalDevice logic (PacMetal.m) as POSITION-INDEPENDENT code that
+    references ONLY cache-resident symbols (objc_msgSend/objc_allocateClassPair/
+    class_addMethod/objc_getClass("IOGPUMetalDevice")/IOKit, etc.).
+ 2. Resolve those externals to their vmaddrs in the BOOTED dyld cache (the "43 externals"
+    task -- REVIVE it; it hung earlier on dyld_info format/SEEK_DATA + an empty map. Use
+    python3.11; or use `nm`/`dyld_info -exports` per dylib with the correct cache base
+    addresses; validate the map is non-empty before use).
+ 3. Inject the blob into spare executable space in the cache (a reseal, like reseal_metal*.py
+    but a larger code region), and overlay getMetalPluginClassForService (@0x3eb3b20 in .05)
+    to build/return our device backed by the blob -- NOT dlopen (refused), NOT bare
+    IOGPUMetalDevice (gate-v2 = no device).
+ 4. The device must ultimately DRIVE RENDERING (no CompositorSW on 27.3) -> metal2vulkan ->
+    PanVk Valhall -> our proven CSF ring (GPU already paints the panel).
+Simplest first cache-injection milestone: overlay returns a PacPrincipalDevice built via
+objc_allocateClassPair at call time (AdrenoMetal pattern) whose IMPs are small cache-resident
+stubs that LOG (say-equivalent) -> prove OUR device code runs in WindowServer via the cache
+(initWithAcceleratorPort reached) -- the thing the disk bundle could never achieve.
