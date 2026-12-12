@@ -22628,3 +22628,26 @@ BOOT EXPECT: `initWithAcceleratorPort reached in [WindowServer]` in the log == O
 CACHE-RESIDENT IN WINDOWSERVER, past library validation -- the thing the disk bundle could
 never do. Then grow the blob toward a rendering-capable device (may need a separate larger
 injected region if >676 B; a trampoline BL from this site reaches anywhere in the cache).
+
+## 2026-12-12 (later): blob codegen RESOLVED — ADRP+ADD+BLR to cache vmaddrs (no GOT, no slide math)
+Compiled the minimal blob from C (scratchpad/blob/blob.c): __text 388 B + __cstring 198 B =
+586 B, 12 externals (all in the map). BUT the compiler emits BL (BR26, +-128MB) and our site
+0x1942b3b20 is ~338MB from libobjc (objc_msgSend 0x180081800) -- BL CANNOT REACH. 
+RESOLUTION: use ADRP+ADD+BLR to the absolute cache vmaddr instead of BL. The cache slide is
+PAGE-ALIGNED and shifts BOTH the PC and the target by the same amount, so a PC-relative
+ADRP+ADD computed from the UNSLID page delta yields the correct RUNTIME address with NO slide
+knowledge and NO GOT. (A GOT would need slid values -> slide problem; ADRP+ADD avoids it.)
+Metal's own __got only imports 4 of our 12 (objc_msgSend, IOServiceMatching, IOIteratorNext,
+IOObjectRelease) so reusing Metal's GOT is insufficient; ADRP+ADD to our mapped vmaddrs is the
+general answer.
+COST: 3 instr/call vs 1 (BL) -> the 586B C blob expands ~160B past 676 if all ~20 calls grow.
+So the FIRST-PROOF blob is MINIMAL: log via property route + return objc_getClass(
+"IOGPUMetalDevice") (drop class-building/imp_init for now). ~10 calls, should fit 676.
+BUILD approach: hand-write the minimal blob in arm64 ASM with explicit adrp/add/blr to cache
+vmaddrs (immediates computed per-instruction from placement base 0x1942b3b20 + offset); or a
+reloc post-pass converting the C blob's BR26 -> adrp/add/blr (bigger effort). Assemble ->
+exact bytes -> overlay the 676B region via reseal_metal4.py -> reflash cache window -> boot.
+EXPECT: `PAC: cache-resident overlay ran` with [WindowServer] in the log == our code runs
+cache-resident in WindowServer past LV. THEN grow (class-building, real device) in a LARGER
+injected region reached by a trampoline (adrp/add/br) from this 676B site -- find clobberable
+cache space for that next.
