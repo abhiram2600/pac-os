@@ -14571,25 +14571,28 @@ stallion_mobile_display_publish (IOService *platform)
 		 * is safe.
 		 */
 		/*
-		 * Override the IOGPU's newUserClient (service vtable slot 245, disc
-		 * 0x808e) so we can log WindowServer's Metal-device -> IOGPU
-		 * externalMethod selectors (see stallion_hook_iogpu_newuserclient).
-		 * gpuTable is the copied+resigned IOGPU vtable from build(); entry
-		 * 2+245 holds newUserClient.
+		 * Override the IOGPU's newUserClient so we can log WindowServer's
+		 * Metal-device -> IOGPU externalMethod selectors (see
+		 * stallion_hook_iogpu_newuserclient). IOServiceOpen calls the
+		 * 5-arg overload newUserClient(task, security, type,
+		 * OSDictionary* properties, IOUserClient**) -- kIOGPUDiversity index
+		 * 244 (vtable entry 246, disc 0x82cd), NOT the 4-arg at index 245
+		 * (entry 247, disc 0x808e, which a first attempt patched and never
+		 * saw fire). gpuTable is the copied+resigned IOGPU vtable from build().
 		 */
 		if (gpuTable != nullptr) {
-			uint64_t *slot = &gpuTable[2 + 245];
+			uint64_t *slot = &gpuTable[2 + 244];
 
 			gIOGPUOrigNewUserClient = (uint64_t)ptrauth_strip (
 				ptrauth_auth_function (
 					(const void *)*slot, ptrauth_key_asia,
-					ptrauth_blend_discriminator (slot, 0x808e)),
+					ptrauth_blend_discriminator (slot, 0x82cd)),
 				ptrauth_key_asia);
 			*slot = (uint64_t)ptrauth_sign_unauthenticated (
 				ptrauth_strip ((const void *)&stallion_hook_iogpu_newuserclient,
 				               ptrauth_key_asia),
 				ptrauth_key_asia,
-				ptrauth_blend_discriminator (slot, 0x808e));
+				ptrauth_blend_discriminator (slot, 0x82cd));
 			stallion_log_text ("renderer: IOGPU newUserClient overridden "
 			                   "(externalMethod logging armed)");
 		}
