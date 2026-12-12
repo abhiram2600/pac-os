@@ -4249,3 +4249,31 @@ another region). Candidate solutions to design next:
      device/queue directly -- the real backend path, not a toy class.
 Our code RUNS in WindowServer, cache-resident, past LV -- PROVEN 4x. The blocker is purely
 cross-subcache addressing for class-runtime. Device safe (Android); cxinj3 61751841 flashed.
+
+## 2026-12-12 (later): CORRECTED slide analysis (within one boot) + the CLASS-ACCESS SOLUTION
+WITHIN boot3 (single ASLR): Metal slide 0x19380000, libobjc 0x1970c000 (unslid 0x180078000 ->
+rt 0x199784000), SkyLight 0x1357c000, CoreFoundation 0x1d... -> subcaches SLIDE INDEPENDENTLY
+(confirmed in one boot; my earlier cross-boot comparison was invalid but the conclusion holds).
+Our blob (0x1942b3b20) shares Metal __TEXT's slide (0x18B; the direct `bl` from 0x18B9DFDC4 to
+us proves one subcache) -> Metal's STUBS (0x18BA0xxx) are reachable by our plain adrp. libobjc/
+IOKit/CF are OTHER subcaches (unreachable by our adrp) -> boot1/2/3 crashed calling them raw.
+*** SOLUTION to reach libobjc (for objc_getClass/allocateClassPair, which have NO Metal stub)
+   -- bootstrap via a stub's OWN dyld-fixed-up adrp: ***
+ 1. adrp/add to Metal's objc_release stub @0x18BA0B214 (same subcache -> correct runtime x_stub).
+ 2. ldr the stub's instr words: w_adrp=[x_stub], w_add=[x_stub+4]. (Stub =
+    `adrp x17,PAGE; add x17,x17,#OFF; ldr x16,[x17]; braa x16,x17`; its adrp imm is dyld-fixed-
+    up to the REAL GOT slot.)
+ 3. decode: page_delta=sext(immhi:immlo from w_adrp); off=imm12 from w_add;
+    slot_rt = (x_stub & ~0xfff) + (page_delta<<12) + off.
+ 4. ldr x_ptr=[slot_rt]; xpaci x_ptr -> objc_release RUNTIME addr.
+ 5. libobjc_slide = x_ptr - 0x180080018. Now call ANY libobjc fn at unslid+libobjc_slide:
+    objc_getRequiredClass 0x1800b39c4, allocateClassPair 0x180089af4, registerClassPair
+    0x18008526c, objc_getClass 0x180086018, sel_registerName 0x1800887c8, class_addMethod
+    0x180089f14, objc_msgSend 0x180081800. (All blr; pacibsp entries OK, same libobjc subcache.)
+ Similarly IOKit_slide via the IOServiceMatching stub @0x18BA0A304 (GOT slot 0x1ef53d0e0) ->
+ IOServiceGetMatchingServices/IORegistryEntrySetCFProperties (no stubs) at unslid+IOKit_slide.
+ CF via CF stubs directly (CFDictionaryCreateMutable etc. ARE stubs).
+This unlocks full libobjc/IOKit from injected code -> build+register PacPrincipalDevice, log,
+and ultimately the device. Our code runs in WindowServer (4x). NEXT: hand-write blob4 doing the
+stub-adrp-decode slide bootstrap (~15 instr) + the class build; reseal + reflash + boot ->
+expect no crash + PacPrincipalDevice registered. Device safe (Android); cxinj3 flashed.
