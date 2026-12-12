@@ -23137,3 +23137,54 @@ scanout into gSurface) is the substantial remaining work; this overlay is where 
 runs as the Metal device, at the exact right layer, with no objc-PAC and no PAC pointer signing.
 NEXT: design the init bootstrap (start minimal: overlay -> log via a kernel IOGPU call + tail to
 original init, to confirm interception + get in-WS observability), then build up Mali present.
+
+## 2026-12-12: renderer step 2 -- init-overlay trampoline skeleton written
+tools/cache-objc/principal_init_tramp.s: passthrough trampoline for AGXPrincipalDevice init.
+Mechanism B (method-list repoint, no PAC): place the stub in FREE .48 space at unslid VA S;
+set int32 @ 0x254d9d378 = S - 0x254d9d378 (relative method list). The stub computes slide from
+its own PC vs S, calls the ORIGINAL init (0x25465b7e8 + slide) with args intact (x0 self, x1 _cmd,
+x2 accelPort, x3 simultaneousInstances), returns the real device. BASELINE = pure passthrough:
+WS must get an identical working device -> proves the .48 overlay+repoint+reseal mechanism without
+changing behaviour. Mali render/present hooks plug in after the blr (x0 = real device).
+REMAINING to boot the baseline: (1) find FREE (zero/padding) space in subcache .48 big enough for
+the stub (within int32 of 0x254d9d378 -- trivial, .48 is ~131MB); (2) set S in the movz/movk
+placeholder, assemble -> overlay bytes; (3) write overlay at S's .48 file offset + set int32 @
+0x254d9d378 (.48 file off 0x499d378) = S-0x254d9d378; (4) reseal .48 (adapt reseal pipeline to
+.48: its decmpfs block containing S and the chunk containing 0x499d378); (5) reflash cache (2.9GB)
++ vroot + payload + boot. Expect WS still stable + device created (baseline). THEN iterate the
+Mali present path IN THE STUB (observability: the stub's IOGPU calls are logged by the generic
+tracer / kernel, since WS itself makes 0 IOGPU calls today).
+NB reseal so far targets subcache .05 (Metal/getMetalPluginClassForService); .48 reseal needs the
+same decmpfs/blockmap/APFS-hash/cs machinery pointed at .48's structures (verify .48 is decmpfs-
+compressed like .05; if so reuse reseal7-style logic with .48 params).
+
+## 2026-12-12: *** RENDERER IS PRE-BUILT (PacMetal.m) + overlay pipeline exists -- boot it WITH the splice ***
+Discovered the renderer core already exists and is advanced:
+ - unixnu-device/plugin/PacMetal.m (1283 lines): PacPrincipalDevice = objc_allocateClassPair below
+   IOGPUMetalDevice; implements initWithAcceleratorPort:options:, conformsToProtocol(MTLDeviceSPI),
+   featureProfile, newCommandQueueWithDescriptor:, sampler/library/compositor methods, forward-
+   Invocation. Its comments record a PRIOR boot where OUR device reached kernel IOGPU
+   **methods 7, 16, 17, 8** (IOGPUCommandQueueCreate) -- i.e. PacDevice DRIVES the IOGPU, unlike
+   the real AGX device (which makes 0 IOGPU calls). It then died in queue teardown (ARC/ownership),
+   deeply analyzed in-file.
+ - scratchpad: pacdylib.dylib/pm.dylib (compiled PacMetal, exports _pac_principal_create),
+   emit_overlay.py (overlays ENTRY=0x25465b7e8 = AGX init, MAPVM 0x250400000, with
+   pac_principal_create + resolved binds/rebases from cache_exports.json), sc48.metal (= sc48.orig
+   with the init region 0x425b7e8 overlaid -- VERIFIED different from orig), reseal_tramp.py
+   (reseals sc48.metal into the cache DMG: RSRC 0x78577000, NB 1991, LZBITMAP, dstream offs
+   0x10775834/0x196a37d5, cs-slot hash for chunk 0x4258000-0x425c000).
+REFRAME: the remaining work is NOT "build a renderer from scratch" -- it is "boot the pre-built
+PacMetal device overlay WITH the splice kernel (which finally makes WS reach initWithAcceleratorPort)
+and continue the in-file debugging from where it died (queue teardown), now that WS actually
+exercises it." The prior PacMetal boots were PRE-SPLICE (WS never found/opened the accelerator, so
+the device was reached via watchdogd/odd paths, not WS's real Metal flow). 
+CAVEAT: pac_build_principal() does objc_allocateClassPair (the objc-PAC registerClassPair concern).
+But it reached IOGPU methods 7/16/17/8 in prior boots, so in THIS injection (init overlay / +load)
+the class registration evidently did NOT hit the autia fault that the .05 getMetalPluginClass
+overlay did -- timing/path differs. Booting settles it.
+NEXT: reseal_tramp.py sc48.metal -> cache from pristine; flash that cache + splice kernel + payload;
+boot. Watch for: pac_principal_create/pac_init_with_port running, methods 7/16/17/8 on IOGPU (via
+tracer), queue built, present -> Mali -> pixels. Reconcile reseal_tramp (cxm.dmg, RSRC 0x78577000,
+.48) with reseal7 (.05) -- both patch the same pristine 141-22145-021.dmg; for the renderer we want
+pristine .05 (real getMetalPluginClassForService -> real AGXPrincipalDevice class whose init we
+overlaid) + .48 init overlay. Verify emit_overlay/sc48.metal are current vs pacdylib.
