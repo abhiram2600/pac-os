@@ -992,6 +992,21 @@ PacMetal.m already built one as a disk dylib). Each AGX image principal class =
 ONE method WindowServer calls (method 2 / featureProfile) with observable code to
 confirm cache-resident code runs under WindowServer, before the full device.
 
+**G19P OBJC PARSE WORKS (2026-12-11).** cryptex cache base = 0x180000000;
+CHAINED POINTERS unchain as `target = 0x180000000 + (raw & 0xffffffff)`. class_t:
+`bits`@+0x20 -> class_ro (mask ~0x7); class_ro.name@+0x18. G19P __objc_classlist
+@ vm 0x2693bfd38 (78 classes). G19P CODE (__text, __objc_methlist) is in subcache
+.48/sc48; its objc METADATA (__objc_classlist @0x2693.., __objc_data @0x276163..,
+__objc_const @0x26df3b..) is in OTHER (DATA/AUTH) subcaches -> a FULL device
+overlay spans multiple subcaches (each needs apfs-data + cs re-seal); a single
+method-IMP overlay stays in .48. Principal/device classes:
+`AGXPrincipalDevice`@0x276163660, `AGXG19FamilyDevice`@0x276163688,
+`AGXG19PDevice`@0x276163778 (AGXMetalG19P.bundle NSPrincipalClass = AGXPrincipalDevice).
+Resolver: cachedis.py read() maps any vmaddr across mounted-cryptex subcaches.
+NEXT: parse device-class method list (relative method lists; entsize flag
+0x80000000; name/types/imp = int32 rel-offsets) -> `featureProfile` IMP (in .48
+__text) = first single-method overlay target to prove cache code runs under WS.
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
