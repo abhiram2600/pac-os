@@ -14309,8 +14309,18 @@ stallion_mobile_display_publish (IOService *platform)
 	} else {
 		gpu->setName ("accelerator");
 		if (stallion_metal_wanted ()) {
-			gpu->setProperty ("MetalPluginName", "NativeMaliMetal");
-			gpu->setProperty ("MetalPluginClassName", "PacPrincipalDevice");
+			/*
+			 * Advertise the cache-resident AGXMetalG19P bundle, whose
+			 * AGXPrincipalDevice init IMP in subcache .48 we overlaid with a
+			 * trampoline (dlopen /var/pac/pm.dylib -> pac_principal_create).
+			 * A DISK bundle (NativeMaliMetal) is refused by dyld's code-sig
+			 * check (silent, os_log); only cache-resident plugins map into an
+			 * Apple platform binary like WindowServer. Now that the REAL IOGPU
+			 * answers method 2 et al., naming the cache bundle should let Metal
+			 * instantiate our principal over this accelerator.
+			 */
+			gpu->setProperty ("MetalPluginName", "AGXMetalG19P");
+			gpu->setProperty ("MetalPluginClassName", "AGXPrincipalDevice");
 		}
 		gpu->setProperty ("IOAccelRevision", 2ULL, 32);
 		gpu->setProperty ("IOAccelIndex", 0ULL, 32);
