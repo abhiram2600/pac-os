@@ -4477,3 +4477,32 @@ rebuild -> RE-APPLY authapfs patch):
     scalarOut[0]=0. -> command buffers COMPLETE -> SkyLight stops timing out.
  4. Later: real work -- translate the submitted kernel-command shmem -> Mali CSF ring -> render.
 First milestone: stub sel-29 completion -> timeout gone, compositor proceeds.
+
+## 2026-12-12: COURSE-CORRECTION -- our user client is NEVER opened; real blocker is upstream (AGXAccelerator NOT FOUND)
+Checked ALL recent boot logs: ZERO "renderer: method" / "queue create answered" lines -> our
+StallionAcceleratorClient::externalMethod is NEVER reached in any recent boot (blob1-6, Stage-A).
+So Metal never opens our accelerator's user client and never calls sel 7/16/29. The submit +
+completion plan is PREMATURE.
+blob6 log shows the real state:
+ - Kernel registry HAS real IOGPU / IOGPUDevice / IOAccelerator objects (our masquerade +
+   IOGPUFamily; log 1189-1200). 
+ - WindowServer: "match: asked for one match for provider AGXAccelerator -- NOT FOUND" (1892,
+   2202) and "asked to be told about (IOServicePublish) for provider IOAccelerator -- asked"
+   (1894). I.e. SkyLight looks for an **AGXAccelerator** instance, doesn't find one, and only
+   subscribes to IOAccelerator publish -- then never opens our accelerator or creates a device.
+ - Only "watchdogd opens it, type 0" (2333); WindowServer never opens our accelerator.
+=> THE CURRENT BLOCKER (upstream of submit): WindowServer/SkyLight finds no acceptable GPU
+accelerator -> creates NO Metal device -> our user client is never opened -> the whole
+submit/notif-queue layer is unreached, and the "No suitable Metal device" timeout fires.
+Our driver DECLARES class AGXAccelerator : StallionAccelerator (to register the name) but no
+AGXAccelerator INSTANCE is matchable (registry walk shows IOAccelerator, IOGPU, IOGPUDevice --
+not AGXAccelerator). So SkyLight's `IOServiceMatching("AGXAccelerator")` returns nothing.
+NEXT (the true prerequisite): make SkyLight find+open an accelerator and create a device:
+ - RE why SkyLight requires AGXAccelerator (SkyLight/CoreDisplay disasm: does it hard-require the
+   class "AGXAccelerator", or any IOAccelerator with certain properties?). 
+ - Ensure an AGXAccelerator INSTANCE is published (registerService) in the IOService plane with
+   the properties SkyLight checks, OR that our IOAccelerator publish triggers SkyLight to open it
+   and instantiate the Metal device (which then opens our client -> sel 7/16 -> "renderer:
+   method" lines appear). 
+ - Only THEN does the submit (sel 29) + IOSharedDataQueue completion work become reachable.
+The IOGPUFamily/submit RE stays valid and recorded for when the client is finally opened.
