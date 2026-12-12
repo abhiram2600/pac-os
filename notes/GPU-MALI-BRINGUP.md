@@ -22848,3 +22848,27 @@ after a port signal: IOGPUNotificationQueue read path / whether it's an IOShared
 layout (likely the command-buffer id + status). Also the submit input-struct (32B) layout.
 And how the kernel signals the port (IODataQueue::sendDataAvailableNotification vs a raw
 mach_msg). Tag clients by open-type in newUserClient so submit is unambiguous.
+
+## 2026-12-12: notif-queue format lives in IOGPUFamily (which is IN OUR KERNEL) -> leverage it
+IOAccelerator.framework imports IONotificationPort* (not IODataQueueDequeue) -> the notification
+mechanism is IOKit async-notification + a shmem the KERNEL (IOGPUFamily) writes. The authoritative
+completion-record format + port-signal code is in the IOGPUFamily kext -- and IOGPUFamily
+(com.apple.iokit.IOGPUFamily) is in our kernel's prelink roots (profile.toml). So two options:
+ (i) HAND-ROLL: RE IOGPUFamily's IOGPUNotificationQueue enqueue + signal from kernel.macho
+     (out/.../kernel/kernel.macho, local -- no cache mount), replicate the shmem format +
+     port-signal in StallionAcceleratorClient's submit (sel 1).
+ (ii) DELEGATE (better, vendor-kext pattern): make StallionAccelerator a proper IOGPUFamily
+     accelerator so IOGPUFamily itself provides IOGPUCommandQueue / IOGPUNotificationQueue /
+     the shmem + completions; we implement ONLY the hardware submit hook -> translate the
+     command stream to our Mali CSF ring. This is how real GPU vendor kexts work (subclass
+     IOGPUFamily, implement the accelerator/command-buffer HW methods). Avoids reimplementing
+     the Metal protocol by hand.
+NEXT RE (local kernel.macho, no mount): disassemble IOGPUFamily to learn (a) the
+IOGPUNotificationQueue enqueue/signal format (for option i), and (b) the IOGPUFamily accelerator
++ command-buffer subclassing API -- which pure-virtual/registered methods a vendor accelerator
+must implement for IOGPUFamily to drive it (for option ii). Then pick the path and implement in
+StallionMobileDisplay.cpp; payload-only reflash (cache cxinj6 unchanged). First milestone stays:
+command buffers COMPLETE -> SkyLight stops timing out -> compositor proceeds.
+Note: our StallionAcceleratorClient currently HAND-ROLLS sel 7/16 (returns fake handles) rather
+than using IOGPUFamily's real queue objects -- that is why completions don't flow. Option (ii)
+would replace those fakes with real IOGPUFamily queues.
