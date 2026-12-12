@@ -14425,7 +14425,7 @@ stallion_mobile_display_publish (IOService *platform)
 			 * cache-resident plugin bundle here at all. Revert to AGXMetalG19P
 			 * once known.
 			 */
-			gpu->setProperty ("MetalPluginName", "AGXMetal13_3");
+			gpu->setProperty ("MetalPluginName", "AGXMetalG19P");
 			gpu->setProperty ("MetalPluginClassName", "AGXPrincipalDevice");
 		}
 		gpu->setProperty ("IOAccelRevision", 2ULL, 32);
@@ -14433,6 +14433,43 @@ stallion_mobile_display_publish (IOService *platform)
 		gpu->setProperty ("IOAccelTypes", 0ULL, 32);
 		gpu->setProperty ("IOMatchCategory", "IOAccelerator");
 		gpu->setProperty ("primary", 1ULL, 32);
+
+		/*
+		 * **Give the real IOGPU an AGXAccelerator identity.**
+		 *
+		 * This object is a functional IOGPU (kernel IOGPUFamily vtable --
+		 * it answers the user-client protocol, method 2 et al.), but its
+		 * class walk is IOGPU -> IOAccelerator -> IOService, so
+		 * SkyLight's one-shot IOServiceMatching("AGXAccelerator") misses
+		 * it ("asked for one match for provider AGXAccelerator -- NOT
+		 * FOUND"), no Metal device is built, and WindowServer crash-loops
+		 * (exit 0x9) on the watchdog.
+		 *
+		 * Splice OUR AGXAccelerator metaclass (OSDefineMetaClassAndStructors
+		 * built it; its className OSSymbol is "AGXAccelerator") in just
+		 * above IOGPU in the live object's metaclass chain:
+		 *
+		 *     IOGPU -> AGXAccelerator -> IOAccelerator -> IOService
+		 *
+		 * so metaCast("AGXAccelerator") now succeeds while IOGPU and
+		 * IOAccelerator still do. +0x10 is the OSMetaClass superClassLink
+		 * (same slot the stand-in path patches). We are the only IOGPU on
+		 * this board, so retargeting the shared IOGPU metaclass's parent
+		 * is safe.
+		 */
+		const OSMetaClass *agx = AGXAccelerator::metaClass;
+		const OSMetaClass *iogpuMeta = gpu->getMetaClass ();
+		if (agx != nullptr && iogpuMeta != nullptr) {
+			uint64_t origSuper =
+				*(uint64_t *)((uint8_t *)iogpuMeta + 0x10);
+			*(uint64_t *)((uint8_t *)agx + 0x10) = origSuper;
+			*(uint64_t *)((uint8_t *)iogpuMeta + 0x10) = (uint64_t)agx;
+			stallion_log_text ("renderer: spliced AGXAccelerator into the "
+			                   "IOGPU class chain");
+		} else {
+			stallion_log_text ("renderer: could NOT splice AGXAccelerator "
+			                   "(missing metaclass)");
+		}
 
 		IOService *under = gpuNub != nullptr ? gpuNub : platform;
 
@@ -14446,6 +14483,9 @@ stallion_mobile_display_publish (IOService *platform)
 			stallion_log_text (gpu->metaCast ("IOAccelerator") != nullptr ?
 				"renderer: an IOGPU stands below the platform, and casts to IOAccelerator" :
 				"renderer: an IOGPU stands below the platform, but does not cast");
+			stallion_log_text (gpu->metaCast ("AGXAccelerator") != nullptr ?
+				"renderer: and the IOGPU casts to AGXAccelerator (SkyLight's match should find it)" :
+				"renderer: but the IOGPU does NOT cast to AGXAccelerator (splice missed)");
 		}
 	}
 	if (!published) {
