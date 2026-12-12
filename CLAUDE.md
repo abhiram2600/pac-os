@@ -4326,3 +4326,34 @@ builders reachable at CF's const-offset from Metal) + drive the device via IOAcc
 toward Metal->Mali backend. IF still crash: read pc; if = our blob + a blr offset, the
 0x38c000 const or a fn unslid addr is off; if inside libobjc, the call landed but something
 deeper (realization) faults. Boot ~20-35 min; waitlog recovers.
+
+## 2026-12-12 (later): *** CACHE-INJECTION MECHANICS SOLVED *** — const-offset slide WORKS; SIGKILL at objc call
+blob5 boot: WindowServer exit code 0x9 (SIGKILL) at pc 0x1994bb9c8 = objc_getRequiredClass
+(0x1800b39c4) + libobjc_slide + 4. libobjc base this boot 0x199480000 -> libobjc_slide
+0x19408000; our Metal_slide 0x1907c000; libobjc_slide - Metal_slide = 0x38c000 EXACTLY as
+baked. => OUR const-offset computation (libobjc_slide = Metal_slide + 0x38c000) landed the
+blr at objc_getRequiredClass's PRECISE cross-subcache address; we execute INSIDE libobjc.
+ALL the cache-injection addressing obstacles (independent subcache slides, dyld adrp-fixup
+gaps, GOT regions, PAC) are now SOLVED by the constant-inter-subcache-offset method.
+MEASURED CONSTANT OFFSETS (subcache_slide - Metal_slide), verified across 2 boots:
+  libobjc = +0x38c000 ; Foundation = -0x5bf0000 ; CF and IOKit track Metal identically
+  (CF_rt delta == Metal_slide delta == 0x304000 between boots). Recipe to call ANY cache fn
+  from injected code: fn_runtime = fn_unslid + Metal_slide + offset(its subcache), where
+  Metal_slide = (our runtime PC) - (our unslid PC 0x1942b3b20). (Get CF/IOKit unslid bases +
+  their const offset once; libobjc/Foundation known.)
+SIGKILL (code 0x9) analysis: objc_getRequiredClass+4 is `sub sp,#0x30` (cannot fault) -> not
+a fault; WindowServer was KILLED (watchdog) while in our call. Two hypotheses:
+ (A) our objc_getRequiredClass("IOGPUMetalDevice") HANGS -- likely class realization/+initialize
+     of IOGPUMetalDevice does blocking work (opens IOAccelerator/waits) in a bad context, or a
+     lock held by the getMetalPluginClassForService caller -> thread blocks -> SkyLight watchdog
+     SIGKILLs WindowServer. (pc consistently in our call favors this.)
+ (B) downstream: even clean, our empty PacPrincipalDevice isn't a WORKING Metal device, so
+     SkyLight gives up ("no suitable Metal device") and WindowServer is killed -- EXPECTED until
+     the real device exists.
+NEXT: (1) lighter/safer gate -- try objc_getClass (returns nil if absent, no abort) instead of
+getRequiredClass, or a LOG-ONLY blob (CF property route via CF const-offset) to CONFIRM clean
+execution with a positive "PAC:" line before class work. (2) Then the REAL device: method
+overrides (initWithAcceleratorPort etc.) + drive Mali via IOAccel* stubs (Stage C backend) --
+the only path to a rendered desktop (no CompositorSW on 27.3). Our code runs in WindowServer
+and can now call any cache fn -- the mechanics are done; the device implementation is the work.
+Space managed (truncate cxinj*.dmg right after flashing). Device safe (Android); cxinj5 flashed.
