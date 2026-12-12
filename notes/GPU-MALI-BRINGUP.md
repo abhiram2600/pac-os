@@ -23472,3 +23472,54 @@ swizzled device ran in WS and reached queue creation. Then iterate present->Mali
 (overlay-safe additions).
 STATE: objc-PAC beaten (swizzle) + overlay-safe stub verified (no writable globals); remaining is
 this emit_overlay/two-subcache reseal plumbing, then the Mali present path. Everything else done.
+
+## 2026-12-12: overlay BUILT + VERIFIED (sc48.stub + tramp05.bin) -- dual reseal + boot next
+emit_overlay2.py (tools/cache-objc/) adapted for pac_overlay.dylib: embeds the overlay-safe stub at
+V=0x2542e4000 in .48 (resolves 4 binds class_replaceMethod/objc_getClass/objc_msgSendSuper/
+sel_registerName from cache_exports + rewrites the 4 __auth_stubs to movz/movk x16;br x16), writes
+sc48.stub, and emits tramp05.bin (40 B .05 trampoline). VERIFIED:
+ - tramp05 disasm (at 0x1942b3b20): adr x9,. ; x10=0x1942b3b20 ; sub x9,x9,x10 (=slide) ;
+   x16=0x2542e44b0 ; add x16,x16,x9 ; br x16  -> cross-subcache branch to the stub entry. CORRECT.
+ - sc48.stub: stub entry @ V+0x4b0 = 7f2303d5 f44fbea9 (pacibsp;stp) = pac_get_metal_plugin_class.
+   Embed is ENTIRELY within decmpfs block 1006 (0x3ee0000-0x3ef0000) -> single-block .48 reseal.
+REMAINING (fully specified, all values known):
+ 1. Reseal .48: sc48.stub differs from sc48.orig only in block 1006 (offset 0x3ee4000, 0x8000).
+    Adapt reseal_tramp.py: re-encode block 1006 (seg 0x3ee0000-0x3ef0000), shift blockmap, patch
+    cs-slot + data-hash chunks for block 1006's 16K chunks, write into the cache DMG. (RSRC 0x78577000
+    etc. as before.)
+ 2. Reseal .05: write tramp05.bin (40 B) at getMetalPluginClassForService 0x3eb3b20 in sc05 ->
+    sc05.mtramp; reseal via reseal7-style (.05 RSRC 0x31ac0000, NB 2004, EDIT 0x3eb3b20) into the
+    SAME cache DMG.
+ 3. Both .05 and .48 edits in ONE cache DMG (from pristine). Then make-root-policies, vroot, payload
+    (splice kernel 62b396b1-style), flash cache+vroot+payload+boot.
+SUCCESS SIGNAL (tracer): "WindowServer opens IOGPU (type 5)" then IOGPU externalMethod selectors
+7/16/17/8 (= our swizzled AGXPrincipalDevice reached queue creation via IOGPUMetalDevice) + NO
+objc-PAC crash (exit 0x9/autia). That proves our Metal device runs in WS. Then add present->Mali in
+pac_init (overlay-safe). objc-PAC + overlay-safety both solved + overlay built/verified; remaining
+is the dual reseal plumbing + the Mali path.
+
+## 2026-12-12: next sub-blocker -- BTI no-pad on the stub's objc calls (before reseal/boot)
+emit_overlay rewrites each __auth_stub to `movz/movk x16,addr; br x16` (direct to the raw function).
+arm64e BTI faults (SIGILL) if the branch target's first insn is not a landing pad (bti/pacibsp).
+From the blob-era BTI analysis: objc_getClass/objc_getRequiredClass ARE blr-safe (blob5/6 called
+them via blr x16 and ran clean), but objc_msgSend/sel_registerName/IOServiceMatching are NO-PAD ->
+`br x16` SIGILLs. A `bti c; b func` tail-trampoline needs to be within +-128MB of func, but the
+overlay (0x194.../0x254...) is ~3GB from libobjc (0x180...) -> direct b out of range. So the stub
+must NOT br x16 to no-pad functions.
+pac_overlay.c currently calls: objc_getClass (OK), class_replaceMethod (padding TBD),
+sel_registerName (NO-PAD -> SIGILL), objc_msgSendSuper (NO-PAD -> SIGILL). REWORK to be BTI-safe:
+ 1. Drop objc_msgSendSuper: get IOGPUMetalDevice's init IMP via class_getMethodImplementation
+    (a normal padded objc fn -> blr-OK) and call the IMP directly (the IMP is a real method =
+    pacibsp-padded -> blr-OK). pac_init: imp = class_getMethodImplementation(objc_getClass(
+    "IOGPUMetalDevice"), _cmd); return imp(self,_cmd,port,opts).
+ 2. Drop sel_registerName: obtain the SEL without a no-pad call -- either (a) @selector(...) which
+    the compiler emits as an __objc_selrefs entry (resolve it in emit_overlay like a bind -> the
+    uniqued SEL address), or (b) get it from the real class's existing method via
+    class_getInstanceMethod + method_getName (both padded objc fns). Prefer (b) to avoid selref
+    resolution in emit_overlay.
+ 3. VERIFY each used fn's first insn is bti/pacibsp in libobjc (mounted cache) before trusting blr:
+    class_replaceMethod, class_getMethodImplementation, class_getInstanceMethod, method_getName,
+    objc_getClass(known OK). Any no-pad one -> avoid or route through a near-libobjc BTI trampoline
+    (would need a clobberable spot in the 0x180... region = extra overlay).
+THEN rebuild pac_overlay.dylib, re-run emit_overlay2 (re-derive stub/got offsets), dual reseal
+(.48 block 1006 + .05 trampoline), flash, boot. Success = IOGPU 7/16/17/8, no PAC/SIGILL crash.
