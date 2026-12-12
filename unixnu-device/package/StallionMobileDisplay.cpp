@@ -3800,6 +3800,50 @@ StallionAccelerator::newUserClient (task_t owner, void *, UInt32 type, OSDiction
 
 static IOService *gAccelerator;
 
+/*
+ * Re-publish the accelerator after WindowServer/SkyLight is up.
+ *
+ * SkyLight's GPU discovery (measured, blob6 boot) is a one-shot
+ * IOServiceMatching("AGXAccelerator") -- NOT FOUND -- plus an edge-triggered
+ * IOServicePublish subscription for "IOAccelerator". Our accelerator
+ * registerService()'d in early boot, long before SkyLight subscribed, so the
+ * edge already fired and SkyLight was never told. Re-registering while
+ * SkyLight is watching re-runs matching so its subscription can catch us.
+ * It also re-logs whether we are matchable as AGXAccelerator, to settle
+ * whether the class match or the timing is the miss.
+ */
+static void
+stallion_republish_thread (void *where, wait_result_t why)
+{
+	(void)where;
+	(void)why;
+
+	for (unsigned round = 0; round < 24; round++) {
+		IOSleep (15000);
+		if (gAccelerator == nullptr) {
+			continue;
+		}
+		gAccelerator->registerService ();
+
+		OSObject *match = IOService::serviceMatching ("AGXAccelerator");
+		IOService *found = (match != nullptr)
+			? IOService::copyMatchingService ((OSDictionary *)match)
+			: nullptr;
+		char line[160];
+		snprintf (line, sizeof (line),
+		          "republish: round %u -- re-registered; casts AGX %s; "
+		          "IOServiceMatching(AGXAccelerator) %s",
+		          round,
+		          gAccelerator->metaCast ("AGXAccelerator") != nullptr ? "yes" : "no",
+		          found != nullptr ? "FOUND" : "not found");
+		stallion_log_text (line);
+		if (found != nullptr) {
+			found->release ();
+		}
+	}
+	(void)thread_terminate (current_thread ());
+}
+
 static void
 stallion_accelerator_publish (IOService *platform)
 {
@@ -3929,6 +3973,18 @@ stallion_accelerator_publish (IOService *platform)
 	stallion_log_text (accelerator->metaCast ("IOAccelerator") != nullptr ?
 		"renderer: an accelerator stands below the platform, and casts to IOAccelerator" :
 		"renderer: an accelerator stands below the platform, but does not cast");
+	stallion_log_text (accelerator->metaCast ("AGXAccelerator") != nullptr ?
+		"renderer: and it casts to AGXAccelerator (SkyLight's class match should find it)" :
+		"renderer: but it does NOT cast to AGXAccelerator (the class surgery is the miss)");
+	{
+		/* Keep re-publishing so SkyLight's late, edge-triggered IOAccelerator
+		 * subscription catches us; also re-probes the AGXAccelerator match. */
+		thread_t thread = THREAD_NULL;
+		if (kernel_thread_start (stallion_republish_thread, nullptr, &thread) ==
+		    KERN_SUCCESS) {
+			thread_deallocate (thread);
+		}
+	}
 }
 
 /*
