@@ -4992,3 +4992,33 @@ payload-only) -> boot -> look for a real desktop (pixels sum with MANY distinct 
 test bars).
 If CompositorSW does not exist on 27 (acceleratorPort=0 still aborts), fall back to the full
 renderer (own Metal device driving Mali) -- the large effort.
+
+## 2026-12-12: CONCLUSIVE strategy -- all shortcuts ruled out; renderer is the sole path to pixels
+Investigated the software-compositor shortcut: SkyLight DOES ship CompositorSW (CompositorSW.cc:
+FillSurface/CopySurface in .01) and reads `-disable_ws_acceleration` from boot-args in MPInitScreen
+(CoreDisplay). BUT board.toml (L298-315) records it was tried + WITHDRAWN: with
+-disable_ws_acceleration, WS has "no reason to load a Metal plugin" -> MTLCopyAllDevices EMPTY ->
+new_compositor nulls at its first cbz -> render_update fails `compositor != nullptr`. I.e. even the
+SOFTWARE compositor needs a Metal device in MTLCopyAllDevices, and the flag prevents loading one =
+catch-22. => software-compositor shortcut is DEAD.
+ALL SHORTCUTS NOW RULED OUT:
+ - acceleratorPort=0 / -disable_ws_acceleration (software compositor): catch-22 above.
+ - real AGXMetalG19P device (pristine): loads + WS stable, but renders NOTHING (0 GPU cmds, empty
+   swap record) -- can't drive Mali.
+ - our own injected objc class: objc_allocateClassPair/registerClassPair from the cache blob
+   corrupts objc's class tables -> ptrauth autia fault in libobjc (blob6/7/8 all crash; raw-isa
+   didn't help -- damage is at registration).
+=> THE ONLY PATH TO PIXELS is a WORKING, RENDERING Metal device. Two implementations, both large:
+ (I) Overlay AGXPrincipalDevice's methods IN THE CACHE (static relative-method-list IMP repoints,
+     no objc runtime/PAC-signing) -> our stub code -> Mali. Sidesteps objc-PAC. But replacing a
+     render method means WE implement everything downstream of it = a full Metal encoder/backend.
+ (II) Our own device (beat the registerClassPair corruption) + full MTLDeviceSPI + Metal->Mali.
+Either is effectively "write a Metal GPU driver for Mali and inject it past arm64e PAC" -- a large,
+long-horizon effort, iterated via expensive 2.9GB cache cycles with no in-WS logging.
+STATE: everything else is DONE -- boot chain, cache injection (proven: our code runs in WS past
+LV), SkyLight finds+opens our IOGPU, WindowServer STABLE with a Metal device, display present path
+works (WS submits frames; our driver scans out / paints). The one missing capability is the GPU
+renderer. Best stable demo = pristine cache 14330ed9 + splice kernel 22f5d988.
+INFRASTRUCTURE NEEDED to make renderer iteration tractable (do FIRST): (a) in-WindowServer logging
+for injected code (e.g. a kernel IOGPU log selector the blob/stub can call), and (b) the BTI
+tail-trampoline region for no-pad libobjc/IOKit fns. Then build the renderer incrementally.
