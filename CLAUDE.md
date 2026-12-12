@@ -1007,6 +1007,29 @@ NEXT: parse device-class method list (relative method lists; entsize flag
 0x80000000; name/types/imp = int32 rel-offsets) -> `featureProfile` IMP (in .48
 __text) = first single-method overlay target to prove cache code runs under WS.
 
+**METHOD-LIST PARSE: IMPs YES, NAMES TBD (2026-12-11).** AGXG19FamilyDevice
+(class 0x276163688) class_ro @0x26df403d0, baseMethods @0x254d99b90: relative
+method list, entsizeAndFlags 0xe00000.. -> esz = ef&0xfffc = 12, 255 methods.
+`imp = methentry+8+int32[2]` RESOLVES to valid .48 __text addrs (e.g. 0x2546612ac)
+-- so the overlay target IMPs are locatable in .48. The method NAME (int32[0])
+does NOT resolve via BASE+low32 (neither cstr(ent+n) nor ptr(ent+n)) -- the
+relative selector offset uses a different scheme (likely a selref in
+__objc_selrefs with its own chaining, or a methname-table offset). FINISH NEXT:
+crack the name offset (dump bytes at a few ptr(ent+n) targets; try reading as
+__objc_selrefs pointer then its target) to map featureProfile -> its IMP.
+AGXG19PDevice (0x276163778) adds only 2 methods; the device impl is on
+AGXG19FamilyDevice (255) + its superclass chain (AGXPrincipalDevice thin, 1 method).
+
+**STRATEGIC NOTE:** the cache-injection pipeline (defeat all integrity + boot with
+a modified cache) is DONE/proven -- a hard, bounded problem now solved. Phase 2 (a
+cache-resident Metal DEVICE that SkyLight will composite with) is an open-ended GPU
+driver effort, realistically long: even "minimal" Metal needs a working command
+queue + texture/compositing path SkyLight accepts. Incremental approach: get
+PacMetal's device code into G19P (overlay its IMPs in .48; metadata edits in DATA
+subcaches), advertise AGXMetalG19P/AGXPrincipalDevice, boot, and read what SkyLight
+demands next -- each boot reveals the next requirement. Consult macOS-ForSheng
+AdrenoMetal for the device/queue shape.
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
