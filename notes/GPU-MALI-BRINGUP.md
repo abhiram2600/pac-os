@@ -23114,3 +23114,26 @@ A per-method-read None bug stopped the walk; parser saved, fix = read the 1 meth
 NEXT: run objc_parse.py to dump AGXPrincipalDevice + superclasses' methods, locate
 initWithAcceleratorPort (and present/drawable) impOffField; then build a Mali render stub, place it
 in free cache space (int32 of the impOffField), repoint impOff, reseal, boot.
+
+## 2026-12-12: *** renderer target CROSS-CONFIRMED -- AGXPrincipalDevice init = 0x25465b7e8 ***
+objc_parse.py walked AGXPrincipalDevice (cls 0x276163660, ro 0x26df3b740): it has EXACTLY ONE own
+method, imp **0x25465b7e8**, impOffField **0x254d9d378** (relative int32 slot; .48 file off
+0x499d378). This is initWithAcceleratorPort:simultaneousInstances: (the device init WS's Metal
+framework calls). INDEPENDENTLY CONFIRMS CLAUDE.md:1091 "OVERLAY TARGET = 0x25465b7e8" -- so the
+parser + the long-standing target are both validated. (The superclass walk printed garbage/wrong
+count = a bug decoding the class+0x8 superclass field's fixup; irrelevant, the init is
+AGXPrincipalDevice's OWN method.)
+TWO equivalent repoint mechanisms, both via the existing reseal pipeline on subcache .48:
+ (A) DIRECT IMP OVERLAY: overwrite the init function code at 0x25465b7e8 (.48 __text) with our
+     bootstrap (like the .05 getMetalPluginClassForService overlays, but in .48). Simplest.
+ (B) METHOD-LIST REPOINT: set int32 @ 0x254d9d378 = stub_va - 0x254d9d378 (relative, no PAC),
+     stub placed in free .48 space. Equivalent; (A) is simpler.
+RENDERER STEP 2 (the large build): write the init bootstrap. It must leave WS a usable device
+(return self set up enough) AND start our Mali render/present path. Options: (i) a trampoline that
+runs the ORIGINAL init (relocate its head or call a saved copy) then our hook -> drive Mali on
+present/drawable; (ii) the pm.dylib path CLAUDE explored (overlay -> our device impl, iterable on
+disk if trust-cached). The device backend (translate WS's Metal draw/present into Mali CSF +
+scanout into gSurface) is the substantial remaining work; this overlay is where OUR code finally
+runs as the Metal device, at the exact right layer, with no objc-PAC and no PAC pointer signing.
+NEXT: design the init bootstrap (start minimal: overlay -> log via a kernel IOGPU call + tail to
+original init, to confirm interception + get in-WS observability), then build up Mali present.
