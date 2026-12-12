@@ -22433,3 +22433,15 @@ So stage 1 may also require fixing the ring-consume (insert/extract/doorbell) be
 the STORE lands. The readback of ring[0x1000] is the unambiguous success test either
 way. Encodings + Mesa reference in scratchpad/mesa-panfrost; cs_builder.h is the
 authority for operand packing (register pairs via cs_dst64, etc.).
+
+## 2026-12-12 (later): CORRECTION — GPU already draws the panel; frontier = Metal device
+The "stage-1 GPU write" plan above is SUPERSEDED/DONE. Boot log 624-645 proves the Mali
+GPU executes whole CS programs and PAINTED THE REAL PANEL (console.v_baseAddr 0xfac00000,
+1080x2424) magenta via a 4121-instr STORE_MULTIPLE staircase (code ~12920-13060). Also the
+two STORE_MULTIPLE test values (c0ffee11, feedface) landed in scratch memory. Rule learned:
+the firmware runs a ring only when a COMPLETE program is published with a single insert
+advance + doorbell; one-word-at-a-time submission just drains (even an impossible
+SYNC_WAIT32 returns "accepted"). Both doorbells are rung: kernel 0x80000 and the queue's
+user doorbell 0x90000 (CS_CONFIG doorbell field = 1). Frontier is now the Metal device:
+the gate-v2 boot (return IOGPUMetalDevice) yielded no device and no compositor frames.
+Next: own PacPrincipalDevice logging its init path + consult AdrenoMetal for structure.

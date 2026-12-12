@@ -3812,3 +3812,36 @@ Booting. This tells us whether the composited frame (8 distinct values) is a rea
 macOS login screen, a solid fill, or the boot test bands -- i.e. how close "seeing
 macOS render" actually is, and guides whether the render-backend work is the only
 gap. Read the `panel: |...|` block in notes/uefi-debug-log.txt.
+
+## 2026-12-12 (later): STATE CORRECTION — GPU DRAWS ON THE PANEL (confirmed); frontier is the Metal device/backend, NOT "stage-1 CS write"
+A stale note had the "next step" as proving a GPU write (stage-1). That is LONG DONE and
+far surpassed. The driver already builds and submits real Valhall CS streams, and the
+boot log (notes/uefi-debug-log.txt lines 624-645) is decisive:
+ - Per-step submission (one instr + doorbell + wait each) DRAINS the ring without a real
+   CS-processor run: even an impossible SYNC_WAIT32 (scratch>1) came back "accepted",
+   extract advancing by 8 each time, CS_STATUS_CMD_PTR 0. So per-step mode != execution.
+ - WHOLE-PROGRAM submission DOES execute: "the whole program in one go: extract 0x110 ...
+   scratch c0ffee11 feedface" -- the exact STORE_MULTIPLE values (0xc0ffee11, 0xfeedface)
+   landed in GPU-written memory. THE GPU WROTE TO MEMORY (line 644).
+ - THE GPU DREW ON THE SCREEN (line 643): a 4121-instruction staircase (MOVE48 panel
+   base -> 16 regs=0xffff00ff -> 8 blocks x 512 STORE_MULTIPLE mask 0xffff, +0x8000/block,
+   covering 0x40000 bytes) painted the REAL panel framebuffer (frame=console.v_baseAddr=
+   0xfac00000, 1080x2424) magenta; readback shown[0]==0xffff00ff confirmed.
+   Code: StallionMobileDisplay.cpp ~12920-13060. Key lesson: submit a COMPLETE program in
+   ONE insert advance + doorbell; the firmware will not run a ring fed one word at a time.
+WHAT THIS MEANS: "see the GPU work on the phone screen" is ACHIEVED (GPU-written magenta
+band, top 0x40000 bytes). We can drive Mali to execute CS and write arbitrary pixels to
+the live panel.
+REMAINING GAP (unchanged in substance, correctly framed): macOS GUI renders through
+Metal. The last booted config (payload ed41e086, gate-v2 returning IOGPUMetalDevice)
+produced NO Metal device (no pac_principal_create / bundle-load / device line; compositor
+"swaps begun 0", panel steady-state = our 8 colour-bars, 0 lit). So WindowServer/
+CARenderServer never render -- they stall for lack of a usable Metal device. The frontier
+is: provide a Metal device backed by Mali whose command encoders translate to the CS
+streams we have proven work, OR at minimum a device that lets CARenderServer initialize so
+the desktop clears/draws. Next: instrument the device-creation path (own PacPrincipalDevice
+that LOGS each init call) so the next boot names exactly where Metal device creation dies,
+and consult the Snapdragon AdrenoMetal reference for the device/backend structure.
+NOTE: notes/addon-gpu.bin (Dec 11 12:09) is OLDER than the current source (Dec 12 02:05);
+the current CS-experiment source is committed but the flashed addon/payload predates some
+edits -- a rebuild is needed before the next boot reflects current source.
