@@ -4832,3 +4832,34 @@ OPEN QUESTIONS / NEXT:
  - Fix the one early WS breakpoint crash (pc 0x1844d1650) for a clean first-frame.
 ARTIFACTS: pristine triple on device (cache 14330ed9 / vroot 48402d8e / payload 1306c917, kernel
 22f5d988). cxinj7/overlay5 preserved for the injected-class path.
+
+## 2026-12-12: CORRECTION to the landmark -- panel shows OUR test bars, not macOS content (still real progress)
+Re-read of the present path corrects the claim:
+ - L2117 "present: copying our surface for swap 1 onto the panel"; L2118 "paint: eight colour
+   bars written into 1080x2424"; L2119 "surface 1080x2424 ... format 0x42475241 (BGRA)".
+   => the "8 distinct values" panel content = OUR DRIVER'S OWN 8-COLOUR-BAR TEST PATTERN, painted
+   on WS frame-submit. The submitted frame metadata is ALL ZEROS -> WS's surface is empty.
+ - `gpu:` lines AFTER WS opens IOGPU = 0 (216 before, 0 after). WS's Metal device submitted NO
+   GPU command buffers -> NOTHING rendered on Mali. (Expected: the real AGXMetalG19P can't drive
+   Mali; it satisfies WS's device-presence check but produces no pixels.)
+ - L2122 "who: at 240 s WindowServer is gone" -> WS EXITS again after submitting, then restarts
+   (pid 250). So WS is NOT stable -- it cycles (first breakpoint @165s pc 0x1844d1650, gone @240s,
+   back by 300s). loginwindow (pid 112) persists across WS restarts.
+ACCURATE STATE: macOS WS boots, finds+opens our IOGPU, gets the real AGX Metal device (no objc-PAC
+crash -- that was caused ONLY by our injected class), reaches the IOMobileFramebuffer present path
+and SUBMITS frames to our driver. But the submitted surfaces are EMPTY (no working renderer), our
+driver paints TEST BARS, and WS restarts. So: the display+present plumbing WORKS end-to-end and WS
+drives it; what is missing is a Metal device that actually RENDERS (via Mali) into the surface WS
+presents. The panel is showing our colour bars (driven by WS activity), not the desktop.
+PATHS FORWARD (converge on a working Mali-backed Metal device):
+ 1. Our own Metal principal that renders on Mali (injected-class path) -- must beat the objc-PAC
+    fault (libobjc+0x3b9c8 autia disc 0x3af1 / +0xe020 autibsp; disasm in GPU-MALI-BRINGUP.md).
+    Idea: allocate the class in a way objc fully realizes (or hand-build a class_ro_t with correct
+    arm64e-signed method IMPs), OR override only the few MTLDeviceSPI methods WS needs.
+ 2. Make our kernel IOGPU accept WS's Metal command submission (sel 29) and translate AGX cmd
+    buffers -> Mali CSF -> render into the presented surface. But WS submitted NO gpu cmds with the
+    real AGX device, so this needs our own device first anyway.
+ 3. Stabilize WS (the 0x6 breakpoint @pc 0x1844d1650) for a clean, persistent session.
+NEXT: investigate WS exit 0x6 @0x1844d1650 (likely Metal/CoreDisplay asserting the device can't
+actually render) + decide between path 1 (own renderer, solve objc-PAC) and reading WS's real
+surface in our present path instead of painting test bars.
