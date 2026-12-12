@@ -22927,3 +22927,24 @@ a Metal->Mali backend (the planned metal2vulkan->PanVk). That is a large, long-h
 The system is otherwise complete: macOS boots, cache injection works, SkyLight finds+opens our
 accelerator, WindowServer is STABLE with a Metal device and drives our display present path. The
 one missing capability is a GPU driver that renders Metal on Mali.
+
+## 2026-12-12: cache map for the acceleratorPort=0 route (classes located)
+Byte-search of the mounted pristine SystemOS dyld cache subcaches:
+ - AGXPrincipalDevice class: subcache .48 (12 hits, with AGXMetalG19P x3) and .46 (20 hits).
+   => AGXMetalG19P/AGXPrincipalDevice CODE lives in .48 (matches the prior note that
+   AGXPrincipalDevice's init IMP is in .48).
+ - IOGPUMetalDevice (AGXPrincipalDevice's superclass / the base Metal device): subcache .05
+   (17 hits) -- SAME subcache our getMetalPluginClassForService overlay already edits.
+ - "acceleratorPort" selector: .01 (selector string, 1x), .50 (10x = method refs/impl), plus
+   .81.dyldlinkedit (symbol tables).
+NEXT (deep RE, then one cache cycle): in .48 (AGXPrincipalDevice) or .05 (IOGPUMetalDevice),
+locate the acceleratorPort method entry in the class's objc method list; confirm it is a RELATIVE
+method list (int32 imp offset, not a signed pointer); repoint that imp offset to a tiny stub
+`mov x0,#0; ret` placed in free space within int32 range (reseal that subcache like sc05). That
+makes the real Metal device answer acceleratorPort=0 with NO runtime objc / NO PAC pointer
+signing. Pair with a present-path fix (kernel, payload-only) to scan out WS's real surface. Boot
+-> if CompositorSW engages, a real CPU-rendered desktop appears (pixels sum = many distinct
+values, not our 8 test bars). If acceleratorPort=0 still aborts (no SW compositor on 27), fall
+back to the full own-Metal-device-on-Mali renderer.
+Device: cxinj8 (a538919e) currently flashed (WS crashes once at the objc-indexed autia then
+recovers, repaints test bars). Best stable demo = pristine 14330ed9.
