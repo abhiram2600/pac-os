@@ -3775,3 +3775,19 @@ broken here independent of our edit (deeper dyld/NSBundle issue). NOTE: pristine
 cache has NO trampoline, so even if 13_3 loads it runs Apple's real AGX13_3 init
 (not ours) -- we're only testing whether a cache plugin LOADS. Watch for `bundle
 loaded`-style / AGX13_3 / device / conform lines, or a fault.
+
+**METAL-GATE OVERLAY FLASHED (2026-12-12).** Overlaid _getMetalPluginClassForService
+in subcache .05 @0x3eb3b20 with gate.bin (dlopen /var/pac/pm.dylib + return
+objc_getClass("PacPrincipalDevice")). Resealed .05 (reseal_metal3.py: block 1003
+re-encoded 29753->29314, shift 439; cs slot @slotdec 0x7d17662 / chunk 8005; apfs
+data hashes chunk 4012 + 8005; dstream size x2) -> cxm2.dmg 43c59afa. Re-signed vroot
+0870103f, profile sha ->43c59afa, root-policies regenerated, payload df9b4f72 (kernel
+c77b4818 = authapfs-patched, non-null advert; overlay ignores the plugin name).
+Reflashed window(cxm2)+vroot+payload, all byte-verified. Booting; waitlog polling.
+EXPECT: WindowServer's MTLCopyAllDevices -> getMetalPluginClassForService (our
+overlay) -> dlopen /var/pac/pm.dylib -> +load logs `bundle loaded`, returns
+PacPrincipalDevice -> Metal creates the device -> initWithAcceleratorPort ->
+`pac_principal_create` / `IOGPUMetalDevice is here`, then real swaps with pixels lit.
+If `bundle loaded` absent: dlopen of /var/pac/pm.dylib failed (sandbox/path) -- next
+relocate pm.dylib to a WindowServer-allowed path (the overlay's cstring would need a
+re-reseal) OR the gate isn't called (caller gates on MetalPluginName -- it is set).
