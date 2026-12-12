@@ -3845,3 +3845,14 @@ and consult the Snapdragon AdrenoMetal reference for the device/backend structur
 NOTE: notes/addon-gpu.bin (Dec 11 12:09) is OLDER than the current source (Dec 12 02:05);
 the current CS-experiment source is committed but the flashed addon/payload predates some
 edits -- a rebuild is needed before the next boot reflects current source.
+
+## 2026-12-12 (later): Mali Metal-device STRATEGY from AdrenoMetal map (see notes/GPU-MALI-BRINGUP.md)
+Snapdragon template decoded. Device-load must go via macOS's TRUSTED-BUNDLE path
+(MetalPluginName -> gpu_bundle_find_trusted -> NSBundle -> principalClass), NOT our
+dlopen (which library validation refused) nor gate-return-IOGPUMetalDevice (no device).
+We have notes/stallion-gpu.trustcache. BIG FIND: SkyLight falls back to CompositorSW
+(software compositor) when the device's acceleratorPort==0 -- so a minimal ACCEPTED Metal
+device may yield a software-rendered desktop into a surface we already scan out, WITHOUT
+the full Mali backend. Staged plan (A: trusted-bundle load of PacPrincipalDevice; B: full
+accepted-device methods, try acceleratorPort=0 -> CompositorSW -> visible desktop;
+C: metal2vulkan->PanVk Valhall->our proven CSF ring). Current task: Stage A packaging.

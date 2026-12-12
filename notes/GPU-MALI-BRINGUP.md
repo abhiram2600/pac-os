@@ -22445,3 +22445,60 @@ SYNC_WAIT32 returns "accepted"). Both doorbells are rung: kernel 0x80000 and the
 user doorbell 0x90000 (CS_CONFIG doorbell field = 1). Frontier is now the Metal device:
 the gate-v2 boot (return IOGPUMetalDevice) yielded no device and no compositor frames.
 Next: own PacPrincipalDevice logging its init path + consult AdrenoMetal for structure.
+
+## 2026-12-12 (later): AdrenoMetal reference map -> Mali Metal-device strategy
+Mapped the Snapdragon port (UniXNU/drivers/AdrenoMetal,GopFramebuffer). TEMPLATE:
+TWO classes: advertised principal `NativeAdrenoMetalDevice : IOGPUMetalDevice` (thin;
+Info.plist NSPrincipalClass; built by scripts/build-adreno-metal-plugin.py). Its
+-initWithAcceleratorPort: does NOT call super on macOS (avoids opening an IOGPU user
+client) and RETURNS a different object: a runtime-synthesized `NativeBridgeMetalDevice :
+_MTLDevice` (objc_allocateClassPair, copy NBDeviceMethods, class_addProtocol MTLDevice +
+MTLDeviceSPI, objc_registerClassPair, [cls new]). The principal instance is just retained
+so IOGPUMetalDevice dealloc won't tear down.
+LOADING (key for us): macOS loads the plugin NATIVELY via MetalPluginName ->
+gpu_bundle_find_trusted -> NSBundle -> principalClass -> +[IOGPUMetalDevice
+registerAcceleratorService:] (accepts MetalPluginClassName only if subclass of
+IOGPUMetalDevice). This is a TRUSTED-BUNDLE path -- NOT dlopen -- so it never hits the
+library-validation wall that refused our dlopen(/var/pac/pm.dylib). We already have
+notes/stallion-gpu.trustcache. => Ship PacMetal as a trusted .bundle in the plugin search
+path, let macOS load it; drop the dlopen/gate-return-class hacks.
+METHOD ORDER Metal drives on the returned device: initWithAcceleratorPort: ->
+initLimits -> initFeatureQueries -> initGPUFamilySupport -> initWorkarounds (only
+initLimits does work; others empty) -> name, productName/vendorName, registryID,
+isLowPower=NO, isRemovable=NO, isHeadless=NO, hasUnifiedMemory=YES, maxBufferLength,
+maxThreadsPerThreadgroup, recommendedMaxWorkingSetSize (min(RAM/4,2GiB)),
+supportsFeatureSet:/supportsFamily: (map to Apple1-5). IOGPU shim grafted by
+iogpu::install: _setAcceleratorService:, acceleratorPort (MUST be nonzero or SkyLight
+uses CompositorSW), _setDeviceWrapper:/_deviceWrapper, isBuiltIn=YES, resolveInstanceMethod:
+catch-all stubbing unknown IOGPU selectors to return 0.
+*** CompositorSW: SkyLight FALLS BACK TO A SOFTWARE COMPOSITOR when acceleratorPort==0.
+So macOS 27 DOES retain a software composite path. A minimal-but-ACCEPTED Metal device
+(enough methods to be created and registered) may get SkyLight to CompositorSW and render
+the desktop IN SOFTWARE into a surface we already scan out -- a VISIBLE desktop WITHOUT the
+full Mali render backend. This is the cheap route to try first. ***
+BACKEND (the expensive route): native_bridge_metal_open(loader,cache,registryID,missing)
+-> nmb_device_open -> metal2vulkan runtime on Turnip -> Vulkan cmd buffers ->
+queue.send_now -> msm DRM ioctl -> Adreno ring. For Mali: metal2vulkan on PanVk(Valhall)
+-> Mali CSF ring (which we have PROVEN executes + paints the panel). NBQueue/NBCommandBuffer
+commit -> 32-slot gCommitRing -> nmb_command_buffer_commit -> send_now. Encoders
+(NBRender/Compute/BlitEncoder) forward to nmb_* C ABI. Frontend objs map 1:1 to IOGPU
+classes (NBBuffer<->IOGPUMetalBuffer etc.) for client type checks.
+SCANOUT: native_gop_gpu_offer(presenter,display,memory,stride,w,h,format) (fb-gpu=1);
+GPU copies finished BGRA IOSurface into firmware scanout (scanout_opaque compute kernel
+forces alpha 0xff); formats BGRX8888/RGBA16F; two-plane 'b3a8'=0x62336138 special-cased.
+We already have our own scanout (stallion_copy_surface->gScanout) + proven GPU paint.
+
+STAGED PLAN for Mali:
+ A. Package PacMetal as a TRUSTED BUNDLE (Info.plist NSPrincipalClass=PacPrincipalDevice,
+    exec linked -framework IOGPU), trust-cache it, place in the plugin search path macOS's
+    gpu_bundle_find_trusted scans; set accelerator MetalPluginName/ClassName to it; REMOVE
+    the dlopen + gate-return-IOGPUMetalDevice hacks. Goal: Metal loads+registers our class.
+ B. Implement the full accepted-device method set (per order above). FIRST sub-goal: make
+    acceleratorPort return 0 on purpose to drive SkyLight -> CompositorSW and get a
+    software-rendered desktop into a surface; present it (we already can). If 27's
+    CompositorSW is gone/insufficient, fall to the backend.
+ C. (expensive) metal2vulkan -> PanVk Valhall -> our CSF ring for real GPU rendering.
+Reference files: AdrenoMetal/NativeAdrenoMetalPlugin.mm (principal, init, creation),
+NativeBridgeMetalFrontend.mm (open, dynamic device, NBDeviceMethods, commit/submit),
+IOGPUMetalDeviceShim.h (iogpu::install), GpuScanout{Presenter,Client}.h,
+GopFramebuffer/NativeGOPWire.h + NativeGOPPresenter.cpp.
