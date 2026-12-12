@@ -23321,3 +23321,30 @@ superclass chained-fixup decode, different region format), overlay it to class_r
 few device methods on the REAL AGXPrincipalDevice; logs via the existing say()->plugin: path once
 our code runs on the real (logging-capable? no -- real IOGPU) ... (also wire setProperties logging
 onto whatever accel WS opens). This is the crux; everything else is done.
+
+## 2026-12-12: *** KEY INSIGHT to beat objc-PAC -- SWIZZLE the real class, don't CREATE one ***
+The objc-PAC autia fault was on object_getClass of INSTANCES of our DYNAMICALLY-created class
+(allocateClassPair -> bad indexed-isa/registerClassPair entry). FIX: do NOT create a class. In the
+getMetalPluginClassForService overlay (.05, which WS DEFINITELY calls -- "poke: reads
+MetalPluginName" every boot), get the REAL, already-realized, properly-signed AGXPrincipalDevice
+(objc_getRequiredClass("AGXPrincipalDevice")) and class_replaceMethod its init + the device methods
+with OUR IMPs, then return that real class. WS instantiates the REAL class -> instances have a valid
+real isa (NOT indexed) -> object_getClass takes the raw path -> NO PAC fault. class_replaceMethod on
+a realized cache class attaches a method list to its rw (no registerClassPair, no indexed slot).
+This runs PacMetal's device logic IN WindowServer, past LV (cache-resident), WITHOUT the class-
+creation PAC wall. getMetalPluginClassForService is the right hook (WS calls it; .05 reseal tooling
+exists = reseal7). 
+IMPLEMENTATION:
+ 1. PacMetal.m: replace pac_build_principal's objc_allocateClassPair+class_addMethod(made,...) path
+    with: c = objc_getRequiredClass("AGXPrincipalDevice"); for each (sel,imp,types): save orig =
+    class_getMethodImplementation(c,sel); class_replaceMethod(c,sel,imp,types); return c. Our IMPs
+    call the saved orig (super-equivalent) where needed (e.g. init calls orig init first). 
+ 2. emit_overlay.py: target ENTRY = getMetalPluginClassForService (unslid 0x1942b3b20 in .05) 
+    instead of the .48 init 0x25465b7e8; embed PacMetal; its entry builds+returns the swizzled real
+    class. (Or a thin .05 overlay that tail-calls pac_build_principal in .48 via const-offset slide.)
+ 3. reseal .05 (reseal7 tooling), flash cache + splice kernel + payload, boot.
+ 4. say() logging: WS's accel is the live IOGPU (no logging setProperties). Add a setProperties-log
+    override to the live IOGPU vtable (slot via kIOGPUDiversity) so say()->"plugin:" works, OR have
+    say() log via a method that reaches our kernel. (Needed to SEE the steps.)
+EXPECT: "plugin:" lines showing pac_init_with_port -> conform MTLDeviceSPI -> newCommandQueue ->
+IOGPU 7/16/17/8 (tracer) -> present -> Mali -> pixels. This is the crux build; everything else done.
