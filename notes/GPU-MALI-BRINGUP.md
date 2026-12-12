@@ -23523,3 +23523,27 @@ sel_registerName (NO-PAD -> SIGILL), objc_msgSendSuper (NO-PAD -> SIGILL). REWOR
     (would need a clobberable spot in the 0x180... region = extra overlay).
 THEN rebuild pac_overlay.dylib, re-run emit_overlay2 (re-derive stub/got offsets), dual reseal
 (.48 block 1006 + .05 trampoline), flash, boot. Success = IOGPU 7/16/17/8, no PAC/SIGILL crash.
+
+## 2026-12-12: PREREQUISITE blocker -- reliable objc function address resolution for emit_overlay binds
+emit_overlay resolves the stub's 4 binds (class_replaceMethod/objc_getClass/objc_msgSendSuper/
+sel_registerName) via cache_exports.json. But those addresses are UNRELIABLE for the 141-22145
+SystemOS cache: cache_exports objc_getClass=0x18040e9ae reads as garbage (and is 4-byte-unaligned);
+blob5/6's 0x180086018 reads as STRING data; the derived 0x180412018 (0x180086018+0x38c000) lands on
+a function EPILOGUE (ldp;ldp;autibsp -- near libobjc+0xe018, the blob6 crash site), not an entry.
+Cache base IS 0x180000000 (lowest mapping) and the global vmaddr->fileoff map is correct (classlist
+decoded real class names; 0x180412018 is valid code) -- so the problem is purely that I lack the
+CORRECT objc-function entry addresses for this cache. blob5/6 "worked" via a const-offset slide whose
+arithmetic happened to hit callable code, but the exact entries are not what cache_exports says.
+=> BEFORE any overlay boot (else guaranteed crash on the stub's calls), derive the REAL unslid
+entries of class_replaceMethod/objc_getClass/class_getMethodImplementation/class_getInstanceMethod/
+method_getName (and whichever the BTI-safe rework uses) in the 141-22145 cache. Method: parse
+libobjc's EXPORT TRIE (LC_DYLD_INFO/LC_DYLD_EXPORTS_TRIE export_off ~0xf59b1c0 points into the SHARED
+LINKEDIT subcache -- resolve it via the global map and walk the trie; the earlier walk broke on the
+offset base). Each export's addr = offset from libobjc __TEXT base (find libobjc __TEXT vmaddr from
+its LC_SEGMENT). Validate: the entry's first insn should be pacibsp/bti or a sane prologue.
+Then REBUILD cache_exports (or a corrected table) with real addresses, re-run emit_overlay2, verify
+each stub target disassembles as the right function, THEN BTI-rework the stub (avoid no-pad br),
+dual reseal, boot. 
+STATE: objc-PAC (swizzle) + overlay-safety (stub) solved; overlay generation works; but the bind
+ADDRESS BASIS is wrong and must be fixed (export-trie), plus the BTI no-pad rework, before boot.
+These are the two correctness prerequisites now gating the first WS run.
