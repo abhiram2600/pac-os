@@ -3665,3 +3665,21 @@ IOGPU::start, which calls pure vtable slots 299,296,278,300 (in order) then bail
 after 300. See notes/GPU-MALI-BRINGUP.md (2026-12-11 CORRECTION) for the precise
 walk and the next kernel-RE step (disassemble IOGPU::start around the slot-300 call).
 This is MUCH closer than the trampoline detour implied: GPU works; one start gate left.
+
+**IOGPU::start RE -- introspection boot (2026-12-11).** Static RE of the gate is
+blocked because the kernelcache is SPTM-style: symbols stripped (nsyms=0),
+LC_DYLD_CHAINED_FIXUPS has page_count 0 (rebase done by SPTM/boot), so the IOGPU
+vtable (kIOGPU.vtable 0xfffffff00cc21ca0, in __DATA fileoff 0x5c1dca0) reads ZERO
+on disk -- can't statically read IOGPU::start or slot targets. ROUTE TAKEN: the
+pure-stub (stallion_pure_slot) is CALLED by IOGPU::start, so its return address is
+a PC inside IOGPU::start right after each pure-slot blraa; code (__TEXT_EXEC) is
+NOT fixup-affected, so disassembling the kernel at that PC statically reveals the
+post-slot-300 bail. Added ret-addr logging to stallion_note_pure ("pure: slot N
+was asked for, ret %p"). Rebuilt kernel (246a273c unpatched -> authapfs re-patched
+at same off 0x47f9c68 via unique signature -> 118a4090), payload f05cae04 reflashed
+(cache cxm.dmg 4be9e704 + vroot cefd1b17 untouched on device). Booting; waitlog
+polling. NEXT: from the log, take the ret addr for slot 300 (and 299/296/278),
+disassemble kernel.macho there (kdis.py / capstone; __TEXT_EXEC vm
+0xfffffff008b40000 fileoff 0x1b3c000) to see what IOGPU::start checks after slot
+300 and why it bails -> set the right gPureAnswer[300] (and next slots) or satisfy
+the non-virtual check.
