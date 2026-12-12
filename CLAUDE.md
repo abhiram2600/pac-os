@@ -4114,3 +4114,25 @@ route no-pad funcs through trampolines; (3) reseal (two edits now: main blob + t
 region -> may touch >1 hash chunk) + reflash + boot -> expect `PAC: cache-resident overlay ran
 [WindowServer]` cleanly. Device back in Android (safe); cxinj cache + its vroot/policies still
 flashed.
+
+## 2026-12-12 (later): BTI-FIX BOOT IN FLIGHT — padded-only blob (build+register PacPrincipalDevice)
+Rebuilt the overlay to use ONLY BTI-padded (pacibsp-entry) functions, avoiding the no-pad
+blr crash. New blob (tools/cache-blob/blob2-paddedonly.c, overlay2 136 B): 
+  base=objc_getRequiredClass("IOGPUMetalDevice"); c=objc_allocateClassPair(base,
+  "PacPrincipalDevice",0); objc_registerClassPair(c); return c;  -- all 3 funcs are pacibsp
+  (0x1800b39c4 / 0x180089af4 / 0x18008526c), verified in overlay2 adrp/add targets.
+Resealed into pristine -> cxinj2.dmg 6743aab9 (re-decode verified exact). Regenerated vroot
+24cd5fd4 + root-policies 71f187e7 (signs 6743aab9); profile systemos=6743aab9. Payload
+bbe04787 (reuse kernel 8cc3bbf4; fbmetal=2; addon 40a6ee56/trust 55399d75/seed dc0cd869).
+Reflashed cache(6743aab9)+vroot(24cd5fd4)+payload(bbe04787), ALL 3 read-back VERIFIED.
+EXPECT in notes/uefi-debug-log.txt:
+ - The distinctive BTI SIGILL from last boot (WindowServer exit code 0x4 at 0x19213a3dc,
+   repeated) should be GONE -> padded-only cache code runs CLEAN in WindowServer.
+ - Metal gets our "PacPrincipalDevice" class (subclass of IOGPUMetalDevice). Compositor should
+   proceed (like gate-v2: a device exists) -> watch swaps/pixels. (Device has no overridden
+   methods yet, so it behaves like IOGPUMetalDevice -- the NEXT step adds method overrides via
+   BTI-padded tail trampolines for the no-pad objc_msgSend/sel_registerName, to log + drive Mali.)
+ - Note CF builders (CFDictionaryCreate/CFStringCreateWithCString/...) ARE pacibsp-padded -- a
+   padded-only property-route LOG is feasible next (needs CF callbacks data addrs:
+   kCFTypeDictionary{Key,Value}CallBacks, or NULL callbacks).
+Boot ~20-35 min; waitlog recovers + reads pstore. Device self-recovers to Android.
