@@ -1112,6 +1112,19 @@ Advertise MetalPluginName=AGXMetalG19P + MetalPluginClassName=AGXPrincipalDevice
 NEXT: produce the positioned, GOT-resolved PacMetal bytes (use ld -image_base +
 a .tbd of cache symbols at their cache addresses, or hand-fixup adrp/add).
 
+**SYMBOL RESOLVER (2026-12-11):** `dyld_info` (Xcode toolchain:
+.../XcodeDefault.xctoolchain/usr/bin/dyld_info) resolves cache exports --
+`dyld_info <mounted-cryptex main cache> <dylib-path> -exports` prints
+image-relative offsets; absolute vmaddr = dylib cache base + offset. Core dylib
+cache bases (cryptex): libobjc 0x180404000, Foundation 0x180bc3000,
+CoreFoundation 0x18471d000, IOKit 0x184ebb000, libsystem_c 0x1805a6000,
+libsystem_platform 0x1855db000, libdyld 0x18045f000, libsystem_malloc 0x181e96000.
+Verified: _objc_msgSend @ libobjc+0x9800 = 0x18040d800, _objc_allocateClassPair
++0x11af4, _class_addMethod +0x11f14. GOTCHA: macOS /usr/bin/awk has NO strtonum
+(gawk-only) -- parse dyld_info output in PURE PYTHON. NEXT: build cache_exports.json
+(name->vmaddr) for all 43 PacMetal externals in Python, then produce positioned
+GOT-resolved PacMetal bytes for the G19P overlay.
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
