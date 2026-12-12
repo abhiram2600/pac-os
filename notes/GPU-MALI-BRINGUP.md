@@ -21828,3 +21828,28 @@ whatever else H/start touches on X is stubbed. Set gPureAnswer[278] to that obje
 pointer. Then re-read: H returns X, start proceeds past 278 (watch for the next
 pure slot / check). Iterate. This is the real shape of faking IOGPU::start without
 the AGX hardware: supply the sub-objects its abstract slots are meant to build.
+
+### Craft spec for the slot-278 object (exact PAC discriminators, from the disasm)
+H is a virtual factory (called via blraa, no direct BL caller; entry ~0xaa8891c,
+returns the object to IOGPU::start). To satisfy H, gPureAnswer[278] must point at a
+crafted object X with a crafted vtable. Exact auth from the disasm of H:
+ - X[0] = vtable pointer, authenticated as DATA key A: `autda x16, x17` with
+   x17 = &X movk #0xcda1<<48. => sign X[0] = ptrauth key_asda? (DA), discriminator
+   = blend(address_of_X_field0, 0xcda1). (0xcda1 is the same class discriminator the
+   driver already uses for kIOGPU / the wide-table.)
+ - slot 39 at vtable+0x138: `ldr x8,[x16]; blraa x8, x16` with x16 movk #0xcaaf<<48.
+   => function ptr signed key IA, discriminator = blend(&vtable[0x138], 0xcaaf).
+   H requires its return ODD (tbnz w0,#0 -> success) -> stub returns 1.
+ - slot 5 (destructor) at vtable+0x28: `ldr x8,[x16,#0x28]!; blraa x8, x16` movk
+   #0x3a87<<48 => key IA, blend(&vtable[0x28], 0x3a87). Only called on the FAILURE
+   path (slot39 even); make it a safe no-op anyway.
+ - Before slot39, start reads w2=[this+0x284]*1000, w3=[this+0x248] (not from X).
+IMPLEMENTATION (next): in StallionMobileDisplay.cpp, allocate X (IOMallocZeroData,
+~0x200 bytes to be safe) and a vtable (~340 slots) using the SAME ptrauth pattern
+as the IOAVDisplayConnection wide-table builder (~line 1196): every slot a safe
+stub signed key IA blend(&slot, 0) EXCEPT slot39 signed blend(&slot,0xcaaf)->return 1
+and slot5 signed blend(&slot,0x3a87)->no-op; set X[0] to the vtable signed DA
+blend(&X[0],0xcda1); gPureAnswer[278] = (uint64_t)X. Then rebuild kernel (re-apply
+authapfs @0x47f9c68 via sig e20316aab256019440e1ff34ff43053900e4 -> 0affff17),
+payload, reflash, boot; read whether start passes 278 and what the next gate is
+(more pure slots, or start returns true -> "an IOGPU stands below the platform").
