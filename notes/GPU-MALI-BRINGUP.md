@@ -23073,3 +23073,27 @@ method_t before cutting a cache cycle. This parser (vmaddr map + objc_classlist 
 step 1 and is reusable for finding present/drawable/compositor method_t's too.
 STATE unchanged: OS+display+stable-WS+Metal-device all working; renderer (Mali backend via path-I
 static method repoint) is the large remaining build. Device safe (Android, pristine cache).
+
+## 2026-12-12: AGXMetalG19P dylib located; objc parser requirements pinned
+AGXMetalG19P mach-o header @ subcache .48 fileoff 0x3ede000 (name
+/System/Library/Extensions/AGXMetalG19P.bundle/Contents/MacOS/AGXMetalG19P, 30 load cmds).
+Renderer step-1 parser (to build next, carefully): 
+ 1. Parse .48's dyld_cache_header mappings (vmaddr<->fileoff within .48) AND the cache base
+    (~0x180000000; objc fns like objc_getClass 0x180086018 anchor it).
+ 2. Parse AGXMetalG19P LC_SEGMENT_64s -> locate section (__DATA_CONST|__DATA).__objc_classlist
+    (vmaddr+size) and __objc_const / __objc_data.
+ 3. __objc_classlist entries are arm64e CHAINED-FIXUP pointers -> decode target (the cache's
+    chained-ptr format; note 32-bit target field can't span the >4GB cache, so the cache likely
+    uses per-page chain starts / a larger target encoding -- MUST handle the exact
+    DYLD_CHAINED_PTR format this cache uses, confirm against a known pointer before trusting).
+ 4. For each class: read objc_class {isa,super,cache,bits}; ro = bits & 0x7ffffffffff8;
+    class_ro_t {flags u32, instStart u32, instSize u32, (pad) , ivarLayout ptr, name ptr @+0x18,
+    baseMethods ptr @+0x20, ...}; name -> match "AGXPrincipalDevice".
+ 5. baseMethods = method_list_t: entsize&0x80000000 => RELATIVE (int32 name/types/imp offsets) =>
+    clean static impOff repoint (no PAC). Walk method_t[] to find
+    initWithAcceleratorPort:simultaneousInstances: -> its impOff slot (the repoint target).
+This parser is the gate + is reusable for present/drawable/compositor method_t's. BUILD IT
+CAREFULLY (verify chained-fixup decode on a known pointer first); a wrong offset => wrong repoint
+=> a wasted 2.9GB cache cycle. Then: Mali render stub + repoint + reseal + boot.
+STATE: OS/display/stable-WS/Metal-device all working; renderer (path-I Mali backend) is the large
+remaining build, now reduced to: parser -> locate method_t -> stub -> reseal. Device safe.
