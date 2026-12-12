@@ -3856,3 +3856,46 @@ device may yield a software-rendered desktop into a surface we already scan out,
 the full Mali backend. Staged plan (A: trusted-bundle load of PacPrincipalDevice; B: full
 accepted-device methods, try acceleratorPort=0 -> CompositorSW -> visible desktop;
 C: metal2vulkan->PanVk Valhall->our proven CSF ring). Current task: Stage A packaging.
+
+## 2026-12-12 (later): COHERENT NEXT-BOOT PLAN — Stage A trusted-bundle device load (grounded in AdrenoMetal map)
+The tree carries several toggled device-provision experiments; the AdrenoMetal map says
+the CORRECT one is the trusted DISK BUNDLE via gpu_bundle_find_trusted (the fbmetal=2
+path), NOT dlopen (refused) nor the cache gate-v2 (returns IOGPUMetalDevice, no device).
+Collapsing to ONE coherent config:
+ - ADVERT: boot with kernel_arg `fbmetal=2` -> accelerator advertises MetalPluginName
+   "NativeMaliMetal" / MetalPluginClassName "PacPrincipalDevice" (StallionMobileDisplay.cpp
+   ~3889). This is our disk bundle in /Library/GPUBundles.
+ - CACHE: must be PRISTINE (no gate-v2 overlay). cxm3's overlay short-circuits
+   getMetalPluginClassForService to IOGPUMetalDevice and would ignore our bundle class. We
+   need macOS's normal getMetalPluginClassForService: MetalPluginName ->
+   gpu_bundle_find_trusted (trust check satisfied by notes/stallion-gpu.trustcache) ->
+   NSBundle(/Library/GPUBundles/NativeMaliMetal.bundle) -> principalClass PacPrincipalDevice
+   -> registerAcceleratorService: (accepts it: subclass of IOGPUMetalDevice).
+   => reflash the pristine SystemOS cache window (141-22145-021.dmg, 14330ed9) + pristine
+   vroot (48402d8e) + pristine root-policies (as in the 2026-12-12 PRISTINE-CACHE TEST).
+ - BUNDLE: PacMetal.m changed since the flashed addon -> REBUILD the bundle + addon +
+   trustcache + data-seed. watchdogd.c (unchanged since the addon) already seeds the bundle
+   to /Library/GPUBundles, copies it to /System/Library/Extensions, and probes uid-88
+   readability (say codes 0x7a-0x85) -- those diagnostics answer WHY uid-88 _windowserver
+   won't load what root SecurityAgent loads fine.
+ - KERNEL: NO rebuild needed. Current committed StallionMobileDisplay.cpp == last-booted
+   kernel 8cc3bbf4 (its thumbnail/paint/gate behavior is in the log). Reuse the existing
+   authapfs-patched kernel.macho; do NOT run `unixnu kernel` (it would drop the authapfs
+   patch and force a re-patch).
+ - DEVICE BEHAVIOR (PacPrincipalDevice, PacMetal.m): per AdrenoMetal, implement the full
+   accepted-device method set. FIRST sub-experiment: make -acceleratorPort return 0 so
+   SkyLight falls back to CompositorSW (software compositor) -> a software-rendered desktop
+   into a surface we already scan out -> VISIBLE desktop WITHOUT the Mali backend. (If 27's
+   CompositorSW is insufficient, acceleratorPort!=0 + the metal2vulkan->PanVk backend.)
+BUILD ORDER (careful, verify each): (1) clang build NativeMaliMetal bundle exec from
+PacMetal.m (-framework IOKit -framework CoreFoundation [+IOGPU if available]) -> codesign
+-s - --force; (2) trust-append new cdhash to stallion-gpu.trustcache
+(UniXNU/scripts/trust-append-module.py); (3) make-addon.py to fold the new bundle into
+addon-gpu.bin; (4) rebuild data-seed-role.img if it carries the bundle; (5) `unixnu payload`
+(reuse kernel.macho) with new trustcache+addon+data-seed -> payload.img; (6) stage pristine
+cache+vroot+root-policies; (7) CAREFUL reflash: payload->macosroot, cache->sda blk 17974011,
+vroot->sda blk 18727163, each read-back verified; fastboot flash boot Mu-stallion.img;
+waitlog poller. Confirm payload.json gpu_addon/trust_cache/data_ramdisk hashes all MOVED.
+EXPECT in log: say codes 0x7a-0x85 (bundle placement/readability), getMetalPluginClassForService
+-> PacPrincipalDevice, initWithAcceleratorPort:, the init method chain, and either a device
++ SkyLight picking it (or CompositorSW if acceleratorPort=0) -> pixels on panel.
