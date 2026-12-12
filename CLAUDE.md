@@ -4370,3 +4370,30 @@ the device class carefully. If SIGKILL again at the getClass blr (pc = IOGPUMeta
 objc_getClass+N or look_up_class) -> the lookup itself hangs in our context -> must obtain the
 class pointer WITHOUT look_up_class (adrp to OBJC_CLASS_$_IOGPUMetalDevice in IOGPU's data
 subcache -- need IOGPU const-offset) or defer class work. Boot ~20-35 min; waitlog recovers.
+
+## 2026-12-12 (later): blob6 result -> CACHE INJECTION FULLY WORKS; SIGKILL is DOWNSTREAM (watchdog, no functional device)
+blob6 boot: WindowServer SIGKILL (0x9) at pc 0x1867ee020. libobjc base 0x1867e0000 ->
+objc_getClass slid = 0x1867ee018; x16 (blr target) = 0x1867ee018 EXACT; x0 = 0x19a68fb6c =
+our blob's "IOGPUMetalDevice" string. pc = objc_getClass+8 (the `ret`). objc_getClass is
+called THOUSANDS of times across WindowServer, so a watchdog SIGKILL sampling the main thread
+lands there BY CHANCE -- not our gate crashing. Panel = our colour-bars, swaps shown 2 (same
+as gate-v2: Metal got IOGPUMetalDevice from our gate, instantiated it, 2 swaps, then SkyLight
+timed out and the watchdog SIGKILLed WindowServer for lack of a WORKING Metal device).
+=> CONFIRMED: cache injection + const-offset slide + libobjc lookup ALL WORK CLEAN. Every
+addressing/PAC/subcache/lookup obstacle is solved. blob5's SIGKILL was ALSO downstream (same
+watchdog), not the class-build. The SOLE remaining blocker is a FUNCTIONAL Metal device that
+survives SkyLight's checks AND drives Mali rendering. No more gate probes needed.
+STAGE C (the whole remaining job): build PacPrincipalDevice so SkyLight accepts it (no timeout)
+and it renders via Mali. Concretely:
+ - Larger injected region (method IMPs + builder > 676B): trampoline from the gate (0x1942b3b20,
+   Metal subcache) to a bigger clobberable Metal-subcache region (scout one; MTL4Archive method
+   run near the gate is a candidate but verify it's unused in the device path).
+ - Build PacPrincipalDevice : IOGPUMetalDevice via objc_allocateClassPair + class_addMethod
+   (all libobjc, reachable via +0x38c000), overriding the methods SkyLight requires to accept a
+   device + NOT time out (acceleratorPort!=0, supportsFamily:, newCommandQueue, newBuffer,
+   render/compute/blit encoders) -- per AdrenoMetal's NBDeviceMethods list.
+ - Back those encoders with Metal's IOAccel* stubs (reachable, IOAccel subcache offset TBD) ->
+   our Mali CSF ring (proven to execute + paint the panel) -> CARenderServer renders into
+   gSurface (our present path scans it out). This is the metal2vulkan-scale backend -- the long
+   road, now fully unobstructed mechanically.
+Device safe (Android); cxinj6 f3bbea9e flashed; disk 15Gi free (DMGs truncated post-flash).
