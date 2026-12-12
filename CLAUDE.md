@@ -5022,3 +5022,20 @@ renderer. Best stable demo = pristine cache 14330ed9 + splice kernel 22f5d988.
 INFRASTRUCTURE NEEDED to make renderer iteration tractable (do FIRST): (a) in-WindowServer logging
 for injected code (e.g. a kernel IOGPU log selector the blob/stub can call), and (b) the BTI
 tail-trampoline region for no-pad libobjc/IOKit fns. Then build the renderer incrementally.
+
+## 2026-12-12: IOGPU externalMethod LOG-HOOK BOOT IN FLIGHT (pristine cache + hook kernel)
+Implemented+compiled the hook (commit): driver overrides IOGPU newUserClient (kIOGPU slot 245/disc
+0x808e) -> clones+resigns the real IOGPUDeviceUserClient 311-entry vtable (StallionIOGPUClientVtable.h)
+-> wraps externalMethod (entry 274/disc 0xb352) to log "renderer: IOGPU externalMethod selector N",
+swapping the client vtable ptr (obj+0 key_asda blend(obj,0xcda1)). Kernel 6b0aeaec (raw 17e303e1 +
+authapfs), payload bffcaa54 (embeds pristine 14330ed9, fbmetal=2). FULL reflash ALL read-back
+VERIFIED: payload->macosroot; vroot 48402d8e->sda 18727163; PRISTINE cache 14330ed9->sda 17974011
+(2.7G read-back ==). boot + waitlog poller bg0zni6y6.
+WATCH log: "renderer: IOGPU newUserClient overridden" then "renderer: IOGPU user client
+externalMethod hooked" then a sequence of "renderer: IOGPU externalMethod selector N" = EXACTLY
+what WS's real AGX Metal device asks the IOGPU. KEY: is selector 29 (s_submit_command_buffers)
+present (= real GPU work submitted -> translate to Mali) or does it only do 7/14/16 then bail (=
+real device is a no-op, our-own-device path mandatory)? Also confirm WS still STABLE (hook must not
+regress -- it wraps, doesn't replace). This decides renderer path I(translate AGX cmds) vs II(own
+device). RISK: untested ptrauth/vtable code -> if the client vptr disc != 0xcda1 or layout differs,
+panic; waitlog recovers to Android. If panic, read where.
