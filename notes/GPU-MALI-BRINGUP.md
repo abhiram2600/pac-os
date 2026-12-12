@@ -22898,3 +22898,32 @@ cache + splice kernel -> real cache-resident AGXMetalG19P/AGXPrincipalDevice (PA
 realized) inits over our found+opened IOGPU; probe where the REAL principal fails (may be
 kernel-side data our hollow IOGPU must supply -> cheaper payload-only fixes). If that also dead-
 ends, revisit the dynamic-class objc fix with this disasm.
+
+## 2026-12-12: objc4 mechanism behind the B1 objc-PAC fault (from objc4 source refs)
+The crash fn (libobjc 0x3b874 -> helper 0x3b928) is objc's nonpointer-isa class resolution:
+nonpointer isa can store a class INDEX into the `objc_indexed_classes` array (classes are added
+there when realized; `objc_debug_indexed_isa_index_mask/shift` extract the index). On arm64e the
+array entries are __ptrauth-signed; the helper reads entries of that table and does
+`autia x16,x17` (disc 0x3af1) -- which FAILS on our entry.
+WHY ours fails: our class is created at runtime by objc_allocateClassPair+registerClassPair from
+the INJECTED cache blob. When objc realizes it and assigns it an indexed-isa slot, that slot's
+signed Class pointer is not valid for the autia check WindowServer's object_getClass does on an
+instance of our class (added-at-runtime entry vs preoptimized-and-signed entries). Hence the PAC
+fault is specific to our dynamic class (pristine, with the REAL already-signed AGX class, has no
+fault).
+B1 FIX DIRECTIONS (to try, each = 1 cache cycle):
+ 1. Force our class to use a RAW (pointer) isa for its instances, so object_getClass never takes
+    the indexed path / the signed-table autia. (objc uses raw isa when a class requires it; need
+    to set the class's RW_REQUIRES_RAW_ISA-equivalent after allocateClassPair, or subclass one
+    that already requires raw isa.)
+ 2. Avoid a dynamic class entirely: return a REAL, already-signed cache class as the principal
+    and override only the needed methods via method-swizzle on THAT class (class_replaceMethod on
+    e.g. AGXPrincipalDevice/IOGPUMetalDevice), so no new class is realized/indexed.
+ 3. Ensure our class is registered so its objc_indexed_classes entry gets properly ptrauth-signed
+    (call the same realize path objc uses; may require objc_opt_self/realize or touching the
+    class's metaclass before WS messages it).
+REALISTIC SCOPE NOTE: even past this PAC fault, B1 then needs a full MTLDeviceSPI implementation +
+a Metal->Mali backend (the planned metal2vulkan->PanVk). That is a large, long-horizon effort.
+The system is otherwise complete: macOS boots, cache injection works, SkyLight finds+opens our
+accelerator, WindowServer is STABLE with a Metal device and drives our display present path. The
+one missing capability is a GPU driver that renders Metal on Mali.
