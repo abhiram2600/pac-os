@@ -3713,3 +3713,14 @@ untouched). Booting. EXPECT: start passes 301 (stores obj at this+0xd0) and eith
 bl 0xaa5278c, 0xaa859fc, 0xaa9a194, and 0xaa99be4(this,0x400,1) which ALLOCATES
 another object at this+0x108 then calls its slot40(+0x140,disc 0x8c0c); these real
 helpers may need real GPU state. Read the log to see how far it gets.
+
+**REAL IOGPU + CACHE-TRAMPOLINE PLUGIN PATH JOINED (2026-12-11).** IOGPU::start
+succeeds (slots 278+301 crafted) -> real IOAccelerator. Changed the real-IOGPU
+advert to AGXMetalG19P/AGXPrincipalDevice (cache, our trampoline) instead of disk
+NativeMaliMetal (dyld-refused). Kernel 6be6a0a2 (authapfs re-patched), payload
+9192d09e reflashed (cache cxm.dmg 4be9e704 + vroot cefd1b17 untouched). Booting.
+EXPECT: WindowServer opens the real IOGPU, reads MetalPluginName=AGXMetalG19P,
+Metal maps the cache bundle -> AGXPrincipalDevice init = our trampoline -> dlopen
+/var/pac/pm.dylib -> `pac_principal_create entered` / `bundle loaded` /
+`IOGPUMetalDevice is here`. If so, our Metal device runs under WindowServer over a
+real accelerator on the running Mali GPU.
