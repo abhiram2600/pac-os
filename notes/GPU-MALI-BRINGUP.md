@@ -22989,3 +22989,30 @@ IOUserClient (a compile-time constant -- find by locating the slot whose strippe
 WS->real-AGX-device->IOGPU selector sequence is logged (does it call sel 29 submit = real GPU work
 to translate, or bail?), WITHOUT regressing WS (real client still serves the protocol). Payload-
 only; observe on a PRISTINE-cache boot (stable WS). This is the first concrete renderer build step.
+
+## 2026-12-12: EXTRACTED vtable ABI for the IOGPU externalMethod log hook (unblocks implementation)
+From kernelcache.decompressed (it HAS symbols). __ZTV12IOUserClient vtable @ vmaddr
+fffffe0007ef8358 (kc base __TEXT fffffe0007004000). Decoded arm64e chained-fixup entries
+{target:32, diversity:16, addrDiv:1, key:2, next:11, bind:1, auth:1}:
+ - IOUserClient::externalMethod -> vtable SLOT 274, ptrauth diversity (disc) 0xb352.
+   (IOGPUDeviceUserClient::externalMethod overrides it at off 0xaa599d8 = kc fffffe000aa599d8;
+   in the IOGPUDeviceUserClient vtable, slot 274 holds that override, same disc 0xb352.)
+ - newUserClient disc 0x808e (IOUserClient vtable slot 247 here; in the IOGPU=IOGPUFamily
+   IOService-subclass vtable it is the newUserClient slot -- find by matching disc 0x808e /
+   the newUserClient target). IOMobileFramebufferABI.h also tags newUserClient "245 0x808e".
+IMPLEMENTATION (driver, payload-only; reuse existing ptrauth sign helper ~L527 and vtable-copy):
+ 1. In the live IOGPU's already-copied vtable (build(kIOGPU)), override the newUserClient slot
+    with stallion_iogpu_new_user_client.
+ 2. stallion_iogpu_new_user_client(self,task,type,props,clientOut): call the ORIGINAL
+    IOGPUFamily newUserClient -> real client; COPY the client's vtable (large -- size via its
+    class or copy generously, e.g. 512*8); save slot274 (auth it: ptrauth_auth_function(orig,
+    key_asia, blend(&origslot274,0xb352))); write stallion_iogpu_externalMethod into slot274
+    signed ptrauth_sign_unauthenticated(strip(wrapper,asia),asia,blend(&copyslot274,0xb352));
+    point client's vtable ptr (obj+0, signed with the class's vtable-ptr disc) at the copy;
+    stash saved-original per-client; return.
+ 3. stallion_iogpu_externalMethod(self,selector,args,dispatch,target,ref): log "renderer: IOGPU
+    method %u scalIn %u structIn %u" (args->scalarInputCount / structureInputSize), then tail-call
+    the saved original. 
+This logs the REAL AGX device's IOGPU selector sequence (esp. whether sel 29 submit fires = real
+GPU work to translate) WITHOUT regressing WS. Observe on a PRISTINE-cache boot. First renderer
+build step; decides path I vs II.
