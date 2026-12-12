@@ -23037,3 +23037,22 @@ STATUS: this observability hook is INFORMATIVE (does the real AGX device submit 
 NOT shortcut the renderer -- either answer still needs a large Metal->Mali effort. It is the right
 first renderer step (decides path I vs II) but is itself a careful multi-step kernel task +
 pristine-cache boot. Fully specified; execution queued.
+
+## 2026-12-12: path-I renderer groundwork -- AGXPrincipalDevice entry method identified
+Mounted pristine cache; AGXPrincipalDevice code in .48 (with .46). Key objc selectors present:
+ - **initWithAcceleratorPort:simultaneousInstances:** = THE principal-device init WS's Metal
+   framework calls after getMetalPluginClassForService returns the class (device creation entry).
+ - present / present: / drawable / compositor::create / compositor::add / compositor::set.
+These are the methods to repoint (path I) to our Mali-driving stubs -- interception point for the
+renderer. WS DOES call these objc methods (device is created, WS up); only IOGPU-kernel submission
+no-ops, so repointing them drives our code at the exact right layer.
+NEXT (renderer step 1): parse AGXPrincipalDevice's objc class in .48 -> class_ro_t->baseMethods
+method_list_t. CONFIRM it is a RELATIVE method list (entsize high bit 0x80000000; method_t =
+{int32 nameOff, int32 typesOff, int32 impOff}) -- if so, repointing impOff to a stub in free cache
+space (int32 range) needs NO PAC signing (clean static edit via reseal). Locate the method_t for
+initWithAcceleratorPort:simultaneousInstances:, repoint impOff to a stub. If method lists are
+ABSOLUTE (signed ptr IMPs), the repoint needs runtime PAC signing (harder -> fall back to a
+different injection). Confirming the method-list format is the gating check before building stubs.
+OBSERVABILITY for the stubs: they will call the kernel IOGPU (sel 29 etc.) to drive Mali AND can
+log via the kernel driver at that point (WS currently makes 0 IOGPU calls, so the stub's calls are
+new + loggable kernel-side) -- solves the in-WS logging gap as part of the render path.
