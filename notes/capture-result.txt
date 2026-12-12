@@ -1,6 +1,6 @@
 === getting to fastboot ===
 === flashing ===
 Sending 'boot_a' (524 KB)                          OKAY [  0.013s]
-Writing 'boot_a'                                   OKAY [  0.009s]
-Finished. Total time: 0.025s
+Writing 'boot_a'                                   OKAY [  0.011s]
+Finished. Total time: 0.027s
 flashed and booting; waitlog.sh will recover it and read the log
