@@ -21943,3 +21943,37 @@ cfstring "MetalPluginName" reader) to find the condition it checks after reading
 name and before loading the plugin -- now with a REAL accelerator underneath, that
 condition is the last thing between us and a Metal device. (Needs the large-cache
 cfstring/bind resolver noted earlier.)
+
+## 2026-12-12 **** THE METAL PLUGIN-LOAD GATE FULLY RE'd ****
+Metal device enum: MTLCopyAllDevices -> MTLDeviceArrayInitializev -> on each
+IOAccelerator, _getMetalPluginClassForService (Metal.framework @0x18B9DF9B0,
+disasm via `dyld_info <cache> <image> -disassemble`). Its logic:
+ 1. IORegistryEntryCreateCFProperty(service, "MetalPluginName"). null -> return nil.
+ 2. CFString check; CFStringGetCString -> name buffer.
+ 3. gpu_bundle_find_trusted(name, outPath[0x400]). `cbz w0 -> success`; nonzero ->
+    return nil (untrusted/not found).
+ 4. SUCCESS path: bundleWithPath(outPath); IORegistryEntryCreateCFProperty(service,
+    "MetalPluginClassName"); if CFString -> [bundle classNamed: className] (x20);
+    else/also [bundle principalClass] (x20).
+ 5. GATE: x20 must be isSubclassOfClass:[Metal device base @0x1e85fd000+0xd18];
+    csel x20 = (subclass? x20 : nil). Returns x20. Then __mtlIOAccelDeviceMatched /
+    registerService:deviceClass: creates the device (-> AGXPrincipalDevice init =
+    our trampoline).
+DIAGNOSIS for our boot: the log shows WindowServer read BOTH MetalPluginName AND
+MetalPluginClassName -- and ClassName is read ONLY on the post-trust success path
+(step 4). So steps 1-3 PASS (gpu_bundle_find_trusted("AGXMetalG19P") returns 0:
+the bundle's executable IS in the shared cache, _dyld_shared_cache_contains_path).
+No device is created => step 4/5 fails: [bundle classNamed:"AGXPrincipalDevice"]
+and [bundle principalClass] return nil (or the subclass check fails). i.e. the
+AGXMetalG19P bundle's PRINCIPAL CLASS does not resolve.
+LIKELY CAUSE: NSBundle loading AGXMetalG19P's dylib. Candidates: (a) our cache
+trampoline edit changed AGXMetalG19P's __text -> its per-image code signature in
+the cache mismatches -> dlopen refused (amfi off SHOULD bypass, but verify); (b)
+cache-resident bundle (empty on-disk Contents/MacOS) doesn't load the class via
+NSBundle classNamed/principalClass in this environment; (c) subclass check against
+the Metal device base fails. NEXT: determine which. Idea: temporarily set
+MetalPluginClassName to an Apple cache class we did NOT modify and whose bundle is
+cache-resident, to isolate (a) our-edit vs (b) cache-bundle-load. Or RE
+gpu_bundle_find_trusted's outPath to confirm it names AGXMetalG19P.bundle. Tool:
+`dyld_info <cache> <image-path> -disassemble` is the reliable cache code reader
+(raw mmap+low32 fails for split-text images); Metal base 0x18B863000.
