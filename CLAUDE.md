@@ -893,7 +893,35 @@ boot-args do NOT cover this path. Kernel fn logs `check_signature[pid: %d]: erro
 = %d` @ cstring 0xfffffff0070ca7f1 (plus "malformed code signature",
 "code signature validation failed fatally" @0xfffffff0070fe03b).
 
-**NEXT: defeat the dyld-cache cs check.** Options:
+**THE PROJECT HAS THE EXACT FIX: offline-owner-cache-carrier.patch (not yet
+enabled).** It adds `native_owner_shared_cache_carrier()` + guards in
+`_shared_region_map_and_slide` (`bsd/vm/vm_unix.c`): when the dyld cache is the
+owner's, `owner_carrier=TRUE` and the signature-failure error path is SKIPPED
+(`&& !owner_carrier`). XNU here IS built from source, so this is the clean route.
+BUT it is NOT compiled into our kernel (no carrier strings/symbols; XNU_OWNER_CACHE_CARRIER
+unset for stallion) -- on a normal boot the cache loads only because its signature
+is VALID; our .48 edit invalidated it -> check_signature error 85 -> rejected,
+with nothing to suppress it. The carrier as written matches a specific config
+(/private/preboot/.../com.apple.dyld, root UUID 04769D26, cache UUID 8846FE78) --
+NOT our union-mounted cryptex cache (root 84581E99, systemos 6678E466).
+
+**NEXT (full XNU rebuild): enable + force the carrier.**
+1. In stallion config enable `XNU_OWNER_CACHE_CARRIER=1` (needs DEVELOPMENT/DEBUG
+   kernel -- we have it -- and !CONFIG_CSR). Check configs/stallion_macos_defconfig
+   + how XNU defines are set.
+2. Edit offline-owner-cache-carrier.patch so `native_owner_shared_cache_carrier`
+   returns TRUE for our cache (simplest: `return TRUE;` at top, OR adapt the
+   UUID/path checks to the cryptex union mount). owner_carrier=TRUE -> the
+   check_signature-85 error path is skipped -> cache maps.
+3. Full build: `./unixnu kernel` (XNU compile+prelink) then `./unixnu payload`.
+   Reflash payload only (window 8e22be8b + vroot 5a412001 already on phone).
+Alternative if rebuild is problematic: binary-patch the prelinked kernel's
+shared-region cs-failure branch (locate via `_shared_region_map_and_slide` /
+the "shared_region: ... map(...)" error trace) -- payload-only but harder to find.
+
+On-phone now: window 8e22be8b, vroot 5a412001, payload 7afd5867, kernel 2def7453.
+
+**(obsolete options list:)** Options:
 A. Patch the kernel check_signature path to accept (return 0 / skip the error-85
    branch). Locate via the funcname/format-string xref, patch the failure.
 B. Recompute the cache CodeDirectory page-hashes for our changed 4 KiB pages (if
