@@ -3899,3 +3899,63 @@ waitlog poller. Confirm payload.json gpu_addon/trust_cache/data_ramdisk hashes a
 EXPECT in log: say codes 0x7a-0x85 (bundle placement/readability), getMetalPluginClassForService
 -> PacPrincipalDevice, initWithAcceleratorPort:, the init method chain, and either a device
 + SkyLight picking it (or CompositorSW if acceleratorPort=0) -> pixels on panel.
+
+## 2026-12-12 (later): CORRECTION #2 — NO CompositorSW on 27.3; the wall is WindowServer library validation (disk vs cache)
+board.toml (measured, authoritative) end-comment: fbmetal=0 -> SkyLight "No suitable
+Metal devices present after 30 seconds" and ABORTS -- THERE IS NO SOFTWARE COMPOSITING
+PATH on this release. => My earlier "acceleratorPort=0 -> CompositorSW -> software desktop"
+shortcut (from the AdrenoMetal map) is FALSE for 27.3. The Metal device MUST actually drive
+rendering; a stub that forces software composite will not yield a desktop. Scratch Stage-B
+sub-goal (b2).
+REAL documented wall (board.toml fbmetal section): WindowServer NOW finds+opens the
+AGXAccelerator (`open: WindowServer opens AGXAccelerator (type 5)`), reads MetalPluginName/
+MetalPluginClassName/IOClassNameOverride -- then does NOT map our code. WindowServer is an
+Apple PLATFORM binary; library validation (LV) is a SEPARATE gate from AMFI, and the
+sysctls to relax it (vm.cs_library_validation/vm.cs_enforcement) DO NOT EXIST on this
+kernel (measured codes 115/118). Every Apple GPU plugin is an image INSIDE the dyld shared
+cache; ours is a disk dylib. Suspected blocker: disk-vs-cache for LV.
+NUANCE that keeps fbmetal=2 worth ONE boot: the prior refusals were dlopen() of
+/var/pac/pm.dylib (NOT entered into the trust cache with platform flags). The SANCTIONED
+load path -- MetalPluginName -> gpu_bundle_find_trusted (rootless_check_trusted_class) ->
+NSBundle -> principalClass, with the bundle's cdhash in the trust cache -- is a DIFFERENT
+mechanism: a trust-cached binary is treated by AMFI as a platform binary, which is exactly
+what LV accepts. This clean trusted-bundle path has NOT had a definitive test with an
+AdrenoMetal-correct bundle (subclass IOGPUMetalDevice, NSPrincipalClass, trust-cached).
+=> The fbmetal=2 Stage-A boot tests precisely: does the sanctioned trusted-bundle+trustcache
+path pass WindowServer LV where dlopen did not? 
+ - If our code maps (plugin:[WindowServer] / initWithAcceleratorPort:): LV is satisfied by
+   the trust cache; proceed to make PacPrincipalDevice drive rendering (backend, Stage C).
+ - If it still does not map: LV needs our code INSIDE the dyld cache -> cache injection is
+   the path (overlay getMetalPluginClassForService/principal-init to run cache-resident
+   device code; the reseal pipeline we already have), NOT a disk bundle.
+Out-tree kernel.macho = 8cc3bbf4, authapfs-patched (0x47f9c68=0affff17) -> `unixnu payload`
+reuses it safely; NO kernel rebuild.
+
+## 2026-12-12 (later): Stage-A payload inputs ALL BUILT; pristine-cache reflash is the careful next step
+ALL payload inputs rebuilt + verified (scratchpad/pacmetal-build/, reproducible):
+  bundle exec cdhash 6fd0551f | trustcache 55399d75 (451440B) | addon 40a6ee56 (113288B) |
+  data-seed-role dc0cd869 (24745264B, new bundle staged at /private/var/ngpu/addons).
+board.toml: fbmetal=2 UNCOMMENTED (advertise NativeMaliMetal/PacPrincipalDevice).
+Out-tree kernel.macho 8cc3bbf4 is authapfs-patched -> `unixnu payload` reuses it, NO kernel
+rebuild.
+REMAINING (careful, factory-reset-risk zone -- do deliberately, verify each device write):
+ - CACHE DECISION: fbmetal=2 needs the gate-v2 overlay GONE so getMetalPluginClassForService
+   runs normally and resolves OUR bundle. => flash PRISTINE SystemOS cache 14330ed9 + pristine
+   vroot 48402d8e + pristine root-policies, and set profile systemos_image_sha256=14330ed9 so
+   the payload's embedded root-policies MATCH the pristine cache (the 2026-12-12 PRISTINE-CACHE
+   TEST did exactly this; reuse those staged pristine artifacts if present). MUST confirm
+   whether `unixnu payload` regenerates root-policies from the profile; if so, set the profile
+   to pristine BEFORE building the payload.
+ - BUILD PAYLOAD: cd UniXNU; PATH shim python3.11; `unixnu payload -D <device>
+   --unique-chip-id <file> --trust-cache <55399d75> --data-ramdisk <dc0cd869>
+   --gpu-addon <40a6ee56>`. Verify payload.json: gpu_addon=40a6ee56, trust_cache=55399d75,
+   data_ramdisk=dc0cd869, and kernel_args now contains fbmetal=2.
+ - REFLASH (read-back verify EACH): cache->/dev/block/sda blk 17974011 (712192 blks);
+   vroot->sda blk 18727163 (5564 blks); payload->macosroot (sda35); fastboot flash boot
+   firmware/Mu-stallion.img; waitlog poller.
+STRATEGIC FORK to resolve on the result (see CORRECTION #2): disk-bundle LV is doubtful per
+board.toml. If fbmetal=2 trusted-bundle maps our code (plugin:[WindowServer]/
+initWithAcceleratorPort:) -> LV satisfied by trust cache, go to backend (Stage C). If it does
+NOT map -> the answer is CACHE INJECTION (overlay getMetalPluginClassForService or the
+principal init to run cache-resident device code via the reseal pipeline), not a disk bundle.
+Either way the Metal device must ultimately DRIVE RENDERING (no CompositorSW on 27.3).

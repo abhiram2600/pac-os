@@ -213,7 +213,7 @@ kernel_args = ["-v", "vc-text=1", "use_contiguous_hint=0", "sched_preemption_dis
 #
 # Apple's plugin cannot drive a Mali, so it may fail immediately; *where* it
 # fails is the measurement. Restoring one line switches back.
-#                "fbmetal=2",
+                "fbmetal=2",
                 "aks=1",
 #
 # watchdogd is the next thing to die -- on SIGTRAP, which makes the kernel
