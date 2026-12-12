@@ -21853,3 +21853,29 @@ blend(&X[0],0xcda1); gPureAnswer[278] = (uint64_t)X. Then rebuild kernel (re-app
 authapfs @0x47f9c68 via sig e20316aab256019440e1ff34ff43053900e4 -> 0affff17),
 payload, reflash, boot; read whether start passes 278 and what the next gate is
 (more pure slots, or start returns true -> "an IOGPU stands below the platform").
+
+### Craft risk / decision (2026-12-11)
+Building X blind is risky: arm64e vtable entries are PAC-signed per-slot with a
+diversity constant unique to each slot; I only observed slot39=0xcaaf and
+slot5=0x3a87. If IOGPU::start (H's caller) calls ANY other slot on X, a stub signed
+with the wrong discriminator fails `blraa`'s auth and PANICS the kernel. The
+display-connection wide-table worked only because the driver had the REAL class's
+full diversity array (kIOAVDisplayConnectionDiversity[]). For X I don't know the
+class, so I don't have its diversity array.
+So the safe next step is to IDENTIFY X's class before crafting:
+ - H (entry ~0xaa8891c) is a virtual factory returning X; it is called via blraa
+   (no direct BL), so find H's vtable slot and its caller (the real IOGPU::start) to
+   see (a) what further methods start calls on X and (b) ideally X's class/vtable so
+   its real diversity can be reused. Trace statically in __TEXT_EXEC (code, no fixup
+   issue). Alternatively, accept iterative panic-recover boots (waitlog restores
+   stock), crafting X with only 39/5 signed and watching for the next blraa-auth
+   fault to learn each slot+disc start uses.
+BIG-PICTURE HONESTY: making Apple's IOGPU::start succeed means emulating the GPU
+object graph its abstract slots build (278 is just the first of 10 pure slots; 274,
+293,301,305,307,310 remain, each possibly an object). This is a deep driver-
+emulation effort. Parallel option: fill the STAND-IN's IOGPU method 2 (536B device
+info = shared-mem addresses) so Metal accepts it without the real IOGPU -- needs
+RE of method 2's caller in Metal (harder tooling: large-cache cfstring/bind
+resolver). Either way, actual RENDERING still needs our NativeMaliMetal plugin
+backed by a userspace Metal->Vulkan->Mali stack. The GPU hardware WORKS; these are
+the software layers left.
