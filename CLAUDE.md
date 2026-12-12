@@ -845,7 +845,30 @@ continue loop; eventually mov w20,#0). Patched that `cbz w0` -> unconditional
 Kernel 23f1a31e, payload `11e9d2e4` (scratchpad/payload.3patch.img), flashed+verified.
 flashboot + waitlog polling (bg).
 
-**READING THIS BOOT:** all three integrity checks now bypassed -> decmpfs should
+**DATA-VERIFIER COMPARE-PATCH (0xb81f3d8) MISSED; USE ITS EPILOGUE (2026-12-11).**
+The 0xb81f3d8 cbz->b patch did not stop the data mismatch (announce still fired for
+block 1006) -- that branch wasn't the controlling one in the chunk loop. The data
+verifier (entry 0xb81eec8, calls apfs_announce @0xb81f4a4) has a SINGLE convergent
+epilogue: success (mov w20,#0 @0xb81f448) and error (mov w20,#0x5e @0xb81f4d0) both
+reach 0xb81f560, returning `mov x0, x20` @0xfffffff00b81f578. Patched that ->
+`mov x0, #0`: full body runs (all chunks, announce may log harmlessly) but returns
+success -> decmpfs gets 0. Clean kernel re-patched from good with THREE patches:
+- authapfs_validate_node compare `cbz w0,0xb7fd890` @0xb7fdc68 -> b   (node check, WORKED)
+- data verifier epilogue `mov x0,x20` @0xb81f578 -> mov x0,#0          (data check, NEW)
+- apfs_verify_uncompressed_data entry @0xb81fdc8 -> bti c;mov x0,#0;ret (kept, harmless)
+(Dropped the ineffective 0xb81f3d8 branch patch.) Kernel 38080483, payload
+`92e44988` (scratchpad/payload.epilogue.img), flashed+verified. flashboot+polling.
+pacibsp=0xd503237f, mov x0,x20=0xaa1403e0, mov x0,#0=0xd2800000 on this build.
+
+**READING THIS BOOT:** node + data checks both bypassed -> decmpfs reads modified
+.48, dyld loads cache, launchd+libSystem -> WindowServer stage. If reached:
+integrity DONE; swap G19P NOPs for the REAL Metal overlay. (Note: earlier in these
+boots the renderer log already shows "IOGPU would not start -> falling back to
+stand-in accelerator -> advertising AGXMetal13_3" and "no display object" -- the
+GPU/display bringup that is the ACTUAL goal, reachable once the cache loads.)
+If a 4th integrity check fires: same method (funcname-ref -> compare/epilogue).
+
+**(superseded 3-patch note:)** -> decmpfs should
 read our modified .48, dyld loads the cache, launchd loads libSystem -> boot
 reaches WindowServer. If so: integrity DONE; swap G19P NOPs for REAL Metal overlay.
 If a 4th check/mismatch appears: locate+patch its compare the same way. If a new
