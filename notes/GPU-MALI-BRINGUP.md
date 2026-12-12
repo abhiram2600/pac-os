@@ -22006,3 +22006,36 @@ integrity). If 13_3 STILL doesn't load -> it is a board/dyld issue independent o
 our edit, and the fix is in how cache plugin bundles are loaded here.
 (Isolation advert left at 13_3; revert to AGXMetalG19P once the cache-load question
 is settled, since only G19P carries our trampoline.)
+
+## 2026-12-12 **** PRISTINE-CACHE TEST: our edit is INNOCENT; redirect the attack ****
+Pristine (unmodified) cache window+vroot+root-policies, 13_3 advert: IDENTICAL
+result -- IOGPU stands (crafted slots 278/301 are kernel-side, work on pristine
+too), WindowServer reads MetalPluginName+ClassName, NO device, swaps shown 2 /
+pixels lit 0, no panic. So NO cache Metal plugin loads EVEN ON THE PRISTINE CACHE
+with Apple's OWN bundle. => our cache modification is NOT the cause. The failure is
+intrinsic: on this board, _getMetalPluginClassForService step 4
+([bundle classNamed:]/[bundle principalClass] for a cache-resident bundle whose
+on-disk Contents/MacOS is empty, code in the cache) returns nil -- dyld/NSBundle
+here does not resolve a cache-resident plugin bundle's principal class. The
+trampoline-on-AGXMetalG19P-init approach is therefore a DEAD PATH: AGXMetalG19P
+never loads, so its init is never reached.
+**REDIRECT (new plan):** our proven cache-EDIT capability is still the lever, but
+aim it at a function that IS reached: overlay _getMetalPluginClassForService itself
+(Metal.framework @0x18B9DF9B0, in subcache .03; Metal __TEXT base 0x18B863000).
+Replace its body with a small routine (same shape as the .48 trampoline, pure
+externals + inline cstrings, no selrefs):
+    dlopen("/var/pac/pm.dylib", RTLD_NOW);     // +load builds PacPrincipalDevice
+    x0 = objc_getClass("PacPrincipalDevice");  // a subclass of IOGPUMetalDevice
+    return x0;
+This BYPASSES both gates: gpu_bundle_find_trusted (we skip it) and the broken
+NSBundle cache-bundle load (we dlopen our own DISK dylib, a real file). Metal then
+instantiates PacPrincipalDevice over the real IOGPU -> our Metal device. Requires:
+dlopen of the disk pm.dylib to succeed under WindowServer (amfi_get_out_of_my_way=1;
+sandbox/path for /var/pac still unverified -- pm.dylib +load logs "bundle loaded").
+Keep IOGPU MetalPluginName set to a NON-NULL cache name (e.g. AGXMetalG19P) so Metal
+still calls getMetalPluginClassForService for our accelerator. Build: pristine cache
++ this Metal overlay (the .48 trampoline is no longer needed) -> reseal (.03's decmpfs
+block + apfs data hash + cs CD slot for the changed chunk, same pipeline as .48) ->
+re-sign vroot -> payload -> reflash. Profile systemos_image_sha256 must track the new
+modified image (currently reverted to pristine 14330ed9).
+TOOL: `dyld_info <cache> <image> -disassemble` is the reliable cache code reader.
