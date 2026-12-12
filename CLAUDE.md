@@ -4136,3 +4136,33 @@ EXPECT in notes/uefi-debug-log.txt:
    padded-only property-route LOG is feasible next (needs CF callbacks data addrs:
    kCFTypeDictionary{Key,Value}CallBacks, or NULL callbacks).
 Boot ~20-35 min; waitlog recovers + reads pstore. Device self-recovers to Android.
+
+## 2026-12-12 (later): ROOT CAUSE of the crashes = INDEPENDENT SUBCACHE SLIDES (not BTI)
+Both cache-injection crashes (boot1 IOServiceMatching 0x19213a3dc; boot2 objc_getRequiredClass
+0x1837ff9c4, SIGILL) are explained: the dyld shared cache's SUBCACHES SLIDE INDEPENDENTLY.
+Measured this boot (runtime image bases from the crash log vs unslid __TEXT):
+  Metal slide (our blob)   = +0x374c000   (unslid Metal 0x18B863000)
+  SkyLight slide           = -0x6B8000    (unslid 0x1864B3000 -> runtime 0x185dfb000)
+  BiomeLibrary slide       = -0x96c9d000  (unslid 0x22B955000 -> runtime 0x194cb8000)
+=> ALL DIFFERENT. Our slide-invariant adrp/add is correct ONLY within the SAME subcache. Our
+blob is in Metal; objc_* is in libobjc, IO* in IOKit -- DIFFERENT subcaches, DIFFERENT slides.
+adrp/add computed target = unslid + METAL_slide, but the real target = unslid + THAT_subcache's
+slide -> wrong address -> branch into garbage -> SIGILL. (Confirmed: crash pc == unslid +
+Metal_slide exactly, i.e. we jumped to the Metal-relative wrong address.) NOT a BTI issue
+(libobjc has zero bti instructions -> BT=0 -> pacibsp is a valid landing; and no-pad vs padded
+crashed identically, which BTI would distinguish).
+FIX -- derive each foreign subcache's slide at runtime from METAL's OWN GOT (dyld fixes up
+each subcache's GOT with correct per-subcache runtime addresses):
+ - Metal imports (in Metal's __got, reachable slide-invariantly since GOT is in Metal):
+   objc_msgSend (libobjc), IOServiceMatching/IOIteratorNext/IOObjectRelease (IOKit).
+ - blob: ldr Metal_got[objc_msgSend] -> objc_msgSend runtime; libobjc_slide = that -
+   objc_msgSend_unslid(0x180081800). Then ANY libobjc fn runtime = unslid + libobjc_slide.
+ - ldr Metal_got[IOServiceMatching] -> IOKit_slide similarly. Then any IOKit fn.
+ - GOT entries are arm64e __auth_got SIGNED pointers -> XPACI (strip auth) to get the raw
+   runtime address before using it for slide math / blr. (Or blraa with the right modifier.)
+NEXT: find Metal's __got slot vmaddrs for objc_msgSend + IOServiceMatching (dyld_info -fixups
+/ -imports on Metal). Rebuild the blob: compute libobjc_slide + IOKit_slide from those GOT
+slots (xpaci), then call objc_getRequiredClass/allocateClassPair/registerClassPair (libobjc)
+and the IO fns at unslid+slide. Reseal + reflash + boot. This finally makes cross-subcache
+calls from cache-injected code correct. (Our code DOES run in WindowServer -- proven twice.)
+Device back in Android (safe); cxinj2 (6743aab9) + its vroot/policies flashed.
