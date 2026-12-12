@@ -68,6 +68,7 @@ uint64_t get_task_memory_region_count (task_t);
 #include <sys/proc.h>
 
 #include "StallionClasses.h"
+#include "StallionIOGPUClientVtable.h"
 
 /*
  * Forward-declared because the panel code needs it and it is defined further
@@ -13723,6 +13724,101 @@ stallion_mali_prepare_address_space (void)
 	}
 }
 
+/*
+ * Observability hook: log what WindowServer's (real AGX) Metal device asks the
+ * IOGPU user client to do. The live accelerator is build(kIOGPU) with
+ * IOGPUFamily's OWN IOGPUDeviceUserClient, so its externalMethod (the selector
+ * dispatch: CommandQueueCreate=7, create_shmem=14, submit=29, ...) is normally
+ * unlogged. We override the IOGPU's newUserClient (service vtable slot 245, disc
+ * 0x808e) to make the real client as usual, then clone+resign its 311-entry
+ * vtable (ABI in StallionIOGPUClientVtable.h) and replace entry 274
+ * (externalMethod, disc 0xb352) with a logging wrapper, swapping the client's
+ * vtable pointer (obj+0, key_asda, blend(obj,0xcda1)) to the clone. This shows
+ * whether the real device submits real GPU work (sel 29) WITHOUT regressing WS.
+ */
+static uint64_t gIOGPUOrigNewUserClient;   // raw IMP (sign w/ asia disc 0 to call)
+static uint64_t gIOGPUOrigExternalMethod;  // raw IMP
+
+typedef int (*StallionNewUserClientFn) (void *, void *, void *, uint32_t, void *, void **);
+typedef int (*StallionExternalMethodFn) (void *, uint32_t, void *, void *, void *, void *);
+
+static int
+stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
+                                    void *dispatch, void *target, void *ref)
+{
+	static unsigned said = 0;
+
+	if (said < 80) {
+		char line[96];
+
+		said++;
+		snprintf (line, sizeof (line),
+		          "renderer: IOGPU externalMethod selector %u", selector);
+		stallion_log_text (line);
+	}
+	StallionExternalMethodFn orig = (StallionExternalMethodFn)
+		ptrauth_sign_unauthenticated (
+			(const void *)gIOGPUOrigExternalMethod, ptrauth_key_asia, 0);
+	return orig (self, selector, args, dispatch, target, ref);
+}
+
+static int
+stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
+                                   uint32_t type, void *props, void **clientOut)
+{
+	StallionNewUserClientFn orig = (StallionNewUserClientFn)
+		ptrauth_sign_unauthenticated (
+			(const void *)gIOGPUOrigNewUserClient, ptrauth_key_asia, 0);
+	int r = orig (self, task, sid, type, props, clientOut);
+
+	if (r != 0 || clientOut == nullptr || *clientOut == nullptr) {
+		return r;
+	}
+	void *client = *clientOut;
+	uint64_t signedv = *(uint64_t *)client;
+	const uint64_t *base = (const uint64_t *)ptrauth_auth_data (
+		(const void *)signedv, ptrauth_key_asda,
+		ptrauth_blend_discriminator (client, kIOGPUObjectVtablePtrDisc));
+	const uint64_t *orig_vt = base - 2;   // &entry[0] (offset-to-top, RTTI, funcs...)
+
+	if (gIOGPUOrigExternalMethod == 0) {
+		gIOGPUOrigExternalMethod = (uint64_t)ptrauth_strip (
+			ptrauth_auth_function (
+				(const void *)orig_vt[kIOGPUClientExternalMethodSlot],
+				ptrauth_key_asia,
+				ptrauth_blend_discriminator (
+					&orig_vt[kIOGPUClientExternalMethodSlot],
+					kIOGPUClientExternalMethodDisc)),
+			ptrauth_key_asia);
+	}
+
+	uint64_t *copy = (uint64_t *)IOMallocZeroData (
+		kIOGPUClientVtableSlots * sizeof (uint64_t));
+	if (copy == nullptr) {
+		return r;
+	}
+	copy[0] = orig_vt[0];
+	copy[1] = orig_vt[1];
+	for (unsigned i = 2; i < kIOGPUClientVtableSlots; i++) {
+		copy[i] = (uint64_t)ptrauth_auth_and_resign (
+			(const void *)orig_vt[i], ptrauth_key_asia,
+			ptrauth_blend_discriminator (&orig_vt[i], kIOGPUClientDiv[i]),
+			ptrauth_key_asia,
+			ptrauth_blend_discriminator (&copy[i], kIOGPUClientDiv[i]));
+	}
+	copy[kIOGPUClientExternalMethodSlot] = (uint64_t)ptrauth_sign_unauthenticated (
+		ptrauth_strip ((const void *)&stallion_hook_iogpu_externalmethod,
+		               ptrauth_key_asia),
+		ptrauth_key_asia,
+		ptrauth_blend_discriminator (&copy[kIOGPUClientExternalMethodSlot],
+		                             kIOGPUClientExternalMethodDisc));
+	*(const void **)client = ptrauth_sign_unauthenticated (
+		(const void *)&copy[2], ptrauth_key_asda,
+		ptrauth_blend_discriminator (client, kIOGPUObjectVtablePtrDisc));
+	stallion_log_text ("renderer: IOGPU user client externalMethod hooked");
+	return r;
+}
+
 void
 stallion_mobile_display_publish (IOService *platform)
 {
@@ -14474,6 +14570,30 @@ stallion_mobile_display_publish (IOService *platform)
 		 * this board, so retargeting the shared IOGPU metaclass's parent
 		 * is safe.
 		 */
+		/*
+		 * Override the IOGPU's newUserClient (service vtable slot 245, disc
+		 * 0x808e) so we can log WindowServer's Metal-device -> IOGPU
+		 * externalMethod selectors (see stallion_hook_iogpu_newuserclient).
+		 * gpuTable is the copied+resigned IOGPU vtable from build(); entry
+		 * 2+245 holds newUserClient.
+		 */
+		if (gpuTable != nullptr) {
+			uint64_t *slot = &gpuTable[2 + 245];
+
+			gIOGPUOrigNewUserClient = (uint64_t)ptrauth_strip (
+				ptrauth_auth_function (
+					(const void *)*slot, ptrauth_key_asia,
+					ptrauth_blend_discriminator (slot, 0x808e)),
+				ptrauth_key_asia);
+			*slot = (uint64_t)ptrauth_sign_unauthenticated (
+				ptrauth_strip ((const void *)&stallion_hook_iogpu_newuserclient,
+				               ptrauth_key_asia),
+				ptrauth_key_asia,
+				ptrauth_blend_discriminator (slot, 0x808e));
+			stallion_log_text ("renderer: IOGPU newUserClient overridden "
+			                   "(externalMethod logging armed)");
+		}
+
 		const OSMetaClass *agx = AGXAccelerator::metaClass;
 		const OSMetaClass *iogpuMeta = gpu->getMetaClass ();
 		if (agx != nullptr && iogpuMeta != nullptr) {
