@@ -4863,3 +4863,27 @@ PATHS FORWARD (converge on a working Mali-backed Metal device):
 NEXT: investigate WS exit 0x6 @0x1844d1650 (likely Metal/CoreDisplay asserting the device can't
 actually render) + decide between path 1 (own renderer, solve objc-PAC) and reading WS's real
 surface in our present path instead of painting test bars.
+
+## 2026-12-12: WS-exit + present-path detail (direction set)
+ - WS exit 0x6 @ pc 0x1844d1650 = libdyld.dylib+0xf2650 (lr +0x12e960) -- a dyld-level breakpoint
+   on the FIRST WS instance (pid 119) @165s; later WS instances (228/250) get PAST it to the
+   present path (frame submit @225s). So it is an early/transient dyld fatal (likely plugin-load/
+   bind), NOT the core blocker. Revisit for a clean first launch.
+ - PRESENT PATH is a STUB: on WS frame-submit our driver does "present: copying our surface for
+   swap 1" + "paint: eight colour bars" -- it paints its OWN test bars, it does NOT read/scan-out
+   WindowServer's submitted IOSurface. So even if WS had real content, we would not show it.
+DIRECTION (two independent, both needed for the real desktop):
+ (A) PRESENT: change StallionMobileDisplay's IOMFB swap/frame-submit handler to scan out WS's
+     SUBMITTED IOSurface pixels (not test bars). KERNEL-SIDE -> payload-only reflash (cheap, no
+     2.9GB). First decode the swap struct our driver receives (the frame-submit args were all
+     zeros in the log -> confirm whether a real surface handle is passed; if yes, copy it; if no,
+     find where WS's composited surface actually lives). This alone could reveal any content WS
+     produces.
+ (B) RENDER: a Metal device that actually renders on Mali. Real AGXMetalG19P satisfies WS's
+     presence check but submits 0 GPU cmds -> no pixels. Our own principal hits the objc-PAC fault
+     (libobjc 0x3b874 locked preopt-class lookup; autia disc 0x3af1). Needs objc4-correct class
+     creation OR hand-built class_ro_t with arm64e-signed IMPs for the few MTLDeviceSPI methods WS
+     calls.
+NEXT CHOSEN: (A) first -- it is cheap (payload-only) and directly targets "pixels on the panel":
+make the present path blit WS's real surface. Inspect the driver's current frame-submit/swap
+handler + the IOMFB swap struct to find the submitted IOSurface, then scan it out.
