@@ -3959,3 +3959,34 @@ initWithAcceleratorPort:) -> LV satisfied by trust cache, go to backend (Stage C
 NOT map -> the answer is CACHE INJECTION (overlay getMetalPluginClassForService or the
 principal init to run cache-resident device code via the reseal pipeline), not a disk bundle.
 Either way the Metal device must ultimately DRIVE RENDERING (no CompositorSW on 27.3).
+
+## 2026-12-12 (later): STAGE-A BOOT IN FLIGHT — pristine cache + fbmetal=2 trusted-bundle
+Reflashed and rebooting (waitlog poller running). ALL THREE device writes read-back VERIFIED:
+ - payload 2ec309a9 -> macosroot (sda35). [kernel 8cc3bbf4 authapfs-patched reused;
+   gpu_addon 40a6ee56, trust 55399d75 (has our bundle cdhash 6fd0551f), data_ramdisk
+   dc0cd869, kernel_args has fbmetal=2, embeds PRISTINE root-policies 14330ed9]
+ - pristine SystemOS cache 141-22145-021.dmg (14330ed9) -> sda blk 17974011 (712192 blks):
+   whole-window read-back == 14330ed9. (Removes the cxm3 gate-v2 overlay; normal
+   getMetalPluginClassForService runs.)
+ - pristine vroot (scratchpad/vroot-SystemOS.good/hashes.bin, 48402d8e) -> sda blk 18727163
+   (5564 blks): read-back == 48402d8e.
+Profile systemos_image_sha256 set to pristine 14330ed9 (backup
+scratchpad/profile.toml.before-pristine-*). Tree root-policies.bin replaced with pristine
+root-policies.good.bin (54a1fb9e; backup scratchpad/root-policies.tree-cxm3.bak).
+THE TEST: fbmetal=2 advertises MetalPluginName=NativeMaliMetal/ClassName=PacPrincipalDevice;
+macOS getMetalPluginClassForService -> gpu_bundle_find_trusted (trust check satisfied by the
+trust cache) -> NSBundle(/Library/GPUBundles/NativeMaliMetal.bundle) -> principalClass
+PacPrincipalDevice -> registerAcceleratorService:. Does WindowServer (uid 88, platform
+binary) now MAP our trust-cached bundle via the SANCTIONED path where dlopen was refused by
+library validation?
+READ IN notes/uefi-debug-log.txt WHEN BOOT RETURNS:
+ - watchdogd say codes 0x7a-0x85 (bundle placement + uid-88 readability of /Library/GPUBundles)
+ - `open: WindowServer opens AGXAccelerator`, MetalPluginName/ClassName reads
+ - plugin:[WindowServer] / `initWithAcceleratorPort:` (PacMetal.m say() lines) == OUR CODE MAPPED
+ - the init chain (initLimits/etc.), device creation, SkyLight device pick, pixels/panel: lines
+OUTCOME FORK:
+ - MAPPED (plugin:[WindowServer]/initWithAcceleratorPort:) -> LV satisfied by trust cache!
+   Next: make PacPrincipalDevice drive rendering (backend; no CompositorSW on 27.3).
+ - NOT MAPPED (MetalPluginName read 3x then nothing, as before) -> disk LV wall confirmed;
+   pivot to CACHE INJECTION of our device code (reseal pipeline), not a disk bundle.
+Boot ~20-35 min; phone drops to fastboot by itself, waitlog restores stock + reads pstore.
