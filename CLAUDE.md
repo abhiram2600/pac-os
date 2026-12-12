@@ -3592,3 +3592,28 @@ superclass@+8 chained-pointer decode or find the IMP via selector xref / exports
 Even once the gate passes, our PacMetal is a forward-everything STUB with no render
 backend -- a real device needs a userspace GPU stack (Metal->Vulkan->Mali) OR the
 real Mali running. "See it render" ultimately needs one of those.
+
+**GATE-RE TOOLING STATE + REFINED TARGET (2026-12-11).** Tried to RE the
+device-creation gate. Findings:
+- The cache extends past 0x2_80000000 (MetalPluginName cstring @0x33a3e187d), so
+  the "BASE(0x180000000)+low32" unchain only works for targets in
+  0x180000000..0x27fffffff. Class SUPERCLASS fields to another dylib are BINDS
+  (imports), which low32 cannot follow -- decoding AGXPrincipalDevice's super gave
+  a spurious "NSObject". So AGXPrincipalDevice DOES subclass IOGPUMetalDevice (via
+  a bind); it would PASS registerAcceleratorService's "subclass" check.
+- Therefore the rejection is EARLIER: Metal's MTLCopyAllDevices / IOAccelerator
+  enumeration filters out our STAND-IN accelerator before registerAcceleratorService
+  is even called per-service. WindowServer reads MetalPluginName (our driver logs
+  it) but Metal never proceeds to instantiate -- the accelerator doesn't pass
+  Metal's "is this a usable GPU" filter.
+- MetalPluginName cstring xref: 0 direct adrp/add hits (referenced via a __cfstring
+  object; xref that object, not the cstring). Need a proper cache resolver:
+  subcache-aware read (HAVE, mmap+bisect) + chained-pointer/BIND resolution (NEED;
+  current low32 model is insufficient for high addrs and imports).
+NEXT: build a correct arm64e cache pointer/bind resolver, then (a) find the
+__cfstring for "MetalPluginName" and xref it to the reader in Metal.framework, and
+(b) disassemble MTLCopyAllDevices' accelerator filter to see what property/capability
+our StallionAcceleratorClient must present (likely the IOGPU method 2/0/5 payloads
+or a registry key) so the accelerator is accepted and device creation fires.
+DEEPER real fix stays the Mali GPU bringup (bus/S2MPU DRAM-access refusal) so IOGPU
+actually starts and the accelerator is real, not a stand-in.
