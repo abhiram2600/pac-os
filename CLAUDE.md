@@ -3617,3 +3617,12 @@ our StallionAcceleratorClient must present (likely the IOGPU method 2/0/5 payloa
 or a registry key) so the accelerator is accepted and device creation fires.
 DEEPER real fix stays the Mali GPU bringup (bus/S2MPU DRAM-access refusal) so IOGPU
 actually starts and the accelerator is real, not a stand-in.
+
+**MOST ACTIONABLE NEXT STEP (2026-12-11):** The device-creation gate's INPUT is
+IOGPU method 2 (536-byte GPU-capability struct), which StallionMobileDisplay.cpp
+answers with ALL ZEROS -> Metal sees no usable GPU -> never loads any plugin (ours
+or Apple's). Fill method 2's 536-byte reply with capabilities Metal accepts. To
+learn the required fields, RE the caller of IOGPU method 2 in Metal/IOGPU (same way
+the driver RE'd method 7 = IOGPUCommandQueueCreate). Details in
+notes/GPU-MALI-BRINGUP.md (2026-12-11 entry). The trampoline+pm.dylib+reseal
+pipeline is proven and waits downstream of this gate.

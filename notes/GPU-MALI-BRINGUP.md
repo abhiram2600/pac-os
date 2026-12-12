@@ -21752,3 +21752,23 @@ NEXT (offline): RE +[IOGPUMetalDevice registerAcceleratorService:] in the cache 
 find exactly what it checks on the accelerator before loading the plugin, then make
 StallionAcceleratorClient present that (so blocker 1 clears and initWithAcceleratorPort
 fires -- proving the plugin path end-to-end under WindowServer).
+
+## 2026-12-11: The device-creation gate's INPUT is IOGPU method 2 (536-byte caps), answered with zeros
+StallionMobileDisplay.cpp externalMethod (line ~3474) answers EVERY IOGPU external
+method with zeros (scalarOutput=0, bzero structureOutput), except method 7
+(IOGPUCommandQueueCreate) which needs a non-zero handle or the caller aborts
+(type 83). WindowServer/Metal's device-creation path opens the accelerator (type
+5) and calls methods 2 (536B struct out), 0 (64B), 5 (32B), then reads
+MetalPluginName -- and then does NOTHING (no instantiate, no plugin load), for
+G19P AND for Apple's own AGXMetal13_3. => Metal reads method 2's 536-byte GPU
+capability struct, sees ALL ZEROS (no cores, no features, no device id), concludes
+there is no usable GPU, and never proceeds to load the plugin / create a device.
+This is the real gate, and its INPUT is method 2's payload -- which is OUR driver's
+to fill. NEXT (concrete): RE the caller of IOGPU method 2 (selector 2, 536B out) in
+Metal/IOGPU (same technique the driver used for method 7's
+IOGPUCommandQueueCreate caller) to learn which fields of the 536-byte struct Metal
+checks (gpu core count, feature set, device/registry id, family) and what values
+make it accept the accelerator; then fill those in method 2's reply so device
+creation fires and the plugin (our trampoline -> pm.dylib) finally loads. This is
+more tractable than the cfstring/MTLCopyAllDevices xref because method 2's reply is
+a struct we control and the caller will name fields by how it reads them.
