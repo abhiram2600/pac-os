@@ -4752,3 +4752,26 @@ NEXT (no boot needed): disassemble libobjc at +0xe020 and +0x3b9c8 (pristine sha
 out/ipsw/26C5035r) to identify the exact objc function + which pointer auth-fails -> design the
 correct blob (complete class realization, or return base + inject the needed MTLDeviceSPI method
 IMPs, or a fully hand-built class). This pins the fix before paying another 2.9GB cache cycle.
+
+## 2026-12-12: PIVOT -- pristine cache + splice kernel (load the REAL AGXMetalG19P principal)
+Why: both blob6 (bare IOGPUMetalDevice) and blob7 (dynamic PacPrincipalDevice subclass) returned
+from the overlaid getMetalPluginClassForService drive WindowServer's Metal device-init into an
+objc PAC auth fault (disasm in notes/GPU-MALI-BRINGUP.md: blob6 autibsp@libobjc+0xe020 ret-addr;
+blob7 autia@libobjc+0x3b9c8 disc 0x3af1 on an objc preoptimized GLOBAL -- globals NOT in our .05,
+so not our corruption; the class state we hand WS is the trigger). Dynamic-class-in-cache-blob is
+fragile vs arm64e PAC + objc preopt. So test the REAL path: pristine cache (no overlay) ->
+getMetalPluginClassForService runs normally -> MetalPluginName=AGXMetalG19P ->
+gpu_bundle_find_trusted -> cache-resident AGXMetalG19P -> AGXPrincipalDevice (a fully-realized,
+PAC-correct class) inits over our now-found+opened IOGPU. Probe WHERE the real principal fails
+(likely needs real AGX HW/data our hollow IOGPU lacks -> may be fixable kernel-side = cheap
+payload-only). Kernel stays the splice kernel 22f5d988 (that is what makes WS find+open the accel).
+PLAN: profile systemos=14330ed9 (pristine, DONE); make-root-policies --window
+SystemOS=141-22145-021.dmg:6678E466-...A0BA -> vroot 48402d8e + policy; copy policy into
+verified-root-26C5035r/SystemOS; `unixnu kernel` (regen root-policies signing 14330ed9) ->
+re-apply authapfs (0x47f9c68) -> 22f5d988; `unixnu payload` (verify embeds 14330ed9, kernel
+22f5d988, fbmetal=2); FULL reflash: pristine cache 14330ed9 -> sda 17974011; vroot 48402d8e ->
+sda 18727163; payload -> macosroot; boot; waitlog. EXPECT: WS finds+opens accel (as cxinj7),
+then getMetalPluginClassForService(real) -> AGXMetalG19P load -> AGXPrincipalDevice init: watch
+whether it loads (plugin maps from cache), what it reads off our IOGPU, and where it fails/panics
+-> that names the next (hopefully kernel-side) gap. NB cxinj7/blob7 artifacts preserved
+(reconstruct via reseal7.py + overlay5) if we return to the dynamic-class path.

@@ -22872,3 +22872,29 @@ command buffers COMPLETE -> SkyLight stops timing out -> compositor proceeds.
 Note: our StallionAcceleratorClient currently HAND-ROLLS sel 7/16 (returns fake handles) rather
 than using IOGPUFamily's real queue objects -- that is why completions don't flow. Option (ii)
 would replace those fakes with real IOGPUFamily queues.
+
+## 2026-12-12: libobjc crash disasm (cxinj6 blob6 vs cxinj7 blob7) -- from mounted pristine cache
+Mounted pristine SystemOS (141-22145-021.dmg) -> /System/Library/dyld. libobjc.A.dylib mach-o
+header at subcache dyld_shared_cache_arm64e.01 file off 0x4000 (image base). Crash offsets are
+image-relative; file off = 0x4000 + imgoff.
+
+blob6 crash @ libobjc+0xe020 = `autibsp` (function EPILOGUE return-addr auth):
+  +0xe018 ldp x29,x30,[sp,#0x10]; +0xe01c ldp x20,x19,[sp],#0x20; +0xe020 autibsp(FAULT);
+  +0xe024 eor x16,x30,x30,lsl#1; tbz...brk #0xc471  -> LR (x30) failed B-key auth on return.
+
+blob7 crash @ libobjc+0x3b9c8 = `autia x16,x17` (disc 0x3af1) in a helper (fn entry 0x3b874):
+  fn 0x3b874: pacibsp; spinlock casa/casl @adrp 0x6d4f8000+0xf00; reads tpidrro_el0; calls
+  helper @0x3b928 which: autiza x16(input x0); then walks objc preoptimized GLOBAL tables at
+  adrp 0x6d4f7000 (+0x948 autdb disc 0x5146; +0x950 autia disc 0x3af1). FAULT at the +0x950
+  autia (loads [x10+0x950]->[x17]->x16, auth w/ disc 0x3af1). These globals are in libobjc's
+  OWN data (NOT subcache .05 that we modify) => our overlay cannot have corrupted them; the auth
+  fail is driven by the class/state handed in (our returned class), i.e. objc class realization /
+  preoptimized-class lookup chokes on our class. (fn looks like a locked preoptimized class/sel
+  lookup; exact symbol not resolved -- export trie points to shared linkedit, symtab 1515 syms.)
+CONCLUSION: returning a class (bare OR dynamically-allocated subclass) from the overlaid
+getMetalPluginClassForService drives WindowServer's Metal device-init into an objc PAC auth fail.
+Dynamic-class-in-injected-cache-blob is fragile vs arm64e PAC + objc preopt. PIVOT: pristine
+cache + splice kernel -> real cache-resident AGXMetalG19P/AGXPrincipalDevice (PAC-correct, fully
+realized) inits over our found+opened IOGPU; probe where the REAL principal fails (may be
+kernel-side data our hollow IOGPU must supply -> cheaper payload-only fixes). If that also dead-
+ends, revisit the dynamic-class objc fix with this disasm.
