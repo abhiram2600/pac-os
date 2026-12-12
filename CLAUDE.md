@@ -977,7 +977,20 @@ affected apfs data hashes + cs CodeDirectory slots for every changed 16KiB chunk
 Reusable machinery in scratchpad: decmpfs re-encode (LZBITMAP + 0xFF-raw),
 F_LOG2PHYS fork mapping, per-chunk sha256 for apfs data hash AND cs slot (SAME
 value), make-root-policies re-sign. Consult macOS-ForSheng AdrenoMetal for the
-Metal device implementation shape.
+Metal device implementation shape. 
+
+**PHASE-2 GROUNDWORK (2026-12-11):** `fbmetal=0` software compositing is CONFIRMED
+DEAD (SkyLight "No suitable Metal devices present after 30s" + aborts; macOS 27 has
+no software composite path) -- a cache-resident Metal DEVICE is required, now
+enabled by the proven pipeline. WindowServer load path (from the AGXMetal13_3
+measurement): opens our accelerator (type 5) -> IOGPU methods 2,0,5 -> reads
+MetalPluginName/MetalPluginClassName/IOClassNameOverride -> Metal instantiates the
+named cache bundle's NSPrincipalClass -> `featureProfile` then
+`newCommandQueueWithDescriptor:` (SkyLight needs a working IOGPUMetalCommandQueue;
+PacMetal.m already built one as a disk dylib). Each AGX image principal class =
+`AGXG<family>FamilyDevice`. SMALLEST FIRST STEP once building the overlay: overlay
+ONE method WindowServer calls (method 2 / featureProfile) with observable code to
+confirm cache-resident code runs under WindowServer, before the full device.
 
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
