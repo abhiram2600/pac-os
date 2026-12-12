@@ -3479,3 +3479,33 @@ kernel rebuild (kernel.macho stays 2def7453, authapfs patch intact):
   fired (WindowServer resolved AGXPrincipalDevice -> our ENTRY -> dlopen pm.dylib ->
   pac_principal_create). Silence on those = dlopen failed (sandbox/path) OR 13_3's
   AGXPrincipalDevice != our class (then rebuild kernel for the committed G19P advert).
+
+**BOOT 1 OF TRAMPOLINE OVERLAY (2026-12-11) -- STABLE, BUT 13_3 ADVERT BYPASSES
+OUR ENTRY.** The resealed cache booted CLEAN: WindowServer+loginwindow UP and
+STABLE 240s..525s (pids 235/109), no panic -- our modified image is healthy, all
+integrity layers still defeated with the new trampoline edit. BUT the trampoline
+did NOT fire (no `pac_principal_create`): the on-device kernel is STILL 2def7453
+(I skipped the kernel rebuild to keep the authapfs patch), so the driver still
+advertises `AGXMetal13_3` (log: "falling back to the stand-in ... advertising
+AGXMetal13_3"). WindowServer read MetalPluginName=AGXMetal13_3 (log 1842-1845) ->
+Metal loads the 13_3 cache bundle -> 13_3's OWN AGXPrincipalDevice init (a
+DIFFERENT IMP), NOT our overlaid G19P init @0x25465b7e8. So AGXPrincipalDevice is
+NOT a single shared class as hoped -- each AGXMetal bundle registers its own when
+loaded. => the committed G19P driver change IS required; WindowServer must load
+AGXMetalG19P so Metal instantiates G19P's principal (our ENTRY). That needs the
+kernel rebuilt (driver compiles into the kernel). Cache (cxm.dmg 4be9e704) + vroot
+(cefd1b17) on device are CORRECT and stay; only the kernel/payload must change.
+
+**AUTHAPFS PATCH RE-APPLY RECIPE (exact, 2026-12-11).** Diff of
+kernel.good.macho (unpatched 5bb5e461) vs kernel.macho (patched 2def7453): ONE
+instruction at file off 0x47f9c68 changed `cbz w0,L` (bytes `40e1ff34`) -> `b L`
+(bytes `0affff17`). 20-byte signature to relocate after a rebuild (search the new
+unpatched kernel for it, unique, then overwrite the cbz word at sig+8):
+  `e20316aab256019440e1ff34ff43053900e4`  (the cbz word `40e1ff34` is at +8)
+Replace `40e1ff34` -> `0affff17`. Both are intra-function relative branches to the
+same target, so the bytes are stable as long as that function's internal layout is
+unchanged (an unrelated driver edit should not move APFS internals).
+REBUILD PLAN: `unixnu kernel -D unixnu-device` (gets the G19P advert + regenerates
+root-policies) -> re-apply authapfs patch by the recipe above -> `unixnu payload`
+-> reflash PAYLOAD ONLY (cache+vroot already correct) -> boot -> watch for
+`pac_principal_create entered`.
