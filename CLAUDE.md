@@ -4614,3 +4614,36 @@ OUTCOME -> next:
    implement sel-29 IOSharedDataQueue submit completion (RE recorded) -> then Mali CSF.
  - If casts but SkyLight still NOT FOUND -> SkyLight match path needs more (RE GPU-discovery).
  - If splice log says "could NOT splice" -> AGXAccelerator::metaClass null / getMetaClass wrong.
+
+## 2026-12-12: SPLICE BOOT RESULT -- TWO GATES CLEARED, new crash locus (PAC auth in libobjc)
+Log 10:10 (189KB). The live-IOGPU AGXAccelerator splice WORKS and ADVANCES the flow:
+ - L683 "renderer: spliced AGXAccelerator into the IOGPU class chain"
+ - L697 "renderer: and the IOGPU casts to AGXAccelerator" -> metaCast succeeds on the LIVE IOGPU.
+ - L1912/2280 "WindowServer asked for one match for provider AGXAccelerator ... FOUND" (was NOT
+   FOUND before) -- SkyLight's one-shot class match gate is CLEARED.
+ - L1914/2281 "WindowServer opens IOGPU (type 5)" -- WindowServer OPENS our IOGPU user client
+   (the REAL IOGPUFamily IOGPUDeviceUserClient handles it; that is why there are no "renderer:
+   method" lines -- those were the old stand-in StallionAcceleratorClient, not this live IOGPU).
+THEN it crashes (still crash-loops, 4x): right after opening type 5 and subscribing to
+IOServicePublish(IOAccelerator), with NO selector calls on the IOGPU:
+   ERROR: [WindowServer:120] FATAL exception: type=0x1 reason=0x1c code=0x105 subcode=0xd50323ff
+   WindowServer exit: code 0x9 pc 0x1900b2020 ... x16 0x1900b2018
+DECODE: subcode 0xd50323ff = AArch64 **AUTIBSP** -> this is a POINTER-AUTH (PAC) FAILURE, not a
+plain bad-access. pc 0x1900b2020 = libobjc.A.dylib (base 0x1900a4000) + 0xe020; x16 = pc-8 =>
+a PAC-authenticated branch/return (braa x16 / autibsp;ret) in the objc runtime fails to
+authenticate a signed pointer. So WindowServer, constructing the Metal device over our now-
+matchable IOGPU, sends through objc machinery and auth-faults on a bad/forged signed pointer
+(IMP or isa). NB the crash PC CHANGED vs pre-splice (was 0x19ed6a020) -> we advanced the flow.
+(No Metal-plugin log is expected either way: cache overlays can't write the pstore pmsg channel,
+only the kernel driver's "renderer:/mobile display:" lines can -- plugin load status is invisible
+here.)
+HYPOTHESES for the PAC auth fail (device-construction objc path):
+ (a) Advertising AGXMetalG19P makes WindowServer load G19P's principal; if cxinj6's G19P code is
+     NOT a clean working trampoline (pristine/partially-edited), its device object has a bad
+     signed IMP -> objc_msgSend/branch auth-fails. Test: advertise NO Metal plugin on the live
+     IOGPU -> if WS still opens type5 + still PAC-crashes, crash is in the kernel-IOGPU device
+     path not the plugin; if it stops, the plugin advert is the trigger.
+ (b) The real IOGPUFamily device path expects real AGX HW state our hollow IOGPU lacks -> a
+     returned pointer is garbage, signed-as-if-valid -> auth fail downstream.
+NEXT: inspect cxinj6's Metal subcache (is AGXMetalG19P principal-init the pm.dylib trampoline or
+pristine?) to decide (a); then the isolation boot.
