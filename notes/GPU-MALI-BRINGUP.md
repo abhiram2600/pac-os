@@ -22358,3 +22358,28 @@ stage 1 = a Valhall clear command stream via our working CSF ring submit). When 
 device renders into gSurface, our present already puts it on the panel. Optional cheap
 cleanup: skip the colour-bar paint so the surface shows WindowServer's clear/background
 rather than our bars (one-line change, next payload).
+
+## 2026-12-12: render-backend dependency pinned -- need Mesa PanVk for the Valhall CS ISA
+Searched the whole tree for the Valhall CSF CS instruction ISA (needed to build any
+GPU command stream beyond NOP=0):
+ - zumapro-kernel/google-modules/gpu/mali_kbase/csf/ is the Pixel's VENDOR kbase CSF
+   driver for this exact Mali-G715. It defines the firmware/submit interface
+   (CS_REQ/CS_STATUS/GLB_/CSG_ registers in mali_kbase_csf_registers.h, ring, doorbell,
+   sync-object dumping in mali_kbase_csf_sync.c) -- the same interface our
+   StallionMobileDisplay already replicates (nops executed via it). But kbase submits
+   USERSPACE-built command streams; it does NOT contain the CS instruction encodings.
+ - UniXNU/patches/mesa is Turnip/Adreno only (freedreno/ir3) -- no panfrost/panvk.
+ - So the Valhall CS ISA (MOVE/MOVE32/STR/LDR/SYNC_ADD64/SYNC_SET/RUN_FRAGMENT/
+   RUN_COMPUTE encodings) is NOT in-tree. It lives in Mesa panvk (src/panfrost/csf,
+   lib/pan_csf / genxml), fetchable from gitlab.freedesktop.org/mesa/mesa.
+RENDER-BACKEND CAMPAIGN ENTRY POINT (next session): fetch Mesa, extract the Valhall
+CSF CS builder/encodings; stage 1 = hand-build a minimal CS stream (SYNC_SET writes a
+value to a buffer, or a RUN_COMPUTE that stores a color) and submit it via our
+existing CSF ring (the nop path) -> read the buffer back to PROVE a GPU write. Then
+grow into PanVk's vkQueueSubmit on our IOGPU/CSF, plug metal2vulkan on top (reused
+from AdrenoMetal, GPU-agnostic), and return the bridge device from our Metal gate
+overlay / PacPrincipalDevice -> CARenderServer renders the GUI into gSurface, which
+our present already scans out to the panel. kbase/csf is the authoritative reference
+for the submit half (we already match it); Mesa panvk is the missing CS-ISA half.
+DONE this session: text console on the panel; full display path wired & confirmed;
+GPU runs; accelerator up; Metal gate under our control. GUI = this campaign.
