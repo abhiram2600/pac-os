@@ -22970,3 +22970,22 @@ This reveals EXACTLY what the real AGX device asks the IOGPU for (and whether it
 real GPU work we'd translate, or bails early). That data decides renderer path I vs II and is the
 first concrete renderer step. Then: in-WS logging for injected cache code + BTI trampolines, then
 the Metal backend.
+
+## 2026-12-12: feasible mechanism for the IOGPU externalMethod log hook (refined)
+kernel __DATA_CONST vtables are KTRR/CTRR write-protected at runtime -> CANNOT patch IOGPUFamily's
+IOGPUDeviceUserClient vtable in place, and cannot patch its __text (0xaa599d8) either. The driver's
+working pattern is: COPY a vtable to writable memory, sign entries with
+ptrauth_sign_unauthenticated(strip(fn,asia), asia, blend(&slot, disc)) (helper ~L527), and point
+an object WE control at the copy (it does this for the IOMobileFramebuffer shim; build(kIOGPU)
+already copies the IOGPU vtable).
+=> FEASIBLE HOOK (reuses existing infra): override the live IOGPU's `newUserClient` slot in its
+already-copied vtable. Our override calls the ORIGINAL IOGPUFamily newUserClient (make the real
+IOGPUDeviceUserClient so WS gets real protocol), then COPIES that client's vtable, replaces the
+`externalMethod` slot with a logging wrapper (log selector + scalar/struct counts, then tail-call
+the saved original externalMethod), re-signs, and swaps the client's vtable ptr to the copy;
+return the client. Needs: externalMethod's vtable slot INDEX + its ptrauth discriminator in
+IOUserClient (a compile-time constant -- find by locating the slot whose stripped value ==
+0xaa599d8+slide in the client's vtable, and auth/resign with that slot's blend disc). Result:
+WS->real-AGX-device->IOGPU selector sequence is logged (does it call sel 29 submit = real GPU work
+to translate, or bail?), WITHOUT regressing WS (real client still serves the protocol). Payload-
+only; observe on a PRISTINE-cache boot (stable WS). This is the first concrete renderer build step.
