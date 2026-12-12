@@ -22651,3 +22651,40 @@ EXPECT: `PAC: cache-resident overlay ran` with [WindowServer] in the log == our 
 cache-resident in WindowServer past LV. THEN grow (class-building, real device) in a LARGER
 injected region reached by a trampoline (adrp/add/br) from this 676B site -- find clobberable
 cache space for that next.
+
+## 2026-12-12 (later): CACHE-INJECTION BLOB BUILT + VERIFIED (548 B) — ready to overlay
+tools/cache-blob/ (persisted; scratchpad/blob/ is the working copy):
+ - blob.c: minimal first-proof overlay for _getMetalPluginClassForService -- logs
+   "PAC: cache-resident overlay ran" via the IOAccelerator property route, returns
+   objc_getClass("IOGPUMetalDevice").
+ - resolve.py: the relocation pass.
+ - overlay-proof-14330ed9.bin: the FINAL 548-byte blob (text 408 + cstring 140), ready to
+   place at vmaddr 0x1942b3b20 (subcache .05 file offset 0x3eb3b20).
+BUILD PIPELINE (reproducible): clang -S blob.c -> blob.s; converter expands each external
+`bl _sym` -> `adrp x16,_sym_ABS@PAGE; add x16,x16,_sym_ABS@PAGEOFF; blr x16` and rewrites the
+kIOMainPortDefault GOT load to direct adrp/add, with `.set _sym_ABS,<cache vmaddr>` from
+notes/cache-externals-pristine-14330ed9.json; assemble -> blob_fixed.o; resolve.py applies
+PAGE21/PAGEOFF12 fixups for BASE=0x1942b3b20 (slide-invariant adrp/add; verified EVERY target:
+IOServiceMatching 0x1842fa3dc, IOServiceGetMatchingServices 0x1842fb078, IOIteratorNext
+0x1842fb40c, IOObjectRelease 0x1842fba60, objc_getClass 0x180086018, sel_registerName
+0x1800887c8, objc_msgSend 0x180081800, IORegistryEntrySetCFProperties 0x18430807c). 548<=676.
+arm64e: plain `blr x16` to raw function entries is fine (callees do their own pac/ret).
+REMAINING to boot the proof:
+ 1. Overlay the 548 B at .05 offset 0x3eb3b20 of the PRISTINE cache (141-22145-021.dmg,
+    14330ed9 -- currently flashed). The edit stays within one 16KB APFS hash chunk (4012:
+    0x3eb0000-0x3eb4000; 0x3eb3b20+548=0x3eb3d44 < 0x3eb4000). Bytes 548..676 of the old
+    function are left unchanged (our code returns before reaching them).
+ 2. Adapt the reseal pipeline (scratchpad/reseal_metal4.py is cxm3-specific): base = pristine
+    .05 fork; re-encode the decmpfs block containing 0x3eb3b20; fix blockmap/dstream-size;
+    patch apfs data-hash chunk 4012 (+ the cs CD slot chunk); full-decode verify -> new cache
+    DMG (hash X).
+ 3. Regenerate vroot + root-policies for hash X (make-root-policies.py --window SystemOS=
+    <new dmg>:6678E466-...), set profile systemos_image_sha256=X.
+ 4. Rebuild payload (reuse kernel; keep fbmetal=2 or revert to default -- the overlay makes
+    getMetalPluginClassForService OURS regardless of advert; advert still must make
+    WindowServer reach the accelerator+read MetalPluginName, which default AGXMetalG19P or
+    fbmetal=2 both do). Keep new addon/trustcache/seed (harmless) or revert to prior.
+ 5. CAREFUL reflash cache(X)+vroot+payload, read-back verify each; boot; waitlog.
+EXPECT: `PAC: cache-resident overlay ran` with [WindowServer] in the log == OUR CODE RUNS IN
+WINDOWSERVER CACHE-RESIDENT, PAST LIBRARY VALIDATION -- first time ever. Then grow the blob
+(class build + real device) in a larger region via trampoline.
