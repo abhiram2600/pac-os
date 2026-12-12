@@ -23056,3 +23056,20 @@ different injection). Confirming the method-list format is the gating check befo
 OBSERVABILITY for the stubs: they will call the kernel IOGPU (sel 29 etc.) to drive Mali AND can
 log via the kernel driver at that point (WS currently makes 0 IOGPU calls, so the stub's calls are
 new + loggable kernel-side) -- solves the in-WS logging gap as part of the render path.
+
+## 2026-12-12: method-list format check inconclusive via ad-hoc scan -> needs a proper parser
+Ad-hoc scan: "initWithAcceleratorPort:simultaneousInstances:\0" is NOT null-terminated in .48
+(objc methname strings live in a dedicated shared methname subcache, referenced by the method
+lists); crude entsize histogram found both relative(size12|0x8000_0000) and absolute(size24)
+patterns = noise, inconclusive. Reliable path-I feasibility needs a REAL dyld-shared-cache objc
+parser: map the cache's vmaddr->(subcache,fileoff) for ALL subcaches, parse __objc_classlist ->
+find the objc_class whose class_ro_t->name == "AGXPrincipalDevice" -> read class_ro_t->baseMethods
+(method_list_t): entsize&0x80000000 => RELATIVE (int32 name/types/imp offsets; clean static
+repoint, no PAC) vs absolute (signed-ptr IMPs; needs runtime PAC -> harder). Then resolve the
+method_t for initWithAcceleratorPort:simultaneousInstances: and its impOffset slot.
+macOS 27 almost certainly uses relative method lists (objc default for cache classes since ~2021),
+so path I is very likely a clean static repoint -- but BUILD THE PARSER to confirm + locate the
+method_t before cutting a cache cycle. This parser (vmaddr map + objc_classlist walk) is renderer
+step 1 and is reusable for finding present/drawable/compositor method_t's too.
+STATE unchanged: OS+display+stable-WS+Metal-device all working; renderer (Mali backend via path-I
+static method repoint) is the large remaining build. Device safe (Android, pristine cache).
