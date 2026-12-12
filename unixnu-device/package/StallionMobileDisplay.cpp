@@ -457,6 +457,38 @@ struct StallionPureBuilder<0, Slots...> {
 
 static const StallionPureBuilder<512>::Table kPureStubs;
 
+/*
+ * The object IOGPU::start's slot 278 must hand back.
+ *
+ * start's helper H calls slot 278 on the IOGPU, expects a non-null object X,
+ * then calls X->slot39 (vtable+0x138, discriminator 0xcaaf) with (X, gpu) and
+ * requires an ODD result; otherwise it destroys X via X->slot5 (vtable+0x28,
+ * discriminator 0x3a87) and start fails. So X->slot39 answers 1 and X->slot5 is
+ * a no-op. These are the only two slots H touches; whatever start calls on X
+ * after H returns is the next gate (a clean, recoverable PAC-auth fault that
+ * names the slot). Offsets and discriminators are read off the kernel disasm.
+ */
+static uint64_t
+stallion_x_slot39 (void *self, void *gpu)
+{
+	(void)self;
+	(void)gpu;
+	return 1;
+}
+
+static void
+stallion_x_dtor (void *self)
+{
+	(void)self;
+}
+
+static uint64_t
+stallion_x_other (void *self)
+{
+	(void)self;
+	return 0;
+}
+
 uint64_t gOriginal[512];
 
 static IOTimerEventSource *gVBL;
@@ -14107,6 +14139,52 @@ stallion_mobile_display_publish (IOService *platform)
 	 */
 	gPureAnswer[299] = 1;
 	gPureAnswer[300] = 1;
+
+	/*
+	 * Slot 278 is not a constant: start's helper wants a real object back
+	 * (see stallion_x_slot39). Craft one with a stub vtable -- only the two
+	 * slots the helper calls (39 at +0x138/0xcaaf, 5 at +0x28/0x3a87) carry
+	 * the exact call-site discriminators; the rest are stubbed with a zero
+	 * discriminator so an unexpected call faults cleanly rather than running.
+	 * The object's vptr points at vt[2] (past the two-word C++ header) and is
+	 * signed with the data key A and the class discriminator 0xcda1, exactly as
+	 * `autda x16, (&X | 0xcda1<<48)` in the kernel expects.
+	 */
+	{
+		const unsigned kXSlots = 400;
+		uint64_t *vt = (uint64_t *)
+			IOMallocZeroData ((kXSlots + 2) * sizeof (uint64_t));
+		uint64_t *x = (uint64_t *) IOMallocZeroData (0x200);
+
+		if (vt != nullptr && x != nullptr) {
+			for (unsigned i = 0; i < kXSlots; i++) {
+				uint64_t *slot = &vt[2 + i];
+				const void *fn = (const void *) &stallion_x_other;
+				uint16_t disc = 0;
+
+				if (i == 39) {
+					fn = (const void *) &stallion_x_slot39;
+					disc = 0xcaaf;
+				} else if (i == 5) {
+					fn = (const void *) &stallion_x_dtor;
+					disc = 0x3a87;
+				}
+				*slot = (uint64_t) ptrauth_sign_unauthenticated (
+					ptrauth_strip ((const void *) fn, ptrauth_key_asia),
+					ptrauth_key_asia,
+					ptrauth_blend_discriminator (slot, disc));
+			}
+			x[0] = (uint64_t) ptrauth_sign_unauthenticated (
+				(const void *) &vt[2],
+				ptrauth_key_asda,
+				ptrauth_blend_discriminator (&x[0], 0xcda1));
+			__asm__ volatile ("dsb sy" ::: "memory");
+			gPureAnswer[278] = (uint64_t) x;
+			stallion_log_text ("renderer: slot 278 returns a crafted object");
+		} else {
+			stallion_log_text ("renderer: no memory for the slot-278 object");
+		}
+	}
 
 	/*
 	 * A nub for it to stand on, with something to say.
