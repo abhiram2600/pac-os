@@ -3762,3 +3762,16 @@ overlaid AGXPrincipalDevice init), Apple AGX13_3 device behavior, or still nil
 loadability vs NSBundle cache-plugin load broken generally. (Note: if a device
 loads but no `bundle loaded`, the trampoline may have run and dlopen(/var/pac/
 pm.dylib) failed -- pm.dylib +load logs "bundle loaded" on successful dlopen.)
+
+**PRISTINE-CACHE TEST (2026-12-12):** Reflashed the UNMODIFIED SystemOS cache
+window (141-22145-021.dmg, 14330ed9) + pristine vroot (48402d8e) + pristine
+root-policies, payload 734163ba (kernel c77b4818, still advertising AGXMetal13_3).
+Profile systemos_image_sha256 reverted to pristine 14330ed9. This tests whether
+our MODIFIED cache was breaking dyld's on-demand plugin dlopen GLOBALLY (even for
+unmodified 13_3). If 13_3 now loads on the pristine cache -> our cache edit broke
+on-demand loads (need to fully re-sign the cache's on-demand-load signature, or a
+non-cache-editing injection). If 13_3 STILL doesn't load -> cache plugin loading is
+broken here independent of our edit (deeper dyld/NSBundle issue). NOTE: pristine
+cache has NO trampoline, so even if 13_3 loads it runs Apple's real AGX13_3 init
+(not ours) -- we're only testing whether a cache plugin LOADS. Watch for `bundle
+loaded`-style / AGX13_3 / device / conform lines, or a fault.
