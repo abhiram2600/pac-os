@@ -1125,6 +1125,21 @@ Verified: _objc_msgSend @ libobjc+0x9800 = 0x18040d800, _objc_allocateClassPair
 (name->vmaddr) for all 43 PacMetal externals in Python, then produce positioned
 GOT-resolved PacMetal bytes for the G19P overlay.
 
+**SYMBOL RESOLUTION COMPLETE (2026-12-11).** scratchpad/resolve.py (pure Python,
+dyld_info -exports per core dylib vs mounted cryptex, addr = base + offset) ->
+scratchpad/cache_exports.json {name->vmaddr}. 40/43 externals resolved directly;
+3 C funcs via platform variants: _memset->__platform_memset 0x1855de1ba,
+_bzero->___bzero 0x1855ddf1a, _strncmp->__platform_strncmp 0x1855dbbe0. ALL 43
+addressable -> cache_exports.json IS the mini-linker bind table. (resolve.py ~1min;
+use a HARNESS bg task not nohup; cryptex must be attached.)
+NEXT: emit positioned overlay bytes -- compile PacMetal.m arm64e; pick a free G19P
+__text vmaddr; place code+data with (a) a GOT of the 43 addrs for adrp+ldr refs,
+(b) CFConstantString structs for @"..." (+ __CFConstantStringClassReference) and
+cstrings, (c) selectors via sel_registerName or placed selrefs; overlay
+AGXPrincipalDevice entry 0x25465b7e8 -> our bootstrap; re-seal .48; reflash; boot.
+Method: ld -image_base <freeG19Pvma> + a .tbd of the 43 cache symbols at their
+cache addrs, extract __TEXT/__DATA, splice; or hand-emit GOT+fixups.
+
 **(obsolete cs-read note:)** -> cache loads
 (if the kernel checks page-hash vs CD, not the CMS/RSA sig -- amfi off) -> launchd
 -> WindowServer/display stage. If STILL EBADEXEC: the CMS/RSA sig IS checked ->
