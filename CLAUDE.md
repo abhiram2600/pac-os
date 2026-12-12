@@ -880,7 +880,30 @@ Re-signed: header f46a609e, SystemOS.vroot 5a412001; root-policies.bin updated.
 Payload 7afd5867. FULL reflash done+verified: window 8e22be8b (block 17974011),
 vroot 5a412001 (block 18727163), payload 7afd5867 (macosroot). flashboot+polling.
 
-**READING THIS BOOT:** data hash now matches our chunk + node check bypassed ->
+**APFS INTEGRITY FULLY DEFEATED; NOW dyld CACHE CODE-SIGNATURE (2026-12-11).**
+The data-hash re-seal WORKED: no more apfs_announce / decmpfs err 94 / authapfs --
+.48 reads correctly, ALL APFS integrity passed. New (and cleaner) gate, with NO
+preceding APFS error:
+    check_signature[pid: 1]: error = 85
+    dyld[1]: dyld cache (null) not loaded -> libSystem not loaded -> initproc panic
+So the dyld SHARED CACHE has its OWN code signature (the 0xfade0cc0 SuperBlob at
+the main cache codeSignatureOffset) and the KERNEL validates it when dyld maps the
+cache; our .48 page edits broke it -> error 85 -> cache rejected. amfi/cs_enforcement
+boot-args do NOT cover this path. Kernel fn logs `check_signature[pid: %d]: error
+= %d` @ cstring 0xfffffff0070ca7f1 (plus "malformed code signature",
+"code signature validation failed fatally" @0xfffffff0070fe03b).
+
+**NEXT: defeat the dyld-cache cs check.** Options:
+A. Patch the kernel check_signature path to accept (return 0 / skip the error-85
+   branch). Locate via the funcname/format-string xref, patch the failure.
+B. Recompute the cache CodeDirectory page-hashes for our changed 4 KiB pages (if
+   error 85 is a page-hash mismatch and the CD's own Apple signature is NOT
+   checked under amfi-off) -- the cache sig is in the MAIN cache file, so this
+   would be another image edit + full window reflash.
+Prefer A (payload-only reflash). Current on-phone state: window 8e22be8b, vroot
+5a412001, payload 7afd5867, kernel 2def7453 (authapfs compare-patch only).
+
+**(obsolete reseal read note:)** ->
 decmpfs reads .48, dyld loads cache, launchd -> WindowServer stage. If reached:
 integrity fully handled; move to the REAL Metal overlay. If a 4th check / new fault:
 analyze (there may be more per-chunk hashes if more chunks changed -- but only chunk
