@@ -4775,3 +4775,29 @@ then getMetalPluginClassForService(real) -> AGXMetalG19P load -> AGXPrincipalDev
 whether it loads (plugin maps from cache), what it reads off our IOGPU, and where it fails/panics
 -> that names the next (hopefully kernel-side) gap. NB cxinj7/blob7 artifacts preserved
 (reconstruct via reseal7.py + overlay5) if we return to the dynamic-class path.
+
+## 2026-12-12: PRISTINE-CACHE + SPLICE-KERNEL BOOT IN FLIGHT (real AGXMetalG19P principal)
+Full reflash done, ALL read-back VERIFIED byte-exact:
+ - payload 1306c917 -> macosroot (kernel 22f5d988 splice; embeds pristine root-policies signing
+   14330ed9 [x1], NOT 4ec0eb71 [x0]; fbmetal=2, addon 40a6ee56/trust 55399d75/seed dc0cd869).
+ - vroot 48402d8e -> sda blk 18727163 (5564 blks).
+ - PRISTINE cache 14330ed9 (out/ipsw/26C5035r/141-22145-021.dmg) -> sda blk 17974011 (712192
+   blks, full 2.7G read-back == 14330ed9). NO overlay -> getMetalPluginClassForService runs normal.
+ - boot Mu-stallion.img. waitlog poller bxorl5uod.
+WATCH notes/uefi-debug-log.txt WHEN BOOT RETURNS (key questions):
+ - gates still clear? "spliced AGXAccelerator"/"IOGPU casts to AGXAccelerator"/"AGXAccelerator ...
+   found"/"opens IOGPU (type 5)".
+ - Does the objc PAC crash (libobjc+0x3b9c8 autia / +0xe020 autibsp) VANISH now (no injected
+   class)? If gone -> the dynamic/bare injected class WAS the objc-PAC trigger (expected).
+ - What does the REAL AGXMetalG19P/AGXPrincipalDevice do over our IOGPU? watch for: plugin maps
+   (no crash in getMetalPluginClassForService region 0x1942b3b20+slide), initWithAcceleratorPort,
+   selector calls into our IOGPU user client (which selectors -> what our kernel IOGPU must
+   answer), a clean "No suitable Metal device" reject, OR a kernel panic (AGX HW register/DART
+   access our SoC lacks). Each names the NEXT gap:
+     * reject/!conform -> the real principal refuses a non-AGX IOGPU -> we DO need our own plugin
+       (return to the injected-class path, now armed with the libobjc disasm to fix objc PAC).
+     * selectors into our IOGPU then fail -> implement those IOGPU methods kernel-side (CHEAP,
+       payload-only).
+     * panic in AGX code -> note the panic site (what HW it touched).
+Boot ~20-35 min; waitlog recovers. Device safe. cxinj7/blob7 + overlay5 preserved for the
+dynamic-class path if the real principal rejects us.
