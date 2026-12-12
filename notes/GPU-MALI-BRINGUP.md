@@ -22191,3 +22191,31 @@ reseal_metal3.py with a new gate.bin; pipeline proven):
 Recommended: try option 1 first (smallest gate.bin change: just
 objc_getClass("IOGPUMetalDevice"); ret). Even a generic/stub device that Metal
 accepts unblocks SkyLight to render; content quality is the next phase.
+
+## 2026-12-12: gate-v2 (return IOGPUMetalDevice) -- no crash, no content change -> the real wall is the render backend
+Boot with cxm3 (overlay returns objc_getClass("IOGPUMetalDevice")): overlay ran
+(MetalPluginName read absent), WindowServer stable to 525s, NO panic. But the panel
+is IDENTICAL to prior boots (pixel sum 0x16b88871d0, 8 distinct values, pixels lit 0,
+1 swap shown) -- returning the generic class neither crashed nor produced functional
+rendering. So whether or not a device object is created, SkyLight's surfaces stay
+essentially blank.
+STRATEGIC CULMINATION of the GPU effort this session -- what is PROVEN/in place:
+ - Mali GPU firmware RUNS and executes commands (THE GPU RAN THEM).
+ - Apple IOGPU::start driven to SUCCESS by crafting its abstract-slot objects ->
+   a REAL IOAccelerator publishes over the GPU.
+ - SkyLight composites: creates surfaces, submits swaps; our driver's scanout copies
+   them to the firmware framebuffer (frames shown; one composited frame = 8 distinct
+   values on the panel).
+ - Metal's device-creation gate (_getMetalPluginClassForService) REVERSE-ENGINEERED
+   and OVERLAID in the cache -> our code runs inside Metal's device-creation path and
+   can return any class. (Disk dlopen of our plugin is refused by WindowServer library
+   validation; cache-resident class returns work.)
+THE REMAINING WALL (large, multi-week): there is no GPU RENDER BACKEND. Even with a
+Metal device, nothing translates Metal/compositor draw commands into Mali GPU work
+and into the swap IOSurface -- so surfaces are blank. Apple's AGX device classes
+target AGX hardware (useless on Mali); our PacPrincipalDevice is a forward-everything
+stub. A real path needs a userspace Metal->Vulkan->Mali(Panfrost/Turnip-equivalent)
+stack returned as the device (the reference AdrenoMetal port's approach), OR enough
+of IOGPU's command-submission wired to real Mali firmware command execution. That is
+the next major project; all the surrounding plumbing above is done and the device
+boots stably to WindowServer+loginwindow with our code throughout.
