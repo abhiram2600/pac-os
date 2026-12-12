@@ -22063,3 +22063,31 @@ reseal that subcache (decmpfs block + apfs data hash + cs CD slot, same pipeline
 reflash. KEEP a non-null IOGPU MetalPluginName so Metal calls the (overlaid) gate.
 DEVICE STATE: currently on the PRISTINE cache (14330ed9) + pristine vroot (48402d8e)
 + 13_3 advert, booted & recovered to Android. Profile sha reverted to pristine.
+
+## 2026-12-12: reseal-location blocked on a cache VA->storage paradox; use dsc_extractor next
+To overlay _getMetalPluginClassForService (va 0x18B9DF9B0) I must find its physical
+subcache file+offset for the reseal. BLOCKED by a paradox:
+ - dyld_info disassembles real code (pacibsp...) at va 0x18B9DF9B0 (Metal __TEXT base
+   0x18B863000, from `dyld_info <cache> Metal -segments`).
+ - The main cache subcache array (parsed: entry suffix .03, cacheVMOffset 0x8400000,
+   base 0x180000000 -> global va 0x188400000) puts 0x18B9DF9B0 in subcache .03 at
+   linear offset 0x35df9b0. .03 is a CODE subcache (341390 pacibsp). BUT .03 at
+   0x35df9b0 = bytes "01cc0200a0024400..." (NOT pacibsp), and .03 contains ZERO
+   occurrences of the function's exact 28-byte prologue.
+ - open(subcache).read() DOES decompress correctly (verified: open(.48)==sc48.orig).
+ - byte-search for the function's mid-instructions fails because mov/add have alias
+   encodings (dyld_info shows canonical mnemonics; cache uses a different encoding),
+   and adrp bytes are position-dependent; unambiguous single instrs (add x1,x1,#0x4d0
+   = 21401391) are too common (100s per subcache) to locate it.
+So the mounted subcache content does NOT linearly match dyld_info's vmaddr view --
+there is a cache VA->file remapping subtlety not captured by the per-subcache mapping
+header or the simple subcache-array math.
+RESOLUTION (next): /usr/lib/dsc_extractor.bundle is present. Call its
+`dyld_shared_cache_extract_dylibs_progress(cachePath,outDir)` (ctypes) to extract
+Metal.framework as a standalone Mach-O with correct offsets -> read
+getMetalPluginClassForService's REAL bytes -> byte-search all subcaches for that
+exact (long, unique) sequence to get the physical file+offset -> reseal that subcache
+(decmpfs block + apfs data hash + cs CD slot, per reseal_tramp.py) with gate.bin.
+(Watch disk: ~15GB free; extracting all dylibs is large -- extract to a temp and keep
+only Metal, or find a single-dylib path.) Overlay bytes ready: scratchpad/gate.bin.
+DEVICE: on pristine cache (14330ed9)+vroot(48402d8e)+13_3 advert, Android, safe.
