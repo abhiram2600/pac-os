@@ -22383,3 +22383,30 @@ our present already scans out to the panel. kbase/csf is the authoritative refer
 for the submit half (we already match it); Mesa panvk is the missing CS-ISA half.
 DONE this session: text console on the panel; full display path wired & confirmed;
 GPU runs; accelerator up; Metal gate under our control. GUI = this campaign.
+
+## 2026-12-12 **** VALHALL CS ISA OBTAINED (Mesa fetched) -- stage-1 GPU write encodable ****
+Fetched Mesa sparse src/panfrost (scratchpad/mesa-panfrost; cs_builder.h, decode_csf.c,
+genxml/v11.xml = our arch-11 G715). CS instructions are 64-bit, opcode in bits[63:56].
+Field layouts (v11.xml <struct name="CS ...">):
+  MOVE32 (op 2):   Immediate[31:0], Destination[55:48]
+  MOVE48 (op 1):   Immediate[47:0], Destination[55:48]
+  STORE_MULTIPLE (op 21): Offset[15:0](int), Mask[31:16], Address[47:40](reg holding
+                   target addr), Base Register[55:48](first data reg)
+  SYNC_ADD64 (op 51): ErrProp[0], Scope[2:1], WaitMask[31:16], Data[39:32](reg),
+                   Address[47:40](reg), Signal slot[51:48], Defer[52]
+STAGE-1 CS STREAM to write value V to GPU VA A (then read A back from CPU to PROVE a
+GPU write), submitted via our EXISTING CSF ring (the nop path, which executed):
+  w0 = MOVE32 r0,V  = (2<<56)|(0<<48)| V                  = 0x02000000_00000000 | V
+  w1 = MOVE48 r2,A  = (1<<56)|(2<<48)|(A & 0xFFFFFFFFFFFF) = 0x01000200_00000000 | A48
+  w2 = STORE_MULTIPLE addr=r2 base=r0 mask=0x1 off=0
+                     = (0x15<<56)|(0<<48)|(2<<40)|(1<<16)  = 0x15000200_00010000
+  w3.. = NOP (0) ; STORE_MULTIPLE is async (cs_instr_is_asynchronous) -> add a WAIT on
+  its scoreboard slot or read after a delay. A must be a GPU VA mapped in the ring's
+  address space AND CPU-readable (map a page in both; our driver already programs AS
+  at 0xfb600000 and maps the ring/data). 
+NEXT CODING STEP: in StallionMobileDisplay, allocate a target page (GPU-mapped +
+CPU-readable), build the 3-instr CS stream above into the command ring (replacing
+nops), submit (doorbell, as the nops were), wait, read the page -> if it holds V, a
+GPU WRITE IS PROVEN and the render-backend path is live. Then grow toward PanVk's
+vkQueueSubmit (src/panfrost/vulkan/csf) + metal2vulkan. Mesa panfrost checkout kept at
+scratchpad/mesa-panfrost as the reference for the full port.
