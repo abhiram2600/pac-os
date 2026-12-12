@@ -14319,7 +14319,18 @@ stallion_mobile_display_publish (IOService *platform)
 			 * answers method 2 et al., naming the cache bundle should let Metal
 			 * instantiate our principal over this accelerator.
 			 */
-			gpu->setProperty ("MetalPluginName", "AGXMetalG19P");
+			/*
+			 * ISOLATION (2026-12-12): advertise Apple's UNMODIFIED cache
+			 * bundle AGXMetal13_3 (same NSPrincipalClass AGXPrincipalDevice).
+			 * _getMetalPluginClassForService's trust check passes for both; if
+			 * 13_3's principal class resolves (a device appears / our
+			 * trampoline fires if AGXPrincipalDevice is one shared class) then
+			 * cache plugins DO load and our G19P __text edit broke G19P's own
+			 * loadability; if 13_3 also yields nil then NSBundle cannot load a
+			 * cache-resident plugin bundle here at all. Revert to AGXMetalG19P
+			 * once known.
+			 */
+			gpu->setProperty ("MetalPluginName", "AGXMetal13_3");
 			gpu->setProperty ("MetalPluginClassName", "AGXPrincipalDevice");
 		}
 		gpu->setProperty ("IOAccelRevision", 2ULL, 32);
