@@ -23547,3 +23547,26 @@ dual reseal, boot.
 STATE: objc-PAC (swizzle) + overlay-safety (stub) solved; overlay generation works; but the bind
 ADDRESS BASIS is wrong and must be fixed (export-trie), plus the BTI no-pad rework, before boot.
 These are the two correctness prerequisites now gating the first WS run.
+
+## 2026-12-12: FUNDAMENTAL -- emit_overlay is slide-unaware; the clean path is a slide-aware blob
+emit_overlay rewrites each stub to `movz/movk x16, ADDR; br x16` with ADDR = sym() UNSLID. The
+SystemOS dyld cache is ASLR-SLID at runtime (blob6 boot measured slide 0xDE40000), so br goes to
+ADDR (no slide) = wrong -> crash. The blobs (blob5/6) worked precisely because they computed the
+slide at runtime (adr own-PC minus own-unslid = slide) and did ADDR+slide. The embedded-dylib
+overlay (emit_overlay) does NOT -> this is a core reason the cache-overlay path never ran in WS,
+compounding the BTI no-pad issue and the wrong cache_exports addresses.
+THREE compounding overlay issues: (1) slide (emit_overlay absolute addrs), (2) BTI no-pad (br x16
+to sel_registerName/objc_msgSendSuper SIGILLs), (3) address basis (cache_exports + blob5/6 values
+read as garbage/epilogue/string in the mounted cache -- need the REAL objc entries).
+CLEAN PATH (proven pattern = blob5/6): write the whole swizzle as a position-independent ASM blob
+that (a) computes the cache slide once from its own PC vs its unslid overlay addr; (b) calls ONLY
+blr-safe (padded) objc fns via (unslid + slide) -- objc_getClass (blob5/6 proved blr-OK),
+class_replaceMethod, class_getMethodImplementation (VERIFY padded); (c) AVOIDS no-pad fns
+(sel_registerName -> get SEL via class_getInstanceMethod+method_getName, both to be verified padded;
+objc_msgSendSuper -> class_getMethodImplementation + direct IMP call); (d) embeds the pac_init IMP
+in the same blob, slide-aware, padded-only. REQUIRES first deriving the CORRECT unslid entries of
+those fns in 141-22145 (export-trie parse; validate each entry = sane prologue) and their inter-
+subcache const-offsets (like blob6's libobjc = Metal_slide + 0x38c000, but re-measure for THIS set).
+STATE: conceptual walls (objc-PAC via swizzle; overlay-safety) solved, but the OVERLAY MECHANICS
+(slide + BTI + addresses) must be rebuilt on the proven blob pattern before the first WS boot. This
+is foundational RE; each wrong value = a wasted 2.9GB boot, so derive+validate offline first.
