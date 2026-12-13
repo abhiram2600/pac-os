@@ -5106,3 +5106,26 @@ IOGPU externalMethod selectors 7/16/17/8 (tracer); "principal is building an IOG
 queue built (vs the prior teardown death); present/swap; Mali CSF submit; pixels. Also whether the
 objc_allocateClassPair in pac_build_principal hits the objc-PAC autia (it reached methods 7/16/17/8
 before, so likely OK in this path). Boot ~20-35m; waitlog recovers.
+
+## 2026-12-12: cxinj9 (swizzle) REFLASH ARTIFACTS BUILT + STAGED (phone disconnected, NOT flashed)
+The slide-aware swizzle blob (tools/cache-blob/blob_swizzle.s) overlays getMetalPluginClassForService
+(.05, unslid 0x1942b3b20, 347 B) -> swizzles AGXPrincipalDevice initWithAcceleratorPort:options:
+via class_replaceMethod (no objc class creation -> no objc-PAC fault). Sealed into pristine via
+reseal9.py -> cxinj9.dmg sha 120747bd (re-decode==final EXACTLY, cs pages 4012+8005).
+Full host-side artifact build DONE + verified (no device writes):
+ - profile systemos_image_sha256 bumped 4be9e704 -> 120747bd (backup profile.toml.precxinj9.bak).
+ - make-root-policies SystemOS=cxinj9 -> PASS 712192 blocks (real C verifier); vroot sha 33ece39f
+   (22790144 B) = scratchpad/SystemOS.vroot.cxinj9.
+ - unixnu kernel -> raw bcabe31a (== cxm raw, deterministic splice source); authapfs re-applied
+   -> kernel 62b396b1. root-policies.bin regenerated ace144eb (1712 B, signs cxinj9 SystemOS).
+ - unixnu payload (trust stallion-gpu.trustcache, gpu-addon addon-gpu.bin, data-seed-role.img,
+   fbmetal=2) -> payload.cxinj9.img sha 8890beec.
+STAGED in scratchpad: cxinj9.dmg (120747bd), SystemOS.vroot.cxinj9 (33ece39f), payload.cxinj9.img
+(8890beec). Ready flash recipe scratchpad/flash-cxinj9.sh (NOT executed): payload->macosroot,
+cxinj9.dmg->sda blk 17974011 (712192), vroot->sda blk 18727163 (5564), each read-back verified,
+then flashboot.sh + waitlog.sh.
+STATE: phone deliberately disconnected by user ("stop, phone not connected"). NO device action taken.
+When phone is back + user OKs: run flash-cxinj9.sh, flashboot.sh, waitlog poller (harness bg).
+SUCCESS SIGNAL (generic tracer, pstore): WS opens IOGPU(type5) THEN IOGPU externalMethod selectors
+7/16/17/8 + NO SIGILL/objc-PAC autia crash = our swizzled device runs IN WindowServer and reaches
+command-queue creation. If SIGILL/autia -> crash PC tells whether the uniform-slide assumption held.
