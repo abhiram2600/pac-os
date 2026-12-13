@@ -23570,3 +23570,49 @@ subcache const-offsets (like blob6's libobjc = Metal_slide + 0x38c000, but re-me
 STATE: conceptual walls (objc-PAC via swizzle; overlay-safety) solved, but the OVERLAY MECHANICS
 (slide + BTI + addresses) must be rebuilt on the proven blob pattern before the first WS boot. This
 is foundational RE; each wrong value = a wasted 2.9GB boot, so derive+validate offline first.
+
+## 2026-12-12: *** CORRECT objc addresses obtained + BTI was a MISDIAGNOSIS ***
+Used ipsw (blacktop) `dyld extract` libobjc.A.dylib from the cache -> nm the standalone dylib ->
+REAL unslid addresses (libobjc __TEXT base 0x180404000), saved tools/cache-objc/objc_addrs_26C5035r.txt:
+  objc_getClass 0x180410934, class_replaceMethod 0x18041e668, class_getMethodImplementation
+  0x180411f1c, class_getInstanceMethod 0x1804132c0, method_getName 0x1804147a0, sel_registerName
+  0x180412ffc, objc_allocateClassPair 0x180414124, class_addMethod 0x1804143e4, objc_registerClassPair
+  0x18040fc18. (cache_exports.json's 0x18040e9ae etc. were WRONG/unaligned -> that was the bind-
+  address bug.)
+BTI RECONSIDERED: objc_getClass is NO-PAD (first insn cbz x0) yet blob6 called it via blr and RAN
+(proven). CLAUDE.md records the early "BTI crash" (blob1) was MISDIAGNOSED -- real cause was
+independent subcache slides, fixed by const-offset. So BTI is NOT enforced for these calls; no-pad
+objc fns are blr-safe here. => the BTI-no-pad "blocker" I worried about is a NON-ISSUE.
+So the ONLY real overlay issues were: (1) wrong addresses (FIXED now), (2) slide-awareness
+(emit_overlay writes absolute -> must be slide-aware). The PROVEN fix = blob5/6 hand-asm pattern:
+compute slide once (adr own-PC minus own-unslid), call each fn at (unslid + slide) via blr. No GOT,
+no stubs, no emit_overlay slide bug, BTI irrelevant.
+PLAN: write the swizzle as a blob5-style asm blob (slide-aware, inline blr calls):
+  slide = PC - own_unslid; cls = objc_getClass("AGXPrincipalDevice"); sel = sel_registerName(
+  "initWithAcceleratorPort:options:"); class_replaceMethod(cls, sel, &pac_init_blob, types);
+  return cls. And pac_init_blob (in the same blob): imp = class_getMethodImplementation(objc_getClass(
+  "IOGPUMetalDevice"), _cmd); return imp(self,_cmd,port,opts). All via (unslid+slide) blr. Strings
+  inline (adr). Place at getMetalPluginClassForService 0x3eb3b20 in .05 (fits 0x2a4) -> SINGLE-
+  subcache overlay, reseal7 only. No .48, no emit_overlay, no cross-subcache.
+NEXT: write the asm blob, assemble, overlay at 0x3eb3b20, reseal .05, flash, boot. Success = IOGPU
+7/16/17/8 + no crash.
+
+## Tick (Dec 12, swizzle blob built)
+BLOB WRITTEN + ASSEMBLED + RESEALED. tools/cache-blob/blob_swizzle.s:
+  getMetalPluginClassForService override (unslid 0x1942b3b20, sc05, 347 bytes, fits 0x2a4):
+    uniform-slide const-offset model: fn_rt = adr(_gmp) - K, K = 0x1942b3b20 - fn_unslid.
+    cls=objc_getClass("AGXPrincipalDevice"); sel=sel_registerName("initWithAcceleratorPort:options:");
+    class_replaceMethod(cls, sel, SIGN(&_pac_init), "@@:I@"); return cls.
+  _pac_init(self,_cmd,port,opts): imp=class_getMethodImplementation(objc_getClass("IOGPUMetalDevice"),_cmd); return imp(...).
+  ptrauth: libobjc calls = raw computed addr -> blr. Our IMP arg signed via paciza (IA/0).
+    Retrieved IMP from class_getMethodImplementation called via blraaz (IA/0). Verified in disasm.
+  K consts: getClass 0x13ea31ec, selReg 0x13ea0b24, replaceMethod 0x13e954b8, getMethodImpl 0x13ea1c04.
+  Disasm verified: paciza=0xdac123e2, blraaz=0xd63f0a1f, retab=0xd65f0fff; all adr string offsets land exact.
+SEALED: scratchpad/sc05.swz (orig + blob @0x3eb3b20), reseal9.py -> cxinj9.dmg.
+  "NEW fork re-decodes to final EXACTLY", delta 492>=0, cs pages 4012+8005 patched. DONE.
+UNIFORM-SLIDE ASSUMPTION: const-offset between any two unslid cache addrs is slide-invariant IF whole
+  cache slides as one unit (standard dyld behavior). The prior "+0x38c000 independent-subcache" was
+  likely an artifact of the WRONG objc addrs (now ipsw-correct). If this crashes, crash PC reveals it.
+NEXT: rebuild kernel root-policies against cxinj9.dmg (splice kernel already has live-IOGPU splice),
+  reapply authapfs patch, careful flash cache+vroot+payload+boot w/ read-back, poll waitlog.
+  Success = generic tracer shows WS opens IOGPU(type5) + externalMethod selectors 7/16/17/8, no SIGILL.
