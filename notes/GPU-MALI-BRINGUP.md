@@ -23616,3 +23616,20 @@ UNIFORM-SLIDE ASSUMPTION: const-offset between any two unslid cache addrs is sli
 NEXT: rebuild kernel root-policies against cxinj9.dmg (splice kernel already has live-IOGPU splice),
   reapply authapfs patch, careful flash cache+vroot+payload+boot w/ read-back, poll waitlog.
   Success = generic tracer shows WS opens IOGPU(type5) + externalMethod selectors 7/16/17/8, no SIGILL.
+
+## Tick (Dec 12, uniform-slide DE-RISKED statically; phone disconnected)
+Disassembled the pristine getMetalPluginClassForService (sc05.orig @0x3eb3b20, base 0x1942b3b20,
+169 insns) with capstone. KEY: it reaches objc/C via DIRECT PC-relative `bl` into the stub island
+at 0x198xxxxxx (e.g. 0x1942b3b60 bl 0x198108710, delta ~65MB < bl ±128MB range). A direct bl is
+slide-invariant and the loader does NOT rewrite it -> Apple's own code only functions if sc05 and
+the stub island slide by the SAME amount = the whole cache slides as ONE unit. This VALIDATES the
+blob's uniform-slide model (objc_fn_rt = my_PC + (fn_unslid - 0x1942b3b20)).
+ - libobjc (0x1804xxxx) is ~334MB from sc05 -> out of bl range -> Apple uses the stub island's
+   GOT (loader fixes up to slid libobjc). The blob instead computes libobjc's absolute addr itself
+   and blr's it; correct because the single-cache slide applies to libobjc too (standard dyld: the
+   shared region maps with one ASLR slide for all subcaches). The old blob5 "+0x38c000 independent
+   subcache" was an artifact of a WRONG objc_getClass unslid (0x180086018); ipsw-correct now.
+CONCLUSION: cxinj9 blob's slide math is sound. Remaining boot risk is only (a) the swizzle actually
+intercepting WS's init call and (b) downstream IOGPU/Mali behavior -- both answerable only by a boot.
+Artifacts staged (scratchpad): cxinj9.dmg 120747bd, SystemOS.vroot.cxinj9 33ece39f,
+payload.cxinj9.img 8890beec; flash-cxinj9.sh ready. Phone disconnected -> NOT flashed.
