@@ -7103,10 +7103,18 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 	 * table). Present the largest full-screen BGRA match; else placeholder.
 	 */
 	bool shown = false;
-	const uint64_t vtref =
-		(gSurface != nullptr) ? *(const volatile uint64_t *)gSurface : 0;
+	/*
+	 * cxagx13: cxagx12 found zero matches -- arm64e signs the C++ vtable
+	 * pointer per-object (address-diversified), so an exact compare of two
+	 * objects' [0] misses even for the same class. ptrauth_strip removes the
+	 * signature, leaving the raw vtable address, which IS identical for the
+	 * same class. Strip both sides. Also log every candidate's stripped
+	 * vtable so their classes are visible even when none is an IOSurface.
+	 */
+	const void *const vtref = (gSurface != nullptr) ?
+		ptrauth_strip (*(void *const *)gSurface, ptrauth_key_asia) : nullptr;
 
-	if (vtref != 0 && a5 != 0 && (a5 & 0xfff) == 0) {
+	if (vtref != nullptr && a5 != 0 && (a5 & 0xfff) == 0) {
 		const unsigned slots[] = { 0x10, 0x18, 0x20, 0x28, 0xa0, 0xa8, 0xe8 };
 		void *best = nullptr;
 		uint64_t bestArea = 0;
@@ -7133,8 +7141,19 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 				if ((v >> 48) != 0xffff || (v & 0x7) != 0) {
 					continue;
 				}
-				if (*(const volatile uint64_t *)v != vtref) {
-					continue;           /* not an IOSurface -- skip, no accessor */
+				const void *const cvt =
+					ptrauth_strip (*(void *const *)v, ptrauth_key_asia);
+				const bool match = cvt == vtref;
+
+				if (said <= 2) {
+					snprintf (line, sizeof (line),
+					          "cand %s%02x %p vt=%p%s",
+					          pass == 0 ? "+" : "arr#", pass == 0 ? slots[i] : i,
+					          (void *)v, cvt, match ? " IOSURFACE" : "");
+					stallion_log_text (line);
+				}
+				if (!match) {
+					continue;           /* not an IOSurface -- no accessor */
 				}
 				void *const s = (void *)v;
 				const uint64_t w =

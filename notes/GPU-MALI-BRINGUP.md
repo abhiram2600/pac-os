@@ -24629,3 +24629,13 @@ read-backs VERIFIED. poller brdf4mi0i. WATCH: "iosurf: ptr -> WxH fmt" lines -> 
 BGRA surface and put its REAL frame (login/desktop) on the panel (pixels lit > 0, content != placeholder)?
 Note: if vtable is address-diversified (PAC) the exact compare may miss -> no match -> placeholder (safe,
 no crash); then cxagx13 strips PAC bits before compare.
+
+## 2026-12-16: cxagx12 RESULT + cxagx13 FLASHED -- strip PAC before vtable compare
+cxagx12: NO crash, but ZERO iosurf matches -> fell back to placeholder (shown 1, 0 pixels lit). Cause:
+arm64e signs the C++ vtable pointer PER-OBJECT (address-diversified), so gSurface[0] != WSsurface[0] even
+for the same class on an exact compare. cxagx13: ptrauth_strip both [0] reads (strip yields the raw vtable
+address, identical for same class) and compare; ALSO log every candidate's stripped vtable ("cand +off ptr
+vt=0x..") so their classes are visible even with no match. kernel c4224dce, payload d8657794, cache
+dc904b96 UNCHANGED. read-backs VERIFIED. poller bpbh3qq6e. WATCH: "cand ..." vtables + any "IOSURFACE"/
+"iosurf:" match -> present WS's real 1080x2424 BGRA frame. If still none, the candidates are a non-IOSurface
+class (e.g. IOAccelResource wrapping the surface) -> follow one level deeper from the logged vtable.
