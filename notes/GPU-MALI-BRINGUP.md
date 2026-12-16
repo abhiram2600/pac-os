@@ -24945,3 +24945,12 @@ Both are major multi-week efforts (a GPU driver, or a CA reimplementation). Ever
 compositor is done+proven (boot, stable WS, display scanout of real WS surfaces by id, Mali full-screen
 render). The compositor is the wall, and it is a wall that needs a large build, not a clever probe. The
 diagnostic/scoping investigation is now EXHAUSTED; further boots will not find a shortcut.
+
+## 2026-12-16: cxagx23 FLASHED -- ROUTE-1 BUILD STARTED: synthesize-client construction probe
+First actual route-1 build step (not just scoping). In newUserClient override: OSMetaClass::allocClassWithName
+("IOGPUDeviceUserClient") -> init @0xaa5646c (props, task, 0) -> LOG result -> release. Does NOT hand it to
+WS yet (safe: a bad object can't be misused) -- this proves in-practice that the keystone client synthesizes
++ inits standalone without crashing. kernel+payload 93cd7dbe, cache dc904b96 UNCHANGED. poller (next).
+WATCH: "route1: synthesized IOGPUDeviceUserClient %p init=%d" -> if init=1 and no crash, step-1 construction
+is PROVEN; next wire it to be returned for type 5 (+ revert cxagx8 IOServiceOpen stub) so WS gets a real conn
+and calls sDeviceMethods selectors. If NULL/crash -> allocClassWithName name or init args need adjustment.

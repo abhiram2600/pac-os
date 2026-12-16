@@ -14101,6 +14101,47 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 		}
 	}
 
+	/*
+	 * cxagx23: ROUTE-1 step-1 construction probe. Validate (in practice, not
+	 * just disasm) that we can synthesize an IOGPUDeviceUserClient standalone
+	 * -- the keystone the accel-gated factory refuses. allocClassWithName
+	 * constructs it (vtable set) via the metaClass registry; init @0xaa5646c
+	 * (OSDictionary*, task*, uint64) was shown accelerator-free. We only
+	 * LOG + RELEASE here (do NOT hand it to WS yet) so a bad object can't be
+	 * misused -- this just proves the recipe works without crashing.
+	 */
+	{
+		static bool probed = false;
+
+		if (!probed && type != 0) {
+			probed = true;
+
+			OSObject *raw =
+				OSMetaClass::allocClassWithName ("IOGPUDeviceUserClient");
+			char pl[128];
+
+			if (raw == nullptr) {
+				stallion_log_text ("route1: allocClassWithName(IOGPUDeviceUserClient) = NULL");
+			} else {
+				typedef bool (*InitFn) (void *, OSDictionary *, task_t,
+				                        uint64_t);
+				InitFn ucinit = (InitFn)ptrauth_sign_unauthenticated (
+					(const void *)(0xfffffff00aa5646cULL +
+					               (uintptr_t)vm_kernel_slide),
+					ptrauth_key_asia, 0);
+				OSDictionary *props = OSDictionary::withCapacity (4);
+				bool ok = ucinit (raw, props, (task_t)task, 0);
+
+				snprintf (pl, sizeof (pl),
+				          "route1: synthesized IOGPUDeviceUserClient %p init=%d",
+				          raw, (int)ok);
+				stallion_log_text (pl);
+				OSSafeReleaseNULL (props);
+				raw->release ();
+			}
+		}
+	}
+
 	if (r != 0 || clientOut == nullptr || *clientOut == nullptr) {
 		return r;
 	}
