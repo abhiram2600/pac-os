@@ -24013,3 +24013,26 @@ returning a functional device (pac_init_with_port -> IOGPUMetalDevice init path 
 7/16/17/8), so MTLCopyAllDevices is non-empty -> WSSystemCanCompositeWithMetal returns OK ->
 compositor activates -> swaps -> pixels. Success test (log): no "Metal device initially absent",
 no "No suitable Metal devices present", swaps begun > 0.
+
+## 2026-12-16: device-class HIERARCHY resolved (objc_parse); overlay target narrowed to IOGPUMetalDevice init
+Ran tools/cache-objc/objc_parse.py AGXG19PDevice against the mounted cache. Real chain + method lists:
+  AGXG19PDevice      methlist 0x254d9d2d0  (2 own methods)      [.48]
+  AGXG19FamilyDevice methlist 0x254d99b90  (255)               [.48]  (one imp 0x2546677d8)
+  IOGPUMetalDevice   methlist 0x1940ddbd0  (92)                [.05]
+  _MTLDevice         methlist 0x1942fb918  (714)               [.05]
+So the device class is AGXG19PDevice -> AGXG19FamilyDevice -> IOGPUMetalDevice -> _MTLDevice.
+(Correction to earlier notes: the chain goes through AGXG19FamilyDevice, NOT AGXPrincipalDevice.)
+initWithAcceleratorPort:options: is IOGPUMetalDevice's designated init (methlist 0x1940ddbd0, in .05
+-- SAME subcache as getMetalPluginClassForService). An AGXG19PDevice instance inherits it.
+TOOL LIMIT: objc_parse's selector-name decode for RELATIVE method lists is buggy (names print
+garbled; impOffField offsets are fine). Need to fix name decode (relative methlist name field points
+to a selref = pointer-to-string: rdstr(rdp(rdp(m+nameOff))) or similar) to read sel->imp cleanly.
+REMAINING RE HOP (unchanged, now with the method lists in hand): find the exact init selector
+MTLIOAccelService sends to the deviceClass (our cxinjA/B/C :options: swizzle never fired, so maybe
+NOT :options:). Either (a) fix objc_parse name decode + dump IOGPUMetalDevice(92)/AGXG19FamilyDevice
+(255) sel->imp and cross-ref what -[MTLIOAccelService initWithAcceleratorPort:deviceClass:] calls, or
+(b) disassemble that MTLIOAccelService init method directly. Then overlay that IMP (likely in .05,
+IOGPUMetalDevice) with our functional-device init so MTLCopyAllDevices is non-empty.
+STATUS: diagnosis complete end-to-end (root cause MTLCopyAllDevices-empty + full creation path +
+class hierarchy + method-list addrs). Remaining: 1 RE detail (exact init sel/IMP) then the Metal-device
+implementation. This has been deep static RE across a very long autonomous run; no device risk taken.
