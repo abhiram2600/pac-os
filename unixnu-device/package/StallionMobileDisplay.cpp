@@ -7208,10 +7208,8 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 					          (void *)v, cvt);
 					stallion_log_text (line);
 				}
+				/* cxagx15: scan the WHOLE page of the object (was 0x200). */
 				unsigned cap = (unsigned)(0x1000 - (v & 0xfff));
-				if (cap > 0x200) {
-					cap = 0x200;
-				}
 				for (unsigned off = 8; off + 8 <= cap; off += 8) {
 					const uint64_t p =
 						*(const volatile uint64_t *)(v + off);

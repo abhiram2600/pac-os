@@ -24654,3 +24654,25 @@ scanned. kernel 9c93f409, payload 3caa19cf. read-backs VERIFIED. poller bi963ikw
 WATCH: "iosurf[L2] ptr -> 1080x2424 fmt 0x42475241" = found WS's framebuffer surface inside a layer ->
 its REAL frame on the panel (pixels lit > 0). If still none, dump the +0x18 layer object's fields to see
 how the surface is referenced (id vs ptr).
+
+## 2026-12-16: cxagx14 RESULT -- layer objects carry the surface by ID, not pointer
+No crash. vtref (IOSurface vtable) = 0xfffffff0089285b8. Scanned the real objects in a5: +0x18/+0x20 =
+layer objects (vt 0xfffffff007e2d8e8), arr#03 (vt 0xfffffff00861d828), arr#0f (vt 0xfffffff007e88d38).
+NO field in any of them (first 0x200) pointed to an IOSurface (vtref). => the layer does NOT hold an
+IOSurface POINTER; it references the surface by GLOBAL ID (consistent with stallion_surface_id's note:
+WS looks surfaces up via IOSurfaceRoot::lookupSurface(id, task)). Prelink is built --slide=0, so these
+runtime vtables ARE the kernelcache addresses -> symbolicate the layer class offline to find where the
+surface ID sits, then resolve it via IOSurfaceRoot in WS's task and scan it out.
+
+## 2026-12-16: cxagx14 classes identified (offline, built kernel.macho fileset, slide 0)
+vtref 0xfffffff0089285b8 = com.apple.iokit.IOSurface vtable (CONFIRMED). a5 real objects:
+ - +0x18/+0x20 (vt 0xfffffff007e2d8e8) = a com.apple.kernel class (libkern container -- OSArray/OSData-like).
+ - arr#03 (vt 0xfffffff00861d828) = com.apple.iokit.IOMobileGraphicsFamily (IOMFB object -- promising).
+ - arr#0f (vt 0xfffffff007e88d38) = com.apple.kernel class.
+cxagx14 scanned only first 0x200 of each -> no IOSurface pointer. Surface is deeper or by-ID.
+cxagx15: extend the field scan to the FULL page (0x08..page-end) of each real object, so a deeper IOSurface
+pointer is caught; consider_surface logs geometry of ANY IOSurface found (even partial) -> learn what the
+swap carries. If still none, the layer references the surface by global ID -> pivot to
+IOSurfaceRoot::lookupSurface(id, WS-task). (a5+0xb0 hint ~0x4a0000 ~4.8MB suggests a partial/dirty-region
+surface, not full-screen -- may mean WS submits dirty rects and the full frame is the scanout buffer at
+a5+0x30 0xfffffffaae780000.)
