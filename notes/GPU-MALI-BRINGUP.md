@@ -24159,3 +24159,20 @@ PROGRESS LADDER NOW: overlay fires ✅, device registers / abort killed ✅ (MIL
 survive device creation (skip AGX hw) -> then compositor uses the device -> drive Mali -> pixels.
 Huge: first time a Metal device has existed in this project + the failure is now Apple's AGX hw init,
 precisely located, with the exact method to replace.
+
+## 2026-12-16: .48 AGXG19PDevice init overlay FLASHED (skip AGX heap) -- boot in flight
+Moved the overlay UP to the concrete class. cxdev kept .05 (IOGPUMetalDevice:options:); now use
+PRISTINE .05 + overlay .48 -[AGXG19PDevice initWithAcceleratorPort:] (1-arg) at .48 fileoff 0x426cf00
+(unslid 0x25466cf00) with blob_agxinit.s (128B): announce IOServiceOpen type 0xB0C9(45257) + call the
+SAFE base init (IOGPUMetalDevice:options: IMP 0x1940b8c58 directly) + return -- SKIP AGXG19FamilyDevice
+initWithAcceleratorPort:simultaneousInstances: (the AGX::Heap/IOGPUResourceCreate crash). slide-aware
+sub from base 0x25466cf00 (task K=0x66d6a5e0, ioso K=0xcf7af38c, :options: K=0xc05b42a8).
+Sealed sc48.agxinit -> cxagx.dmg b1351cff (reseal_agx.py, .48: RSRC=0x78577000 NB=1991 block1062
+chunk4251; re-decode==final EXACT, delta491, chunks 4251+7956). vroot 66e530bc, kernel dda3f171,
+payload aa0a29fc (watchmatch=WindowServer wdfeed=8). Full reflash ALL read-backs VERIFIED. boot +
+poller b2j6ot04q.
+WATCH: (1) type 45257(0xB0C9) = our .48 init fired. (2) NO SIGSEGV in AGX::Heap/IOGPUResourceCreate
+(we skipped it) = device survives creation. (3) device registers + WS survives -> compositor uses it
+-> next crash reveals the first compositor-called device method (iterate). If base :options: itself
+crashes (it shouldn't -- it's the generic IOGPUMetalDevice init), symbolicate + adjust. If WS now
+SIGSEGVs somewhere NEW (compositor path) = good, next requirement located.
