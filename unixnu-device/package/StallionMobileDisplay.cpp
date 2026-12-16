@@ -7207,6 +7207,65 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 		}
 	}
 
+	/*
+	 * cxagx22: follow the layer entries' ptr_g to the surface + dest rect, so
+	 * the swap's layers can be composited (the near-term route to a real
+	 * frame). The layer arrays are a5+0x18 / a5+0x20 pointees: inline 0x28-byte
+	 * entries { vtptr, a, b=idx, c, d, e=4, f=4, signed ptr_g@+0x20 }. ptr_g is
+	 * PAC-signed -> strip. Dump each ptr_g's head + its stripped vtable (class)
+	 * so we learn where the IOSurface + rect live. One-time, page-capped reads.
+	 */
+	static bool gPgDumped = false;
+
+	if (!gPgDumped && vtref != nullptr && a5 != 0 && (a5 & 0xfff) == 0) {
+		char line[160];
+		const unsigned arroff[] = { 0x18, 0x20 };
+
+		gPgDumped = true;
+		for (unsigned k = 0; k < 2; k++) {
+			const uint64_t arr = (uint64_t)ptrauth_strip (
+				*(void *const *)(a5 + arroff[k]), ptrauth_key_asia);
+
+			if ((arr >> 48) != 0xffff || (arr & 0x7) != 0) {
+				continue;
+			}
+			for (unsigned i = 0; i < 8; i++) {
+				const unsigned eo = i * 0x28;
+
+				if ((arr & 0xfff) + eo + 0x28 > 0x1000) {
+					break;              /* stay in the array's page */
+				}
+				const uint64_t g = (uint64_t)ptrauth_strip (
+					*(void *const *)(arr + eo + 0x20), ptrauth_key_asia);
+
+				if ((g >> 48) != 0xffff || (g & 0x7) != 0) {
+					continue;
+				}
+				const void *gvt =
+					ptrauth_strip (*(void *const *)g, ptrauth_key_asia);
+
+				snprintf (line, sizeof (line),
+				          "ptrg a5+%02x[%u] g=%p gvt=%p%s", arroff[k], i,
+				          (void *)g, gvt, gvt == vtref ? " IOSURFACE" : "");
+				stallion_log_text (line);
+				/* dump g's head (page-capped) to find surface ptr + rect */
+				unsigned cap = (unsigned)(0x1000 - (g & 0xfff));
+				if (cap > 0x60) {
+					cap = 0x60;
+				}
+				for (unsigned o = 0; o + 0x20 <= cap; o += 0x20) {
+					const volatile uint32_t *w =
+						(const volatile uint32_t *)(g + o);
+
+					snprintf (line, sizeof (line),
+					          "ptrg   +%02x %08x %08x %08x %08x %08x %08x %08x %08x",
+					          o, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+					stallion_log_text (line);
+				}
+			}
+		}
+	}
+
 	if (!shown && vtref != nullptr && a5 != 0 && (a5 & 0xfff) == 0) {
 		const unsigned slots[] = { 0x10, 0x18, 0x20, 0x28, 0xa0, 0xa8, 0xe8 };
 		void *best = nullptr;

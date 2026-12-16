@@ -24919,3 +24919,12 @@ stable WS, display pipeline, Mali full-screen render, surface-by-id). The compos
 effort that remains, scoped to the instruction level. Best-achieved flashed state = cxagx21 (WS stable, a
 real WS 512x512 tile scanned to the panel). This is the natural boundary of the autonomous bring-up arc; the
 remaining work is a focused driver-development effort (RENDERER-PLAN.md has the ordered plan).
+
+## 2026-12-16: cxagx22 FLASHED -- follow layer ptr_g to the surface+rect (route to compositing a real frame)
+Direct step toward a VISIBLE frame (vs more analysis): the swap layer entries' ptr_g leads to the surface +
+dest rect needed to composite WS's layers. cxagx22 follows ptr_g from each 0x28-byte entry in the layer
+arrays (a5+0x18/0x20), strips PAC, logs "ptrg a5+off[i] g=X gvt=class" + dumps g's head (page-capped). From
+this we learn where the IOSurface id/ptr + dest rect live, enabling the software compositor (blit swap layers
+by rect into scanout, reusing the proven pipeline). kernel+payload 9b629c2e, cache dc904b96 UNCHANGED. poller
+(next). WATCH: ptrg gvt classes + head dumps -> find an IOSurface (gvt==vtref) or a surface-id + a rect
+(x,y,w,h in the 512/1080/2424 range).
