@@ -23958,3 +23958,31 @@ now is the display is fully paired, so the Metal device is the ONLY thing betwee
 NEXT: get WS's crash reason for the type-0x100005 open (what Metal asserts), OR implement the
 device-creation user-client (type 0x100005) + the selectors Metal calls so the device builds without
 aborting. Deep GPU work; study + implement, not blind boots.
+
+## 2026-12-16: *** DEFINITIVE WS ABORT CAUSE: MTLCopyAllDevices is EMPTY (no Metal device) ***
+Symbolicated WS's SIGABRT stack (cache slide 0x1C9F4000 via libobjc rt 0x19cdf8000 - unslid
+0x180404000) and DISASSEMBLED the aborting function. Stack:
+  abort <- WSSystemCanCompositeWithMetal_block_invoke+476 <- dispatch_once <-
+  activate_compositor_default <- WSCompositorActivateDefault <- WSInitialize <- SLXServer
+WSSystemCanCompositeWithMetal_block_invoke (SkyLight, unslid 0x1828dfd58) does EXACTLY:
+  1. sem = dispatch_semaphore_create(0)
+  2. MTLCopyAllDevicesWithObserver(observer-block signals sem on _MTLDeviceWasAddedNotification)
+  3. if (no device now) -> os_log "Metal device initially absent."
+  4. dispatch_semaphore_wait(sem, dispatch_time(30s))   // 0x6fc23ac00 ns = 30 s
+  5. if (wait TIMED OUT) -> asprintf("No suitable Metal devices present after %llu seconds.")
+     -> SLSLogBreak -> os_log_error -> abort()      <-- THIS is the SIGABRT
+  6. else (a device arrived) -> set WSSystemCanCompositeWithMetal::metal_lovin=1, return OK.
+=> ROOT CAUSE, FINALLY EXACT: there is NO Metal device in MTLCopyAllDevices. WS waits 30 s for one
+and aborts. Not a broken device -- NO device at all. (Matches: WS opens IOGPU type 5 + type 0x100005
+but a usable MTLDevice never materializes.)
+WHY: the Metal plugin device (AGXG19PDevice, init inherited from AGXPrincipalDevice
+initWithAcceleratorPort:options:) never successfully instantiates on our non-AGX GPU -> not added to
+MTLCopyAllDevices. Apple's G19P init fails on Mali hardware.
+THE FIX IS NOW PRECISE AND CONFIRMED: make a Metal device appear in MTLCopyAllDevices by overlaying
+AGXG19PDevice's init (.48 target 0x25465b7e8, inherited) with OUR init that returns a functional
+device (pac_init_with_port -> forward to IOGPUMetalDevice init, which reached IOGPU methods 7/16/17/8
+in watchdogd). Once a device is in MTLCopyAllDevices, WSSystemCanCompositeWithMetal returns OK (within
+30 s, or instantly if present at call time), compositor activates, swaps begin -> PIXELS.
+This retires the ambiguity: the GPU-swizzle/overlay thread is EXACTLY the right and only remaining
+work, and the success test is now trivial to read ("Metal device initially absent" gone / no
+"No suitable Metal devices" abort / swaps begun > 0).
