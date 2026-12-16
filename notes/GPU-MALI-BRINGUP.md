@@ -23929,3 +23929,32 @@ the blocker and reconciled the display thread (paired) with the compositor threa
 NEXT: the compositor's Metal-device requirement -- get a device into MTLCopyAllDevices that the
 compositor accepts (acceleratorPort match), now that the display is paired. This is the convergent
 frontier for actual pixels.
+
+## 2026-12-16: FULL STACK RECONCILED -- single frontier is WS's Metal device (compositor), display done
+Mined the DisplayPortCount boot for the compositor state (display now paired):
+ - WS reads MetalPluginName + IOClassNameOverride on the IOGPU/accelerator, registers
+   "IOGeneralInterest on IOGPU named accelerator", and OPENS the IOGPU TWICE: type 5 AND type
+   1048581 (0x100005 -- Metal's device-creation user-client type). This is further than ever:
+   WS's Metal framework is actively trying to build a device on our GPU.
+ - BUT WS issues NO externalMethod selectors on the IOGPU client, then ABORTS: "WindowServer[117]
+   exit: code 0x6" (SIGABRT) ~180s, pc in WindowServer, lr in SkyLight. It restarts and repeats.
+   (Abort reason is in WS's os_log/crash report, not pstore.)
+ => WS's Metal opens our IOGPU for device creation (type 0x100005) but cannot build a functional
+    Metal device -> SkyLight aborts -> no compositor -> 0 swaps.
+THE WHOLE STACK, RECONCILED (precise):
+  boot chain ........ OK
+  panic (swap probe)  FIXED (slot_a20, this session)
+  display enumerate   OK (disp0, 1 pipe; DisplayPortCount=1)
+  display PAIR ...... OK (1 manager, shim matched, count 0; all shim/conn slots answered)
+  WS compositor ..... BLOCKED: WS's Metal opens IOGPU type 0x100005 but can't build a device -> abort
+  Mali render ....... not reached
+SINGLE REMAINING FRONTIER = the Metal device: make our IOGPU/accelerator answer Metal's
+device-creation + command-queue user-client protocol (the right newUserClient TYPES incl 0x100005,
+and the externalMethod selectors Metal calls) so WS's Metal builds a working device and the
+compositor uses it (then drive Mali). This is the project's hardest remaining piece and is already
+extensively worked (notes ~22804+: queue user-client type/selectors). It is NOT a quick experiment;
+it is the Metal-device/Mali backend. The GPU-swizzle thread earlier was aimed here; the difference
+now is the display is fully paired, so the Metal device is the ONLY thing between us and pixels.
+NEXT: get WS's crash reason for the type-0x100005 open (what Metal asserts), OR implement the
+device-creation user-client (type 0x100005) + the selectors Metal calls so the device builds without
+aborting. Deep GPU work; study + implement, not blind boots.
