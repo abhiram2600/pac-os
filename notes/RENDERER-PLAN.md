@@ -192,3 +192,25 @@ STATUS: route 1 is now not just scoped but shown FEASIBLE at step 1, with the co
 implementable experiment: synthesize the client in our override -> boot -> see if WS gets a real conn and
 starts calling sDeviceMethods selectors (our externalMethod hook already logs them). This is the first
 real build step and it is now concrete + de-risked (init is accelerator-free).
+
+## 2026-12-16: ROUTE-1 STEP-1 TURNKEY RECIPE (ready to implement)
+Synthesize IOGPUDeviceUserClient (bypassing the accel-gated factory), replicating IOGPU::newUserClient's
+type-7/0x20 path but with the device client's metaClass:
+  metaClass ptr storage @ 0xfffffff0085a7748 (__ZN21IOGPUDeviceUserClient9metaClassE): x0 = *[0x85a7748]
+  alloc:  x16=[x0] (OSMetaClass vtable); client = ( [x16+0xa8] )(x0)   // OSMetaClass::alloc, constructs+vtable
+  init:   client->init(props, task, id)  @ 0xfffffff00aa5646c  (sig: OSDictionary*, task*, uint64 id; NO accel)
+  register: call client vtable+0x28 (the post-init step the type-7 path does at loc_8850c) then return client.
+WIRING (two edits, needs a FULL reflash since one is a cache change):
+ 1. CACHE (sc05): revert cxagx8's faked IOServiceOpen in IOGPUDeviceCreateWithOptions (0x1940cb3f0 back to
+    the real `bl _IOServiceOpen`) so the Metal device actually opens type 5 and gets our synthesized conn.
+    (Keep the selector patches 0x1940cb4fc/5a8/5fc as-is OR revert too and let s_get_config answer.)
+ 2. KERNEL: in stallion_hook_iogpu_newuserclient, for type 5 (and, to be safe, the AGX types WS probes
+    80-132), instead of returning orig's kIOReturnUnsupported, run the alloc/init/register recipe above and
+    return our IOGPUDeviceUserClient via clientOut (r=0). Our externalMethod hook already logs sDeviceMethods
+    selector calls -> observe WS driving s_new_command_queue / s_perform_io.
+FIRST BUILD EXPERIMENT (falsifiable): does WS accept the synthesized client (IOServiceOpen type 5 succeeds)
+and start calling device selectors? If yes -> command submission reaches us -> next: dump the command buffer
+at IOGPUCommandQueue::processKernelCommand and begin Mali translation. If it crashes -> the register step or
+a selector handler needs device state; iterate (payload/cache reflash, cxagx21 is the known-good fallback).
+RISK: constructing a live IOUserClient WS must accept -- wrong details crash the boot; iterate like cxagx2-8
+did for the device. This is the real build, now turnkey (addresses + recipe + wiring all resolved).
