@@ -24954,3 +24954,15 @@ WS yet (safe: a bad object can't be misused) -- this proves in-practice that the
 WATCH: "route1: synthesized IOGPUDeviceUserClient %p init=%d" -> if init=1 and no crash, step-1 construction
 is PROVEN; next wire it to be returned for type 5 (+ revert cxagx8 IOServiceOpen stub) so WS gets a real conn
 and calls sDeviceMethods selectors. If NULL/crash -> allocClassWithName name or init args need adjustment.
+
+## 2026-12-16: cxagx23 SUCCESS -- ROUTE-1 STEP-1 CONSTRUCTION PROVEN (keystone client synthesizes standalone)
+Log: "route1: synthesized IOGPUDeviceUserClient 0xfffffff55803b5a0 init=1". No crash; WS stable to 465s.
+So OSMetaClass::allocClassWithName("IOGPUDeviceUserClient") + init@0xaa5646c(props,task,0) WORKS standalone
+-- the accelerator-gated factory was the only obstacle, not the client itself. Route-1 step-1 construction
+is proven IN PRACTICE (not just disasm). This is the first concrete build milestone of the GPU backend.
+NEXT (cxagx24): wire it for real -- for the type-5 device open (IOGPUDeviceCreateWithOptions), synthesize +
+RETURN the client from our newUserClient override so WS's Metal device gets a REAL IOGPU connection; and
+switch the cache back to the 3-patch sc05 (cxagx7.dmg = afaa8325, IOServiceOpen NOT stubbed) so type 5 is
+actually opened. Then WS's newCommandQueue -> the conn -> s_new_command_queue reaches our client; our
+externalMethod hook logs the sDeviceMethods selectors WS drives. First falsifiable sign the command path is
+live. (Registration: replicate type-7 path's post-init; start minimal, iterate if IOServiceOpen rejects.)
