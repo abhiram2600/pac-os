@@ -24870,3 +24870,19 @@ IOGPU client or must synthesize one. Payload-only (kernel), cache dc904b96 UNCHA
 802e3700. poller (next). WATCH: which types appear; does type 5 (device uc) open and with what rc; are
 there CommandQueue-related opens. (Note: cxagx8's faked device IOServiceOpen means the Metal device itself
 skips its type-5 open, so expect mainly our announce opens + whatever WS/others open directly.)
+
+## 2026-12-16: cxagx21 RESULT -- PINPOINTED: IOGPU newUserClient returns kIOReturnUnsupported for ALL types
+Every IOGPU newUserClient call returns rc=0xe00002c7 (kIOReturnUnsupported), client=0. WS probes a wide
+range of types -- 80,83,96-106,115-132 (the IOGPU/IOAccelerator user-client types) + our 45265 -- and ALL
+fail. So NO user client (device, command queue, resource, shmem) can be created on our IOGPU. That is the
+exact kernel wall: with no userclient, the Metal device gets no real connection -> no CommandQueueCreate,
+no submit -> no GPU compositing. (My cxagx8 fake-IOServiceOpen was thus unavoidable -- there was no real
+client to get; it let WS boot but with a dead conn.)
+=> The Metal-on-Mali backend's FIRST implementable step is precise: our newUserClient override (already in
+place) must, instead of returning orig's kIOReturnUnsupported, CONSTRUCT and return our OWN IOGPU user
+client object that answers the externalMethod protocol (config sel 2/0, CommandQueueCreate=7, submit=29,
+create_shmem=14, ...) and routes submit -> Mali CSF.
+NEXT (offline, no boot): disassemble IOGPUFamily's newUserClient to see WHY it returns unsupported -- is it
+a missing backing accelerator / unregistered state (maybe nudge-able), or a hard gate -- which decides
+whether we can make the REAL client factory succeed vs must fully synthesize the client. This sharpens the
+backend entry point before writing it.
