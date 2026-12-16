@@ -25021,3 +25021,22 @@ c58744e4, cache afaa8325 UNCHANGED. poller (next). WATCH: "route1: faked sel7 ..
 selectors) now fire ("IOGPU externalMethod selector 29" / "emargs s29 ...") = WS SUBMITS a command buffer to
 us -> that buffer is the Mali-translation input. If WS rejects the fake queue (different selector/retry or
 crash) -> adjust the 16B handle layout.
+
+## 2026-12-16: cxagx26 RESULT -- faking sel 7 WORKS; WS advances to sel 8 + 16 (new); sel 8 also fails
+No panic. "route1: faked sel7 new_command_queue -> id 1" fired; WS ACCEPTED the fake queue and advanced to
+NEW selectors: 8 (x2) and 16 (x2) -- not reached before. emrc s8 orig=0xe00002d8 (sel 8 also fails on the
+bare client). Did NOT reach sel 29 (submit) yet -- sel 8/16 are queue-setup steps that fail first.
+=> progress: the fake queue unblocked WS past sel 7. Now map + handle the next failing selectors (8, 16).
+NEXT: read IOGPUDeviceUserClient::sDeviceMethods (selector -> s_* handler) offline to identify 8/16/29, then
+fake the ones that fail (like sel 7) so WS reaches submit. Then capture the sel-29 command buffer.
+
+## 2026-12-16: SELECTOR MAP decoded (sDeviceMethods @0xfffffff0085a8220, 0x18B entries, chained-fixup ptrs)
+Target = kernelcache base 0xfffffff007004000 + low32 of entry. Confirmed:
+  sel 7  = s_new_command_queue   (@0xaa56d8c)   -- faked ok in cxagx26
+  sel 8  = s_delete_command_queue(@0xaa57098)   -- WS calls after setup fails -> tears queue down
+  sel 16 = s_create_notificationqueue (@0xaa57368) -- fails on bare client -> WS deletes queue, never submits
+  sel 29 = s_submit_command_buffers   (@0xaa574e8) -- THE SUBMIT (the command buffer we need)
+  sel 14 entry = null (not a selector).
+So after faking sel 7, WS does create_notificationqueue (16) -> fails -> delete (8). cxagx27: ALSO fake
+sel 16 (synthetic output + return 0) so WS keeps going toward sel 29 submit. Dump sel 16/29 args to learn
+their ABI. Goal: reach s_submit_command_buffers and capture the command buffer.
