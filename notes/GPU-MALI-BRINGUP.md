@@ -24639,3 +24639,18 @@ vt=0x..") so their classes are visible even with no match. kernel c4224dce, payl
 dc904b96 UNCHANGED. read-backs VERIFIED. poller bpbh3qq6e. WATCH: "cand ..." vtables + any "IOSURFACE"/
 "iosurf:" match -> present WS's real 1080x2424 BGRA frame. If still none, the candidates are a non-IOSurface
 class (e.g. IOAccelResource wrapping the surface) -> follow one level deeper from the logged vtable.
+
+## 2026-12-16: cxagx13 RESULT + cxagx14 FLASHED -- 2-level search for the layer IOSurface
+cxagx13 (no crash): stripped vtables showed a5+0x18 and a5+0x20 are REAL C++ objects, both vtable
+0xfffffff007e2d8e8 (kernelcache __DATA_CONST range 0xfffffff0________) -- WS's LAYER objects (the recurring
+0x07e2d8e8 tag from cxagx11 was this vtable). None matched the IOSurface vtref directly; other candidates
+had 0xfffffff7 heap "vtables" (not objects) or non-pointer values. So the layer IOSurface is a FIELD inside
+the +0x18/+0x20 layer objects.
+cxagx14 (payload-only; cache dc904b96 UNCHANGED): 2-level search. For each candidate that is itself a real
+object (stripped [0] in 0xfffffff0 range), scan its fields [0x08..0x200] (capped at its page) for a pointer
+whose stripped [0] == vtref (IOSurface) -> present the largest full-screen BGRA. Added
+stallion_consider_surface() helper (reads geometry only on a confirmed IOSurface). Logs vtref + each object
+scanned. kernel 9c93f409, payload 3caa19cf. read-backs VERIFIED. poller bi963ikwn.
+WATCH: "iosurf[L2] ptr -> 1080x2424 fmt 0x42475241" = found WS's framebuffer surface inside a layer ->
+its REAL frame on the panel (pixels lit > 0). If still none, dump the +0x18 layer object's fields to see
+how the surface is referenced (id vs ptr).

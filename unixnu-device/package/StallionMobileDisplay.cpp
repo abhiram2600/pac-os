@@ -7040,6 +7040,36 @@ static uint32_t gSurfaceID;
 static OSObject *gSurface;
 static unsigned gPainted;
 
+/*
+ * `s` is a CONFIRMED IOSurface (its vtable matched our own). Read its geometry
+ * (safe now) and keep it if it is the largest plausible full-screen surface.
+ */
+static bool
+stallion_consider_surface (void *s, void **best, uint64_t *bestArea,
+                           const char *tag)
+{
+	const uint64_t w =
+		collection<uint64_t (*)(const void *)> (kSurfaceWidth) (s);
+	const uint64_t h =
+		collection<uint64_t (*)(const void *)> (kSurfaceHeight) (s);
+	const uint32_t fmt =
+		collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (s);
+
+	if (tag != nullptr) {
+		char line[128];
+
+		snprintf (line, sizeof (line), "iosurf[%s] %p -> %llu x %llu fmt 0x%x",
+		          tag, s, w, h, fmt);
+		stallion_log_text (line);
+	}
+	if (w >= 64 && w <= 8192 && h >= 64 && h <= 8192 && w * h > *bestArea) {
+		*bestArea = w * h;
+		*best = s;
+		return true;
+	}
+	return false;
+}
+
 uint32_t
 stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
                    uint64_t a4, uint64_t a5)
@@ -7120,7 +7150,22 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 		uint64_t bestArea = 0;
 		char line[160];
 
-		/* gather candidates: a5 direct slots, + the a5+0xa0 array entries */
+		if (said <= 2) {
+			snprintf (line, sizeof (line), "vtref IOSurface vtable = %p", vtref);
+			stallion_log_text (line);
+		}
+		/*
+		 * cxagx14: cxagx13 showed a5 pointers aren't IOSurfaces, but +0x18/
+		 * +0x20 are real C++ objects (vtable 0xfffffff007e2d8e8, in the
+		 * kernelcache __DATA_CONST range 0xfffffff0________) -- WS's layer
+		 * objects. The layer IOSurface is a FIELD inside them. So do a
+		 * 2-level search: for each candidate that is itself a real object
+		 * (stripped [0] in the 0xfffffff0 range), scan its fields for a
+		 * pointer whose stripped [0] == vtref (the IOSurface vtable), and
+		 * present the largest full-screen BGRA one. Reads are guarded (only
+		 * 0xffff-canonical, 8-aligned pointers deref'd; field scan capped at
+		 * the object's own page) so a non-pointer field cannot fault.
+		 */
 		for (unsigned pass = 0; pass < 2; pass++) {
 			unsigned n = pass == 0 ? (sizeof (slots) / sizeof (slots[0])) : 32;
 
@@ -7134,7 +7179,7 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 						*(const volatile uint64_t *)(a5 + 0xa0);
 					if ((arr >> 48) != 0xffff || (arr & 0x7) != 0 ||
 					    (arr & 0xfff) + (i + 1) * 8 > 0x1000) {
-						break;          /* stay within the array's page */
+						break;
 					}
 					v = *(const volatile uint64_t *)(arr + i * 8);
 				}
@@ -7143,34 +7188,43 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 				}
 				const void *const cvt =
 					ptrauth_strip (*(void *const *)v, ptrauth_key_asia);
-				const bool match = cvt == vtref;
 
+				/* Level 1: candidate itself is an IOSurface? */
+				if (cvt == vtref) {
+					if (stallion_consider_surface ((void *)v, &best, &bestArea,
+					                                said <= 2 ? "L1" : nullptr)) {
+						/* logged inside */
+					}
+					continue;
+				}
+				/* Level 2: a real object (kernelcache vtable)? scan its fields. */
+				if (((uint64_t)cvt >> 32) != 0xfffffff0) {
+					continue;
+				}
 				if (said <= 2) {
 					snprintf (line, sizeof (line),
-					          "cand %s%02x %p vt=%p%s",
+					          "obj %s%02x %p vt=%p -- scanning fields",
 					          pass == 0 ? "+" : "arr#", pass == 0 ? slots[i] : i,
-					          (void *)v, cvt, match ? " IOSURFACE" : "");
+					          (void *)v, cvt);
 					stallion_log_text (line);
 				}
-				if (!match) {
-					continue;           /* not an IOSurface -- no accessor */
+				unsigned cap = (unsigned)(0x1000 - (v & 0xfff));
+				if (cap > 0x200) {
+					cap = 0x200;
 				}
-				void *const s = (void *)v;
-				const uint64_t w =
-					collection<uint64_t (*)(const void *)> (kSurfaceWidth) (s);
-				const uint64_t h =
-					collection<uint64_t (*)(const void *)> (kSurfaceHeight) (s);
-				const uint32_t fmt =
-					collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (s);
+				for (unsigned off = 8; off + 8 <= cap; off += 8) {
+					const uint64_t p =
+						*(const volatile uint64_t *)(v + off);
 
-				if (said <= 2) {
-					snprintf (line, sizeof (line),
-					          "iosurf: %p -> %llu x %llu fmt 0x%x", s, w, h, fmt);
-					stallion_log_text (line);
-				}
-				if (w * h > bestArea) {
-					bestArea = w * h;
-					best = s;
+					if ((p >> 48) != 0xffff || (p & 0x7) != 0) {
+						continue;
+					}
+					const void *const pvt =
+						ptrauth_strip (*(void *const *)p, ptrauth_key_asia);
+					if (pvt == vtref) {
+						stallion_consider_surface ((void *)p, &best, &bestArea,
+						                           said <= 2 ? "L2" : nullptr);
+					}
 				}
 			}
 		}
