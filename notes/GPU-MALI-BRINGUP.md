@@ -23781,3 +23781,14 @@ real question for why WS does 0 swaps.
 Note: driver now advertises concrete AGXG19PDevice (kept; harmless). Abstract-vs-concrete + bundle-
 load findings stand. watchdogd addon rebuild deferred (no reproducible addon build; the kernel fix
 supersedes the watchdogd skip since it is the same bug).
+
+## 2026-12-16: PANIC FIXED (milestone) -- boot survives the swap step; now extend time for CG probe
+slot_a20 fix WORKED: NO 0xc25d098 panic (first non-crashing boot of the project). Swap path runs
+end-to-end: slot 0xa20 -> present: copying surface -> paint: 8 bars -> "A FRAME WAS SUBMITTED TO US
+(1)" -> "1 frames shown, 0 pixels lit". BUT that frame is watchdogd's diagnostic swap and its record
+is ALL ZEROS (0 pixels lit). WS still: 0 IOGPU/AGX selectors, 0 real swaps.
+ask_coregraphics_in_a_child() runs right AFTER the swap probe (watchdogd.c:3758); the swap probe now
+reaches present (slower) so the wdfeed=4 (240s) reset cut the boot before CG probe logged (no
+IOResources type-0x1X codes seen). => wdfeed 4 -> 8 (payload-only) to let ask_coregraphics run and
+report CGGetActiveDisplayList count / CGMainDisplayID -- the answer to WHY WS does 0 swaps (its
+blocker is above IOKit in CoreDisplay per watchdogd's own note). Pristine cache 14330ed9 stays.
