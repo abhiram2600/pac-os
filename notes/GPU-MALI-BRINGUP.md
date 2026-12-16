@@ -24904,3 +24904,18 @@ queue/resource types), CONSTRUCT our own user-client objects that answer the ext
 (config sel 2/0, CommandQueueCreate=7, submit=29, create_shmem=14) and route submit -> Mali CSF. We cannot
 lean on orig for these types -- it returns unsupported by design. This is the full Metal-on-Mali backend;
 it is now scoped to the instruction level (which types, which factory, which selectors).
+
+## 2026-12-16: layer-entry format (from cxagx11 data) -- shortcut is NOT cheap; both paths need deep RE
+Re-examined the swap layer array (a5+0x18 pointee, inline 0x28-byte entries, class vtable 0xfffffff007e2d8e8).
+Entry layout: { vtptr(8), a=1, b=idx(1,2,..), c=0, d=idx(=b), e=4, f=4, signed_ptr_g }. NO direct surface id
+and NO pixel rect (no 512/1080/2424 values, no 2-6 ids). The layer's surface + geometry are reached via the
+signed ptr_g (another PAC-signed level deeper). So the "software compositor" shortcut (blit swap layers by
+rect) requires the SAME deep structure RE (follow ptr_g -> surface + dest rect + blend) as the full backend.
+HONEST POSITION: there is no remaining quick win. Both routes to a real composited frame --
+ (1) full Metal-on-Mali userclient backend (synthesize IOGPU userclients + translate submit->Mali), or
+ (2) software compositor (parse swap layers -> blit WS surfaces by rect into scanout)
+are substantial, multi-step kernel efforts. Everything up to the GPU compositor is DONE and proven (boot,
+stable WS, display pipeline, Mali full-screen render, surface-by-id). The compositor itself is the deliberate
+effort that remains, scoped to the instruction level. Best-achieved flashed state = cxagx21 (WS stable, a
+real WS 512x512 tile scanned to the panel). This is the natural boundary of the autonomous bring-up arc; the
+remaining work is a focused driver-development effort (RENDERER-PLAN.md has the ordered plan).
