@@ -24332,3 +24332,14 @@ by backing _impl) STARTING. Then _MTLAddDevice completes -> device fully in MTLC
 compositor activates -> its device calls -> present -> pixels (software-first).
 NEXT BUILD: blob extends the 1-arg init overlay: calloc(0x10000) zeroed -> self->_impl=buf -> return
 self. (Get calloc addr via symaddr; wire like blob_agxinit2 + one more call + a store at self+0x428.)
+
+## 2026-12-16: cxagx3 -- allocate zeroed _impl backing (step 2), boot in flight
+blob_agxinit3 (.48 0x426cf00, 72B): our 1-arg AGXG19PDevice init = calloc(1,0x100000) ->
+self->_impl (self+0x428) = buf -> return self. (calloc 0x181e9892c, K=0xd27d45d4; libsystem_malloc
+extracted to /tmp/dscx2 via ipsw.) Zeroed _impl so _MTLDevice initLimits direct reads (e.g.
+indirectArgumentBufferCapabilities -> _impl+0x4364) return 0/defaults instead of null-deref.
+cxagx3 7a7749ce, vroot 9eda628c, payload 46f6a89f; all read-backs VERIFIED. poller bp8mlfzag.
+WATCH: does initLimits now survive (no SIGSEGV at indirectArgumentBufferCapabilities)? -> device
+fully added via _MTLAddDevice -> MTLCopyAllDevices -> compositor activates. If a NEW crash: likely a
+NESTED pointer inside _impl (zeroed -> null) that some cap method derefs -> allocate/wire that next,
+or a cap method returning 0 that the compositor rejects. Either way, one step deeper.
