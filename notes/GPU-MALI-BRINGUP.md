@@ -25012,3 +25012,12 @@ orig(s_new_command_queue) = 0xe00002d8 (error) -> fails on our bare client (no d
 cxagx26: intercept sel 7 in the hook -> write a synthetic 16-byte structOutput (queue id = 1) + return 0
 (skip orig). WS should accept the queue and advance to sel 29 (perform_io/submit); the existing sel-29
 dump then captures the command buffer (the Mali-translation input). This gets the command path to SUBMIT.
+
+## 2026-12-16: cxagx26 FLASHED (payload-only) -- fake sel 7 (queue-create) to reach sel 29 (submit)
+Hook now intercepts selector 7: writes a synthetic 16B queue handle (id=1) to structOutput (@args+0x58,
+size@+0x60) and returns 0 (skips orig, which failed 0xe00002d8). WS should accept the queue + advance to
+sel 29 (perform_io/submit); existing emargs/emrc dump captures sel 29's command-buffer args. kernel+payload
+c58744e4, cache afaa8325 UNCHANGED. poller (next). WATCH: "route1: faked sel7 ..." + whether sel 29 (or more
+selectors) now fire ("IOGPU externalMethod selector 29" / "emargs s29 ...") = WS SUBMITS a command buffer to
+us -> that buffer is the Mali-translation input. If WS rejects the fake queue (different selector/retry or
+crash) -> adjust the 16B handle layout.

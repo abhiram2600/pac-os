@@ -14095,6 +14095,35 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 		}
 	}
 
+	/*
+	 * cxagx26: INTERCEPT sel 7 (s_new_command_queue). orig fails 0xe00002d8 on
+	 * our bare client (no device/queue state). Instead, synthesize success:
+	 * write a 16-byte queue handle (id = 1) into structOutput (@args+0x58, size
+	 * @args+0x60) and return 0. WS then treats the queue as created and should
+	 * advance to sel 29 (perform_io/submit), which our dump captures. ABI from
+	 * cxagx25. If WS rejects the handle shape, iterate on the 16-byte layout.
+	 */
+	if (selector == 7 && args != nullptr) {
+		void *structOut = *(void *const *)((const char *)args + 0x58);
+		uint32_t soSize = *(const volatile uint32_t *)((const char *)args + 0x60);
+		char ql[128];
+
+		if (structOut != nullptr && soSize >= 8 &&
+		    ((uint64_t)structOut >> 48) == 0xffff) {
+			unsigned n = soSize < 64 ? soSize : 64;
+
+			for (unsigned i = 0; i < n; i++) {
+				((volatile uint8_t *)structOut)[i] = 0;
+			}
+			*(volatile uint64_t *)structOut = 1;   /* synthetic queue id */
+		}
+		snprintf (ql, sizeof (ql),
+		          "route1: faked sel7 new_command_queue -> id 1 (structOut %p sz %u)",
+		          structOut, soSize);
+		stallion_log_text (ql);
+		return 0;                                  /* success; skip orig */
+	}
+
 	int rc = orig (self, selector, args, dispatch, target, ref);
 
 	if (watch) {
