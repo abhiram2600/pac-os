@@ -23759,3 +23759,25 @@ instantiates a real Metal device and DRIVES it? WATCH: (1) no nil-panic (0xc25d0
 AGXG19PDevice init-IMP repoint. If gmp ignores the property + uses bundle NSPrincipalClass
 (abstract) -> still fails -> static repoint mandatory. If created-but-still-inert (no selectors/
 swaps) -> inertness is the compositor acceleratorPort match (PacMetal.m:170), tackle that.
+
+## 2026-12-16: pristine+G19P RESULT = still inert (0 IOGPU selectors, 0 swaps) + ROOT of the panic found
+Advertising concrete AGXG19PDevice did NOT make WS drive the GPU: 0 selectors on IOGPU/AGX, 0 swaps,
+same inert behavior. So device CLASS was not the compositing blocker.
+BIG FIND: the recurring panic (data abort pc 0xc25d098, every boot of this project) is OUR OWN code.
+Trigger: watchdogd's diagnostic swap probe calls selector 52 (swap_submit) -> our kernel
+stallion_shim_swap_submit -> slot 0xa20 handler (StallionMobileDisplay.cpp:7039). That handler had a
+SPECULATIVE diagnostic loop reading kSwapLayerMask/kSwapLayerSurface (~offset 0xd08) from EVERY arg
+that looked like a kernel pointer. arg a2 (0x...ebcd9e0) looked like one but is NOT a swap record and
+is shorter than 0xd08 -> unmapped read -> data abort (far=a2+0xd08). This reboots ~195s every boot.
+FIX (kernel-side, clean): removed the speculative arg-scan in slot_a20; kept the safe entry log +
+stallion_present_now. kernel 9cf9aea2 (raw 0a20eb2d + authapfs), payload 9e41a5a4 (wdfeed=4).
+PAYLOAD-ONLY reflash (pristine cache 14330ed9 stays on device, verified NXSB intact). boot + poller
+bg2tqfv6w. First payload-only (fast) cycle.
+WATCH: (1) no 0xc25d098 panic (boot survives past the swap probe); (2) does stallion_present_now run
++ do swaps complete (swaps begun/done > 0)?; (3) now that the boot isn't cut short, does
+ask_coregraphics run -> CGGetActiveDisplayList count / CGMainDisplayID (codes 0x12+n / 0x1d/0x1e on
+IOResources) = whether CoreGraphics (where WS decides) even sees the display. That CG answer is the
+real question for why WS does 0 swaps.
+Note: driver now advertises concrete AGXG19PDevice (kept; harmless). Abstract-vs-concrete + bundle-
+load findings stand. watchdogd addon rebuild deferred (no reproducible addon build; the kernel fix
+supersedes the watchdogd skip since it is the same bug).

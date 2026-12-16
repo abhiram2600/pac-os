@@ -7059,23 +7059,15 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 		          "slot: 0xa20 entered (%u) with 0x%llx 0x%llx 0x%llx "
 		          "0x%llx 0x%llx", said, a1, a2, a3, a4, a5);
 		stallion_log_text (line);
-		for (unsigned which = 0; which < 5; which++) {
-			// A kernel heap pointer, which is what a swap record would be.
-			if ((args[which] >> 48) != 0xffff) {
-				continue;
-			}
-			void *const maybe = (void *)args[which];
-			const uint32_t layers = at<uint32_t> (maybe, kSwapLayerMask);
-			void *const first = at<void *> (maybe, kSwapLayerSurface);
-			void *const second = at<void *> (maybe, kSwapLayerSurface + 8);
-
-			snprintf (line, sizeof (line),
-			          "slot: 0xa20 argument %u at %p reads mask 0x%x, "
-			          "layer surfaces %p %p", which + 1, maybe, layers,
-			          first, second);
-			stallion_log_text (line);
-		}
-		stallion_dump_the_page ("0xa20 arg 5", a5);
+		/*
+		 * REMOVED the speculative arg-scan: it read kSwapLayerMask /
+		 * kSwapLayerSurface (~0xd08) from every arg that looked like a
+		 * kernel pointer, but a2 is not a swap record and is shorter than
+		 * 0xd08 -> unmapped read -> data abort (pc 0xc25d098, far a2+0xd08)
+		 * that has rebooted every boot. The args are known now; the probe
+		 * has served its purpose. Keep only the safe entry line + present.
+		 */
+		(void)args;
 	}
 	stallion_present_now (self, (unsigned)a1);
 	return 0;
