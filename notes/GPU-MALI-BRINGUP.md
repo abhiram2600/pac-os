@@ -24202,3 +24202,29 @@ handle + mapping, so the Metal resource is backed by actual (Mali-accessible / C
 AGX::Heap and the device init complete -> registration -> compositor. This is the GPU resource/memory
 backend -- the deepest layer, reached by elimination. Everything above it (boot/display/device-init
 entry) is solved.
+
+## 2026-12-16: CONCLUSION -- the AGX device cannot init on Mali; remaining work = a real device backend
+Disassembled IOGPUResourceCreate (sc05.orig, local): +60 crash = `ldr w22, [x0, #0x34]` -- it derefs
+the DEVICE (x0) at +0x34, a field that Apple's AGX hardware-init populates. Reconciling all boots:
+ - PRISTINE AGXG19PDevice init (no overlay): FAILS gracefully (returns nil at AGX hw detection) ->
+   device doesn't register -> WSSystemCanCompositeWithMetal 30s abort. The AGX device genuinely
+   cannot initialize without Apple GPU hardware.
+ - cxdev (overlay :options:->return self): FORCED the init past its natural bail with a half-init
+   device -> AGXG19FamilyDevice:simultaneousInstances' AGX::Heap/IOGPUResourceCreate derefs the
+   un-populated device field (+0x34) -> SIGSEGV. (Forcing a broken path, not progress.)
+ - cxagx (skip the family init): no AGX::Heap crash but device never registers -> abort.
+=> HONEST CORE CONCLUSION: there is no overlay tweak that makes Apple's AGXG19* device init produce a
+   working device on Mali -- it fundamentally requires Apple GPU hardware (memory heaps, DART, command
+   ring). Forcing past the bail crashes; not forcing fails to register. A device that REGISTERS and
+   FUNCTIONS must IMPLEMENT the Metal device backend ourselves: resource/heap allocation (back
+   IOGPUMetalResource with real DRAM), command queue, encoders, and present -> on Mali (or a CPU/
+   software scanout for first pixels). This is the full Metal-device backend = the mountain, now
+   confirmed by elimination as the sole remaining work.
+WHAT IS SOLVED (everything above the backend): boot chain; panic; display enumerate+pair; WS finds
+the GPU, loads the plugin, calls the device init (our overlay fires); the exact failure is the
+device's GPU resource allocation. WHAT REMAINS: implement the device (own MTLDevice-conforming object
+whose resource/queue/present are backed by memory we control + eventually Mali), returned from our
+init overlay so it registers in MTLCopyAllDevices and the compositor can use it.
+MILESTONES THIS SESSION: panic fixed; display paired; FIRST Metal device-init overlay runs in WS;
+root cause of "no pixels" fully traced to the GPU memory/resource backend. The remaining work is
+large but singular and precisely defined.
