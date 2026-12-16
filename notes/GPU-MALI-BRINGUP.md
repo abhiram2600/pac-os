@@ -23726,3 +23726,21 @@ WS creates OUR-hooked device. 45234 ABSENT (only 45233) => objc_getClass returne
 loaded at gmp time) -> must load bundle or swizzle elsewhere. 45234 present + 45232 absent => WS
 calls the 1-arg initWithAcceleratorPort: not :options: -> swizzle the 1-arg next.
 (Process note: bundled flashboot+waitlog in one bg task -> orphaned poller; killed, relaunched clean.)
+
+## 2026-12-15: cxinjC RESULT = concrete class NOT loaded at hook time (45234 absent) -> nil -> panic
+cxinjC: 45233 present x3 (gmp ran), 45234 ABSENT (objc_getClass("AGXG19PDevice") = nil), 45232 absent.
+Screen stuck at 4-value boot logo (never reached test bars), then the known framebuffer-swap panic
+(data abort pc 0xc25d098) at ~225s -- because our gmp returned nil (no Metal class) -> device create
+failed downstream. LESSON: our overlay REPLACED gmp's bundle-LOADING; the AGXMetalG19P bundle (which
+defines AGXG19PDevice) isn't loaded into WS at hook time, so objc_getClass finds nothing. A minimal
+asm blob cannot dlopen/NSBundle-load. => STOP overlaying gmp's logic.
+NEW PLAN (decisive test): revert gmp to PRISTINE + advertise a CONCRETE class.
+ - driver MetalPluginClassName "AGXPrincipalDevice" -> "AGXG19PDevice" (concrete, in AGXMetalG19P
+   bundle we already name). Real gmp then loads the bundle + returns AGXG19PDevice -> WS instantiates
+   the REAL AGXG19PDevice. Confirms whether a concrete advertisement makes WS CREATE + DRIVE a device
+   (IOGPU selectors / swaps appear) even if Apple's G19P code is inert on Mali.
+ - If driven -> device-creation path works; add OUR code via STATIC init-IMP repoint of AGXG19PDevice
+   in the cache (concrete, not abstract). If still inert -> inertness is deeper (compositor
+   acceleratorPort match, PacMetal.m:170).
+ - Risk: real gmp may use the bundle's NSPrincipalClass (abstract AGXPrincipalDevice) instead of the
+   MetalPluginClassName property -> would still fail abstract; then static-repoint is mandatory.
