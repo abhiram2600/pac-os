@@ -24411,3 +24411,15 @@ IOGPU (our spliced build(kIOGPU)) answering the queue-create/submit selector (ne
 resources) -- that moves the frontier from userspace Metal into the kernel IOGPU backend (where we
 control the code directly). If IOGPUDeviceCreateWithOptions itself fails on our IOGPU (returns null ->
 cbz bail), symbolicate + handle. This is the REAL deviceRef path (not a stopgap).
+
+## 2026-12-16: cxagx6 -- diagnose why IOGPUDeviceCreateWithOptions returns null, boot in flight
+cxagx5 confirmed (frames): IOGPUDeviceCreateWithOptions(port,0) returned NULL (same CFRetain crash as
+cxagx3). RE: IOGPUDeviceCreateWithOptions (0x1940cb3b8) = IOServiceOpen(acceleratorPort, mach_task_self_,
+type=5|(options<<16)=5, &conn) -> if fail return null; else CF-alloc (0x198106900) the IOGPUDevice ->
+null if alloc fails. type 5 = the IOGPU user-client type WS opens fine. So either our port isn't the
+IOGPU io_service, or the CF-alloc/MIG failed. blob_agxinit6 (168B) announces the creator's result:
+IOServiceOpen(port, task, 0xB0D1 if dev!=null else 0xB0D0). cxagx6 ba48cd3c, vroot 5f0223d0, payload
+72bee87b; read-backs VERIFIED. poller bpedsk584.
+WATCH: type 45264(0xB0D0)=creator returned null (investigate its IOServiceOpen type-5 / the port);
+type 45265(0xB0D1)=creator SUCCEEDED (deviceRef is real -> the CFRetain crash is from our str or a
+different field; big if so). Either definitively directs the next step on the real-deviceRef path.
