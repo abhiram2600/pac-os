@@ -7040,6 +7040,8 @@ static uint32_t gSurfaceID;
 static OSObject *gSurface;
 static unsigned gPainted;
 static unsigned gFieldLogged;
+static task_t gWSTask;            /* WindowServer's task, captured from the surface-id slot */
+static IOService *gSurfaceRoot;   /* cached IOSurfaceRoot service */
 
 /*
  * `s` is a CONFIRMED IOSurface (its vtable matched our own). Read its geometry
@@ -7134,18 +7136,63 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 	 * table). Present the largest full-screen BGRA match; else placeholder.
 	 */
 	bool shown = false;
-	/*
-	 * cxagx13: cxagx12 found zero matches -- arm64e signs the C++ vtable
-	 * pointer per-object (address-diversified), so an exact compare of two
-	 * objects' [0] misses even for the same class. ptrauth_strip removes the
-	 * signature, leaving the raw vtable address, which IS identical for the
-	 * same class. Strip both sides. Also log every candidate's stripped
-	 * vtable so their classes are visible even when none is an IOSurface.
-	 */
 	const void *const vtref = (gSurface != nullptr) ?
 		ptrauth_strip (*(void *const *)gSurface, ptrauth_key_asia) : nullptr;
 
-	if (vtref != nullptr && a5 != 0 && (a5 & 0xfff) == 0) {
+	/*
+	 * cxagx18: THE real path. cxagx12-17 proved WS's composited surface is not
+	 * reachable by pointer from the swap record -- it is referenced by global
+	 * ID and resolved through IOSurfaceRoot::lookupSurface(id, task), which is
+	 * TASK-SCOPED. In the swap, the task is WindowServer's (captured as gWSTask
+	 * from the surface-id slot). So enumerate surface IDs 1..64 via
+	 * lookupSurface(root, id, gWSTask); each real hit is one of WS's own
+	 * surfaces. Keep the largest full-screen BGRA (WS's framebuffer) and scan
+	 * it out. lookupSurface returns null for unused ids (safe to probe a range)
+	 * and tryRetains hits -- we leak that ref for this probe (phone reboots).
+	 * IOSurfaceRoot::lookupSurface @ 0xfffffff00aef3e80.
+	 */
+	if (vtref != nullptr && gWSTask != nullptr) {
+		if (gSurfaceRoot == nullptr) {
+			OSDictionary *m = IOService::serviceMatching ("IOSurfaceRoot");
+
+			gSurfaceRoot = m != nullptr ?
+				IOService::copyMatchingService (m) : nullptr;
+			OSSafeReleaseNULL (m);
+		}
+		if (gSurfaceRoot != nullptr) {
+			typedef void *(*Lookup) (void *, uint32_t, task_t);
+			Lookup lookup = (Lookup)ptrauth_sign_unauthenticated (
+				(const void *)(0xfffffff00aef3e80ULL +
+				               (uintptr_t)vm_kernel_slide),
+				ptrauth_key_asia, 0);
+			void *best = nullptr;
+			uint64_t bestArea = 0;
+
+			for (uint32_t id = 1; id <= 64; id++) {
+				void *const s = lookup (gSurfaceRoot, id, gWSTask);
+
+				if (s == nullptr) {
+					continue;
+				}
+				if (ptrauth_strip (*(void *const *)s, ptrauth_key_asia) !=
+				    vtref) {
+					continue;           /* not an IOSurface */
+				}
+				char tag[16];
+
+				snprintf (tag, sizeof (tag), "id%u", id);
+				stallion_consider_surface (s, &best, &bestArea,
+				                           said <= 2 ? tag : nullptr);
+			}
+			if (best != nullptr &&
+			    bestArea * 4 >= (uint64_t)gVideo.v_width * gVideo.v_height) {
+				stallion_copy_surface (best);
+				shown = true;
+			}
+		}
+	}
+
+	if (!shown && vtref != nullptr && a5 != 0 && (a5 & 0xfff) == 0) {
 		const unsigned slots[] = { 0x10, 0x18, 0x20, 0x28, 0xa0, 0xa8, 0xe8 };
 		void *best = nullptr;
 		uint64_t bestArea = 0;
@@ -7446,6 +7493,10 @@ stallion_present_now (void *self, unsigned which)
 static uint32_t
 stallion_surface_id (void *task)
 {
+	/* cxagx18: capture WindowServer's task for lookupSurface in the swap path. */
+	if (task != nullptr) {
+		gWSTask = (task_t)task;
+	}
 	if (gSurfaceID != 0) {
 		return gSurfaceID;
 	}

@@ -24712,3 +24712,24 @@ NEXT (needs offline RE first, no boot): (1) find IOSurfaceRoot::lookupSurface ad
 surface (root surface table layout); (2) find the surface-ID field offset within the 0x28-byte layer entry
 (our gSurface was id 1; cxagx11 p+18 entry ints were {1,1,0,1,4,4}); (3) in slot_a20, read the id, call
 lookupSurface(id, WS-task=current) -> IOSurface -> stallion_consider_surface -> present the full-screen one.
+
+## 2026-12-16: OFFLINE RE CRACKED -- IOSurfaceRoot::lookupSurface found (the ID-resolution path)
+Disassembly works via `ipsw macho disass <kernel.macho> --fileset-entry com.apple.iokit.IOSurface
+--symbol <mangled>` (demangles; slide 0). Found:
+ - IOSurfaceRoot::createSurface @ 0xfffffff00aef4218 (already used), getSurfaceID @ 0xfffffff00aee2750.
+ - IOSurfaceRoot::lookupSurface(unsigned id, task*) @ 0xfffffff00aef3e80. It does userClientForTask(task)
+   -> find_surface(id, task, uc) -> tryRetain -> return (retained; must release). TASK-SCOPED.
+PLAN cxagx18: in slot_a20, root = copyMatchingService("IOSurfaceRoot") (cache it); task = current_task()
+[swap runs in WS's thread]; for each uint32 candidate in the layer entries / a5 record, call
+lookupSurface(root, id, task); if it returns non-null AND vtable==vtref (IOSurface) AND full-screen BGRA,
+present it (then release). lookupSurface returns null for bad ids, so trying candidates is SAFE -- no need
+to know the exact ID offset. Our gSurface id=1; WS's composited surfaces are higher ids.
+
+## 2026-12-16: cxagx18 FLASHED -- THE real path: resolve WS surfaces by ID via lookupSurface
+Captured gWSTask in stallion_surface_id (WS's task). In slot_a20: root=IOSurfaceRoot (cached), and for
+id 1..64 call IOSurfaceRoot::lookupSurface(root,id,gWSTask) @0xfffffff00aef3e80; each non-null hit whose
+[0]==vtref is one of WS's IOSurfaces -> consider_surface logs geometry; present largest full-screen BGRA.
+Record pointer-scan kept as !shown fallback. (Leaks a retain per hit -- fine for a probe boot.) kernel+
+payload fc88a4c0, cache dc904b96 UNCHANGED. read-backs VERIFIED. poller (next). WATCH: "iosurf[idN] WxH
+fmt" lines -> WS's surfaces enumerated; and whether the 1080x2424 BGRA one lands on the panel (REAL desktop,
+pixels lit > 0). This is the mechanism that should finally show WindowServer's own frame.
