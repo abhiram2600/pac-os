@@ -5189,3 +5189,23 @@ zero descriptor): WATCH pstore for announce 45265(0xB0D1)=deviceRef NON-null (vs
 Then (A) command-queue proceeds -> IOGPUCommandQueueCreate kernel selector (frontier into our IOGPU), OR
 (B) AGX purgeDevice/dispatch_sync_f crash = zero descriptor rejected -> next = prefill non-zero
 selector-2 fields. Boot ~20-35m; waitlog bh4qbp0yr recovers phone + reads uefi-debug-log.txt.
+
+## 2026-12-16: cxagx7 BOOTED -- MILESTONE (WS stable + surface on panel), cxagx8 next
+cxagx7 ran to completion, NO crash. "WindowServer is up and loginwindow is up" stable ~120-465s; NO
+"No suitable Metal devices" abort; our present copies a BGRA surface onto the panel (pixels changed
+4->9 distinct values). Device-registration + WS-stability + scanout mapping = DONE. Honest gaps:
+deviceRef still null (my cxagx7 patch was dead code -- null is the FIRST op, IOServiceOpen type-5);
+"swaps begun 0" = WS not compositing frames; the surface shown is OUR driver's, not WS's. So my
+earlier cxagx6 "dead end" was WRONG -- WS comes up fine. Full analysis: notes/GPU-MALI-BRINGUP.md.
+cxagx8 (building): add the initial IOServiceOpen patch (0x1940cb3f0 -> mov w0,#0) so
+IOGPUDeviceCreateWithOptions returns a non-null zeroed device -> command queue can be created -> test
+whether WS starts submitting swaps (compositing). 4 sc05 patches total, block 972/chunk 3890.
+
+## 2026-12-16: cxagx8 FLASHED — BOOT IN FLIGHT (poller bgl781a7i)
+cxagx8 = cxagx7 + the initial IOServiceOpen patch (deviceRef should now be NON-null). Built+verified:
+dmg dc904b96 (make-root-policies PASS, all 712192 blocks), vroot ddfce461, kernel dda3f171 (==proven),
+payload bf242f29 (embeds dc904b96, cxagx7 absent). PRE-FLIGHT confirmed device held cxagx7 before
+writing; FLASH all read-backs verified (payload bf242f29 / cache dc904b96 / vroot ddfce461). flashboot done.
+WATCH: announce 45265(0xB0D1)=deviceRef non-null; then does WS submit swaps ("swaps begun >0" = WS
+compositing real frames, vs cxagx7's "begun 0")? If yes -> hook WS's swap surface. If AGX purgeDevice
+crash on zero descriptor -> prefill non-zero selector-2 fields. Boot ~20-35m; poller bgl781a7i.

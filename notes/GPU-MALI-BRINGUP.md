@@ -24496,3 +24496,40 @@ succeed with zero output). Two outcomes possible, and the boot is the cheap arbi
       (synthesize the 0x218 struct) but still descriptor synthesis, not GPU compute.
 Decision: flash cxagx7 (zero descriptor) FIRST -- cheapest probe of whether zeros suffice. The crash PC
 then tells (A) vs (B). Do NOT pre-build the non-zero variant speculatively; let cxagx7 direct it.
+
+## 2026-12-16: cxagx7 BOOTED -- MILESTONE: WS+loginwindow STABLE, surface reaches panel (NO crash)
+(Phone was connected all along; stale adb path caused false "unreachable". Fixed.)
+cxagx7 log (notes/uefi-debug-log.txt, 2639 lines) -- the boot ran to the watchdog timeout, NO crash:
+ - NO "No suitable Metal devices" abort anywhere (0 occurrences). Device registers fine.
+ - "who: at 465 s WindowServer is up and loginwindow is up" -- WS+loginwindow UP and STABLE from ~120s
+   through 465s (brief WS blip 165-210s, back up 225s). The stable-WindowServer goal: essentially reached.
+ - present path WORKS: "present: copying our surface for swap 1 onto the panel"; surface 1080x2424 row
+   4320 format 0x42475241 (BGRA). Panel pixels CHANGED 0x105c47196(4 distinct) -> 0x16bd4cca81(9 distinct).
+   geometry/stride/mapping all proven.
+ - early Mali CSF self-test (lines 504-624): a COMPUTE job (sentinels 0xc0ffee11/0xfeedface) submitted and
+   every step "accepted", 0 faults -> in-kernel Mali command submission WORKS (the real backend asset).
+CRUCIAL caveats (honest):
+ - deviceRef STILL null (announce type 45264 x2). My cxagx7 3-instr patch was DEAD CODE: the null is the
+   function's FIRST op -- IOServiceOpen(acceleratorPort, type=5) at 0x1940cb3f0; cbz w0 @0x1940cb3f4 bails
+   to null BEFORE the selector calls I patched. So cxagx7 == cxagx6 behaviorally. => my earlier "cxagx6
+   DEFINITIVE dead end / CFRetain crash" was WRONG: WS actually comes up; there is no crash.
+ - "swaps begun 0 shown 1": WS is up but submits NO swaps (not compositing frames). The surface we show is
+   OUR OWN (stallion_present_now comment: "the surface to show is the one THIS DRIVER created. When
+   WindowServer drives the swap instead, the id will have to be looked up properly -- the next piece").
+   "0 pixels lit" because gShown==0 (no real WS frame arrived; the green corner block proves the mapping).
+REFRAMED STATE: device-registration + WS-stability + scanout-mapping are DONE. The gap is WS not producing
+composited frames -- most likely because the GPU command path is stubbed (deviceRef null -> no command
+queue -> WS can't render -> no swaps). 
+
+## 2026-12-16: cxagx8 PLAN -- make deviceRef NON-null (patch the initial IOServiceOpen too)
+IOGPUDeviceCreateWithOptions(acceleratorPort, opts): 0x1940cb3f0 bl IOServiceOpen(port, task, type=5|,
+&conn@fp-0x24); cbz w0 success. On our board type-5 open on the AGXAccelerator port fails (no real AGX
+kernel accel) -> null. FIX = also force this to succeed: 0x1940cb3f0 d8 1d 01 95 (bl) -> 00 00 80 52
+(mov w0,#0). conn stays 0 (zeroed @0x1940cb3dc) which is fine because the 3 downstream
+IOConnectCallStructMethod calls are already stubbed to mov w0,#0 (never use conn). Then CFRuntimeCreateInstance
+makes the IOGPUDevice (typeID via dispatch_once), fields zeroed, returns NON-null. So cxagx8 = sc05 with
+4 patches (0x1940cb3f0 + 0x1940cb4fc + 0x1940cb5a8 + 0x1940cb5fc), all in block 972 / chunk 3890.
+WATCH: deviceRef non-null (announce 45265/0xB0D1) -> command queue CFRetain passes -> does WS now submit
+swaps (swaps begun > 0 = WS compositing real frames)? If a real WS frame arrives, hook its swap surface
+(the "next piece") -> real desktop pixels. OR AGX purgeDevice crash on the zero descriptor -> prefill
+non-zero selector-2 fields next. Either way, directly advances from this milestone.
