@@ -24277,3 +24277,14 @@ spliced kernel IOGPU answer externalMethod selector 9 (allocate DRAM, return a r
 IOGPUResourceCreate returns non-null -- the first brick of the backend.
 SESSION ARC: fixed the boot-killing panic; paired the display; ran the FIRST in-WindowServer Metal
 device-init; traced "no pixels" end-to-end to the GPU resource/memory backend; confirmed vs ForSheng.
+
+## 2026-12-16: context investigation -> no single-field shortcut; whole-device init required
+Disassembled -[IOGPUMetalResource init...] (sc05.orig local). The x0 handed to IOGPUResourceCreate is
+NOT a simple device->context field: it is a resource sub-object ([x25+0x50], x25 inside the resource,
+built from arg2/remoteStorageResource processed via 0x198060860) assembled from a cascade of device +
+arg state. So a half-init device yields cascading garbage into the resource path; there is NO single
+field to set to make IOGPUResourceCreate survive. Confirms RENDERER-PLAN step 1 needs a properly
+initialized device (whole backend), not a patch. Decision stands: implement the device
+(software-first: DRAM-backed resources via IOGPU sel 9 + CPU command/present) per notes/RENDERER-PLAN.md.
+Analysis is exhausted here; remaining is sustained backend implementation across many reflash+boot
+iterations.
