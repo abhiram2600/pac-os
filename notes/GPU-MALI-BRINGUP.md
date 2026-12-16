@@ -24928,3 +24928,20 @@ this we learn where the IOSurface id/ptr + dest rect live, enabling the software
 by rect into scanout, reusing the proven pipeline). kernel+payload 9b629c2e, cache dc904b96 UNCHANGED. poller
 (next). WATCH: ptrg gvt classes + head dumps -> find an IOSurface (gvt==vtref) or a surface-id + a rect
 (x,y,w,h in the 512/1080/2424 range).
+
+## 2026-12-16: cxagx22 RESULT -- ptr_g leads into CoreAnimation's render tree; NO software-compositor shortcut
+No crash. Every layer-entry ptr_g points to a 0xfffffff3-heap object whose [0] is ANOTHER 0xfffffff3 heap
+pointer (not a 0xfffffff0 kernelcache class vtable). They form a graph of small heap nodes all referencing
+each other in the 0xfffffff3 region -- CoreAnimation/SkyLight's internal render tree. NO IOSurface
+(vtref=0xfffffff0089285b8) appears anywhere in it; the surfaces are still id-referenced + resolved via
+IOSurfaceRoot, and the dest rects live inside CA's undocumented layer-graph nodes.
+=> The "software compositor" shortcut (parse the swap -> blit layers by rect) is NOT tractable: it would
+require reverse-engineering CoreAnimation's private render-tree representation (a huge, undocumented
+structure). Confirmed exhaustively via cxagx11/17/22.
+HONEST BOTTOM LINE: there is NO shortcut to a real composited frame. The only routes are both large:
+ (1) implement the GPU (Metal/AGX command stream -> Mali CSF) so WindowServer composites normally, or
+ (2) reverse-engineer CoreAnimation's render tree to composite ourselves.
+Both are major multi-week efforts (a GPU driver, or a CA reimplementation). Everything UP TO the GPU
+compositor is done+proven (boot, stable WS, display scanout of real WS surfaces by id, Mali full-screen
+render). The compositor is the wall, and it is a wall that needs a large build, not a clever probe. The
+diagnostic/scoping investigation is now EXHAUSTED; further boots will not find a shortcut.
