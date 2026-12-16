@@ -5163,3 +5163,29 @@ zeroed CF device -> agxinit6 stores _deviceRef -> newCommandQueue's CFRetain([de
 (cxagx6 died exactly there). cxagx7.dmg verified byte-exact (sc05 block 972/chunk 0x3cc8000 resealed;
 sc48/agxinit6 intact). TO FLASH when phone reconnects: cxagx7.dmg (scratchpad), same procedure as cxagx6,
 read-back-verify every device write. See notes/GPU-MALI-BRINGUP.md 2026-12-16 cxagx7 for the full disasm.
+
+## SELF-CHECK adb path (IMPORTANT)
+Use bare `adb` (resolves to /opt/homebrew/bin/adb) for all phone checks. The path
+~/Library/Android/sdk/platform-tools/adb does NOT exist on this machine — calling it returns exit 127
+(empty output), which looks identical to "phone disconnected" and caused many false "phone unreachable"
+ticks on 2026-12-16. flashboot.sh/waitlog.sh already use bare `adb` (PATH), so they are unaffected.
+
+## 2026-12-16: cxagx7 FLASHED — BOOT IN FLIGHT (poller bh4qbp0yr)
+Phone WAS connected all along; my self-check used a stale adb path (~/Library/Android/sdk, nonexistent)
+-> false "unreachable" for many ticks. Fixed: use bare `adb` (/opt/homebrew/bin/adb).
+Built the full cxagx7 set and flashed, ALL read-backs VERIFIED on device:
+ - profile systemos_image_sha256 = afaa8325 (cxagx7); make-root-policies PASS (real RSA + all 712192
+   blocks C-verified) -> vroot hashes.bin decab522 (22790144 B).
+ - unixnu kernel -> kernel.macho + authapfs_patch.py -> dda3f171 (== proven cxagx6 kernel; splice from
+   StallionMobileDisplay.cpp source + authapfs, deterministic reproduce).
+ - unixnu payload (reuse kernel, same trustcache 55399d75-era/seed/addon-gpu.bin, fbmetal=2,
+   watchmatch=WindowServer wdfeed=8) -> payload 9c0eef1d; embeds cxagx7 hash (1), cxagx6 hash (0).
+ - PRE-FLIGHT (non-destructive): sda@17974011=ba48cd3c, sda@18727163=5f0223d0, macosroot=72bee87b =
+   exactly cxagx6 -> block targets confirmed before writing.
+ - FLASH (flash-cxagx7.sh, hard read-back asserts): payload->macosroot=9c0eef1d; cxagx7.dmg->sda
+   17974011 (712192 blks)=afaa8325; vroot->sda 18727163 (5564 blks)=decab522. flashboot.sh (Mu-stallion.img).
+THE TEST (cxagx7 = 3-instr IOGPUDeviceCreateWithOptions overlay forcing selectors 2/0/5 to succeed with
+zero descriptor): WATCH pstore for announce 45265(0xB0D1)=deviceRef NON-null (vs cxagx6's 45264/null).
+Then (A) command-queue proceeds -> IOGPUCommandQueueCreate kernel selector (frontier into our IOGPU), OR
+(B) AGX purgeDevice/dispatch_sync_f crash = zero descriptor rejected -> next = prefill non-zero
+selector-2 fields. Boot ~20-35m; waitlog bh4qbp0yr recovers phone + reads uefi-debug-log.txt.
