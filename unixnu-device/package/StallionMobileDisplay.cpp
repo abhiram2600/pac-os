@@ -14075,7 +14075,7 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 	 * args head (one-time per selector) + log orig's rc. SAFE: bounded read of
 	 * the args struct (a live kernel object) + the existing orig call.
 	 */
-	const bool watch = (selector == 7 || selector == 29 || selector == 14 ||
+	const bool watch = (selector == 7 || selector == 29 || selector == 16 ||
 	                    selector == 8 || selector == 9);
 	static uint32_t dumpedMask = 0;
 
@@ -14103,7 +14103,7 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 	 * advance to sel 29 (perform_io/submit), which our dump captures. ABI from
 	 * cxagx25. If WS rejects the handle shape, iterate on the 16-byte layout.
 	 */
-	if (selector == 7 && args != nullptr) {
+	if ((selector == 7 || selector == 16) && args != nullptr) {
 		void *structOut = *(void *const *)((const char *)args + 0x58);
 		uint32_t soSize = *(const volatile uint32_t *)((const char *)args + 0x60);
 		char ql[128];
@@ -14118,7 +14118,7 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 			*(volatile uint64_t *)structOut = 1;   /* synthetic queue id */
 		}
 		snprintf (ql, sizeof (ql),
-		          "route1: faked sel7 new_command_queue -> id 1 (structOut %p sz %u)",
+		          "route1: faked sel%u -> id 1 (structOut %p sz %u)", selector,
 		          structOut, soSize);
 		stallion_log_text (ql);
 		return 0;                                  /* success; skip orig */

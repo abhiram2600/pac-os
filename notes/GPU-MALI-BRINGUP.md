@@ -25040,3 +25040,10 @@ Target = kernelcache base 0xfffffff007004000 + low32 of entry. Confirmed:
 So after faking sel 7, WS does create_notificationqueue (16) -> fails -> delete (8). cxagx27: ALSO fake
 sel 16 (synthetic output + return 0) so WS keeps going toward sel 29 submit. Dump sel 16/29 args to learn
 their ABI. Goal: reach s_submit_command_buffers and capture the command buffer.
+
+## 2026-12-16: cxagx27 FLASHED (payload-only) -- fake sel 16 too (create_notificationqueue) -> reach submit?
+Hook now fakes BOTH sel 7 (new_command_queue) and sel 16 (create_notificationqueue): synthetic 16B
+structOutput + return 0. Also dumps sel 16 args (added to watch). kernel+payload cf102cfb, cache afaa8325
+UNCHANGED. poller (next). WATCH: "route1: faked sel16 ..." + does WS now reach sel 29 (s_submit_command_
+buffers)? "emargs s29 ..." = WS submits a command buffer to us -> the Mali-translation input (first time
+WS hands us GPU work). If WS deletes again or calls more setup selectors, map+fake those next.
