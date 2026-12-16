@@ -24131,3 +24131,31 @@ WATCH (success ladder):
 If type 46280 absent: the init isn't the IOGPUMetalDevice :options: IMP on this path (revisit). If
 present but still "No suitable Metal devices": returning a zero-init self isn't enough to register in
 MTLCopyAllDevices -> need real super-init (objc_msgSendSuper2 to the base) before returning.
+
+## 2026-12-16: *** MILESTONE: device registered, "no Metal devices" abort KILLED; crash moved to AGX hw ***
+cxdev boot: our devinit overlay FIRED -- "open: WindowServer opens IOGPU (type 45256)" (=0xB0C8, our
+announce; I mis-stated decimal as 46280 before). The SIGABRT "No suitable Metal devices present"
+(0x6) is GONE -- a device landed in MTLCopyAllDevices = MILESTONE 1. WS now SIGSEGVs (0xb) LATER,
+while USING the device. Symbolicated (slide 0x1594C000 via libobjc rt 0x195d50000):
+  _IOGPUResourceCreate+60   <-- crash
+  -[IOGPUMetalResource initWithDevice:remoteStorageResource:options:args:argsSize:]+484
+  AGX::Heap<true>::allocateImpl(_block_invoke)   (dispatch barrier_sync)
+  -[AGXG19FamilyDevice initWithAcceleratorPort:simultaneousInstances:]+12720
+  -[AGXG19PDevice initWithAcceleratorPort:]+52
+  -[MTLIOAccelService initWithAcceleratorPort:deviceClass:]+492
+  -[MTLIOAccelServiceGlobalContext registerService:deviceClass:]+156
+TRUE INIT PATH (corrects the model): MTLIOAccelService calls the 1-ARG -[AGXG19PDevice
+initWithAcceleratorPort:], which calls -[AGXG19FamilyDevice initWithAcceleratorPort:simultaneousInstances:],
+which does AGX::Heap allocation -> IOGPUMetalResource -> IOGPUResourceCreate -> SEGFAULT (Apple AGX
+GPU-memory setup; impossible on Mali). Our IOGPUMetalDevice:options: overlay is reached only as the
+[super init] inside that (announce fired, returned self), but the AGX heap setup AFTER it crashes.
+=> NEW OVERLAY TARGET (move up to the concrete class, SKIP the AGX hw setup):
+   -[AGXG19PDevice initWithAcceleratorPort:] (1-arg)  unslid 0x25466cf00 (=0x25466cf34-52)  [.48]
+   (alt: -[AGXG19FamilyDevice initWithAcceleratorPort:simultaneousInstances:] ~0x25465b9c0 [.48])
+   Overlay the 1-arg AGXG19PDevice init to build a MINIMAL device (set fields / call only the safe
+   base init) and RETURN self WITHOUT the AGXG19FamilyDevice AGX::Heap path -> no segfault, device
+   still registers. .48 overlay (prior cxm/.48 tooling: reseal_tramp.py).
+PROGRESS LADDER NOW: overlay fires ✅, device registers / abort killed ✅ (MILESTONE 1), next =
+survive device creation (skip AGX hw) -> then compositor uses the device -> drive Mali -> pixels.
+Huge: first time a Metal device has existed in this project + the failure is now Apple's AGX hw init,
+precisely located, with the exact method to replace.
