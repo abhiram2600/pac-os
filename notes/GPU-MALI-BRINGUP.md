@@ -24288,3 +24288,13 @@ initialized device (whole backend), not a patch. Decision stands: implement the 
 (software-first: DRAM-backed resources via IOGPU sel 9 + CPU command/present) per notes/RENDERER-PLAN.md.
 Analysis is exhausted here; remaining is sustained backend implementation across many reflash+boot
 iterations.
+
+## 2026-12-16: cxagx2 -- "does a bare non-nil device register?" probe, boot in flight
+Overlay -[AGXG19PDevice initWithAcceleratorPort:] (.48 0x426cf00) with blob_agxinit2 (84B): announce
+type 0xB0CA(45258) + RETURN SELF directly (skip base :options: AND AGX family/heap). Distinguishes
+from cxagx (which called base :options: and may have returned nil). cxagx2 2d0ee208, vroot 8287e159,
+payload 0e67518f (watchmatch=WindowServer wdfeed=8); all read-backs VERIFIED. poller b4617x9o9.
+WATCH: type 45258 = our init fired. THEN: is the "No suitable Metal devices" abort GONE (bare non-nil
+self REGISTERS in MTLCopyAllDevices)? -> step 1 done, move to compositor methods. OR abort persists
+(registration needs the resource/heap setup) -> confirms the full backend is mandatory for step 1.
+Either answer is decisive for the build path.
