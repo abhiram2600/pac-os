@@ -25001,3 +25001,14 @@ kernel+payload 80805cf9, cache afaa8325 UNCHANGED. poller (next). WATCH: "emargs
 counts/ptrs ABI: scalarInput/Count, structInput/Size, scalarOutput/Count, structOutput/Size) and
 "emrc s7 orig=0x..." (confirms new_command_queue fails + its code). With the ABI known, cxagx26 intercepts
 sel 7 to return a synthetic queue id (success) so WS proceeds to sel 29 submit -> capture the command buffer.
+
+## 2026-12-16: cxagx25 RESULT -- sel-7 ABI decoded; new_command_queue fails 0xe00002d8 on bare client
+No panic. IOExternalMethodArguments for selector 7 (s_new_command_queue):
+  +0x00 version=2, +0x04 selector=7; +0x20 scalarInput, +0x28 scalarInputCount=0;
+  +0x30 structInput=0xfffffff44d628614, +0x38 structInputSize=0x410 (1040B = queue-create descriptor);
+  +0x40 structInputDescriptor=0; +0x48 scalarOutput, +0x50 scalarOutputCount=0;
+  +0x58 structOutput=0xfffffff44df76810, +0x60 structOutputSize=0x10 (16B = queue handle out).
+orig(s_new_command_queue) = 0xe00002d8 (error) -> fails on our bare client (no device/queue state).
+cxagx26: intercept sel 7 in the hook -> write a synthetic 16-byte structOutput (queue id = 1) + return 0
+(skip orig). WS should accept the queue and advance to sel 29 (perform_io/submit); the existing sel-29
+dump then captures the command buffer (the Mali-translation input). This gets the command path to SUBMIT.
