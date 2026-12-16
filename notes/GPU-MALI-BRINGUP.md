@@ -24343,3 +24343,27 @@ WATCH: does initLimits now survive (no SIGSEGV at indirectArgumentBufferCapabili
 fully added via _MTLAddDevice -> MTLCopyAllDevices -> compositor activates. If a NEW crash: likely a
 NESTED pointer inside _impl (zeroed -> null) that some cap method derefs -> allocate/wire that next,
 or a cap method returning 0 that the compositor rejects. Either way, one step deeper.
+
+## 2026-12-16: *** MAJOR: COMPOSITOR RUNS, creating a GPU command queue on our device ***
+cxagx3 (_impl calloc'd) boot: the initLimits/indirectArgumentBufferCapabilities SIGSEGV is GONE --
+the _impl backing WORKED, device survives capability queries. No-devices abort still gone. WS now
+gets MUCH further: it SIGTRAPs (0x5) deep in COMPOSITOR rendering setup. Symbolicated (slide 0x90B8000):
+  CFRetain.cold.2 (trap)
+  <- _IOGPUCommandQueueCreate+128  (CFRetain([device deviceRef]); stub 0x198060860=msgSend "deviceRef",
+     0x198106810=CFRetain)
+  <- -[IOGPUMetalCommandQueue initWithDevice:descriptor:args:argsSize:]
+  <- -[AGXG19FamilyCommandQueue initWithDevice:descriptor:]
+  <- -[AGXG19FamilyDevice newCommandQueue]
+  <- CA::OGL::new_metal_context(...)
+  <- CA::WindowServer::IOMFBDisplay::get_ctx (dispatch_once)
+=> The CoreAnimation/WindowServer COMPOSITOR activated, created a Metal context, and is making a
+   COMMAND QUEUE on our device. It calls [device deviceRef] (the kernel IOGPU device reference) and
+   CFRetains it; our zeroed _impl -> deviceRef returns null -> CFRetain(null) traps.
+This is the "command submission" layer ForSheng flagged as required. We are now DEEPER than the
+corroborating Snapdragon port (compositor actively building GPU command queues on our device).
+PROGRESS LADDER: device registers -> survives initLimits -> COMPOSITOR runs -> newCommandQueue ->
+needs a valid deviceRef. NEXT: make [device deviceRef] return a valid (CFRetainable) object -- either
+set the _impl field deviceRef reads, or overlay deviceRef to return a real IOGPU device object. Then
+the command queue continues (IOGPUCommandQueueCreate -> kernel IOGPU sel for queue), toward submit +
+present + pixels. Each step = one more piece of the command-queue/present backend (the mountain, but
+we are climbing it now with named targets).
