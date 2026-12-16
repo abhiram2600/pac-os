@@ -24111,3 +24111,23 @@ REPLACEMENT STRATEGY (first milestone = get a device into MTLCopyAllDevices, kil
   cracked the display) -> add the needed method(s) -> eventually drive Mali -> pixels.
 RE PHASE DONE. Everything from here is implementing OUR initWithAcceleratorPort:options: (+ the
 MTLDevice methods the compositor needs), iterated via the sc05 overlay + boot loop.
+
+## 2026-12-16: FIRST device-init overlay (probe v1) FLASHED -- boot in flight
+Implementation phase begins. Overlaid -[IOGPUMetalDevice initWithAcceleratorPort:options:] at sc05
+file offset 0x3cb8c58 (unslid 0x1940b8c58) with blob_devinit.s (84B): announce IOServiceOpen(port,
+mach_task_self_, 0xB0C8=46280) then RETURN SELF (skip Apple's failing AGX-hw init). Slide-aware
+const-offset from base 0x1940b8c58 (IOServiceOpen K=0xf1fb0e4 sub, mach_task_self_ D=0x59849cc8 add).
+(Note: correct sc05 offset is 0x3cb8c58, earlier note's "0xb8c58" was a typo.)
+Sealed sc05.devinit -> cxdev.dmg 6261a616 (reseal_devinit.py: EDIT=0x3cb8c58, block 971, C=0x3cb8000,
+cs chunk 3886; re-decode==final EXACT, delta485). vroot 2e60fb17, kernel dda3f171 (splice +
+AGXG19PDevice advertise), payload d87e9c4c (watchmatch=WindowServer, wdfeed=8). Full reflash ALL
+read-backs VERIFIED (payload d87e9c4c, cache 6261a616, vroot 2e60fb17). boot + poller b8do85epl.
+WATCH (success ladder):
+ 1. "open: WindowServer opens ... (type 46280)" = our init overlay FIRED (device init reached).
+ 2. NO "Metal device initially absent" / NO "No suitable Metal devices present" abort = a non-nil
+    device landed in MTLCopyAllDevices (MILESTONE 1 -- the 30s abort killed).
+ 3. Then the compositor will call MTLDevice methods on our zero-init self -> likely crashes somewhere
+    (reveals next requirement). Read it, add it (super-init + fields), iterate.
+If type 46280 absent: the init isn't the IOGPUMetalDevice :options: IMP on this path (revisit). If
+present but still "No suitable Metal devices": returning a zero-init self isn't enough to register in
+MTLCopyAllDevices -> need real super-init (objc_msgSendSuper2 to the base) before returning.
