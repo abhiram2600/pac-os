@@ -7065,7 +7065,13 @@ stallion_consider_surface (void *s, void **best, uint64_t *bestArea,
 		          tag, s, w, h, fmt);
 		stallion_log_text (line);
 	}
-	if (w >= 64 && w <= 8192 && h >= 64 && h <= 8192 && w * h > *bestArea) {
+	/*
+	 * cxagx19: only a PRESENTABLE color surface counts -- BGRA or RGhA (half
+	 * float). id7 was 1080x2424 but fmt 0x26773461 stride ~1bpp (a mask), so
+	 * area alone picked a decoy; require a format copy_surface can draw.
+	 */
+	if (w >= 64 && w <= 8192 && h >= 64 && h <= 8192 &&
+	    (fmt == kFormatBGRA || fmt == kFormatRGhA) && w * h > *bestArea) {
 		*bestArea = w * h;
 		*best = s;
 		return true;
@@ -7168,7 +7174,7 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 			void *best = nullptr;
 			uint64_t bestArea = 0;
 
-			for (uint32_t id = 1; id <= 64; id++) {
+			for (uint32_t id = 1; id <= 256; id++) {
 				void *const s = lookup (gSurfaceRoot, id, gWSTask);
 
 				if (s == nullptr) {

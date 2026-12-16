@@ -24733,3 +24733,23 @@ Record pointer-scan kept as !shown fallback. (Leaks a retain per hit -- fine for
 payload fc88a4c0, cache dc904b96 UNCHANGED. read-backs VERIFIED. poller (next). WATCH: "iosurf[idN] WxH
 fmt" lines -> WS's surfaces enumerated; and whether the 1080x2424 BGRA one lands on the panel (REAL desktop,
 pixels lit > 0). This is the mechanism that should finally show WindowServer's own frame.
+
+## 2026-12-16: cxagx18 BOOTED -- lookupSurface WORKS; enumerated WS's surfaces (BIG)
+No crash. IOSurfaceRoot::lookupSurface(id, gWSTask) RESOLVED WS's own surfaces:
+  id5 512x512 BGRA, id6 512x512 BGRA (cursors/icons), id7 1080x2424 fmt 0x26773461 stride 1088.
+id7 is full-screen-SIZED but fmt 0x26773461 with stride 1088 (~1 byte/px) -> NOT a 4-byte color buffer, so
+stallion_copy_surface rejected it (handles only BGRA 0x42475241 / RGhA). So we found WS surfaces but not a
+presentable color framebuffer in ids 1..64 (swaps begun 0; panel = boot logo, shown 0).
+Mechanism PROVEN: we can enumerate + resolve WS's IOSurfaces by id in WS's task. Remaining: identify WS's
+actual composited COLOR framebuffer -- likely (a) a higher id, and/or (b) a wide-gamut/HDR format we must
+handle, and/or (c) named by the swap layer's own id (parse the 0x28 entry). 
+cxagx19 PLAN: enumerate a WIDER id range (1..256) and LOG EVERY surface's id/WxH/stride/fmt (full inventory)
+to find the real full-screen color buffer (stride ~4320 BGRA or ~8640 half-float); present that one.
+
+## 2026-12-16: cxagx19 FLASHED -- require BGRA/RGhA + widen id range (find the real color framebuffer)
+cxagx18 found id7 1080x2424 but fmt 0x26773461 (~1bpp mask, a decoy picked by area alone). Fix: in
+stallion_consider_surface only select a PRESENTABLE surface (fmt == BGRA or RGhA); widen lookupSurface
+enumeration to ids 1..256. WS's real composited framebuffer is likely RGhA (half-float, 8bpp, stride ~8640)
+which copy_surface already converts+draws. kernel+payload ca2d95f3, cache dc904b96 UNCHANGED. poller (next).
+WATCH: "iosurf[idN]" inventory -> find the 1080x2424 BGRA/RGhA surface; present it -> WS's REAL frame on
+panel (pixels lit > 0, pixel sum changes). If none presentable in 1..256, parse the swap layer's own id.
