@@ -140,3 +140,33 @@ This is a deliberate multi-week GPU-driver build with real crash risk to the cur
 NOT a self-check-tick probe. The diagnostic/shortcut investigation (cxagx7-22) is CLOSED: no shortcut
 exists; everything up to the GPU compositor is done+proven; the compositor needs this build (or route 2, a
 CoreAnimation reimplementation). Awaiting a deliberate decision to commit the build effort.
+
+## 2026-12-16: ROUTE-1 IMPLEMENTATION MAP (from kernel.macho.a2s symbols -- build is now mapped, not vague)
+Keystone class: IOGPUDeviceUserClient (the type-5 device client). Symbols present:
+ - ctor __ZN21IOGPUDeviceUserClientC1Ev / C2Ev ; operator new __ZN21IOGPUDeviceUserClientnwEm ;
+   vtable __ZTV21IOGPUDeviceUserClient ; init __ZN21IOGPUDeviceUserClient4initEP... ; metaClass/gMetaClass.
+ - externalMethod dispatch table: __ZN21IOGPUDeviceUserClient14sDeviceMethodsE (selector -> s_* handler).
+FULL SELECTOR PROTOCOL (sDeviceMethods handlers): s_new_command_queue, s_create_io_command_queue,
+s_create_io_command_buffer, s_io_command_buffer_complete, s_io_command_buffer_barrier_complete,
+s_perform_io (SUBMIT/execute), s_create_resource_iosurface, s_create_shmem, s_new_resource,
+s_delete_resource, s_resource_replace_backing_bytes/ranges, s_resource_detach_backing, s_get_config,
+s_get_device_info, s_get_surface_info, s_get_shared_info, s_create_mtlevent, s_create_mtlfence,
+s_create_mtllateevalevent, t_wait_mtl_event, s_create_notificationqueue, s_create_vniodesc, s_get_name, ...
+EXECUTION point (the Mali intercept): class IOGPUCommandQueue (ctor C1Ev, nwEm) with
+ IOGPUCommandQueue::processKernelCommand(IOGPUSegmentResourceList*, IOGPUKernelCommand*, ..., 
+   IOGPUCommandQueueCommandBufferArgs*), processSegment(s)KernelCommand(s), work_submitted(uint64),
+   retireCommandBuffer(IOGPUEventFence*), schedule_mtl_event.
+KEY STRUCTURE INSIGHT: most of the protocol (queues, resources, shmem, events, config) is GENERIC memory/
+object management -- NOT GPU-hardware-specific; it can run over DRAM. The ONLY hardware-specific step is
+IOGPUCommandQueue::processKernelCommand (processing the submitted IOGPUKernelCommand / command buffer =
+the actual GPU work). So route 1 narrows to: (a) get IOGPUDeviceUserClient + IOGPUCommandQueue to
+instantiate and run their generic paths (the type-5 factory at IOGPU vtable+0x978 is what returns null w/o
+accel -- make it return a real IOGPUDeviceUserClient via nwEm+init), then (b) intercept processKernelCommand
+and translate the IOGPUKernelCommand/command-buffer -> Mali-G715 CSF (our proven submit path). The build is
+now a MAPPED set of named functions with a single execution intercept, not an open-ended mountain.
+NEXT CONCRETE STEPS (resolve addresses via disass --symbol on these exact names, then implement):
+ 1. addr of the type-5 factory / IOGPUDeviceUserClient ctor+init+nwEm -> synthesize the client in our
+    newUserClient override (so IOServiceOpen type 5 succeeds, WS gets a real conn).
+ 2. addr of IOGPUCommandQueue::processKernelCommand -> hook it; first just LOG/dump the IOGPUKernelCommand
+    to learn the command-buffer format (the translator's input). 
+ 3. implement the format -> Mali CSF translation for the compositor's op set.
