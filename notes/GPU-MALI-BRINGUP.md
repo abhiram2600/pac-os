@@ -24423,3 +24423,26 @@ IOServiceOpen(port, task, 0xB0D1 if dev!=null else 0xB0D0). cxagx6 ba48cd3c, vro
 WATCH: type 45264(0xB0D0)=creator returned null (investigate its IOServiceOpen type-5 / the port);
 type 45265(0xB0D1)=creator SUCCEEDED (deviceRef is real -> the CFRetain crash is from our str or a
 different field; big if so). Either definitively directs the next step on the real-deviceRef path.
+
+## 2026-12-16: cxagx6 -- IOGPUDeviceCreateWithOptions returns NULL (type 45264); DEFINITIVE: Apple device can't be made on this board
+cxagx6: announce type 45264 (0xB0D0) => IOGPUDeviceCreateWithOptions(port,0) RETURNED NULL. (Note:
+our announce IOServiceOpen(port,45264) DID log "opens IOGPU" -> the port IS the IOGPU io_service and
+IOServiceOpen reaches it; so the creator's failure is inside it -- its IOServiceOpen type-5 result,
+CF-alloc, or the GPU device-config reads.)
+DEFINITIVE STRATEGIC CONCLUSION: IOGPUDeviceCreateWithOptions opens the IOGPU (type 5) and reads real
+GPU device configuration -- exactly what Apple's own AGX device creation does, which we already proved
+fails on this board (the original "No suitable Metal devices" abort was Apple's OWN device creation
+returning nil). So there is NO real AGX/IOGPUMetalDevice on this hardware, and coercing
+IOGPUDeviceCreateWithOptions is the SAME hardware wall as forcing the AGX init -- a dead end.
+=> The ONLY path to a Metal device in MTLCopyAllDevices is OUR OWN MTLDevice implementation (software/
+custom), NOT Apple's AGX device. Everything up to this is validated: device REGISTERS, survives
+initLimits, the COMPOSITOR RUNS and calls newCommandQueue -- but completing the device requires a real
+device object, which Apple's code cannot produce here. ForSheng's conclusion (memory mapping + command
+submission must be ours) is now confirmed from both ends.
+WHAT THE STOPGAP EXPLORATION PROVED (valuable): the exact sequence WS/CA needs from a device -- register
+(return self), initLimits (_impl backing), [device deviceRef] (a real IOGPUDevice), newCommandQueue ->
+IOGPUCommandQueueCreate. A custom MTLDevice must answer these with our own CPU/DRAM-backed objects.
+HONEST: the remaining work is a from-scratch software MTLDevice (own device object answering the
+MTLDevice protocol + command queue + present via our scanout), the large backend. The AGX-coercion
+avenue is exhausted (hardware wall). notes/RENDERER-PLAN.md step A must switch from "real IOGPUDevice"
+to "our own device object" (the objc-class path, via class-reuse/swizzle to avoid objc_allocateClassPair PAC).
