@@ -7039,6 +7039,7 @@ stallion_slot_928 (void *self)
 static uint32_t gSurfaceID;
 static OSObject *gSurface;
 static unsigned gPainted;
+static unsigned gFieldLogged;
 
 /*
  * `s` is a CONFIRMED IOSurface (its vtable matched our own). Read its geometry
@@ -7232,6 +7233,21 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 					if (pvt == vtref) {
 						stallion_consider_surface ((void *)p, &best, &bestArea,
 						                           said <= 2 ? "L2" : nullptr);
+					} else if (said <= 1 && gFieldLogged < 40 &&
+					           ((uint64_t)pvt >> 32) == 0xfffffff0) {
+						/*
+						 * cxagx17: the layer's field pointers don't point to
+						 * an IOSurface -- log the CLASS vtable of each real
+						 * object they DO point to, so one offline
+						 * symbolication reveals the chain layer -> ? -> ...
+						 * -> IOSurface (capped to 40 lines).
+						 */
+						char fl[128];
+
+						gFieldLogged++;
+						snprintf (fl, sizeof (fl),
+						          "field +%02x %p vt=%p", off, (void *)p, pvt);
+						stallion_log_text (fl);
 					}
 				}
 			}

@@ -24685,3 +24685,18 @@ missed the surface. (Layer object +0x18 is an inline array of 0x28-byte entries 
 SIGNED ptr, dims...}.) cxagx16: ptrauth_strip each field value FIRST, then guard canonical + vtable-check.
 Should finally reach the IOSurface the layer points to. kernel+payload d44efe4f, cache dc904b96 UNCHANGED.
 read-backs VERIFIED. poller (next). WATCH: "iosurf[L2] ptr WxH fmt" -> present WS's real frame.
+
+## 2026-12-16: cxagx16 RESULT -- pointer-chasing EXHAUSTED; surface is ID-referenced. Pivot to IOSurfaceRoot.
+cxagx16 (strip field pointers): STILL no IOSurface found anywhere in the swap record / layer objects, even
+following PAC-signed field pointers. CONCLUSION: WS's composited surface is NOT reachable by pointer from
+the swap record -- it is referenced by GLOBAL ID (matches stallion_surface_id's note: WS looks surfaces up
+via IOSurfaceRoot::lookupSurface(id, task)). cxagx12-16 (5 boots) definitively ruled out pointer-chasing.
+PIVOT: resolve the surface via IOSurfaceRoot. Robust plan: RE IOSurfaceRoot::lookupSurface OFFLINE to find
+where the surface array/table lives in the root object (root+offset, index by id), then in-kernel read that
+array directly and present the full-screen BGRA surface. No more blind-scan boots -- crack the layout first.
+
+## 2026-12-16: cxagx17 FLASHED -- log the CLASS of each layer field pointer (find the chain)
+Rather than more blind scans, cxagx17 logs "field +off ptr vt=<classvtable>" for every real-object pointer
+the layer objects hold (capped 40). One offline symbolication of those vtables reveals the chain
+layer -> wrapper(s) -> IOSurface (or an IOSurfaceClient/IOAccelResource that resolves the ID). kernel+payload
+f2ead81e, cache dc904b96 UNCHANGED. poller (next). Then follow the right class to the IOSurface and present.
