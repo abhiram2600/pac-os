@@ -64,3 +64,30 @@ present), not faked.
 Steps 1-3 are a substantial, multi-iteration implementation (the GPU device backend), each sub-step a
 cache-reflash + ~10-min boot. This is the known-hard, cross-port-unsolved core of macOS-on-non-Apple-
 GPU. Everything else is done.
+
+## UPDATE 2026-12-16: validated up to the compositor; device backend confirmed as the build
+Progress this session via init-overlay stopgaps (tools/cache-blob/blob_agxinit*.s, overlay the 1-arg
+-[AGXG19PDevice initWithAcceleratorPort:] at .48 0x426cf00):
+ - return self -> device REGISTERS (no-devices abort killed). [STEP 1 DONE]
+ - calloc 1MB _impl -> self+0x428 -> survives _MTLDevice initLimits capability queries. [STEP 2]
+ - _deviceRef=self -> self+0x2c8 -> command-queue CFRetain survives; COMPOSITOR runs
+   (CA::OGL::new_metal_context -> [AGXG19FamilyDevice newCommandQueue] -> IOGPUCommandQueueCreate).
+   But AGX detects the fake (_deviceRef=self not a real IOGPUDevice) -> AGX::Device::purgeDevice
+   (teardown) -> dispatch_sync_f(null queue) crash.
+KEY LEARNING: per-field stopgaps are now COUNTERPRODUCTIVE -- AGX::Device runs consistency checks and
+TEARS DOWN a device with fake internals. So we cannot keep poking single fields; the device needs
+genuinely valid internals. Device field map discovered: _impl (IOGPUMetalDevice ivar? no --
+AGXG19FamilyDevice ivar) 0x428; _deviceRef (IOGPUMetalDevice) 0x2c8; initLimits reads _impl+0x4364
+etc.; newCommandQueue needs [device deviceRef] = a real IOGPUDevice + a real dispatch queue.
+REFINED PATH (the real backend, replaces per-field stopgaps):
+ A. Create a REAL _deviceRef = an IOGPUDevice over our spliced kernel IOGPU (IOServiceOpen the
+    accelerator -> io_connect -> the IOGPUDevice wrapper). INVESTIGATE: how IOGPUMetalDevice normally
+    creates _deviceRef (which of :options:'s bl calls: 0x1940cb3b8/cb750/cb7ec/cbc88/d03d8/c1d10, or
+    an IOGPUDeviceCreate). Make a real one so AGX accepts it (no purge).
+ B. Then the command queue submits to the kernel IOGPU (IOGPUCommandQueueCreate -> externalMethod);
+    our kernel IOGPU must answer queue-create + submit with DRAM-backed resources (sel 9 et al.).
+ C. Present: copy the composited surface to our framebuffer (existing CPU scanout).
+HONEST: Apple's AGXG19* device cannot be completed on Mali (no AGX hw); it must run far enough with a
+REAL IOGPUDevice that AGX doesn't purge, then the kernel IOGPU backs the actual GPU ops (software/DRAM
+first, Mali later). This is the command-submission backend -- the mountain -- now entered, with the
+compositor live and the exact device internals mapped.
