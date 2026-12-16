@@ -24176,3 +24176,29 @@ WATCH: (1) type 45257(0xB0C9) = our .48 init fired. (2) NO SIGSEGV in AGX::Heap/
 -> next crash reveals the first compositor-called device method (iterate). If base :options: itself
 crashes (it shouldn't -- it's the generic IOGPUMetalDevice init), symbolicate + adjust. If WS now
 SIGSEGVs somewhere NEW (compositor path) = good, next requirement located.
+
+## 2026-12-16: cxagx result -- skipping AGX init = no registration; frontier is IOGPUResourceCreate (GPU mem)
+cxagx boot: our .48 AGXG19PDevice init overlay FIRED (type 45257=0xB0C9), AGX::Heap SIGSEGV GONE (we
+skipped AGXG19FamilyDevice:simultaneousInstances:). BUT WS SIGABRT (0x6) at the WSSystemCanCompositeWithMetal
+site again = "no Metal device in MTLCopyAllDevices". So skipping the AGX family init means the device
+NEVER REGISTERS -> abort returns.
+THE TWO EXPERIMENTS BRACKET THE BLOCKER:
+  cxdev (full init, overlay IOGPUMetalDevice:options:return-self): device creation RAN into
+    AGXG19FamilyDevice:simultaneousInstances: -> AGX::Heap::allocateImpl -> IOGPUMetalResource init
+    -> IOGPUResourceCreate -> SIGSEGV (kernel GPU-mem alloc returned null, +60 derefs it).
+  cxagx (skip the family init): no AGX::Heap crash, but device never registers -> SIGABRT no-devices.
+=> The device MUST complete AGXG19FamilyDevice:simultaneousInstances' GPU-memory allocation
+   (AGX::Heap -> IOGPUMetalResource -> IOGPUResourceCreate) to be added to MTLCopyAllDevices. That
+   allocation is what FAILS on Mali (no AGX GPU memory). This is the GPU memory-management core.
+NEXT FRONTIER (located): make IOGPUResourceCreate succeed. It is a userspace Metal call
+(IOGPUResourceCreate +60 SIGSEGV = deref of a null returned by the kernel IOGPU). The IOGPU (kernel,
+our spliced build(kIOGPU)) must answer the resource-creation externalMethod with a valid GPU resource
+(backing memory + handle) so IOGPUResourceCreate returns non-null -> AGX::Heap succeeds ->
+simultaneousInstances: completes -> device registers. Connects to the earlier IOGPU-externalMethod
+work (PacMetal reached IOGPU methods 7/16/17/8 = queue/resource setup).
+PLAN: (1) RE IOGPUResourceCreate (Metal fw) -> which IOGPU externalMethod selector it calls + the
+args/return it needs. (2) Make our IOGPU kernel answer it: allocate real DRAM, return a resource
+handle + mapping, so the Metal resource is backed by actual (Mali-accessible / CPU) memory. (3) Then
+AGX::Heap and the device init complete -> registration -> compositor. This is the GPU resource/memory
+backend -- the deepest layer, reached by elimination. Everything above it (boot/display/device-init
+entry) is solved.
