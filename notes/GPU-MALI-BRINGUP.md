@@ -24086,3 +24086,28 @@ splice kernel + display-paired + advertise AGXG19PDevice. SUCCESS SIGNAL: no "Me
 absent" / no "No suitable Metal devices present" abort / swaps begun>0 / pixels.
 This closes the diagnosis: from "no pixels, cause unknown" to "overlay ONE function (0xb8c58) to return
 a device." All remaining effort is implementing that device init (the Metal/Mali backend).
+
+## 2026-12-16: init STRUCTURE resolved -> replacement strategy is build-ready
+Disassembled -[IOGPUMetalDevice initWithAcceleratorPort:options:] (0x1940b8c58) key calls:
+  0x198060f50 = objc_msgSend sel "initialize"   -> [class initialize]
+  0x198104780 = objc_msgSendSuper2              -> [super init...]; result x19; cbz -> bail (ret nil)
+  (then Apple's AGX-hardware-specific setup, which is what fails on our Mali board)
+So the init = [initialize] + [super init via msgSendSuper2] (bail if nil) + AGX hw setup. The AGX hw
+setup AFTER the super init is the part that fails on non-AGX hardware.
+REPLACEMENT STRATEGY (first milestone = get a device into MTLCopyAllDevices, kill the 30s abort):
+  overlay 0x1940b8c58 with OUR initWithAcceleratorPort:options:(self,_cmd,port,options):
+    1. super = {self, IOGPUMetalDevice class}; dev = objc_msgSendSuper2(&super, _cmd, port, options)
+       -> runs _MTLDevice's init path (NOT the failing AGX setup). If nil, return nil.
+    2. set the accelerator service/port field so acceleratorPort answers (compositor matches on it):
+       either call _setAcceleratorService: (0x1940b8c18) or store port into the device field.
+    3. return dev.  (Skip Apple's AGX-hw setup entirely for now.)
+  All slide-aware (blob_swizzle.s const-offset model; .05 base from adr). objc_msgSendSuper2 addr via
+  the stub GOT or compute like the other cache calls. Overlay-safe (no writable globals).
+  Build: overlay 0xb8c58 in sc05 -> reseal (sc05 pipeline) -> splice kernel + display-paired +
+  advertise AGXG19PDevice -> flash -> boot.
+  SUCCESS LADDER: (a) no "Metal device initially absent"/"No suitable Metal devices present" abort +
+  device in MTLCopyAllDevices = milestone 1; (b) compositor then calls MTLDevice methods on our
+  half-device -> it will fail somewhere -> read the complaint (same "answer badly, read, fix" loop that
+  cracked the display) -> add the needed method(s) -> eventually drive Mali -> pixels.
+RE PHASE DONE. Everything from here is implementing OUR initWithAcceleratorPort:options: (+ the
+MTLDevice methods the compositor needs), iterated via the sc05 overlay + boot loop.
