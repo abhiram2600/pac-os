@@ -23878,3 +23878,23 @@ framebuffer; ours is a fake shim. Next: make match_display_to_shim actually FILE
 reads so pairing completes. Intricate kernel RE; no blind boots -- study the pairing path.
 STATUS: panic fixed (lasting); display now enumerated (new). Remaining: display pairing, then
 compositor. Still distance to pixels, but each layer is now precisely located.
+
+## 2026-12-16: pairing blocker localized -- disp_matches_shim refuses on the MANAGER's empty name-string
+Studied the pairing path (StallionMobileDisplay.cpp ~5530-5700, already heavily worked). Precise blocker:
+AppleDisplayManager::disp_matches_shim compares two strings to pair a display with a shim:
+  1. the MANAGER's own vtable slot +0x1c0 (56th vslot) returns a C string; NULL/EMPTY -> refuse
+     immediately, before our shim is consulted.
+  2. our connection's name (slot +0x888) fills an 8-byte buffer; compared via 0xfffffff009128564.
+Finding (driver note): after the 300-slot table + pure-slot stubs, mapping still = "displays 1,
+paired 0" and OUR connection-name fn was NEVER called -> step 1 fails: the manager's +0x1c0 string
+is null/empty, so disp_matches_shim never reaches our side. So the pairing dies on APPLE's side: the
+display object (disp0) has no name-string at +0x1c0.
+Driver's current posture (correct): stop the kernel self-probing the mapping (it harnessed/deadlocked);
+let WindowServer drive pairing -- "every piece is in place" EXCEPT the manager's +0x1c0 string.
+NEXT (RE, no blind boot): determine what slot +0x1c0 reads on the AppleDisplayManager/display object
+(a display name / connection name / EDID-derived product string) and make the display object provide
+a non-empty one, so disp_matches_shim passes step 1 and reaches our shim's name (which we already
+answer). Candidates to set on the display/connection: DisplayProductName / a connection name property /
+the EDID product string. Needs reading +0x1c0's impl (chained-fixup vtable -> resolve the target).
+STATUS: chain now = panic(fixed) -> display enumerated(disp0,1 pipe)(working) -> PAIRING: blocked on
+manager's empty +0x1c0 name-string -> compositor -> pixels. Deep RE frontier; slow but precisely located.
