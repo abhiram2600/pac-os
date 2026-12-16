@@ -24446,3 +24446,37 @@ HONEST: the remaining work is a from-scratch software MTLDevice (own device obje
 MTLDevice protocol + command queue + present via our scanout), the large backend. The AGX-coercion
 avenue is exhausted (hardware wall). notes/RENDERER-PLAN.md step A must switch from "real IOGPUDevice"
 to "our own device object" (the objc-class path, via class-reuse/swizzle to avoid objc_allocateClassPair PAC).
+
+## 2026-12-16: cxagx7 -- CORRECTION: the cxagx6 "hardware wall" conclusion was PREMATURE/WRONG
+Disassembled IOGPUDeviceCreateWithOptions in full (sc05 @ 0x1940cb3f8.., annotated against the real
+dyld cache). It does NOT "read GPU compute config". It:
+  1. _CFRuntimeCreateInstance -> a CF device object (x19). (null only if CF alloc fails -- never.)
+  2. IOConnectCallStructMethod(conn, selector=2, in=NULL, out=0x218 bytes, &len)  [@0x1940cb4fc]
+     -> cbnz w0 -> CFRelease+return NULL.  ** THIS is the null we saw. **
+     Unpacks: out+0x0 (base, ->dev+0x18), out+0x14 (region count N, ->dev+0x10; if>=2 mallocs N*8 and
+     fills base+offset array from out+0x18..), out+0x48 (double ->dev+0x2c), out+0x50 (word ->dev+0x34).
+  3. IOConnectCallStructMethod(conn, selector=0, out@dev+0xa0 size 0x40, &len) [@0x1940cb5a8]
+     -> cbz w0 continue / else CFRelease+NULL.  (also fatal)
+  4. IOConnectCallStructMethod(conn, selector=5, out 0x20, &len) [@0x1940cb5fc] -> cbnz -> SKIP stores
+     but NOT null (NON-fatal). Then IOSurfaceGetGraphicsCommPageAddress for the comm page.
+So deviceRef==NULL simply means the IOGPU userclient returned an error for selector 2 (and/or 0).
+Those selectors return a DEVICE DESCRIPTOR (memory base, aperture region offsets, a clock double, a
+flags word) -- plain config data, NOT a GPU command/compute capability. That is SYNTHESIZABLE. The
+cxagx6 claim that this equals "Apple's AGX device creation hardware wall" conflated two different
+things: (a) pristine AGX device-init failing => no registration (the ORIGINAL abort) -- which we
+ALREADY bypassed (device registers, compositor runs); (b) IOGPUDeviceCreateWithOptions deviceRef
+failing -- a SEPARATE, later call whose only need is a descriptor we can fabricate.
+
+cxagx7 EXPERIMENT (built + locally byte-verified, pending flash): 3-instruction sc05 overlay of
+IOGPUDeviceCreateWithOptions -- replace each `bl _IOConnectCallStructMethod` (0x1940cb4fc / 0x1940cb5a8
+/ 0x1940cb5fc) with `mov w0,#0`. Output buffers are already zeroed by the function prologue, so all
+three "succeed" with a zero descriptor (region count 0 => no malloc loop; base/clock/flags = 0). Result:
+IOGPUDeviceCreateWithOptions returns a VALID (zeroed) CF device object instead of NULL. Then AGXG19PDevice
+init (agxinit6, sc48, unchanged) stores it as _deviceRef and newCommandQueue -> IOGPUCommandQueueCreate ->
+CFRetain([deviceRef]) should now succeed -- past where cxagx6 died.
+Build: cxagx7.dmg = copy of cxagx6.dmg + reseal_agx7.py (sc05 block 972 / chunk 0x3cc8000). Verified:
+decoded sc05 == sc05.iogpu except the single expected 32-byte CS page-hash at 0x7d16722; sc48/agxinit6
+intact. NO device write (phone offline at build time).
+OPEN (next frontier, NOT a proven wall): whether IOGPUCommandQueueCreate + command submission + present
+can proceed/stub on a zeroed descriptor, or need specific descriptor fields non-zero. cxagx7 tells us
+which. The AGX path is NOT exhausted; the from-scratch software MTLDevice is a fallback, not the only path.

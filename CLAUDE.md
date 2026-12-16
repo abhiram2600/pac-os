@@ -5150,3 +5150,16 @@ WATCH pstore (generic tracer): (1) does macOS reach WS-stable (no SIGILL/autia c
 (4) IOGPU externalMethod selectors 7/16/17/8 = our swizzled device reaches command-queue creation.
 If SIGILL/autia -> crash PC tells whether uniform-slide held / swizzle fired. If clean but inert
 (no IOGPU selectors) -> swizzle didn't intercept WS's init path, revisit which class/sel WS calls.
+
+## 2026-12-16: cxagx7 BUILT + VERIFIED (NOT flashed — phone offline) — corrects cxagx6 "dead end"
+Re-read IOGPUDeviceCreateWithOptions fully: deviceRef==NULL was ONLY the IOGPU userclient erroring on
+selector 2 (0x218-byte device descriptor) + selector 0 — plain config data (mem base / aperture regions /
+clock / flags), NOT GPU compute. SYNTHESIZABLE. The cxagx6 "same hardware wall, only path = from-scratch
+software MTLDevice" was PREMATURE: that wall was the pristine device-init/registration (already bypassed);
+deviceRef is a separate later call needing just a descriptor.
+cxagx7 = 3-instr sc05 overlay: each `bl _IOConnectCallStructMethod` at 0x1940cb4fc/5a8/5fc -> `mov w0,#0`
+(forces success, zero descriptor; region-count 0 => safe). So IOGPUDeviceCreateWithOptions returns a valid
+zeroed CF device -> agxinit6 stores _deviceRef -> newCommandQueue's CFRetain([deviceRef]) should pass
+(cxagx6 died exactly there). cxagx7.dmg verified byte-exact (sc05 block 972/chunk 0x3cc8000 resealed;
+sc48/agxinit6 intact). TO FLASH when phone reconnects: cxagx7.dmg (scratchpad), same procedure as cxagx6,
+read-back-verify every device write. See notes/GPU-MALI-BRINGUP.md 2026-12-16 cxagx7 for the full disasm.
