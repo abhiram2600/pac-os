@@ -23655,3 +23655,17 @@ blob can call (the driver already has a setProperties "plugin:" logger, but only
 StallionAccelerator, not the live IOGPU). Without this, every swizzle boot is an ambiguous null.
 Build the log hook, reboot, DISAMBIGUATE "did our code run", THEN decide. Phone recovered to
 Android (waitlog restored stock), safe.
+
+## 2026-12-15: FASTER TEST LOOP (no debug cable available -> live-over-wire ruled out)
+User has no USB-C debug/Suzy-Q cable -> true live UART streaming not possible; USB-CDC gadget in
+XNU is a weeks-long Tensor bring-up, deferred. So: cut the dead wait instead.
+CALIBRATION from the cxinj9 boot log: WS opens IOGPU (type 5) at ~150s; nothing new after ~180s
+(panel pixels unchanged until the 525s reset). So ~6 of the ~9 "macOS-up" minutes were dead wait.
+CHANGE: board.toml wdfeed 9 -> 4 (240s window, covers the 150s event + 90s margin). Saves ~5 min
+every boot. Takes effect on next payload build.
+ALSO: payload-only reflash (192MB) when the cache is unchanged -- skip the 2.9GB cache push+write+
+readback (~4min). Full cache reflash only when the blob (.05) changes.
+Live-log hook for injected code remains the right infra but needs a userspace->kernel channel; the
+kernel already logs IOKit selector/open events (patch 0037), so the cheap "announce itself" is to
+have pac_init trigger ONE distinctive kernel-logged IOKit call (e.g. open IOGPU with an unused type
+number -> kernel prints "opens IOGPU (type N)"). That is the next experiment.
