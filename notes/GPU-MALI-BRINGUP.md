@@ -23810,3 +23810,28 @@ NEXT: flip watchmatch WindowServer->watchdogd (payload-only) to finally SEE ask_
 IOSurface probe suite -- the direct answer to whether CoreGraphics sees a display. Then decide:
 display-discovery fix (IODisplay/CGDisplay) vs compositor Metal-device match (acceleratorPort).
 STATUS: panic fix is a lasting win (boots now survive). Core blocker unchanged: WS does not composite.
+
+## 2026-12-16: DIAGNOSIS -- framebuffer exists, but NO DISPLAY at the CoreDisplay layer -> WS 0 swaps
+watchmatch=watchdogd boot (465s, no panic). Decoded watchdogd probe codes (now visible):
+ - 0x62 = 0x60+2 : watchdogd sees 2 framebuffers.
+ - 0x70 : a framebuffer OPENED successfully.
+ - 0x81 = 0x80+1 : 1 AppleDisplayManager visible.
+ - MISSING 0x90/0x91/0x92 (manager-open result), 0xa0 (sel 8 ok), 0x40+/0xb0+/0xc0 (display enum),
+   0x10-0x1e (ask_coregraphics), 0xd2/0xd3 (child). The manager-open/display-enum probes did not
+   complete -- consistent with watchdogd.c's own note: opening AppleDisplayManager + asking
+   selector 8 "what displays exist" is "told nothing" (manager reports NO displays), and the call
+   historically hung/killed the process.
+CONVERGING DIAGNOSIS across logs: the IOMobileFramebuffer exists and WS configures it heavily
+(selectors 88/72/8/74/83/29...), BUT there is NO DISPLAY object at the CoreDisplay/display-manager/
+CGDisplay layer ("no display object -- IODisplay would not allocate, IOGraphicsFamily answered 0";
+"manager told nothing"). So WindowServer has a framebuffer but no *display* to composite onto ->
+0 swaps -> static screen (our bars). This is the core blocker, and it is a DISPLAY-ENUMERATION
+problem at CoreDisplay/AppleDisplayManager, DISTINCT from the GPU/Metal renderer.
+NEXT DIRECTION (study, not blind boot): how AppleDisplayManager enumerates a display from the
+IOMobileFramebuffer -- the display mode/EDID/timing/personality it needs to instantiate a CGDisplay.
+"display manager's personality selects 1" + "given one connection" happen, but no display results.
+Investigate what selector 8 on the manager returns and what a real display needs (display-attributes
+/ timing-info the framebuffer must publish). watchmatch left =watchdogd (revert to WindowServer when
+resuming WS-side tracing).
+STATUS: panic fixed (lasting). Blocker reframed from "GPU renderer" to "no CGDisplay" -- a different,
+earlier layer. Far from pixels but the failure is now precisely located.
