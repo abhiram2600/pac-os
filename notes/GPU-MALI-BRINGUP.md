@@ -24255,3 +24255,25 @@ TAKEAWAYS:
 NEXT: RE the kernel IOGPU resource-create externalMethod (what IOGPUResourceCreate calls) and make
 our spliced IOGPU return a DRAM-backed resource so device init survives -> registers -> compositor
 runs CPU path -> pixels. This is the shared hard problem, now with a concrete software-first plan.
+
+## 2026-12-16: IOGPUResourceCreate decoded -> selector 9 + device context; entering the backend-build phase
+Disassembled IOGPUResourceCreate (sc05.orig local):
+ - x0 = a device CONTEXT pointer; +60 `ldr w22,[x0,#0x34]` reads a size field. cxdev SIGSEGV = x0
+   was garbage (the context ptr the device hands in was never set, because our return-self skipped
+   base init). So the DEVICE must be properly initialized enough that this context is valid.
+ - allocates a struct (bl 0x198106900, size w22+0x68), stores the device at +0x10, then calls
+   `bl 0x198112a20` with w1=9 -> this is the IOGPU externalMethod **selector 9** (resource create).
+   Non-zero return -> frees + returns nil.
+=> To make a resource (and thus let the device register), need BOTH: (a) a valid device context
+   (real base/AGX init state), and (b) the kernel IOGPU to answer externalMethod selector 9 with a
+   DRAM-backed resource. (PacMetal previously reached IOGPU selectors 7/16/17/8, not 9.)
+HONEST PHASE NOTE: analysis/RE is essentially complete. Every layer is mapped: boot, panic(fixed),
+display(paired), WS finds GPU + loads plugin + calls our device-init overlay (fires), and the exact
+remaining gap = the GPU device backend (valid device context + IOGPU resource/command externalMethods
+backed by real memory). ForSheng corroborates this is the shared, unsolved hard wall. The remaining
+work is a LARGE, multi-iteration IMPLEMENTATION (software-first Metal device: DRAM-backed resources
+via IOGPU sel 9 etc., CPU command/present, our scanout), not more analysis. Next build step: make our
+spliced kernel IOGPU answer externalMethod selector 9 (allocate DRAM, return a resource handle) so
+IOGPUResourceCreate returns non-null -- the first brick of the backend.
+SESSION ARC: fixed the boot-killing panic; paired the display; ran the FIRST in-WindowServer Metal
+device-init; traced "no pixels" end-to-end to the GPU resource/memory backend; confirmed vs ForSheng.
