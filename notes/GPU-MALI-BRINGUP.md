@@ -24036,3 +24036,25 @@ IOGPUMetalDevice) with our functional-device init so MTLCopyAllDevices is non-em
 STATUS: diagnosis complete end-to-end (root cause MTLCopyAllDevices-empty + full creation path +
 class hierarchy + method-list addrs). Remaining: 1 RE detail (exact init sel/IMP) then the Metal-device
 implementation. This has been deep static RE across a very long autonomous run; no device risk taken.
+
+## 2026-12-16: *** OVERLAY TARGETS RESOLVED *** IOGPUMetalDevice init IMPs (.05)
+Fixed the sel->imp mapping: objc_parse IMPs are correct (just the name decode is cross-subcache);
+resolved names by a2s'ing each IMP. IOGPUMetalDevice (methlist 0x1940ddbd0, 92 methods, in .05)
+key IMPs (runtime unslid; .05 file offset = addr - 0x190400000):
+  -[IOGPUMetalDevice initWithAcceleratorPort:]         0x1940b8c50  (.05 off 0xb8c50)   1-arg
+  -[IOGPUMetalDevice initWithAcceleratorPort:options:] 0x1940b8c58  (.05 off 0xb8c58)   2-arg (designated)
+  -[IOGPUMetalDevice _setAcceleratorService:]          0x1940b8c18
+  -[IOGPUMetalDevice newCommandQueueWithDescriptor:]   0x1940b9da4
+  -[IOGPUMetalDevice newIOCommandQueueWithDescriptor:error:] 0x1940ba4f8
+These are the device-init methods AGXG19PDevice inherits (chain AGXG19PDevice->AGXG19FamilyDevice->
+IOGPUMetalDevice->_MTLDevice). .05 = SAME subcache as getMetalPluginClassForService -> single-subcache
+overlay + reseal (the proven sc05 path). Tooling: the a2s symbol cache is saved at
+scratchpad/dsc.a2s (fast reuse); IMP list at scratchpad/iogpu_imps.txt.
+IMPLEMENTATION (now concrete): overlay initWithAcceleratorPort:options: IMP at .05 0xb8c58 (and/or
+the 1-arg at 0xb8c50) with OUR init that returns a functional device so MTLCopyAllDevices is
+non-empty -> WSSystemCanCompositeWithMetal passes -> compositor -> pixels. Our code = pac_init_with_port
+(forward to the real IOGPUMetalDevice init path which reached IOGPU 7/16/17/8) + minimal device.
+REMAINING MICRO-RE: confirm whether MTLIOAccelService calls the 1-arg or 2-arg init on the deviceClass
+(disassemble -[MTLIOAccelService initWithAcceleratorPort:deviceClass:]) so we overlay the one actually
+invoked -- or overlay BOTH (each with an IOServiceOpen announce, type 0xB0C0/0xB0C1) as a one-boot
+probe. Then build the functional init. This is the home stretch to a device in MTLCopyAllDevices.
