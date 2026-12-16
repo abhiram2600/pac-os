@@ -24480,3 +24480,19 @@ intact. NO device write (phone offline at build time).
 OPEN (next frontier, NOT a proven wall): whether IOGPUCommandQueueCreate + command submission + present
 can proceed/stub on a zeroed descriptor, or need specific descriptor fields non-zero. cxagx7 tells us
 which. The AGX path is NOT exhausted; the from-scratch software MTLDevice is a fallback, not the only path.
+
+## 2026-12-16: cxagx7 pre-flight risk assessment (local analysis, phone offline)
+Compared cxagx7 against the cxagx4 purgeDevice crash. cxagx4 had _deviceRef=self (WRONG type: an
+IOGPUMetalDevice, not an IOGPUDevice) -> AGX read garbage descriptor fields -> consistency check ->
+purgeDevice teardown -> dispatch_sync_f to a null queue -> SIGSEGV. cxagx7 differs: _deviceRef is now a
+REAL IOGPUDevice CF object (correct type/layout) but with a ZEROED descriptor (selector 2/0 forced to
+succeed with zero output). Two outcomes possible, and the boot is the cheap arbiter:
+  (A) AGX accepts a correctly-typed device with zero config -> command-queue creation proceeds to
+      IOGPUCommandQueueCreate -> kernel IOGPU queue-create selector (frontier moves into our kernel IOGPU).
+  (B) AGX rejects a degenerate (zero memory size / zero clock / zero regions) descriptor -> same
+      purgeDevice teardown as cxagx4. If so, the fix is NOT a from-scratch MTLDevice -- it is to prefill
+      the selector-2 descriptor with plausible NON-zero fields (memory base/size, >=1 aperture region,
+      a non-zero clock double at out+0x48, flags at out+0x50) instead of zeros. That is a bigger overlay
+      (synthesize the 0x218 struct) but still descriptor synthesis, not GPU compute.
+Decision: flash cxagx7 (zero descriptor) FIRST -- cheapest probe of whether zeros suffice. The crash PC
+then tells (A) vs (B). Do NOT pre-build the non-zero variant speculatively; let cxagx7 direct it.
