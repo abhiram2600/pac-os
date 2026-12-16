@@ -24978,3 +24978,18 @@ WATCH: "route1: RETURNING synthesized IOGPUDeviceUserClient for type 5" + "IOGPU
 hooked" + "IOGPU externalMethod selector N" (the sDeviceMethods selectors WS drives: 7 new_command_queue, 29
 perform_io/submit). If IOServiceOpen accepts it and selectors flow -> command path LIVE (huge). If crash/
 reject -> the client needs attach/start (add registration) or deviceRef setup; iterate (cxagx21 fallback).
+
+## 2026-12-16: cxagx24 SUCCESS -- synthesized device client ACCEPTED; WS drives the command protocol!
+Log: "route1: RETURNING synthesized IOGPUDeviceUserClient for type 5" + "IOGPU user client externalMethod
+hooked" + "WindowServer opens IOGPU (type 5)" (SUCCEEDS now!) + "IOGPU externalMethod selector 7" (x2).
+No panic; WS stable to 465s. So: IOServiceOpen ACCEPTS our synthesized client (minimal init is enough!),
+WS's Metal device gets a real conn, and WS calls externalMethod SELECTOR 7 = s_new_command_queue -- the
+command-submission protocol is LIVE to our client. HUGE: this is the first time WS drives our GPU device.
+BUT: only selector 7 fires (x2), never 29 (submit) -> s_new_command_queue FAILS on our bare client (init'd
+standalone, no device/accelerator/_impl state that queue-create needs) -> WS can't get a queue -> stops.
+NEXT (cxagx25): get past selector 7. First instrument it: in the externalMethod hook, for sel 7 (+29), dump
+the IOExternalMethodArguments (first 0x80 B: scalar/struct in/out counts+ptrs) and log orig's return code,
+to learn (a) whether/why new_command_queue fails and (b) the ABI to SYNTHESIZE a command queue ourselves
+(return a fake queue id so WS proceeds to sel 29 submit, which we then capture -> Mali). Intercepting sel 7
++ 29 in our hook (instead of Apple's accel-dependent handlers) is the path: queue-create = return a handle;
+submit = capture the command buffer. Command path is one selector from submission.
