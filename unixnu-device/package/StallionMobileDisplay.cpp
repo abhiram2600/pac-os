@@ -14066,7 +14066,44 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 	StallionExternalMethodFn orig = (StallionExternalMethodFn)
 		ptrauth_sign_unauthenticated (
 			(const void *)gIOGPUOrigExternalMethod, ptrauth_key_asia, 0);
-	return orig (self, selector, args, dispatch, target, ref);
+
+	/*
+	 * cxagx25: WS reaches sel 7 (s_new_command_queue) but not 29 (submit) ->
+	 * new_command_queue fails on our bare client. Instrument sel 7 (+ the
+	 * command-buffer ones) to learn (a) the IOExternalMethodArguments ABI so
+	 * we can synthesize a queue ourselves, and (b) orig's return code. Dump
+	 * args head (one-time per selector) + log orig's rc. SAFE: bounded read of
+	 * the args struct (a live kernel object) + the existing orig call.
+	 */
+	const bool watch = (selector == 7 || selector == 29 || selector == 14 ||
+	                    selector == 8 || selector == 9);
+	static uint32_t dumpedMask = 0;
+
+	if (watch && args != nullptr && (dumpedMask & (1u << (selector & 31))) == 0) {
+		const volatile uint32_t *w = (const volatile uint32_t *)args;
+		char dl[200];
+
+		dumpedMask |= (1u << (selector & 31));
+		for (unsigned o = 0; o < 0x80; o += 0x20) {
+			const unsigned i = o / 4;
+
+			snprintf (dl, sizeof (dl),
+			          "emargs s%u +%02x %08x %08x %08x %08x %08x %08x %08x %08x",
+			          selector, o, w[i + 0], w[i + 1], w[i + 2], w[i + 3],
+			          w[i + 4], w[i + 5], w[i + 6], w[i + 7]);
+			stallion_log_text (dl);
+		}
+	}
+
+	int rc = orig (self, selector, args, dispatch, target, ref);
+
+	if (watch) {
+		char rl[96];
+
+		snprintf (rl, sizeof (rl), "emrc s%u orig=0x%x", selector, (unsigned)rc);
+		stallion_log_text (rl);
+	}
+	return rc;
 }
 
 static int

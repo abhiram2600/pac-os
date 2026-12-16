@@ -24993,3 +24993,11 @@ to learn (a) whether/why new_command_queue fails and (b) the ABI to SYNTHESIZE a
 (return a fake queue id so WS proceeds to sel 29 submit, which we then capture -> Mali). Intercepting sel 7
 + 29 in our hook (instead of Apple's accel-dependent handlers) is the path: queue-create = return a handle;
 submit = capture the command buffer. Command path is one selector from submission.
+
+## 2026-12-16: cxagx25 FLASHED (payload-only) -- instrument sel 7/29 (ABI + orig rc) to get past queue-create
+externalMethod hook now dumps IOExternalMethodArguments head (first 0x80 B) + logs orig's return for
+selectors 7 (new_command_queue), 29 (perform_io/submit), 14 (create_shmem), 8, 9 -- one-time per selector.
+kernel+payload 80805cf9, cache afaa8325 UNCHANGED. poller (next). WATCH: "emargs s7 ..." (the arg
+counts/ptrs ABI: scalarInput/Count, structInput/Size, scalarOutput/Count, structOutput/Size) and
+"emrc s7 orig=0x..." (confirms new_command_queue fails + its code). With the ABI known, cxagx26 intercepts
+sel 7 to return a synthetic queue id (success) so WS proceeds to sel 29 submit -> capture the command buffer.
