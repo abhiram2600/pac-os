@@ -24584,3 +24584,17 @@ fall back to our placeholder only if none found. kernel 40a1b92a, payload 7a1e75
 poller b3ksc7dzf. WATCH: "swapsurf:" lines -> which offset is the 1080x2424 BGRA surface; and whether the
 panel now shows WS's REAL frame (pixels lit > 0, content = desktop/login) instead of our placeholder.
 Risk: a bad accessor deref could panic (wasted boot, NOT device damage -- payload-only, proven blocks).
+
+## 2026-12-16: cxagx10 RESULT + cxagx11 FLASHED -- a5 pointers are NOT IOSurfaces; probe one level deeper
+cxagx10 swapsurf scan: ALL a5 direct pointers returned getWidth=0 (not IOSurfaces); the page-aligned
++0x30/+0xd8 buffer read as garbage (it's raw pixels). AND it PANICKED: "Kernel data abort at pc
+0xfffffff00aee2760" = INSIDE the IOSurface getWidth/getHeight accessor -- calling it on a non-IOSurface
+pointer whose internal offset was unmapped. Boot reached 465s (WS up) then crashed on a later swap's scan.
+LESSONS: (1) a5's layer IOSurface is ONE LEVEL DEEPER (its direct pointers are layer/resource structs, not
+IOSurfaces); (2) NEVER call IOSurface accessors on an unverified pointer -- it data-aborts.
+cxagx11 (payload-only; cache dc904b96 + vroot ddfce461 UNCHANGED): REMOVED the accessor scan. SAFE probe
+only: one-time dump of a5[0..0xFF] + the head (<=0x80, capped at each ptr's OWN page boundary, no
+cross-page read) of the heap pointees at +0x10/+0x18/+0x20/+0x28/+0x88/+0xa0/+0xe8. NO accessor calls.
+Keeps placeholder present. kernel 8903daec, payload 83a32148. read-backs VERIFIED. poller bxksj6ny7.
+WATCH: "a5 [..]" and "p+.. [..]" dumps -> find which pointee is / contains the 1080x2424 BGRA IOSurface
+(recognisable geometry 0x438 x 0x978, stride 0x10e0) or an IOSurface pointer to follow. Then present it.

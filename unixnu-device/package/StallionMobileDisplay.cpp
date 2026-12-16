@@ -7083,49 +7083,65 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 	 * screen gate stallion_program_hardware uses. A bad guess reads garbage
 	 * geometry and the gate rejects it; it cannot present junk.
 	 */
-	bool shown = false;
+	/*
+	 * cxagx11: cxagx10 proved a5's direct pointers are NOT IOSurfaces --
+	 * getWidth returned 0 on all of them, and calling the accessor on one
+	 * pointee data-aborted at pc 0xaee2760 (inside getWidth/getHeight, a bad
+	 * internal-offset read). So the layer IOSurface is reached ONE LEVEL
+	 * deeper, and the accessors must NEVER be called on an unverified
+	 * pointer. This probe is SAFE: no accessor calls, only bounded raw reads
+	 * from the START of each candidate object (0x80 bytes -- within any
+	 * reasonable kernel object). Dump a5's head + the head of each heap
+	 * pointee so the IOSurface/geometry can be located offline, then a later
+	 * build presents it. One-time.
+	 */
+	static bool dumped = false;
 
-	if (a5 != 0 && (a5 & 0xfff) == 0) {
-		void *best = nullptr;
-		uint64_t bestArea = 0;
+	if (!dumped && a5 != 0 && (a5 & 0xfff) == 0) {
 		char line[200];
+		const unsigned slots[] = { 0x10, 0x18, 0x20, 0x28, 0x88, 0xa0, 0xe8 };
 
-		for (unsigned off = 0x10; off <= 0xf0; off += 8) {
-			const uint64_t v = *(const volatile uint64_t *)(a5 + off);
+		dumped = true;
+		/* a5 head */
+		for (unsigned off = 0; off < 0x100; off += 0x20) {
+			const volatile uint32_t *w = (const volatile uint32_t *)(a5 + off);
 
-			if ((v >> 48) != 0xffff) {
-				continue;                       /* kernel pointers only */
+			snprintf (line, sizeof (line),
+			          "a5 [%04x] %08x %08x %08x %08x %08x %08x %08x %08x",
+			          off, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+			stallion_log_text (line);
+		}
+		/*
+		 * Heads of the heap pointees -- single-level reads, capped at each
+		 * pointer's OWN page boundary. A valid pointer's page is mapped;
+		 * crossing into the next page is what data-aborted before, so never
+		 * read past (0x1000 - (p & 0xfff)).
+		 */
+		for (unsigned i = 0; i < sizeof (slots) / sizeof (slots[0]); i++) {
+			const uint64_t p = *(const volatile uint64_t *)(a5 + slots[i]);
+			unsigned cap;
+
+			if ((p >> 48) != 0xffff || (p & 0x7) != 0) {
+				continue;
 			}
-			void *const cand = (void *)v;
-			const uint64_t w =
-				collection<uint64_t (*)(const void *)> (kSurfaceWidth) (cand);
-			const uint64_t h =
-				collection<uint64_t (*)(const void *)> (kSurfaceHeight) (cand);
-			const uint32_t fmt =
-				collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (cand);
+			cap = (unsigned)(0x1000 - (p & 0xfff));
+			if (cap > 0x80) {
+				cap = 0x80;
+			}
+			for (unsigned off = 0; off + 0x20 <= cap; off += 0x20) {
+				const volatile uint32_t *w =
+					(const volatile uint32_t *)(p + off);
 
-			if (said <= 2) {
 				snprintf (line, sizeof (line),
-				          "swapsurf: +%02x %p -> %llu x %llu fmt 0x%x",
-				          off, cand, w, h, fmt);
+				          "p+%02x [%02x] %08x %08x %08x %08x %08x %08x %08x %08x",
+				          slots[i], off, w[0], w[1], w[2], w[3],
+				          w[4], w[5], w[6], w[7]);
 				stallion_log_text (line);
 			}
-			if (w >= 64 && w <= 8192 && h >= 64 && h <= 8192 &&
-			    w * h > bestArea) {
-				bestArea = w * h;
-				best = cand;
-			}
-		}
-		if (best != nullptr &&
-		    bestArea * 4 >= (uint64_t)gVideo.v_width * gVideo.v_height) {
-			stallion_copy_surface (best);
-			shown = true;
 		}
 	}
-	/* Fall back to our placeholder only if WS's real surface was not shown. */
-	if (!shown) {
-		stallion_present_now (self, (unsigned)a1);
-	}
+	/* Keep the placeholder on the panel (WS surface not hooked up yet). */
+	stallion_present_now (self, (unsigned)a1);
 	return 0;
 }
 
