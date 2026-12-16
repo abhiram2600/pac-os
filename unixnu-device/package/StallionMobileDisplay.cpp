@@ -7035,6 +7035,11 @@ stallion_slot_928 (void *self)
  * submit never takes. Nothing new has to be written; it has to be **called
  * from the slot that is actually the submit.**
  */
+/* Declared ahead of slot_a20 (which reads gSurface's vtable); defined once here. */
+static uint32_t gSurfaceID;
+static OSObject *gSurface;
+static unsigned gPainted;
+
 uint32_t
 stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
                    uint64_t a4, uint64_t a5)
@@ -7084,64 +7089,82 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 	 * geometry and the gate rejects it; it cannot present junk.
 	 */
 	/*
-	 * cxagx11: cxagx10 proved a5's direct pointers are NOT IOSurfaces --
-	 * getWidth returned 0 on all of them, and calling the accessor on one
-	 * pointee data-aborted at pc 0xaee2760 (inside getWidth/getHeight, a bad
-	 * internal-offset read). So the layer IOSurface is reached ONE LEVEL
-	 * deeper, and the accessors must NEVER be called on an unverified
-	 * pointer. This probe is SAFE: no accessor calls, only bounded raw reads
-	 * from the START of each candidate object (0x80 bytes -- within any
-	 * reasonable kernel object). Dump a5's head + the head of each heap
-	 * pointee so the IOSurface/geometry can be located offline, then a later
-	 * build presents it. One-time.
+	 * cxagx12: find WindowServer's composited IOSurface in a5 SAFELY, by
+	 * VTABLE. cxagx10 showed a5's pointers are not IOSurfaces and that
+	 * calling an IOSurface accessor on a non-IOSurface data-aborts, so an
+	 * accessor must never touch an unverified pointer. Our own gSurface is a
+	 * real IOSurface (IOSurfaceRoot::createSurface), so its first qword is
+	 * the IOSurface vtable -- the reference. A candidate is an IOSurface iff
+	 * its [0] equals that vtable; reading [0] is offset 0, always in-object,
+	 * so the check itself cannot fault. Only on a match are the geometry
+	 * accessors called (now known-safe). Candidates: a5's direct pointer
+	 * slots, plus the entries of the pointer array a5+0xa0 points to (the
+	 * cxagx11 "p+a0" dump was an array of object pointers -- the layer
+	 * table). Present the largest full-screen BGRA match; else placeholder.
 	 */
-	static bool dumped = false;
+	bool shown = false;
+	const uint64_t vtref =
+		(gSurface != nullptr) ? *(const volatile uint64_t *)gSurface : 0;
 
-	if (!dumped && a5 != 0 && (a5 & 0xfff) == 0) {
-		char line[200];
-		const unsigned slots[] = { 0x10, 0x18, 0x20, 0x28, 0x88, 0xa0, 0xe8 };
+	if (vtref != 0 && a5 != 0 && (a5 & 0xfff) == 0) {
+		const unsigned slots[] = { 0x10, 0x18, 0x20, 0x28, 0xa0, 0xa8, 0xe8 };
+		void *best = nullptr;
+		uint64_t bestArea = 0;
+		char line[160];
 
-		dumped = true;
-		/* a5 head */
-		for (unsigned off = 0; off < 0x100; off += 0x20) {
-			const volatile uint32_t *w = (const volatile uint32_t *)(a5 + off);
+		/* gather candidates: a5 direct slots, + the a5+0xa0 array entries */
+		for (unsigned pass = 0; pass < 2; pass++) {
+			unsigned n = pass == 0 ? (sizeof (slots) / sizeof (slots[0])) : 32;
 
-			snprintf (line, sizeof (line),
-			          "a5 [%04x] %08x %08x %08x %08x %08x %08x %08x %08x",
-			          off, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
-			stallion_log_text (line);
+			for (unsigned i = 0; i < n; i++) {
+				uint64_t v;
+
+				if (pass == 0) {
+					v = *(const volatile uint64_t *)(a5 + slots[i]);
+				} else {
+					const uint64_t arr =
+						*(const volatile uint64_t *)(a5 + 0xa0);
+					if ((arr >> 48) != 0xffff || (arr & 0x7) != 0 ||
+					    (arr & 0xfff) + (i + 1) * 8 > 0x1000) {
+						break;          /* stay within the array's page */
+					}
+					v = *(const volatile uint64_t *)(arr + i * 8);
+				}
+				if ((v >> 48) != 0xffff || (v & 0x7) != 0) {
+					continue;
+				}
+				if (*(const volatile uint64_t *)v != vtref) {
+					continue;           /* not an IOSurface -- skip, no accessor */
+				}
+				void *const s = (void *)v;
+				const uint64_t w =
+					collection<uint64_t (*)(const void *)> (kSurfaceWidth) (s);
+				const uint64_t h =
+					collection<uint64_t (*)(const void *)> (kSurfaceHeight) (s);
+				const uint32_t fmt =
+					collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (s);
+
+				if (said <= 2) {
+					snprintf (line, sizeof (line),
+					          "iosurf: %p -> %llu x %llu fmt 0x%x", s, w, h, fmt);
+					stallion_log_text (line);
+				}
+				if (w * h > bestArea) {
+					bestArea = w * h;
+					best = s;
+				}
+			}
 		}
-		/*
-		 * Heads of the heap pointees -- single-level reads, capped at each
-		 * pointer's OWN page boundary. A valid pointer's page is mapped;
-		 * crossing into the next page is what data-aborted before, so never
-		 * read past (0x1000 - (p & 0xfff)).
-		 */
-		for (unsigned i = 0; i < sizeof (slots) / sizeof (slots[0]); i++) {
-			const uint64_t p = *(const volatile uint64_t *)(a5 + slots[i]);
-			unsigned cap;
-
-			if ((p >> 48) != 0xffff || (p & 0x7) != 0) {
-				continue;
-			}
-			cap = (unsigned)(0x1000 - (p & 0xfff));
-			if (cap > 0x80) {
-				cap = 0x80;
-			}
-			for (unsigned off = 0; off + 0x20 <= cap; off += 0x20) {
-				const volatile uint32_t *w =
-					(const volatile uint32_t *)(p + off);
-
-				snprintf (line, sizeof (line),
-				          "p+%02x [%02x] %08x %08x %08x %08x %08x %08x %08x %08x",
-				          slots[i], off, w[0], w[1], w[2], w[3],
-				          w[4], w[5], w[6], w[7]);
-				stallion_log_text (line);
-			}
+		if (best != nullptr &&
+		    bestArea * 4 >= (uint64_t)gVideo.v_width * gVideo.v_height) {
+			stallion_copy_surface (best);
+			shown = true;
 		}
 	}
-	/* Keep the placeholder on the panel (WS surface not hooked up yet). */
-	stallion_present_now (self, (unsigned)a1);
+	/* Fall back to the placeholder only if WS's real surface was not shown. */
+	if (!shown) {
+		stallion_present_now (self, (unsigned)a1);
+	}
 	return 0;
 }
 
@@ -7281,9 +7304,7 @@ stallion_slot_b88 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
  * a user client call is ordinary thread context and IOSurfaceRoot is
  * certainly registered by then, whereas the shim is built long before.
  */
-static uint32_t gSurfaceID;
-static OSObject *gSurface;
-static unsigned gPainted;
+/* gSurfaceID / gSurface / gPainted now declared above stallion_slot_a20. */
 
 /*
  * Put the surface we made on the panel.

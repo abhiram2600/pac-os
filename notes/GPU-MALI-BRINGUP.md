@@ -24598,3 +24598,34 @@ cross-page read) of the heap pointees at +0x10/+0x18/+0x20/+0x28/+0x88/+0xa0/+0x
 Keeps placeholder present. kernel 8903daec, payload 83a32148. read-backs VERIFIED. poller bxksj6ny7.
 WATCH: "a5 [..]" and "p+.. [..]" dumps -> find which pointee is / contains the 1080x2424 BGRA IOSurface
 (recognisable geometry 0x438 x 0x978, stride 0x10e0) or an IOSurface pointer to follow. Then present it.
+
+## 2026-12-16: cxagx11 RESULT -- a5 structure mapped (no panic). Surface is in a pointer array.
+Safe dump (boot reached 465s, no crash). a5 layout (ptrs): +0x10=0xfffffff88e155ea0, +0x18=0xfffffff6c19bbdf8,
++0x20=0xfffffff6c3251e48, +0x28=0xfffffff75b1c6580, +0x30/+0xc8=0xfffffffaae780000 (PAGE-ALIGNED pixel
+buffer, 0xfa region, appears twice), +0x38=1 (count), +0xa0/+0xa8=0xfffffff88e1fabb0 (twice), +0xe8=
+0xfffffff7f484f798. Geometry-ish words at +0xb0: 0x33000000 / 0x000a765b / 0x004a0000 (~4.85MB).
+Pointees:
+ - p+18, p+20 = descriptor ARRAYS with a recurring tag 0x07e2d8e8 and small ints (layer params), not IOSurface geom.
+ - p+a0 (0xfffffff88e1fabb0) = an ARRAY OF KERNEL OBJECT POINTERS (0xfffffff6/f7/f8...) -- the strongest
+   candidate for the layer IOSurface table. One of these is likely WS's framebuffer IOSurface.
+ - p+10 = small struct {ptr, 0x215, 1, 1}. p+28 = mostly zero + a 0x22000119 tag + trailing ptrs. p+e8 =
+   {0x220000b9 tag, ...ptrs}.
+PROBLEM: can't call IOSurface accessors to find the full-screen surface (crashes on non-IOSurfaces, cxagx10).
+PLAN cxagx12: SAFELY identify IOSurfaces by VTABLE. Read our own gSurface's first qword (its IOSurface
+vtable) as a reference; for each candidate pointer (a5 directs + entries of the p+a0 array), read [0] (offset
+0, always in-object = safe) and compare to the IOSurface vtable; only on a MATCH call the geometry accessors
+(now known-safe) and present the full-screen BGRA one. Buffer E (0xfffffffaae780000) is the fallback direct-
+scan target if the vtable walk finds nothing.
+
+## 2026-12-16: cxagx12 FLASHED -- vtable-safe IOSurface finder + present WS's frame
+cxagx11 gave a5's full structure. cxagx12: find WS's composited IOSurface SAFELY by VTABLE. Our gSurface
+is a real IOSurface (IOSurfaceRoot::createSurface) -> its [0] is the IOSurface vtable (vtref). For each
+candidate (a5 direct slots 0x10/0x18/0x20/0x28/0xa0/0xa8/0xe8 + up to 32 entries of the pointer array at
+a5+0xa0, bounded within its page), read [0] (offset 0 = always in-object, cannot fault) and compare to
+vtref; ONLY on a match call the geometry accessors (now known-safe) and present the largest full-screen
+BGRA surface via stallion_copy_surface. Placeholder only if none. (Build bug fixed: gSurface was declared
+AFTER slot_a20 -> moved its decl above.) kernel de70bf8c, payload c224c930, cache dc904b96 UNCHANGED.
+read-backs VERIFIED. poller brdf4mi0i. WATCH: "iosurf: ptr -> WxH fmt" lines -> did we find WS's 1080x2424
+BGRA surface and put its REAL frame (login/desktop) on the panel (pixels lit > 0, content != placeholder)?
+Note: if vtable is address-diversified (PAC) the exact compare may miss -> no match -> placeholder (safe,
+no crash); then cxagx13 strips PAC bits before compare.
