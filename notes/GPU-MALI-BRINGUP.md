@@ -24228,3 +24228,30 @@ init overlay so it registers in MTLCopyAllDevices and the compositor can use it.
 MILESTONES THIS SESSION: panic fixed; display paired; FIRST Metal device-init overlay runs in WS;
 root cause of "no pixels" fully traced to the GPU memory/resource backend. The remaining work is
 large but singular and precisely defined.
+
+## 2026-12-16: CORROBORATION -- ForSheng (Snapdragon) is stuck at the SAME WSSystemCanCompositeWithMetal wall
+Consulted macOS-ForSheng docs (translated). The Snapdragon port, "ahead on display", documents the
+IDENTICAL frontier:
+ - status-before-panic-qr.md: "pre-first-frame block located at the original Metal device check:
+   pthread_kill -> abort -> WSSystemCanCompositeWithMetal once-block -> WSCompositorActivateDefault
+   -> WSInitialize. The original block waits 30s then builds 'No suitable Metal devices present
+   after %llu seconds.' GOP display discovery, client open, screen-open all passed; STILL no usable
+   Metal device and no first frame." == exactly our stack + abort.
+ - droidvm-reference.md: "WindowServer's software-compositing path STILL goes through the Metal
+   capability check"; strategy is to keep the 'no Metal device' result and let software compositing
+   create IOSurface targets copied by the GOP driver -- BUT they have no first frame (same abort).
+ - "Merely copying the Metal plugin or filling in method names cannot provide MEMORY MAPPING,
+   COMMAND SUBMISSION, and FENCE SYNC for native [hardware]." == the device backend is required.
+TAKEAWAYS:
+ 1. This is a HARD, cross-port-unsolved wall: WSSystemCanCompositeWithMetal MANDATES a Metal device
+    in MTLCopyAllDevices (no graceful software fallback -- it abort()s). Both ports confirm.
+ 2. We are arguably AHEAD: our custom device-init overlay FIRES in WS (ForSheng hasn't shown a
+    registering device either). Neither port has a Metal device in MTLCopyAllDevices.
+ 3. The tractable target = a MINIMAL/SOFTWARE Metal device: (a) survive IOGPUResourceCreate by
+    backing IOGPUMetalResource with real DRAM via the kernel IOGPU (not AGX hw); (b) answer the
+    compositor's MTLDevice calls (command queue, texture/buffer = CPU memory, present = copy to our
+    framebuffer); (c) our kernel driver scans out the composited surface (we already CPU-scanout the
+    8 test bars). That yields a CPU-composited desktop = FIRST PIXELS, before any Mali acceleration.
+NEXT: RE the kernel IOGPU resource-create externalMethod (what IOGPUResourceCreate calls) and make
+our spliced IOGPU return a DRAM-backed resource so device init survives -> registers -> compositor
+runs CPU path -> pixels. This is the shared hard problem, now with a concrete software-first plan.
