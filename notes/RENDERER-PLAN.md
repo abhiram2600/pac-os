@@ -91,3 +91,41 @@ HONEST: Apple's AGXG19* device cannot be completed on Mali (no AGX hw); it must 
 REAL IOGPUDevice that AGX doesn't purge, then the kernel IOGPU backs the actual GPU ops (software/DRAM
 first, Mali later). This is the command-submission backend -- the mountain -- now entered, with the
 compositor live and the exact device internals mapped.
+
+================================================================================
+## 2026-12-16: AUTHORITATIVE BACKEND PLAN (supersedes the per-field stopgap plan above)
+After cxagx7-21 the whole path is proven and scoped to the instruction level. This is the build plan.
+
+STATE (all proven, on device cache dc904b96):
+ - Boot + WindowServer/loginwindow STABLE; AGX device registers; deviceRef made non-null via cxagx8's
+   faked IOServiceOpen (conn=0 -- a dead connection, which is the real blocker).
+ - DISPLAY PIPELINE COMPLETE: enumerate WS IOSurfaces by id via IOSurfaceRoot::lookupSurface
+   (@0xfffffff00aef3e80) in WS's task (gWSTask) -> stallion_copy_surface -> panel. Proven with a real
+   WS 512x512 BGRA surface. consider_surface filters BGRA(0x42475241)/RGhA(0x52476841).
+ - MALI renders full-screen (CSF self-test: 1080x2424 row 4320 at 0xfac00000). Mali submit path works.
+
+THE WALL (exact): WS composites via Metal/AGX. Its command submission needs an IOGPU user client, but
+IOGPU::newUserClient (@0xfffffff00aa88414) only implements types 5/7/0x20/0x21; type 5 (device) uses a
+this+0x978 virtual factory that returns null without a real accelerator; and WS (seeing the spliced
+AGXAccelerator) probes AGX client types 80-132 which IOGPU::newUserClient returns kIOReturnUnsupported for.
+So no user client -> no command queue -> no submit -> no full-screen composite (only CPU-drawn 512x512 tiles).
+
+BACKEND = Metal-on-Mali user client (the mountain), ordered:
+ 1. SYNTHESIZE the user clients WS opens. In stallion_hook_iogpu_newuserclient (already intercepts IOGPU
+    newUserClient, slot 245), for the types WS actually opens, RETURN OUR OWN IOUserClient object (build()
+    machinery) instead of orig's unsupported. Minimal first: make IOServiceOpen succeed + WS proceed.
+ 2. ANSWER the externalMethod protocol on that client: config (sel 2 -> the 0x218 device descriptor from
+    the IOGPUDeviceCreateWithOptions disasm; sel 0), CommandQueueCreate (sel 7), create_shmem (sel 14),
+    SUBMIT (sel 29). Give DRAM-backed buffers for resources/shmem.
+ 3. TRANSLATE submit (sel 29): the submitted command buffer is AGX-G19 encoder stream; translate the
+    compositor's ops (clear/blit/quad-blend of layer IOSurfaces) into Mali-G715 CSF command streams and
+    submit via the proven CSF path. (Full AGX ISA translation is huge; START with the compositor's narrow
+    op set -- it mostly blits/blends layer surfaces into the scanout, which Mali can do directly.)
+ 4. PRESENT: the composite target surface is then scanned out by the existing display pipeline (step above).
+RISK: steps 1-2 construct live IOUserClients WS/Metal must accept -- a wrong object crashes the (currently
+stable) boot. Build incrementally (one type, minimal externalMethod, log everything) and keep cxagx20's
+display pipeline as the stable fallback (present existing WS surfaces) so each step is observable.
+SHORTCUT TO EVALUATE FIRST: can the compositor be made to blit layers WITHOUT a full AGX translation --
+e.g., intercept at CommandQueueCreate/submit and, instead of running AGX commands, CPU/Mali-blit the layer
+IOSurfaces named in the swap into the scanout? That reuses the proven display pipeline + Mali and sidesteps
+AGX ISA translation. This is the most promising near-term route to a real composited frame.
