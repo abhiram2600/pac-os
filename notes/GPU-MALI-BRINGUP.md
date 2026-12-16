@@ -24556,3 +24556,15 @@ NEXT: RE Apple's IOMobileFramebuffer swap_submit / IOMFBSwapRec layout (mounted 
 real arg shape + where the layer IOSurface is referenced; and check whether WS registered an IOSurface
 with content (IOSurfaceRoot sel 13/34) -> tells (a) vs (b). deviceRef stays non-null (cxagx8 baseline;
 stable). This is now a SWAP-SURFACE-HOOKUP problem, far past the old "can't make a device" wall.
+
+## 2026-12-16: cxagx9 FLASHED (payload-only) -- dump WS's swap record (a5) to find the layer surface
+Resolved (a) vs (b): the all-zero dump came from the WRONG shim (slot 0x8e0, unaligned record=0x...414).
+The REAL swap record is slot 0xa20's 5th arg -- page-aligned (cxagx8 log: a5=0xfffffff61fa68000), per the
+line-4350 analysis ("0xa20's fifth [is] page-aligned... the shared swap record"). stallion_slot_a20
+currently ignores a5 and presents OUR painted gSurface. cxagx9 adds a SAFE one-time dump of a5's first
+page (0..0xFE0, guarded non-null + page-aligned) -- safe where the old scan crashed (that read a2, a
+short non-aligned arg, at +0xd08 -> crossed into unmapped; a5 page-aligned -> a5[0..0xFFF] is one mapped
+page). Goal: see WS's layer IOSurface id/ptr offset in the record, then scan THAT out = real desktop pixels.
+Kernel-only change (cache dc904b96 + vroot ddfce461 UNCHANGED on device): kernel 5151488d (splice+authapfs),
+payload 7f11a023 (embeds dc904b96). PAYLOAD-ONLY reflash: macosroot bf242f29->7f11a023 read-back VERIFIED.
+poller beu1eny7u. WATCH: the "swaprec: [off] ..." dump lines -> find non-zero layer surface reference.

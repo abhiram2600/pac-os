@@ -7068,6 +7068,31 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 		 * has served its purpose. Keep only the safe entry line + present.
 		 */
 		(void)args;
+		/*
+		 * cxagx9 probe: a5 is the ONLY page-aligned arg (0x...000), which
+		 * the earlier analysis identified as WindowServer's shared swap
+		 * record. Dump its FIRST PAGE (0..0xFE0) to locate the layer
+		 * IOSurface reference -- so the present path can scan WS's real
+		 * frame out instead of our painted placeholder. This is SAFE where
+		 * the old scan was not: a5 being page-aligned, a5[0..0xFFF] is
+		 * exactly the first mapped page (the old crash was a2, a short
+		 * non-aligned object whose page ended before +0xd08). Guarded on
+		 * non-null + page-aligned; one-time (first submit only).
+		 */
+		if (said == 1 && a5 != 0 && (a5 & 0xfff) == 0) {
+			const volatile uint32_t *rec = (const volatile uint32_t *)a5;
+
+			for (unsigned off = 0; off < 0x1000; off += 0x20) {
+				unsigned w = off / 4;
+
+				snprintf (line, sizeof (line),
+				          "swaprec: [%04x] %08x %08x %08x %08x "
+				          "%08x %08x %08x %08x", off,
+				          rec[w + 0], rec[w + 1], rec[w + 2], rec[w + 3],
+				          rec[w + 4], rec[w + 5], rec[w + 6], rec[w + 7]);
+				stallion_log_text (line);
+			}
+		}
 	}
 	stallion_present_now (self, (unsigned)a1);
 	return 0;
