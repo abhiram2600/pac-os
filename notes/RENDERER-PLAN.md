@@ -170,3 +170,25 @@ NEXT CONCRETE STEPS (resolve addresses via disass --symbol on these exact names,
  2. addr of IOGPUCommandQueue::processKernelCommand -> hook it; first just LOG/dump the IOGPUKernelCommand
     to learn the command-buffer format (the translator's input). 
  3. implement the format -> Mali CSF translation for the compositor's op set.
+
+## 2026-12-16: ROUTE-1 STEP-1 IS FEASIBLE -- IOGPUDeviceUserClient::init needs NO accelerator
+Disassembled IOGPUDeviceUserClient::init(OSDictionary*, task*, uint64) @ 0xfffffff00aa5646c. It does ONLY:
+super::init; alloc two kalloc_type structs (-> this+0xd8, this+0xf0); store task at [this+0xd8]; store the
+uint64 id at this+0x128; a couple of task refcount stubs -> this+0xe0; return 1. NO accelerator / GPU
+hardware reference at all. => the client instantiates fine standalone.
+So the type-5 factory (IOGPU vtable+0x978) returns null only because the FACTORY gates on a real accelerator
+BEFORE creating the client -- the client's own init is benign. RECIPE for route-1 step 1 (synthesize the
+client, bypassing the gate):
+  in stallion_hook_iogpu_newuserclient, for type 5 (and WS's AGX device type): 
+    c = (IOGPUDeviceUserClient*)IOGPUDeviceUserClient::operator new(size);   // __ZN21..nwEm
+    c->init(properties, owningTask, id);                                     // @0xfffffff00aa5646c
+    // then the IOUserClient attach/registerOwner/start as IOKit expects; return c via clientOut.
+IOGPUDeviceUserClient::start(IOService*) @0xfffffff00aa56514 references IOGPU::metaClass @0xfffffff0085afe70
+(validates/keeps the provider = our spliced IOGPU) -- should be satisfiable with our IOGPU as provider.
+Then its externalMethod (sDeviceMethods) answers the protocol; the GPU-hardware work is isolated in
+IOGPUCommandQueue::processKernelCommand(const IOGPUKernelCommand*, const IOGPUKernelCommand*)
+@ (resolve addr) -- the Mali-translation intercept.
+STATUS: route 1 is now not just scoped but shown FEASIBLE at step 1, with the construction recipe. Next
+implementable experiment: synthesize the client in our override -> boot -> see if WS gets a real conn and
+starts calling sDeviceMethods selectors (our externalMethod hook already logs them). This is the first
+real build step and it is now concrete + de-risked (init is accelerator-free).
