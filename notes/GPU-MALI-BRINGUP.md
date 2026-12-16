@@ -23633,3 +23633,25 @@ CONCLUSION: cxinj9 blob's slide math is sound. Remaining boot risk is only (a) t
 intercepting WS's init call and (b) downstream IOGPU/Mali behavior -- both answerable only by a boot.
 Artifacts staged (scratchpad): cxinj9.dmg 120747bd, SystemOS.vroot.cxinj9 33ece39f,
 payload.cxinj9.img 8890beec; flash-cxinj9.sh ready. Phone disconnected -> NOT flashed.
+
+## 2026-12-15: cxinj9 (swizzle) BOOT RESULT -- NO CRASH, but NULL (no new GPU activity)
+Booted clean to WindowServer-stable + loginwindow up @525s. NO SIGILL/autia/objc-PAC crash ->
+the in-place swizzle approach is SAFE (did not trip the security guard). Splice worked (WS opens
+IOGPU type 5, casts to AGXAccelerator, chain shows AGXAccelerator at index 1).
+BUT the result is IDENTICAL to the inert baseline:
+ - WS issued selectors ONLY on IOMobileFramebufferUserClient(77), IOSurfaceRootUserClient(37),
+   IOHIDUserClient(19), AppleDisplayManagerUserClient(4), IOHIDEventSystemUserClient(6).
+   ZERO selectors on any IOGPU/IOGPUDevice/IOAccelerator/AGX client. (= earlier "AGX device inert".)
+ - panel @495/510s: pixels sum 0x16b88871d0 UNCHANGED, 8 distinct values (= OUR 8 test bars),
+   swaps begun 0 shown 2 dropped 0. WS produced NO real frame swaps.
+ - The "gpu: step ... accepted / 0xc0ffee11 / 0xfeedface" lines are OUR kernel Mali bring-up test
+   buffer executing on Mali CSF (status 0, fault 0) -- proves kernel->Mali submit works, NOT WS.
+CRITICAL AMBIGUITY: the blob has NO logging, so we CANNOT tell whether the swizzle fired. A clean,
+inert boot is consistent with BOTH (a) swizzle fired + our init forwarded harmlessly, and (b)
+swizzle never fired. Indistinguishable without in-WS logging. => This cycle did NOT advance us.
+NEXT (infra first, per the long-standing note): make the swizzle ANNOUNCE itself -- blob must log
+when getMetalPluginClassForService is entered and when pac_init runs, via a kernel log channel the
+blob can call (the driver already has a setProperties "plugin:" logger, but only on our
+StallionAccelerator, not the live IOGPU). Without this, every swizzle boot is an ambiguous null.
+Build the log hook, reboot, DISAMBIGUATE "did our code run", THEN decide. Phone recovered to
+Android (waitlog restored stock), safe.
