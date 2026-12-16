@@ -14539,7 +14539,7 @@ stallion_mobile_display_publish (IOService *platform)
 			 * once known.
 			 */
 			gpu->setProperty ("MetalPluginName", "AGXMetalG19P");
-			gpu->setProperty ("MetalPluginClassName", "AGXPrincipalDevice");
+			gpu->setProperty ("MetalPluginClassName", "AGXG19PDevice");
 		}
 		gpu->setProperty ("IOAccelRevision", 2ULL, 32);
 		gpu->setProperty ("IOAccelIndex", 0ULL, 32);

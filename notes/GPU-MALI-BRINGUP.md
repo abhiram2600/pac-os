@@ -23744,3 +23744,18 @@ NEW PLAN (decisive test): revert gmp to PRISTINE + advertise a CONCRETE class.
    acceleratorPort match, PacMetal.m:170).
  - Risk: real gmp may use the bundle's NSPrincipalClass (abstract AGXPrincipalDevice) instead of the
    MetalPluginClassName property -> would still fail abstract; then static-repoint is mandatory.
+
+## 2026-12-15: pristine-gmp + advertise concrete AGXG19PDevice -- BOOT IN FLIGHT (decisive)
+Reverted to PRISTINE cache 14330ed9 (no overlay -> real getMetalPluginClassForService runs +
+loads bundle). Driver StallionMobileDisplay.cpp:14542 now advertises MetalPluginClassName=
+"AGXG19PDevice" (concrete) instead of abstract AGXPrincipalDevice; MetalPluginName stays AGXMetalG19P.
+kernel raw 552c5ae6 (driver changed) -> authapfs -> 5c387d40; vroot 48402d8e (== known pristine);
+payload 041aaa19 (wdfeed=4). Full reflash ALL read-backs VERIFIED (payload 041aaa19, cache
+14330ed9, vroot 48402d8e). boot + poller b3kfzsoak.
+TEST: does advertising a CONCRETE loadable class make the REAL gmp return AGXG19PDevice so WS
+instantiates a real Metal device and DRIVES it? WATCH: (1) no nil-panic (0xc25d098) this time
+(valid class returned); (2) IOGPU/IOGPUDevice externalMethod selectors appear (device driven);
+(3) swaps begun > 0 / pixels change. If driven -> device path works, add our code via STATIC
+AGXG19PDevice init-IMP repoint. If gmp ignores the property + uses bundle NSPrincipalClass
+(abstract) -> still fails -> static repoint mandatory. If created-but-still-inert (no selectors/
+swaps) -> inertness is the compositor acceleratorPort match (PacMetal.m:170), tackle that.
