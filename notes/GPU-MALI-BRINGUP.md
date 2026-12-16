@@ -24397,3 +24397,17 @@ reached (CFRetain passed). The remaining is a genuine device backend: a real IOG
 _deviceRef + the dispatch/queue state. NEXT INVESTIGATION: how _deviceRef (IOGPUDevice) is normally
 created (IOGPUDeviceCreate / inside IOGPUMetalDevice:options:) so we can make a real one over our
 spliced IOGPU, instead of self. This is the command-submission backend proper.
+
+## 2026-12-16: cxagx5 -- REAL _deviceRef via IOGPUDeviceCreateWithOptions, boot in flight
+Found the real creator: :options: does _deviceRef = IOGPUDeviceCreateWithOptions(acceleratorPort,
+options) (func 0x1940cb3b8) -> stores to self+0x2c8. blob_agxinit5 (.48 0x426cf00, 112B):
+calloc _impl (self+0x428) + dev=IOGPUDeviceCreateWithOptions(port,0) -> self->_deviceRef (self+0x2c8)
++ return self. A GENUINE IOGPUDevice over our spliced kernel IOGPU (not self), so AGX should accept it
+(no purgeDevice). K: calloc 0xd27d45d4, IOGPUDeviceCreateWithOptions 0xc05a1b48. cxagx5 e9db3bff,
+vroot 212ad5f3, payload 83cef9c0; read-backs VERIFIED. poller bmrpvnzqc.
+WATCH: no purgeDevice/dispatch_sync_f crash (real deviceRef accepted) -> command queue proceeds to
+IOGPUCommandQueueCreate -> kernel IOGPU queue-create externalMethod. Next crash likely in the KERNEL
+IOGPU (our spliced build(kIOGPU)) answering the queue-create/submit selector (needs DRAM-backed
+resources) -- that moves the frontier from userspace Metal into the kernel IOGPU backend (where we
+control the code directly). If IOGPUDeviceCreateWithOptions itself fails on our IOGPU (returns null ->
+cbz bail), symbolicate + handle. This is the REAL deviceRef path (not a stopgap).
