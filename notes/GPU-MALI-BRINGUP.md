@@ -24568,3 +24568,19 @@ page). Goal: see WS's layer IOSurface id/ptr offset in the record, then scan THA
 Kernel-only change (cache dc904b96 + vroot ddfce461 UNCHANGED on device): kernel 5151488d (splice+authapfs),
 payload 7f11a023 (embeds dc904b96). PAYLOAD-ONLY reflash: macosroot bf242f29->7f11a023 read-back VERIFIED.
 poller beu1eny7u. WATCH: the "swaprec: [off] ..." dump lines -> find non-zero layer surface reference.
+
+## 2026-12-16: cxagx9 RESULT + cxagx10 FLASHED -- find & present WS's real layer surface
+cxagx9 dump: a5 (WS swap record) is NON-ZERO, data in first 0x100 B, zero beyond (so NOT Apple's big
+IOMFBSwapRec; a compact descriptor). Pointers seen: heap objs 0xfffffff3cc448180 (+0x10), 0xfffffff299342f38
+(+0x18), 0xfffffff299342a88 (+0x20), 0xfffffff29910d700 (+0x28); a PAGE-ALIGNED graphics buffer
+0xfffffffa12e30000 (+0x30 and +0xd8, twice -> the layer pixel buffer); count 1 (+0x38); more at +0x88/0xa0/
+0xe8; some geometry-ish words near +0xb0 (0x33000000 / 0x0003f212 / 0x004a0000). The +0x10..+0x30 run looks
+like a layer-surface pointer array.
+cxagx10 (payload-only; cache dc904b96 + vroot ddfce461 UNCHANGED): in slot_a20, scan a5[+0x10..+0xf0] for
+kernel pointers, call the DIRECT IOSurface accessors (kSurfaceWidth/Height/PixelFormat -- resolved func
+ptrs, NOT virtual, so no PAC-vtable trap) on each, LOG "swapsurf: +off ptr -> WxH fmt", and present (via
+existing stallion_copy_surface) the largest BGRA surface >= 1/4 screen (same gate as program_hardware);
+fall back to our placeholder only if none found. kernel 40a1b92a, payload 7a1e75df. read-backs VERIFIED.
+poller b3ksc7dzf. WATCH: "swapsurf:" lines -> which offset is the 1080x2424 BGRA surface; and whether the
+panel now shows WS's REAL frame (pixels lit > 0, content = desktop/login) instead of our placeholder.
+Risk: a bad accessor deref could panic (wasted boot, NOT device damage -- payload-only, proven blocks).

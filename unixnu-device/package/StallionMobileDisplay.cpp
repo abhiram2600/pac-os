@@ -7068,33 +7068,64 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 		 * has served its purpose. Keep only the safe entry line + present.
 		 */
 		(void)args;
-		/*
-		 * cxagx9 probe: a5 is the ONLY page-aligned arg (0x...000), which
-		 * the earlier analysis identified as WindowServer's shared swap
-		 * record. Dump its FIRST PAGE (0..0xFE0) to locate the layer
-		 * IOSurface reference -- so the present path can scan WS's real
-		 * frame out instead of our painted placeholder. This is SAFE where
-		 * the old scan was not: a5 being page-aligned, a5[0..0xFFF] is
-		 * exactly the first mapped page (the old crash was a2, a short
-		 * non-aligned object whose page ended before +0xd08). Guarded on
-		 * non-null + page-aligned; one-time (first submit only).
-		 */
-		if (said == 1 && a5 != 0 && (a5 & 0xfff) == 0) {
-			const volatile uint32_t *rec = (const volatile uint32_t *)a5;
+	}
+	/*
+	 * cxagx10: a5 (page-aligned) is WindowServer's swap record. The cxagx9
+	 * dump showed its data lives in the first 0x100 bytes (zero at Apple's
+	 * assumed mask@0x478 / surfaces@0xd08 -- a different, compact layout),
+	 * with several kernel pointers: heap objects (0xfffffff2/f3...) that are
+	 * candidate layer IOSurfaces, plus a page-aligned graphics buffer
+	 * (0xfffffffa12e30000) at [0x30]/[0xd8]. Find WS's real layer surface:
+	 * treat each kernel pointer in [0x10..0xf0] as a candidate IOSurface,
+	 * read width/height/format (DIRECT resolved accessors -- not virtual, so
+	 * no PAC-vtable trap like getMetaClass), log them, and present the
+	 * largest full-screen BGRA one -- the same largest-surface / quarter-
+	 * screen gate stallion_program_hardware uses. A bad guess reads garbage
+	 * geometry and the gate rejects it; it cannot present junk.
+	 */
+	bool shown = false;
 
-			for (unsigned off = 0; off < 0x1000; off += 0x20) {
-				unsigned w = off / 4;
+	if (a5 != 0 && (a5 & 0xfff) == 0) {
+		void *best = nullptr;
+		uint64_t bestArea = 0;
+		char line[200];
 
+		for (unsigned off = 0x10; off <= 0xf0; off += 8) {
+			const uint64_t v = *(const volatile uint64_t *)(a5 + off);
+
+			if ((v >> 48) != 0xffff) {
+				continue;                       /* kernel pointers only */
+			}
+			void *const cand = (void *)v;
+			const uint64_t w =
+				collection<uint64_t (*)(const void *)> (kSurfaceWidth) (cand);
+			const uint64_t h =
+				collection<uint64_t (*)(const void *)> (kSurfaceHeight) (cand);
+			const uint32_t fmt =
+				collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (cand);
+
+			if (said <= 2) {
 				snprintf (line, sizeof (line),
-				          "swaprec: [%04x] %08x %08x %08x %08x "
-				          "%08x %08x %08x %08x", off,
-				          rec[w + 0], rec[w + 1], rec[w + 2], rec[w + 3],
-				          rec[w + 4], rec[w + 5], rec[w + 6], rec[w + 7]);
+				          "swapsurf: +%02x %p -> %llu x %llu fmt 0x%x",
+				          off, cand, w, h, fmt);
 				stallion_log_text (line);
 			}
+			if (w >= 64 && w <= 8192 && h >= 64 && h <= 8192 &&
+			    w * h > bestArea) {
+				bestArea = w * h;
+				best = cand;
+			}
+		}
+		if (best != nullptr &&
+		    bestArea * 4 >= (uint64_t)gVideo.v_width * gVideo.v_height) {
+			stallion_copy_surface (best);
+			shown = true;
 		}
 	}
-	stallion_present_now (self, (unsigned)a1);
+	/* Fall back to our placeholder only if WS's real surface was not shown. */
+	if (!shown) {
+		stallion_present_now (self, (unsigned)a1);
+	}
 	return 0;
 }
 
