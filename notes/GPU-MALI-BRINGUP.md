@@ -24298,3 +24298,21 @@ WATCH: type 45258 = our init fired. THEN: is the "No suitable Metal devices" abo
 self REGISTERS in MTLCopyAllDevices)? -> step 1 done, move to compositor methods. OR abort persists
 (registration needs the resource/heap setup) -> confirms the full backend is mandatory for step 1.
 Either answer is decisive for the build path.
+
+## 2026-12-16: *** STEP 1 DONE: a bare device REGISTERS *** crash now in _MTLDevice initLimits
+cxagx2 (overlay 1-arg AGXG19PDevice init -> return self directly): type 45258 fired, and the
+"No suitable Metal devices" SIGABRT (0x6) is GONE (0 occurrences). A bare non-nil device REGISTERS.
+WS now SIGSEGVs (0xb) DURING registration, symbolicated (slide 0x19C18000):
+  -[AGXG19FamilyDevice indirectArgumentBufferCapabilities]+36   <-- crash
+  -[_MTLDevice argumentBuffersSupport]+16
+  -[_MTLDevice initLimits]+5592
+  _MTLAddDevice+164 <- -[MTLIOAccelService initWithAcceleratorPort:deviceClass:]+532
+  <- registerService:deviceClass: <- processPendingCreateIOAccelServiceRequests <- _MTLRegisterDevices
+  <- _MTLCopyAllDevicesWithObserver <- WSSystemCanCompositeWithMetal_block_invoke
+=> _MTLAddDevice -> _MTLDevice initLimits queries device capabilities; our zero-init device has a
+   null field that indirectArgumentBufferCapabilities derefs -> crash. STEP 2 = stub the capability
+   methods initLimits calls (return safe constants) so _MTLAddDevice completes -> device fully added
+   to MTLCopyAllDevices. First target: -[AGXG19FamilyDevice indirectArgumentBufferCapabilities]
+   (.48 0x4269588) -- overlay to return a constant. Then iterate the next initLimits query, etc.
+PROGRESS: killed the no-devices abort (step 1); now inside _MTLDevice initLimits (capability stubs),
+the whack-a-mole phase toward a fully-added device, then the compositor.
