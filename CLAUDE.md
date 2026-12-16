@@ -5209,3 +5209,28 @@ writing; FLASH all read-backs verified (payload bf242f29 / cache dc904b96 / vroo
 WATCH: announce 45265(0xB0D1)=deviceRef non-null; then does WS submit swaps ("swaps begun >0" = WS
 compositing real frames, vs cxagx7's "begun 0")? If yes -> hook WS's swap surface. If AGX purgeDevice
 crash on zero descriptor -> prefill non-zero selector-2 fields. Boot ~20-35m; poller bgl781a7i.
+
+## 2026-12-16: cxagx7-17 arc -- WS UP + COMPOSITING; last gap = resolve layer surface-ID. (MAJOR milestone)
+Where we are (all solid, on device dc904b96 cache + cxagx17 payload f2ead81e):
+ - macOS boots; WindowServer + loginwindow come up and stay up to 465s, NO Metal abort, NO crash.
+ - WS composites and SUBMITS swaps to our IOMobileFramebuffer (swap_submit / slot 0xa20 fire with a real
+   record). Our scanout/present path works (BGRA surface -> panel, geometry proven). Panel shows our
+   PLACEHOLDER (shown 1-2, 0 pixels lit) because we haven't hooked WS's real frame yet.
+ - cxagx8 made deviceRef non-null (zero descriptor accepted, no purgeDevice crash).
+ - cxagx12-17 EXHAUSTIVELY proved WS's composited IOSurface is NOT reachable by pointer from the swap
+   record: the layer object is an inline array of 0x28-byte structs (class vtable 0xfffffff007e2d8e8) that
+   reference the surface by GLOBAL ID (uint32), not pointer. vtref (IOSurface vtable) = 0xfffffff0089285b8.
+NEXT (the one remaining gap to real pixels): resolve the ID -> IOSurface and scan it out.
+ 1. OFFLINE RE (no boot): disassemble IOSurfaceRoot::lookupSurface(unsigned id, task*) in the kernelcache
+    __TEXT_EXEC (near the known IOSurface accessors 0xfffffff00aee27xx; kernelcache is symbol-stripped so
+    this is manual, like the accessor addresses were). Learn its address + the root's id->surface table.
+ 2. Find the surface-ID field offset inside the 0x28-byte layer entry (our gSurface id=1; entry ints were
+    {1,1,0,1,4,4}).
+ 3. In slot_a20: read the id, call lookupSurface(id, current_task) [swap_submit runs in WS's thread] ->
+    IOSurface -> stallion_consider_surface -> stallion_copy_surface. Present the full-screen BGRA one.
+ Alternative if lookupSurface RE is hard: hook IOSurfaceRootUserClient selector 34 (lookupSurface) to
+ capture id->IOSurface* pairs WS itself resolves (called ~30x/boot), build a map, use it in the swap.
+Build/flash recipe for payload-only iter: edit StallionMobileDisplay.cpp; `cd UniXNU; unixnu kernel`;
+authapfs_patch.py kernel.macho; `unixnu payload ...`(see notes/rebuild.sh args); flash payload->macosroot
+only (cache dc904b96 + vroot ddfce461 already on device); flashboot.sh; waitlog.sh. Pre-flight read-back
+macosroot before writing; verify after. Profile systemos_image_sha256 stays dc904b96.

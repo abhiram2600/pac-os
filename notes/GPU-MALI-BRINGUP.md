@@ -24700,3 +24700,15 @@ Rather than more blind scans, cxagx17 logs "field +off ptr vt=<classvtable>" for
 the layer objects hold (capped 40). One offline symbolication of those vtables reveals the chain
 layer -> wrapper(s) -> IOSurface (or an IOSurfaceClient/IOAccelResource that resolves the ID). kernel+payload
 f2ead81e, cache dc904b96 UNCHANGED. poller (next). Then follow the right class to the IOSurface and present.
+
+## 2026-12-16: cxagx17 RESULT -- layers are inline 0x28-byte structs; surface 100% by ID. Pointer path DEAD.
+Field log: every "pointer" found in the scanned object is the layer class vptr 0xfffffff007e2d8e8 REPEATED
+at a 0x28 (40-byte) stride (its [0] = 0xfffffff00c076614, the vtable's first entry). So the object is an
+INLINE ARRAY of 0x28-byte layer structs; the only kernelcache-vtable values are those vptrs. NO IOSurface
+pointer exists anywhere in the record/layers. DEFINITIVE: the layer references its surface by GLOBAL ID
+(uint32 inside the 0x28-byte entry), resolved via IOSurfaceRoot::lookupSurface(id, task). cxagx12-17
+(6 boots) fully exhausted the pointer path.
+NEXT (needs offline RE first, no boot): (1) find IOSurfaceRoot::lookupSurface address + how it maps id->
+surface (root surface table layout); (2) find the surface-ID field offset within the 0x28-byte layer entry
+(our gSurface was id 1; cxagx11 p+18 entry ints were {1,1,0,1,4,4}); (3) in slot_a20, read the id, call
+lookupSurface(id, WS-task=current) -> IOSurface -> stallion_consider_surface -> present the full-screen one.
