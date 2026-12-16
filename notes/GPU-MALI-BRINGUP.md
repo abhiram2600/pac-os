@@ -24676,3 +24676,12 @@ swap carries. If still none, the layer references the surface by global ID -> pi
 IOSurfaceRoot::lookupSurface(id, WS-task). (a5+0xb0 hint ~0x4a0000 ~4.8MB suggests a partial/dirty-region
 surface, not full-screen -- may mean WS submits dirty rects and the full frame is the scanout buffer at
 a5+0x30 0xfffffffaae780000.)
+
+## 2026-12-16: cxagx15 RESULT + cxagx16 FLASHED -- STRIP PAC on field pointers (the miss)
+cxagx15 full-page scan: STILL no IOSurface pointer in any layer object. BUT the cxagx11 p+18 dump shows
+the layer entries hold PAC-SIGNED pointers (e.g. 0x0a9f4bf75b679fc0 -- high bits = signature, not 0xffff).
+cxagx14/15's field guard (p>>48)==0xffff REJECTED exactly those signed pointers -> never deref'd them ->
+missed the surface. (Layer object +0x18 is an inline array of 0x28-byte entries each {vtable 0x07e2d8e8,
+SIGNED ptr, dims...}.) cxagx16: ptrauth_strip each field value FIRST, then guard canonical + vtable-check.
+Should finally reach the IOSurface the layer points to. kernel+payload d44efe4f, cache dc904b96 UNCHANGED.
+read-backs VERIFIED. poller (next). WATCH: "iosurf[L2] ptr WxH fmt" -> present WS's real frame.

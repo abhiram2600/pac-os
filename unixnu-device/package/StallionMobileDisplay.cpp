@@ -7211,8 +7211,18 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 				/* cxagx15: scan the WHOLE page of the object (was 0x200). */
 				unsigned cap = (unsigned)(0x1000 - (v & 0xfff));
 				for (unsigned off = 8; off + 8 <= cap; off += 8) {
-					const uint64_t p =
+					const uint64_t raw =
 						*(const volatile uint64_t *)(v + off);
+					/*
+					 * cxagx16: STRIP first. The layer entries hold
+					 * PAC-SIGNED pointers (e.g. 0x0a9f4bf75b679fc0) whose
+					 * high bits are the signature, not 0xffff -- the old
+					 * guard rejected exactly the pointers that lead to the
+					 * surface. Strip -> canonical kernel address, then guard
+					 * and deref.
+					 */
+					const uint64_t p =
+						(uint64_t)ptrauth_strip ((void *)raw, ptrauth_key_asia);
 
 					if ((p >> 48) != 0xffff || (p & 0x7) != 0) {
 						continue;
