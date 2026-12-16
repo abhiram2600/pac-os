@@ -129,3 +129,14 @@ SHORTCUT TO EVALUATE FIRST: can the compositor be made to blit layers WITHOUT a 
 e.g., intercept at CommandQueueCreate/submit and, instead of running AGX commands, CPU/Mali-blit the layer
 IOSurfaces named in the swap into the scanout? That reuses the proven display pipeline + Mali and sidesteps
 AGX ISA translation. This is the most promising near-term route to a real composited frame.
+
+## 2026-12-16: route-1 entry point confirmed; diagnostic phase CLOSED
+Route 1 (Metal->Mali) step-1 entry is now pinned: IOGPU::newUserClient type-5 calls the device-client
+FACTORY at IOGPU vtable +0x978 (disc 0xa5af); on base IOGPU (no accelerator) it returns null -> type-5 open
+fails -> dead device conn -> no submit. To build route 1: in our newUserClient/vtable-swap machinery,
+override that +0x978 factory (or newUserClient type 5) to return a serviceable IOGPUDeviceUserClient we
+control, then answer its externalMethod (CommandQueueCreate=7, submit=29) and translate submit->Mali CSF.
+This is a deliberate multi-week GPU-driver build with real crash risk to the currently-stable boot; it is
+NOT a self-check-tick probe. The diagnostic/shortcut investigation (cxagx7-22) is CLOSED: no shortcut
+exists; everything up to the GPU compositor is done+proven; the compositor needs this build (or route 2, a
+CoreAnimation reimplementation). Awaiting a deliberate decision to commit the build effort.
