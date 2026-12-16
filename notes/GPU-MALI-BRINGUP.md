@@ -24316,3 +24316,19 @@ WS now SIGSEGVs (0xb) DURING registration, symbolicated (slide 0x19C18000):
    (.48 0x4269588) -- overlay to return a constant. Then iterate the next initLimits query, etc.
 PROGRESS: killed the no-devices abort (step 1); now inside _MTLDevice initLimits (capability stubs),
 the whack-a-mole phase toward a fully-added device, then the compositor.
+
+## 2026-12-16: step-2 target = AGXG19FamilyDevice._impl ivar (offset 0x428), null -> allocate+wire it
+indirectArgumentBufferCapabilities disasm: loads ivar _OBJC_IVAR_$_AGXG19FamilyDevice._impl (offset
+0x428, from .54 dylddata), derefs _impl+0x4364. On our bare device _impl is NULL -> null+0x4364 ->
+SIGSEGV. _MTLDevice initLimits reads many capabilities via _impl.
+FIX (next build): in our AGXG19PDevice init overlay, allocate a ZEROED backing struct (>= ~0x4368
+bytes; use 0x10000 to be safe) and store it at self+0x428 (self->_impl). Then the direct _impl field
+reads return 0 (valid defaults, e.g. indirectArgumentBufferCapabilities -> 6) instead of crashing.
+Needs calloc/malloc (userspace WS) resolved slide-aware from the .48 overlay base. Iterate: zeros may
+expose NESTED null pointers inside _impl that some cap method derefs -> allocate/wire those next
+(whack-a-mole through initLimits, same loop that cracked display pairing).
+STATE: step 1 (device registers / no-devices abort killed) DONE. step 2 (survive _MTLDevice initLimits
+by backing _impl) STARTING. Then _MTLAddDevice completes -> device fully in MTLCopyAllDevices ->
+compositor activates -> its device calls -> present -> pixels (software-first).
+NEXT BUILD: blob extends the 1-arg init overlay: calloc(0x10000) zeroed -> self->_impl=buf -> return
+self. (Get calloc addr via symaddr; wire like blob_agxinit2 + one more call + a store at self+0x428.)
