@@ -24886,3 +24886,21 @@ NEXT (offline, no boot): disassemble IOGPUFamily's newUserClient to see WHY it r
 a missing backing accelerator / unregistered state (maybe nudge-able), or a hard gate -- which decides
 whether we can make the REAL client factory succeed vs must fully synthesize the client. This sharpens the
 backend entry point before writing it.
+
+## 2026-12-16: OFFLINE -- IOGPU::newUserClient disassembled; exact reason for unsupported
+IOGPU::newUserClient @ 0xfffffff00aa88414 (__ZN5IOGPU13newUserClientEP4taskPvjPP12IOUserClient). It switches
+on (type & 0xffff):
+  type 5  -> device client: calls virtual this+0x978 (disc 0xa5af) factory; returns null w/o a backing
+             accelerator -> fail. (This is the type IOGPUDeviceCreateWithOptions opens; why cxagx6/7 null.)
+  type 7  -> IOGPUGLDrawableUserClient ; type 0x20 -> IOGPUSurfaceMTL ; type 0x21 -> (handler)
+  anything else -> loc_886e8 -> kIOReturnUnsupported (0xe00002c7).
+WS probed types 80-132 (0x50-0x84) in cxagx21 -> NONE match 5/7/0x20/0x21 -> all unsupported. These are the
+AGX/IOAccelerator user-client type numbers; because we SPLICED AGXAccelerator onto the IOGPU, WS uses AGX's
+type space but hits IOGPU's newUserClient, which only knows IOGPU's own types. So two layered problems:
+ (1) type-number mismatch from the splice (WS asks for AGX client types IOGPU::newUserClient doesn't handle);
+ (2) even type 5 (device) fails because the this+0x978 factory needs a real accelerator.
+BACKEND ENTRY (precise): our newUserClient override must, for the types WS actually opens (the AGX device/
+queue/resource types), CONSTRUCT our own user-client objects that answer the externalMethod protocol
+(config sel 2/0, CommandQueueCreate=7, submit=29, create_shmem=14) and route submit -> Mali CSF. We cannot
+lean on orig for these types -- it returns unsupported by design. This is the full Metal-on-Mali backend;
+it is now scoped to the instruction level (which types, which factory, which selectors).
