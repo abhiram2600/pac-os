@@ -23898,3 +23898,34 @@ answer). Candidates to set on the display/connection: DisplayProductName / a con
 the EDID product string. Needs reading +0x1c0's impl (chained-fixup vtable -> resolve the target).
 STATUS: chain now = panic(fixed) -> display enumerated(disp0,1 pipe)(working) -> PAIRING: blocked on
 manager's empty +0x1c0 name-string -> compositor -> pixels. Deep RE frontier; slow but precisely located.
+
+## 2026-12-16: RECONCILIATION -- display pairing is essentially SOLVED; the wall is WS's compositor
+Re-read the full accumulated pairing analysis (CLAUDE.md 2516-2970 + notes ~11595-11650). Corrects my
+recent "pairing is the wall" framing:
+ - ONE AppleDisplayManager (getInstanceCount probe: "libkern counts 1 of its class"; my last boot
+   line 1084). The one-vs-two-managers question is RESOLVED -> our patches are on the right instance.
+ - The shim DOES join the manager (8s: "holds 1 shims [0] 0xfffffff39c820000").
+ - Prior work already solved the whole shim-match chain: getMonitorName (conn slot 49), pipe counts
+   (50/51), capabilities ptr (slot 40) + fields (maxWidth 1080/maxHeight 2424), the compared name
+   (conn slot 56), isPlugged gate (shim 517), get_dcp_rolename (shim 273), and the 5th stub
+   getPlatformExtDisplayLimits (shim slot 0xf28). With all 5, a boot reached
+   "get_displays_and_mapping_set ... count 0" = display PAIRED to our shim (count 0 = matched shim
+   index; the "AED will not be functional" line is the ACCEPTED path that lets shim_service_match
+   finish + unlock). (My DisplayPortCount boot showed only the early count -1 call; the pairing
+   completes in the later 8s call. Worth a clean re-confirm that count still reaches 0 with the
+   current kernel.)
+ - So the KERNEL display side is ready+paired. The real wall (notes 11638): WindowServer opens
+   AppleDisplayManager, asks selector 14 (display_capabilities_get), gets a positive answer, and
+   then DOES NOTHING -- never requests an IOMobileFramebuffer, registers ZERO interest, submits 0
+   swaps. WS's compositor simply does not engage.
+CONVERGENCE: this is the SAME wall the GPU-swizzle thread hit. WS's compositor (CompositorMetal::
+new_compositor) enumerates MTLCopyAllDevices and matches on acceleratorPort (PacMetal.m:170); with
+no accepted Metal device it nulls the compositor -> no swaps. So "WS won't composite" needs the
+Metal-device half: a device in MTLCopyAllDevices whose acceleratorPort matches what the compositor
+holds. Display (paired) + Metal device (accepted) are the two halves; display is done.
+SESSION CONTRIBUTIONS (real, lasting): fixed the recurring swap-probe panic (slot_a20); faster loop
+(wdfeed, payload-only); DisplayPortCount=1; and -- most importantly -- established the GPU is NOT
+the blocker and reconciled the display thread (paired) with the compositor thread (Metal-device).
+NEXT: the compositor's Metal-device requirement -- get a device into MTLCopyAllDevices that the
+compositor accepts (acceleratorPort match), now that the display is paired. This is the convergent
+frontier for actual pixels.
