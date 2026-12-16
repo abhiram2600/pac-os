@@ -24803,3 +24803,22 @@ NEXT DIRECTIONS (pick deliberately, not churn): (a) determine WHY WS isn't compo
 idle at login (needs user/auth or a display-config nudge) or blocked on GPU render? (b) the GPU render
 backend (Metal cmd queue -> Mali CSF). (c) decode 0x26773461 (the 1080x2424 WS surface) in case it IS a
 composite in an unhandled format.
+
+## 2026-12-16: DEFINITIVE DIAGNOSIS (from cxagx20 log) -- the gap is Metal-on-Mali, not display/surface
+cxagx20 log lines 643-645: our Mali CSF self-test RENDERS A FULL-SCREEN FRAME -- "frame 0xfac00000
+(1080x2424 row 4320) holds ffff00ff... THE GPU DREW ON THE SCREEN" + "scratch c0ffee11 feedface -- THE GPU
+WROTE TO MEMORY". So Mali CAN render 1080x2424 BGRA. Display is ON (line 718 "power asked: system 1,
+windowserver 1 / on"). WindowServer is up. YET WS composites only small 512x512 CPU-drawn tiles, no
+full-screen frame.
+=> UNAMBIGUOUS: WS composites the full frame via Metal/AGX. Our AGX device is a ZEROED STUB (registers, gets
+a command queue, but its command submission does not execute). So WS's Metal command stream renders nothing
+-> no full composite. Small tiles are CPU/CoreGraphics fallbacks that don't need the GPU.
+THE MOUNTAIN (named precisely): implement Metal command execution on Mali -- i.e. translate the AGX/Metal
+command stream WS submits into Mali-G715 CSF command streams (our CSF submit path, proven by the self-test,
+is the execution target). AGX and Mali are entirely different GPU ISAs/command formats, so this is a
+Metal-on-Mali driver -- a large, multi-session development effort (the same wall ForSheng hit). There is no
+cheap in-between: WS's final-frame compositing IS the GPU work, and CPU fallback covers only simple tiles.
+WHAT IS DONE AND SOLID: boot chain; WS+loginwindow stable; AGX device registers + command queue; display
+pipeline complete (enumerate WS IOSurfaces by id via lookupSurface in WS's task -> scanout, proven with a
+real WS surface); Mali CSF submission + full-screen Mali render proven in-kernel. The remaining work is the
+Metal->Mali command translation backend.
