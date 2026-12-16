@@ -1,15 +1,13 @@
 // blob_swizzle.s - slide-aware swizzle overlay for getMetalPluginClassForService
 // Overlaid at unslid vmaddr 0x1942b3b20 in subcache .05 (Metal). Max 0x2a4 bytes.
 // Uniform cache slide: fn_runtime = blob_PC + (fn_unslid - 0x1942b3b20).
-//   target = base - K, where base = runtime PC of _gmp, K = 0x1942b3b20 - fn_unslid.
-// Correct unslid objc addrs (ipsw-extracted, 26C5035r):
-//   objc_getClass=0x180410934 K=0x13ea31ec
-//   sel_registerName=0x180412ffc K=0x13ea0b24
-//   class_replaceMethod=0x18041e668 K=0x13e954b8
-//   class_getMethodImplementation=0x180411f1c K=0x13ea1c04
-// ptrauth: libobjc calls use RAW computed addrs -> plain blr.
-//   Our IMP handed to class_replaceMethod is signed (paciza, IA/0).
-//   The IMP from class_getMethodImplementation is IA/0-signed -> blraaz.
+//   below gmp -> target = base - K ;  above gmp -> target = base + D.
+// objc (ipsw 26C5035r): getClass K=0x13ea31ec, selReg K=0x13ea0b24,
+//   replaceMethod K=0x13e954b8, getMethodImpl K=0x13ea1c04.
+// announce: IOServiceOpen K=0xf3f5fac(sub), mach_task_self_ D=0x5964ee00(add).
+// ptrauth: libobjc/IOKit calls use RAW computed addrs -> plain blr.
+//   Our IMP handed to class_replaceMethod is paciza-signed (IA/0).
+//   The IMP from class_getMethodImplementation is IA/0 -> blraaz.
     .text
     .align 2
     .globl _gmp
@@ -20,30 +18,27 @@ _gmp:
     stp x19, x20, [sp, #0x10]
     str x21, [sp, #0x20]
 
-    adr x19, _gmp                       // x19 = runtime base
+    adr x19, _gmp                       // runtime base
 
-    // cls = objc_getClass("AGXPrincipalDevice")
-    adr x0, Lagx
+    adr x0, Lagx                        // objc_getClass("AGXPrincipalDevice")
     movz x9, #0x31ec
     movk x9, #0x13ea, lsl #16
     sub x16, x19, x9
     blr x16
-    mov x20, x0                         // x20 = cls
+    mov x20, x0
     cbz x20, Lout
 
-    // sel = sel_registerName("initWithAcceleratorPort:options:")
-    adr x0, Lsel
+    adr x0, Lsel                        // sel_registerName("initWithAcceleratorPort:options:")
     movz x9, #0x0b24
     movk x9, #0x13ea, lsl #16
     sub x16, x19, x9
     blr x16
-    mov x21, x0                         // x21 = sel
+    mov x21, x0
 
-    // class_replaceMethod(cls, sel, SIGN(&_pac_init), "@@:I@")
-    mov x0, x20
+    mov x0, x20                         // class_replaceMethod(cls, sel, SIGN(&_pac_init), "@@:I@")
     mov x1, x21
     adr x2, _pac_init
-    paciza x2                           // sign our IMP (IA, zero disc)
+    paciza x2
     adr x3, Ltypes
     movz x9, #0x54b8
     movk x9, #0x13e9, lsl #16
@@ -62,29 +57,42 @@ Lout:
 _pac_init:
     // (self=x0, _cmd=x1, port=x2, opts=x3) -> id
     pacibsp
-    stp x29, x30, [sp, #-0x40]!
+    stp x29, x30, [sp, #-0x50]!
     mov x29, sp
     stp x19, x20, [sp, #0x10]
     stp x21, x22, [sp, #0x20]
     stp x23, x24, [sp, #0x30]
+    // [sp,#0x40] = conn (io_connect_t out)
 
     mov x19, x0                         // self
     mov x20, x1                         // _cmd
-    mov x21, x2                         // port
+    mov x21, x2                         // port (io_service_t)
     mov x22, x3                         // opts
 
     adr x23, _gmp                       // base
 
-    // cls = objc_getClass("IOGPUMetalDevice")
-    adr x0, Liogpu
+    // --- ANNOUNCE: IOServiceOpen(port, mach_task_self_, 0xB0B0, &conn) ---
+    mov x0, x21
+    movz x9, #0xee00                    // &mach_task_self_ = base + D(0x5964ee00)
+    movk x9, #0x5964, lsl #16
+    add x16, x23, x9
+    ldr w1, [x16]                       // x1 = mach_task_self_
+    movz x2, #0xb0b0                    // sentinel type
+    add x3, sp, #0x40                   // &conn
+    movz x9, #0x5fac                    // IOServiceOpen = base - K(0xf3f5fac)
+    movk x9, #0x0f3f, lsl #16
+    sub x16, x23, x9
+    blr x16                             // result ignored
+
+    // --- forward to IOGPUMetalDevice's init ---
+    adr x0, Liogpu                      // objc_getClass("IOGPUMetalDevice")
     movz x9, #0x31ec
     movk x9, #0x13ea, lsl #16
     sub x16, x23, x9
     blr x16
     mov x24, x0
 
-    // imp = class_getMethodImplementation(cls, _cmd)
-    mov x0, x24
+    mov x0, x24                         // class_getMethodImplementation(cls, _cmd)
     mov x1, x20
     movz x9, #0x1c04
     movk x9, #0x13ea, lsl #16
@@ -92,8 +100,7 @@ _pac_init:
     blr x16
     mov x16, x0                         // imp (IA/0 signed)
 
-    // return imp(self, _cmd, port, opts)
-    mov x0, x19
+    mov x0, x19                         // imp(self,_cmd,port,opts)
     mov x1, x20
     mov x2, x21
     mov x3, x22
@@ -102,7 +109,7 @@ _pac_init:
     ldp x23, x24, [sp, #0x30]
     ldp x21, x22, [sp, #0x20]
     ldp x19, x20, [sp, #0x10]
-    ldp x29, x30, [sp], #0x40
+    ldp x29, x30, [sp], #0x50
     retab
 
     .align 3

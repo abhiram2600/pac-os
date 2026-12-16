@@ -23669,3 +23669,23 @@ Live-log hook for injected code remains the right infra but needs a userspace->k
 kernel already logs IOKit selector/open events (patch 0037), so the cheap "announce itself" is to
 have pac_init trigger ONE distinctive kernel-logged IOKit call (e.g. open IOGPU with an unused type
 number -> kernel prints "opens IOGPU (type N)"). That is the next experiment.
+
+## 2026-12-15: cxinjA (swizzle + ANNOUNCE) BOOT IN FLIGHT, wdfeed=4
+Added an announce to pac_init (blob_swizzle.s): before forwarding, it calls
+IOServiceOpen(port, mach_task_self_, 0xB0B0, &conn). patch 0036 logs the raw type at the open MIG
+entry (before dispatch, safe) -> expect "open: WindowServer opens <class> (type 45232)". 45232=0xB0B0
+NEVER appears in baseline -> unmistakable proof pac_init ran (=> gmp was called + class_replaceMethod
+took + WS called init). Addrs (ipsw): IOServiceOpen 0x184ebdb74 (K=0xf3f5fac sub),
+mach_task_self_ 0x1ed902920 (D=0x5964ee00 add, DATA global ldr), IOConnectCallScalarMethod
+0x184ec6784 (unused this round). Blob 387B, disasm verified. Uniform-slide model (proven).
+Sealed sc05.swzA -> cxinjA.dmg 8e35bdda (reseal10; re-decode==final EXACT, delta 475, cs 4012+8005).
+vroot 158cd4bc, root-policies 1760709b (signs 8e35bdda), kernel 62b396b1 (splice+authapfs),
+payload 772da06a (wdfeed=4, fbmetal=2). Full reflash, ALL read-backs VERIFIED:
+payload->macosroot 772da06a ✓; cxinjA->sda 17974011 (712192 blk) 8e35bdda ✓; vroot->sda 18727163 158cd4bc ✓.
+boot flashed; waitlog poller b61fcrfx3. wdfeed=4 -> resets ~4min (WS opens GPU ~150s) -> faster cycle.
+WATCH: "open: WindowServer opens ... (type 45232)" = pac_init RAN (swizzle chain works) -> then
+investigate why device stays inert (lead: compositor new_compositor matches on acceleratorPort;
+PacMetal.m:170). If NO type-45232 line but clean boot -> gmp not on WS's path / class_replaceMethod
+didn't take -> next isolate upstream. If crash -> PC says where.
+Gotcha fixed this round: BSD sed has no \b; reseal10 first silently reused the OLD blob (identical
+DMG) -- caught via sha, re-did with s/open("sc05.swz"/.
