@@ -24822,3 +24822,18 @@ WHAT IS DONE AND SOLID: boot chain; WS+loginwindow stable; AGX device registers 
 pipeline complete (enumerate WS IOSurfaces by id via lookupSurface in WS's task -> scanout, proven with a
 real WS surface); Mali CSF submission + full-screen Mali render proven in-kernel. The remaining work is the
 Metal->Mali command translation backend.
+
+## 2026-12-16: scoping refinement -- is WS even SUBMITTING GPU command buffers? (open question)
+cxagx20 log: WS opens the IOGPU + gets a non-null device (announce 45265 x2), but there are ZERO "IOGPU
+externalMethod selector N" lines. Our externalMethod hook is on IOGPUDeviceUserClient; GPU command SUBMISSION
+goes through a SEPARATE IOGPUCommandQueue user client we do NOT hook. So we cannot yet tell whether WS
+submits command buffers (and we don't execute them) vs WS never submits (stalls earlier).
+NEXT DIAGNOSTIC (bounded, 1 boot, do deliberately): hook the IOGPUCommandQueue user client's externalMethod
+(the submit selector) + log submit calls and the command-buffer pointer/size. Outcomes:
+ - WS DOES submit -> confirms the Metal path is reached; the command buffers are what the Metal-on-Mali
+   backend must translate to Mali CSF. Dump one to begin that work.
+ - WS does NOT submit -> the compositor stalls before GPU submission; investigate why (a display-config /
+   first-frame / auth gate) -- potentially a cheaper unblock than the full backend.
+This is the entry point for the remaining work. Everything else (boot, WS stability, device+queue, display
+scanout pipeline, Mali full-screen render) is DONE and proven. The project now sits at the GPU-compositor
+boundary: a deliberate effort (hook+dump command submission, then Metal->Mali translation), not quick ticks.
