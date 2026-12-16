@@ -14102,43 +14102,39 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 	}
 
 	/*
-	 * cxagx23: ROUTE-1 step-1 construction probe. Validate (in practice, not
-	 * just disasm) that we can synthesize an IOGPUDeviceUserClient standalone
-	 * -- the keystone the accel-gated factory refuses. allocClassWithName
-	 * constructs it (vtable set) via the metaClass registry; init @0xaa5646c
-	 * (OSDictionary*, task*, uint64) was shown accelerator-free. We only
-	 * LOG + RELEASE here (do NOT hand it to WS yet) so a bad object can't be
-	 * misused -- this just proves the recipe works without crashing.
+	 * cxagx24: ROUTE-1 step-1 WIRING. For the type-5 device open (which
+	 * IOGPUDeviceCreateWithOptions does and the accel-gated factory refuses
+	 * -> orig returns unsupported), SYNTHESIZE an IOGPUDeviceUserClient
+	 * (proven standalone by cxagx23: allocClassWithName + init@0xaa5646c) and
+	 * RETURN it via clientOut so WindowServer's Metal device gets a real IOGPU
+	 * connection. Then the existing externalMethod-hook code below wraps it,
+	 * so WS's sDeviceMethods selectors (s_new_command_queue, s_perform_io) are
+	 * logged -- the command path goes live. Needs the 3-patch cache (cxagx7,
+	 * IOServiceOpen NOT stubbed) so type 5 is actually opened.
+	 * Registration is minimal (init only) for this first attempt; if
+	 * IOServiceOpen rejects an unattached client, iterate with attach/start.
 	 */
-	{
-		static bool probed = false;
+	if (r != 0 && (type & 0xffff) == 5 && clientOut != nullptr) {
+		OSObject *raw =
+			OSMetaClass::allocClassWithName ("IOGPUDeviceUserClient");
 
-		if (!probed && type != 0) {
-			probed = true;
+		if (raw != nullptr) {
+			typedef bool (*InitFn) (void *, OSDictionary *, task_t, uint64_t);
+			InitFn ucinit = (InitFn)ptrauth_sign_unauthenticated (
+				(const void *)(0xfffffff00aa5646cULL +
+				               (uintptr_t)vm_kernel_slide),
+				ptrauth_key_asia, 0);
+			OSDictionary *props = OSDictionary::withCapacity (4);
 
-			OSObject *raw =
-				OSMetaClass::allocClassWithName ("IOGPUDeviceUserClient");
-			char pl[128];
-
-			if (raw == nullptr) {
-				stallion_log_text ("route1: allocClassWithName(IOGPUDeviceUserClient) = NULL");
+			if (ucinit (raw, props, (task_t)task, 0)) {
+				*clientOut = raw;
+				r = 0;
+				stallion_log_text ("route1: RETURNING synthesized "
+				                   "IOGPUDeviceUserClient for type 5");
 			} else {
-				typedef bool (*InitFn) (void *, OSDictionary *, task_t,
-				                        uint64_t);
-				InitFn ucinit = (InitFn)ptrauth_sign_unauthenticated (
-					(const void *)(0xfffffff00aa5646cULL +
-					               (uintptr_t)vm_kernel_slide),
-					ptrauth_key_asia, 0);
-				OSDictionary *props = OSDictionary::withCapacity (4);
-				bool ok = ucinit (raw, props, (task_t)task, 0);
-
-				snprintf (pl, sizeof (pl),
-				          "route1: synthesized IOGPUDeviceUserClient %p init=%d",
-				          raw, (int)ok);
-				stallion_log_text (pl);
-				OSSafeReleaseNULL (props);
 				raw->release ();
 			}
+			OSSafeReleaseNULL (props);
 		}
 	}
 

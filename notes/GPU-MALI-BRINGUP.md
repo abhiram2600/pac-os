@@ -24966,3 +24966,15 @@ switch the cache back to the 3-patch sc05 (cxagx7.dmg = afaa8325, IOServiceOpen 
 actually opened. Then WS's newCommandQueue -> the conn -> s_new_command_queue reaches our client; our
 externalMethod hook logs the sDeviceMethods selectors WS drives. First falsifiable sign the command path is
 live. (Registration: replicate type-7 path's post-init; start minimal, iterate if IOServiceOpen rejects.)
+
+## 2026-12-16: cxagx24 FLASHED -- ROUTE-1: return synthesized device client for type 5 (command path goes live?)
+Full reflash (cache switched back to 3-patch afaa8325 so IOServiceOpen type-5 runs). Kernel: newUserClient
+override now, for a failed type-5 open, synthesizes IOGPUDeviceUserClient (allocClassWithName+init@0xaa5646c)
+and RETURNS it via clientOut (r=0); the existing externalMethod-hook then wraps it. So WS's Metal device
+IOGPUDeviceCreateWithOptions(type5) should now get a REAL conn (our synthesized client) -> newCommandQueue ->
+s_new_command_queue -> submit reaches us. kernel+payload 35142dbb, cache afaa8325, vroot decab522. all
+read-backs VERIFIED (pre-flight confirmed prior cxagx8/23 state). poller (next).
+WATCH: "route1: RETURNING synthesized IOGPUDeviceUserClient for type 5" + "IOGPU user client externalMethod
+hooked" + "IOGPU externalMethod selector N" (the sDeviceMethods selectors WS drives: 7 new_command_queue, 29
+perform_io/submit). If IOServiceOpen accepts it and selectors flow -> command path LIVE (huge). If crash/
+reject -> the client needs attach/start (add registration) or deviceRef setup; iterate (cxagx21 fallback).
