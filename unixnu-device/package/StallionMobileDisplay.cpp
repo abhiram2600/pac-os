@@ -7175,6 +7175,9 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 			uint64_t bestArea = 0;
 
 			for (uint32_t id = 1; id <= 256; id++) {
+				if (id == gSurfaceID) {
+					continue;       /* cxagx20: skip OUR own gSurface */
+				}
 				void *const s = lookup (gSurfaceRoot, id, gWSTask);
 
 				if (s == nullptr) {
@@ -7190,8 +7193,14 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 				stallion_consider_surface (s, &best, &bestArea,
 				                           said <= 2 ? tag : nullptr);
 			}
-			if (best != nullptr &&
-			    bestArea * 4 >= (uint64_t)gVideo.v_width * gVideo.v_height) {
+			/*
+			 * cxagx20: lower the gate -- WS's own color surfaces here are
+			 * 512x512 UI tiles (full-screen color frame absent), which the
+			 * quarter-screen gate rejected. Show the largest WS-owned
+			 * presentable surface (>=128x128) to prove WS's REAL rendered
+			 * pixels reach the panel. copy_surface draws it top-left.
+			 */
+			if (best != nullptr && bestArea >= (uint64_t)128 * 128) {
 				stallion_copy_surface (best);
 				shown = true;
 			}

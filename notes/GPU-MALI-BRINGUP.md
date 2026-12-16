@@ -24753,3 +24753,26 @@ enumeration to ids 1..256. WS's real composited framebuffer is likely RGhA (half
 which copy_surface already converts+draws. kernel+payload ca2d95f3, cache dc904b96 UNCHANGED. poller (next).
 WATCH: "iosurf[idN]" inventory -> find the 1080x2424 BGRA/RGhA surface; present it -> WS's REAL frame on
 panel (pixels lit > 0, pixel sum changes). If none presentable in 1..256, parse the swap layer's own id.
+
+## 2026-12-16: cxagx19 BOOTED -- id1 is OUR gSurface (decoy); exclude it. WS has no full-screen BGRA color frame
+No crash. Inventory (lookupSurface ids): id1 1080x2424 BGRA, id2-5 512x512 BGRA, id6 1080x2424 fmt
+0x26773461. We presented id1 (BGRA, copy accepted) and panel changed to sum 0x16b88871d0 -- BUT that sum ==
+our old placeholder, because **id1 IS our own gSurface** (gSurfaceID=1, created in WS's task). So we re-showed
+our placeholder via the lookup path. WS's OWN surfaces are id2-6: four 512x512 (cursors/icons) + ONE
+1080x2424 but fmt 0x26773461 (the ~1bpp / non-BGRA one). => there is NO WS-owned full-screen BGRA/RGhA color
+framebuffer among ids 1..256. Likely WS at login isn't compositing a full desktop frame (swaps begun 0), OR
+its full-screen surface is the 0x26773461 one (a format we don't yet decode), OR GPU render is stubbed so
+WS's color surface is never produced.
+cxagx20: EXCLUDE id==gSurfaceID (our own) from candidates; log every WS surface fully (id/WxH/stride/fmt).
+If nothing presentable remains, that confirms WS has no rendered color frame yet (a WS-compositing problem,
+not a surface-hunt problem) -- and 0x26773461 (1080x2424) becomes the thing to understand/convert.
+
+## 2026-12-16: cxagx20 FLASHED -- exclude our own surface + show the largest WS-owned color surface
+cxagx20: skip id==gSurfaceID in the enumeration (id1 was ours); lower the present gate to >=128x128 so WS's
+own 512x512 BGRA UI tiles are shown (there is no WS full-screen color frame; the 1080x2424 WS surface is
+0x26773461 ~1bpp, a mask). This puts WS's REAL rendered content (a login/UI tile) top-left on the panel --
+proof the full chain shows macOS-rendered pixels. kernel+payload 08385c63, cache dc904b96 UNCHANGED. poller
+(next). WATCH: "iosurf[idN]" WS surfaces (excluding id1); does a 512x512 WS tile appear on the panel (pixel
+sum changes to something NOT our placeholder)? That = first real WindowServer pixels on the Pixel display.
+Full desktop still needs WS to composite a full-screen frame (needs real GPU render; the 0x26773461 mask
+suggests WS isn't producing a full color frame at login yet).
