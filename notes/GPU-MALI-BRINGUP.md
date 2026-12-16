@@ -23855,3 +23855,26 @@ WATCH: does WS now ENUMERATE the display + start compositing -> swaps begun/done
 to many distinct values (real desktop)? Or IOGPU selectors appear? If still 0 swaps, the enumeration
 needs more (framebuffer must be associated with the accelerator as its DisplayPort child, or AGX
 path keys off something other than DisplayPortCount).
+
+## 2026-12-16: DisplayPortCount boot -- display now ENUMERATED (1 display) but NOT PAIRED
+No panic, ran 450s. DisplayPortCount=1 is in. macOS now reports: "Connection details: 1 displays,
+1 total active pipes", "Profiling 1 displays", "Profiled display 0 at index 0: disp0 (PID:0x0)".
+So a display (disp0) is enumerated. BUT still 0 swaps, 9 distinct values static, 0 IOGPU selectors.
+BLOCKER MOVED to display<->framebuffer PAIRING (AppleDisplayManager):
+ - "get_displays_and_mapping_set ... displays 1, paired 0, count -1"  (1 display, 0 paired)
+ - "the connection manager would not allocate"
+ - "the manager holds 0 shims; [0] 0 [1] 0 [2] 0"
+ - "the framebuffer shim is registered, and deliberately not started"
+ - "AED: match_display_to_shim starting" then stops.
+MECHANISM (StallionMobileDisplay.cpp ~1980-2045, already heavily worked): our framebuffer is
+deliberately never started, so we fake the shim's wait_for_start_complete (slot 0x900 ->
+stallion_shim_started) and answer shim_service_match's questions (is_j575d 0xfa8 / is_dw_supported
+0xf60 / is_external 0xf30 -> "plain no"). But is_j575d (UnifiedPipeline2) loads *(this+0x8410) = a
+DCP endpoint, ZERO on our shim; shim_service_match takes the manager IOLock at +0x440 and
+match_display_to_shim can leave the manager holding 0 shims -> display never pairs -> WS 0 swaps.
+This is the active frontier: Apple's display-manager pairing expects a started DCP-backed
+framebuffer; ours is a fake shim. Next: make match_display_to_shim actually FILE+KEEP our shim
+(why "holds 0 shims" after "service matched shim: 0"), providing whatever is_disp_matched_to_shim
+reads so pairing completes. Intricate kernel RE; no blind boots -- study the pairing path.
+STATUS: panic fixed (lasting); display now enumerated (new). Remaining: display pairing, then
+compositor. Still distance to pixels, but each layer is now precisely located.
