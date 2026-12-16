@@ -24776,3 +24776,30 @@ proof the full chain shows macOS-rendered pixels. kernel+payload 08385c63, cache
 sum changes to something NOT our placeholder)? That = first real WindowServer pixels on the Pixel display.
 Full desktop still needs WS to composite a full-screen frame (needs real GPU render; the 0x26773461 mask
 suggests WS isn't producing a full color frame at login yet).
+
+## 2026-12-16: cxagx20 BOOTED -- PRESENT PIPELINE PROVEN end-to-end with a real WS surface
+No crash. Excluding our own id, we presented a WS-owned 512x512 BGRA surface (id4/5): "mobile display:
+surface 512x512 row 2048 format 0x42475241" -- copy_surface accepted + drew it; panel sum changed to
+0x8643f216 (4 distinct values -> a simple tile). So the FULL CHAIN works: WS IOSurface -> lookupSurface(id,
+WS-task) -> copy_surface -> panel. Real WindowServer-rendered content on the Pixel display.
+BUT WS's surface inventory is only: our gSurface + four 512x512 BGRA tiles + one 1080x2424 fmt 0x26773461
+(~1bpp mask). There is NO full-screen color framebuffer -> WS is NOT compositing a full desktop frame
+(swaps begun 0; loginwindow up but idle/minimal). The 512x512 tiles are UI/icon tiles (simple).
+
+## STATE SUMMARY (end of cxagx7-20 arc) -- where PAC-OS stands
+ACHIEVED this session (all on device; cache dc904b96, payload 08385c63):
+ - macOS boots; WindowServer + loginwindow up and STABLE to 465s; no Metal abort; no crash.
+ - deviceRef non-null (zero descriptor accepted). WS composites + calls swap_submit.
+ - Display pipeline COMPLETE + PROVEN: we enumerate WS's IOSurfaces by id via IOSurfaceRoot::lookupSurface
+   (@0xfffffff00aef3e80) in WS's task (gWSTask), and scan a chosen WS surface to the panel. Verified by
+   showing a real WS 512x512 BGRA tile.
+THE REMAINING MOUNTAIN (honest): WS does not composite a FULL-SCREEN color frame -- it produces only small
+tiles + a mask. A full macOS desktop on the panel requires WS to render a full composite, which needs the
+real GPU render path (Metal command submission actually executing on the Mali GPU), i.e. the from-scratch
+command-submission backend. The early Mali CSF self-test proves in-kernel Mali submission works; wiring
+WS's Metal command queue -> Mali is the large backend effort. Presenting more/other existing WS surfaces
+will not synthesize a desktop that WS isn't rendering.
+NEXT DIRECTIONS (pick deliberately, not churn): (a) determine WHY WS isn't compositing full-screen -- is it
+idle at login (needs user/auth or a display-config nudge) or blocked on GPU render? (b) the GPU render
+backend (Metal cmd queue -> Mali CSF). (c) decode 0x26773461 (the 1080x2424 WS surface) in case it IS a
+composite in an unhandled format.
