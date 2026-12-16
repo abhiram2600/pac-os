@@ -24058,3 +24058,31 @@ REMAINING MICRO-RE: confirm whether MTLIOAccelService calls the 1-arg or 2-arg i
 (disassemble -[MTLIOAccelService initWithAcceleratorPort:deviceClass:]) so we overlay the one actually
 invoked -- or overlay BOTH (each with an IOServiceOpen announce, type 0xB0C0/0xB0C1) as a one-boot
 probe. Then build the functional init. This is the home stretch to a device in MTLCopyAllDevices.
+
+## 2026-12-16: *** RE COMPLETE *** single overlay target = initWithAcceleratorPort:options: (.05 0xb8c58)
+Disassembled both init IMPs (locally from sc05.orig, capstone):
+  0x1940b8c50 initWithAcceleratorPort: (1-arg) = 2-instr THUNK:
+      mov x3, #0            ; options = nil
+      b   0x198060cf0       ; re-send initWithAcceleratorPort:options:
+  0x1940b8c58 initWithAcceleratorPort:options: (2-arg) = the REAL init (pacibsp, 0xc0 frame; saves
+      x19=self x20=port x21=options; does the device setup; cbz->0x1940b9144 bail/return-nil path).
+=> BOTH init paths converge on initWithAcceleratorPort:options: at 0x1940b8c58. THE single, definitive
+   overlay target (.05 file offset 0xb8c58). Overlay it -> our code runs for every device creation,
+   regardless of which init MTLIOAccelService sends.
+THE FULL CHAIN, FULLY MAPPED (RE done):
+  WS SLXServer->WSInitialize->WSCompositorActivateDefault->WSSystemCanCompositeWithMetal:
+    MTLCopyAllDevicesWithObserver -> empty -> wait 30s -> abort "No suitable Metal devices present".
+  Device creation: MTLIOAccelServiceGlobalContext registerService:deviceClass:
+    -> cls = getMetalPluginClassForService(service)   (our earlier overlay point; returns AGXG19PDevice)
+    -> [[MTLIOAccelService alloc] initWithAcceleratorPort:service deviceClass:cls]
+    -> (inside) [deviceClass alloc] initWithAcceleratorPort:options:   = IOGPUMetalDevice 0xb8c58 (inherited)
+    -> Apple's init fails on non-AGX hw -> nil -> device NOT added to MTLCopyAllDevices -> WS aborts.
+IMPLEMENTATION (the remaining work, now precisely targeted): overlay 0x1940b8c58 (.05 0xb8c58) with our
+initWithAcceleratorPort:options: that returns a FUNCTIONAL-ENOUGH device object so it lands in
+MTLCopyAllDevices and survives the compositor's probes. Reuse pac_init_with_port (PacMetal.m) logic:
+forward to a working init path / build a minimal IOGPUMetalDevice-backed object (the one that reached
+IOGPU methods 7/16/17/8 in watchdogd). Single-subcache (.05) overlay + reseal (proven sc05 pipeline) +
+splice kernel + display-paired + advertise AGXG19PDevice. SUCCESS SIGNAL: no "Metal device initially
+absent" / no "No suitable Metal devices present" abort / swaps begun>0 / pixels.
+This closes the diagnosis: from "no pixels, cause unknown" to "overlay ONE function (0xb8c58) to return
+a device." All remaining effort is implementing that device init (the Metal/Mali backend).
