@@ -23986,3 +23986,30 @@ in watchdogd). Once a device is in MTLCopyAllDevices, WSSystemCanCompositeWithMe
 This retires the ambiguity: the GPU-swizzle/overlay thread is EXACTLY the right and only remaining
 work, and the success test is now trivial to read ("Metal device initially absent" gone / no
 "No suitable Metal devices" abort / swaps begun > 0).
+
+## 2026-12-16: device-creation path TRACED (overlay target narrowed)
+From MTLCopyAllDevices-empty root cause, traced HOW Metal creates a device (ipsw dsc disass + xref):
+  getMetalPluginClassForService is called ONLY by (xref):
+    -[MTLIOAccelServiceGlobalContext init]+348
+    -[MTLIOAccelServiceGlobalContext registerService:deviceClass:]+120
+  registerService:deviceClass: (0x1942b41d4):
+    cls = x20 (passed) or getMetalPluginClassForService(service)   (0x1942b424c)
+    if cls != nil: obj = objc_alloc(MTLIOAccelService);
+      [obj initWithAcceleratorPort:service deviceClass:cls]   (sel stub 0x198064b10)
+  => The Metal device object is an MTLIOAccelService wrapping the plugin deviceClass (AGXG19PDevice).
+     The actual AGXG19PDevice instantiation happens INSIDE
+     -[MTLIOAccelService initWithAcceleratorPort:deviceClass:], with some init selector.
+KEY: our cxinjA/B/C swizzle of the deviceClass's initWithAcceleratorPort:options: NEVER fired even
+though getMetalPluginClassForService ran -> so MTLIOAccelService's init instantiates the deviceClass
+with a DIFFERENT selector (NOT :options:), OR wraps it without calling :options: directly. THAT
+selector/IMP is the real overlay target to make a functional device appear in MTLCopyAllDevices.
+REMAINING RE HOP (one disasm): -[MTLIOAccelService initWithAcceleratorPort:deviceClass:] -- find
+where it allocs the deviceClass (x3) and the init selector it sends. symaddr-by-signature and
+`ipsw dyld objc class MTLIOAccelService` both returned nothing here; next: disassemble via the
+MTLIOAccelService __objc method list (find the IMP for initWithAcceleratorPort:deviceClass: from the
+class's RELATIVE method list in its subcache), then read the deviceClass alloc+init.
+IMPLEMENTATION PLAN (precise): overlay that deviceClass init IMP (static, in-cache) with our code
+returning a functional device (pac_init_with_port -> IOGPUMetalDevice init path that reached IOGPU
+7/16/17/8), so MTLCopyAllDevices is non-empty -> WSSystemCanCompositeWithMetal returns OK ->
+compositor activates -> swaps -> pixels. Success test (log): no "Metal device initially absent",
+no "No suitable Metal devices present", swaps begun > 0.
