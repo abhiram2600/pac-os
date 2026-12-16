@@ -23705,3 +23705,24 @@ DECODE NEXT LOG: 45233 + 45232 -> full chain works (then inert-cause = composito
 match, PacMetal.m:170). 45233 only -> overlay runs but swizzle doesn't catch WS's init (wrong
 class/sel; note G17X) -> find the real class/init WS calls. NEITHER -> gmp not on WS's path (or
 service arg not an io_service_t) -> re-examine getMetalPluginClassForService as the hook point.
+
+## 2026-12-15: cxinjB RESULT = gmp RAN but swizzle target was ABSTRACT; cxinjC fixes to concrete class
+cxinjB boot: "open: WindowServer opens IOGPU (type 45233)" PRESENT (line 1804, next to type-5 open)
+=> our getMetalPluginClassForService OVERLAY RAN. type 45232 ABSENT => pac_init did not run.
+ROOT CAUSE (found via cache strings): "Attempting to load Metal bundle via AGXPrincipalDevice is
+not supported!" -- AGXPrincipalDevice is an ABSTRACT base. Concrete classes are per-SoC:
+AGXG19PDevice, AGXG17{S,P,D,C,G}Device, AGXG13XDevice, ... Our driver advertises
+MetalPluginClassName="AGXPrincipalDevice" (StallionMobileDisplay.cpp:14541) AND our blob hardcoded
+objc_getClass("AGXPrincipalDevice") -> WS can't instantiate an abstract class -> swizzle target
+never created. Also: AGX concrete classes implement initWithAcceleratorPort: (1-arg);
+IOGPUMetalDevice implements initWithAcceleratorPort:options: (2-arg).
+cxinjC FIX: blob now objc_getClass("AGXG19PDevice") (concrete, in cache-resident AGXMetalG19P
+bundle we advertise), returns it, swizzles its :options: init (forward to IOGPUMetalDevice).
+3 announces: 45233 gmp-ran, 45234 class-resolved, 45232 pac_init-ran. Blob 478B (verified).
+Sealed cxinjC 06baa1b1 (reseal12, delta518), vroot 56bfe5fa, kernel 62b396b1, payload 64cb5721
+(wdfeed=4). Full reflash ALL read-backs VERIFIED. boot + poller bba9lno3t.
+DECODE: 45234 present => AGXG19PDevice resolved (bundle loaded) -> if 45232 too, swizzle works ->
+WS creates OUR-hooked device. 45234 ABSENT (only 45233) => objc_getClass returned nil (bundle not
+loaded at gmp time) -> must load bundle or swizzle elsewhere. 45234 present + 45232 absent => WS
+calls the 1-arg initWithAcceleratorPort: not :options: -> swizzle the 1-arg next.
+(Process note: bundled flashboot+waitlog in one bg task -> orphaned poller; killed, relaunched clean.)
