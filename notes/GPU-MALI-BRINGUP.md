@@ -24533,3 +24533,26 @@ WATCH: deviceRef non-null (announce 45265/0xB0D1) -> command queue CFRetain pass
 swaps (swaps begun > 0 = WS compositing real frames)? If a real WS frame arrives, hook its swap surface
 (the "next piece") -> real desktop pixels. OR AGX purgeDevice crash on the zero descriptor -> prefill
 non-zero selector-2 fields next. Either way, directly advances from this milestone.
+
+## 2026-12-16: cxagx8 BOOTED -- deviceRef NON-NULL (no crash) + WS SUBMITS SWAP FRAMES TO US
+cxagx8 (initial-IOServiceOpen patch): announce type 45265(0xB0D1) = IOGPUDeviceCreateWithOptions returned
+NON-null. NO purgeDevice/dispatch_sync crash => the ZERO descriptor is ACCEPTED by AGX (outcome A, not B).
+WS+loginwindow stable to 465s (no regression). BUT "swaps begun 0" still, same as cxagx7, AND the panel
+still shows OUR painted surface (shown 1->2; pixels 0x16bd4cca81->0x16b88871d0, 9->8 distinct). So a
+non-null deviceRef did NOT by itself change WS presentation.
+*** KEY FINDING: WS IS COMPOSITING + SUBMITTING. *** The log shows WS driving our IOMobileFramebuffer hard
+(selectors 88/83/57/8/28/15/22/29/33/74/72/73...), IOSurfaceRoot create selectors 13/34, and -- decisively:
+  "panel: A FRAME WAS SUBMITTED TO US (1) record=0xfffffff6ba6a1414 client=0xfffffff61fa66000"
+i.e. stallion_shim_swap_submit FIRED. WindowServer composited a frame and called swap_submit on us.
+PROBLEM: the dumped IOMFBSwapRec is ALL ZERO (all 64 u32 / 256 B zero) -- no IOSurface id/ptr anywhere in
+the first 256 B. Two hypotheses, next step distinguishes:
+  (a) WS rendered an EMPTY frame (the stubbed GPU produced no pixels) -> submits a null swap -> need real
+      GPU rendering (the Mali backend; the early CSF self-test proves kernel Mali submission works).
+  (b) We're reading the WRONG pointer: record=0x...414 is UNALIGNED -> likely not the IOMFBSwapRec base;
+      the real surface ref may be via `client`, a deeper offset, or passed by a prior selector (WS called
+      IOSurfaceRoot create + many IOMFB selectors). Then it's tractable RE in our own shim: find WS's
+      surface and scan THAT out (the "next piece" the present-path comment names) -> real desktop pixels.
+NEXT: RE Apple's IOMobileFramebuffer swap_submit / IOMFBSwapRec layout (mounted dyld cache) to learn the
+real arg shape + where the layer IOSurface is referenced; and check whether WS registered an IOSurface
+with content (IOSurfaceRoot sel 13/34) -> tells (a) vs (b). deviceRef stays non-null (cxagx8 baseline;
+stable). This is now a SWAP-SURFACE-HOOKUP problem, far past the old "can't make a device" wall.
