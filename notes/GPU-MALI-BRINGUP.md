@@ -24378,3 +24378,22 @@ WATCH: CFRetain survives -> command-queue creation proceeds further. Next crash 
 IOGPUCommandQueueCreate USES _deviceRef as an IOGPUDevice (self has wrong layout) OR the kernel IOGPU
 queue-create selector. Reveals what _deviceRef must really be (a functional IOGPUDevice) -> next piece
 of the command-queue backend. (self-as-deviceRef is a stopgap to survive CFRetain + learn the next use.)
+
+## 2026-12-16: cxagx4 -- CFRetain survived, but _deviceRef=self is too crude -> AGX purgeDevice crash
+cxagx4 (_deviceRef=self): the IOGPUCommandQueueCreate CFRetain SIGTRAP is GONE (retain survived).
+WS now SIGSEGVs (0xb) at a NEW site (slide 0x10FA8000):
+  pc __dispatch_sync_f+4 ; lr AGX::Device<HAL4008,Encoders,Classes,ObjClasses>::purgeDevice(float,bool)+280
+=> AGX detected the device/queue state is inconsistent (self is NOT a real IOGPUDevice) and called
+   purgeDevice (device TEARDOWN), which dispatch_sync_f's to a null dispatch queue (our device's
+   dispatch-queue field is zeroed) -> crash. So faking _deviceRef=self lets CFRetain pass but AGX's
+   own consistency path rejects it and tears down.
+ASSESSMENT: the per-field stopgap approach is reaching its limit. AGX::Device is a richly
+interconnected C++ object (encoders, classes, dispatch queues, heaps, a real IOGPUDevice); feeding it
+self/zeros makes it detect inconsistency and crash in teardown/consistency paths. This matches
+ForSheng's "memory mapping + command submission + fence sync" requirement -- the command queue needs a
+REAL _deviceRef (IOGPUDevice over the kernel IOGPU) and real dispatch state, not stopgaps.
+PROGRESS (real): device registers -> survives initLimits -> COMPOSITOR runs -> command queue creation
+reached (CFRetain passed). The remaining is a genuine device backend: a real IOGPUDevice for
+_deviceRef + the dispatch/queue state. NEXT INVESTIGATION: how _deviceRef (IOGPUDevice) is normally
+created (IOGPUDeviceCreate / inside IOGPUMetalDevice:options:) so we can make a real one over our
+spliced IOGPU, instead of self. This is the command-submission backend proper.
