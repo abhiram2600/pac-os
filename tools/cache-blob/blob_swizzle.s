@@ -1,24 +1,35 @@
-// blob_swizzle.s - slide-aware swizzle overlay for getMetalPluginClassForService
-// Overlaid at unslid vmaddr 0x1942b3b20 in subcache .05 (Metal). Max 0x2a4 bytes.
-// Uniform cache slide: fn_runtime = blob_PC + (fn_unslid - 0x1942b3b20).
-//   below gmp -> target = base - K ;  above gmp -> target = base + D.
-// objc (ipsw 26C5035r): getClass K=0x13ea31ec, selReg K=0x13ea0b24,
-//   replaceMethod K=0x13e954b8, getMethodImpl K=0x13ea1c04.
-// announce: IOServiceOpen K=0xf3f5fac(sub), mach_task_self_ D=0x5964ee00(add).
-// ptrauth: libobjc/IOKit calls use RAW computed addrs -> plain blr.
-//   Our IMP handed to class_replaceMethod is paciza-signed (IA/0).
-//   The IMP from class_getMethodImplementation is IA/0 -> blraaz.
+// blob_swizzle.s - slide-aware swizzle overlay for getMetalPluginClassForService (.05 @0x1942b3b20)
+// Two announces via IOServiceOpen (patch 0036 logs raw type at MIG entry, before dispatch -> safe):
+//   gmp entry  -> IOServiceOpen(service, task, 0xB0B1=45233) : proves gmp (our overlay) ran.
+//   pac_init   -> IOServiceOpen(port,    task, 0xB0B0=45232) : proves the swizzle caught WS's init.
+// Uniform slide: target = base - K (below gmp) or base + D (above). base = adr(_gmp) = runtime PC.
+// addrs(ipsw 26C5035r): getClass K=0x13ea31ec, selReg K=0x13ea0b24, replaceMethod K=0x13e954b8,
+//   getMethodImpl K=0x13ea1c04, IOServiceOpen K=0xf3f5fac, mach_task_self_ D=0x5964ee00.
+// ptrauth: raw addrs -> blr; our IMP paciza(IA/0); retrieved IMP -> blraaz.
     .text
     .align 2
     .globl _gmp
 _gmp:
     pacibsp
-    stp x29, x30, [sp, #-0x30]!
+    stp x29, x30, [sp, #-0x40]!
     mov x29, sp
     stp x19, x20, [sp, #0x10]
     str x21, [sp, #0x20]
+    // [sp,#0x30] = conn
 
     adr x19, _gmp                       // runtime base
+
+    // --- ANNOUNCE gmp: IOServiceOpen(service=x0, mach_task_self_, 0xB0B1, &conn) ---
+    movz x9, #0xee00
+    movk x9, #0x5964, lsl #16
+    add x16, x19, x9
+    ldr w1, [x16]                       // mach_task_self_
+    movz x2, #0xb0b1                    // sentinel type (gmp)
+    add x3, sp, #0x30                   // &conn
+    movz x9, #0x5fac
+    movk x9, #0x0f3f, lsl #16
+    sub x16, x19, x9                    // IOServiceOpen (x0 still = service)
+    blr x16
 
     adr x0, Lagx                        // objc_getClass("AGXPrincipalDevice")
     movz x9, #0x31ec
@@ -49,42 +60,40 @@ _gmp:
 Lout:
     ldr x21, [sp, #0x20]
     ldp x19, x20, [sp, #0x10]
-    ldp x29, x30, [sp], #0x30
+    ldp x29, x30, [sp], #0x40
     retab
 
     .align 2
     .globl _pac_init
 _pac_init:
-    // (self=x0, _cmd=x1, port=x2, opts=x3) -> id
     pacibsp
     stp x29, x30, [sp, #-0x50]!
     mov x29, sp
     stp x19, x20, [sp, #0x10]
     stp x21, x22, [sp, #0x20]
     stp x23, x24, [sp, #0x30]
-    // [sp,#0x40] = conn (io_connect_t out)
+    // [sp,#0x40] = conn
 
-    mov x19, x0                         // self
-    mov x20, x1                         // _cmd
+    mov x19, x0
+    mov x20, x1
     mov x21, x2                         // port (io_service_t)
-    mov x22, x3                         // opts
+    mov x22, x3
 
-    adr x23, _gmp                       // base
+    adr x23, _gmp
 
-    // --- ANNOUNCE: IOServiceOpen(port, mach_task_self_, 0xB0B0, &conn) ---
+    // --- ANNOUNCE pac_init: IOServiceOpen(port, mach_task_self_, 0xB0B0, &conn) ---
     mov x0, x21
-    movz x9, #0xee00                    // &mach_task_self_ = base + D(0x5964ee00)
+    movz x9, #0xee00
     movk x9, #0x5964, lsl #16
     add x16, x23, x9
-    ldr w1, [x16]                       // x1 = mach_task_self_
-    movz x2, #0xb0b0                    // sentinel type
-    add x3, sp, #0x40                   // &conn
-    movz x9, #0x5fac                    // IOServiceOpen = base - K(0xf3f5fac)
+    ldr w1, [x16]
+    movz x2, #0xb0b0
+    add x3, sp, #0x40
+    movz x9, #0x5fac
     movk x9, #0x0f3f, lsl #16
     sub x16, x23, x9
-    blr x16                             // result ignored
+    blr x16
 
-    // --- forward to IOGPUMetalDevice's init ---
     adr x0, Liogpu                      // objc_getClass("IOGPUMetalDevice")
     movz x9, #0x31ec
     movk x9, #0x13ea, lsl #16
@@ -98,7 +107,7 @@ _pac_init:
     movk x9, #0x13ea, lsl #16
     sub x16, x23, x9
     blr x16
-    mov x16, x0                         // imp (IA/0 signed)
+    mov x16, x0
 
     mov x0, x19                         // imp(self,_cmd,port,opts)
     mov x1, x20

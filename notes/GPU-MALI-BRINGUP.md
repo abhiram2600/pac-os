@@ -23689,3 +23689,19 @@ PacMetal.m:170). If NO type-45232 line but clean boot -> gmp not on WS's path / 
 didn't take -> next isolate upstream. If crash -> PC says where.
 Gotcha fixed this round: BSD sed has no \b; reseal10 first silently reused the OLD blob (identical
 DMG) -- caught via sha, re-did with s/open("sc05.swz"/.
+
+## 2026-12-15: cxinjA RESULT = pac_init did NOT run; cxinjB (dual announce) BOOT IN FLIGHT
+cxinjA boot: NO crash, WS stable to 225s+, splice OK (match AGXAccelerator, opens IOGPU type5),
+screen still 8 test bars (0 swaps). But NO "type 45232" -> pac_init never ran. (Faster loop worked:
+log 2253 lines vs 4842; wdfeed=4 reset ~240s.) Note: Metal bundle in play = AGXMetalG17X (line 1189).
+Could not tell if gmp (overlay) ran at all (no gmp signal). So cxinjB adds a 2nd announce:
+ - gmp entry: IOServiceOpen(service, task, 0xB0B1=45233) -> proves the overlay ran.
+ - pac_init:  IOServiceOpen(port, task, 0xB0B0=45232)   -> proves the swizzle caught WS's init.
+Blob 427B (both sentinels, paciza, 2x retab, blraaz verified). Sealed cxinjB 4cf1708e (reseal11,
+re-decode EXACT delta479), vroot 499203c2, kernel 62b396b1, payload a9620b6b (wdfeed=4).
+Full reflash ALL read-backs VERIFIED (payload a9620b6b, cache 4cf1708e, vroot 499203c2). boot +
+poller be4xkan15.
+DECODE NEXT LOG: 45233 + 45232 -> full chain works (then inert-cause = compositor acceleratorPort
+match, PacMetal.m:170). 45233 only -> overlay runs but swizzle doesn't catch WS's init (wrong
+class/sel; note G17X) -> find the real class/init WS calls. NEITHER -> gmp not on WS's path (or
+service arg not an io_service_t) -> re-examine getMetalPluginClassForService as the hook point.
