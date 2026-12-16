@@ -24367,3 +24367,14 @@ set the _impl field deviceRef reads, or overlay deviceRef to return a real IOGPU
 the command queue continues (IOGPUCommandQueueCreate -> kernel IOGPU sel for queue), toward submit +
 present + pixels. Each step = one more piece of the command-queue/present backend (the mountain, but
 we are climbing it now with named targets).
+
+## 2026-12-16: cxagx4 -- set _deviceRef=self (survive command-queue CFRetain), boot in flight
+blob_agxinit4 (.48 0x426cf00, 76B): calloc _impl (self+0x428) + self->_deviceRef (self+0x2c8) = self
++ return self. _deviceRef is _OBJC_IVAR_$_IOGPUMetalDevice._deviceRef (offset 0x2c8); deviceRef method
+returns *(self+0x2c8). Setting it to self (a valid objc obj) lets CFRetain([device deviceRef]) in
+IOGPUCommandQueueCreate survive. cxagx4 40e12d81, vroot 574f75b0, payload f059c789; read-backs VERIFIED.
+poller bhda2r5r3.
+WATCH: CFRetain survives -> command-queue creation proceeds further. Next crash likely where
+IOGPUCommandQueueCreate USES _deviceRef as an IOGPUDevice (self has wrong layout) OR the kernel IOGPU
+queue-create selector. Reveals what _deviceRef must really be (a functional IOGPUDevice) -> next piece
+of the command-queue backend. (self-as-deviceRef is a stopgap to survive CFRetain + learn the next use.)
