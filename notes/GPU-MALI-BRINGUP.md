@@ -23792,3 +23792,21 @@ reaches present (slower) so the wdfeed=4 (240s) reset cut the boot before CG pro
 IOResources type-0x1X codes seen). => wdfeed 4 -> 8 (payload-only) to let ask_coregraphics run and
 report CGGetActiveDisplayList count / CGMainDisplayID -- the answer to WHY WS does 0 swaps (its
 blocker is above IOKit in CoreDisplay per watchdogd's own note). Pristine cache 14330ed9 stays.
+
+## 2026-12-16: panic fix CONFIRMED (boot to 465s); WS configures FB but 0 swaps; next = see CG probe
+wdfeed=8 boot: NO panic, ran to 465s (was ~195s). WS up the whole time. Screen STATIC: 9 distinct
+values, pixels sum 0x16bd4cca81 UNCHANGED 345s->450s, swaps begun 0 shown 1 (the 1 is watchdogd's
+empty diagnostic swap, 0 pixels lit). slot_a20 ran twice (both swap probes), no crash.
+WHY CG probe codes absent: patch 0036/0037 gate on watchmatch=WindowServer, so watchdogd's say_on
+opens (ask_coregraphics codes 0x10-0x1e) are FILTERED OUT. The probe ran; we just can't see it.
+WS display behaviour (this log): heavily drives IOMobileFramebuffer (selectors 88,72,8,74,83,79,73,
+33,29) + IOSurface (0,9,10,20,34) -- configures the display -- but issues 0 swaps/present, 0 IOGPU.
+LEAD line 734: "mobile display: no display object -- IODisplay would not allocate, even after prepare
+(IOGraphicsFamily answered 0)". IODisplay (IOGraphicsFamily) is what CoreGraphics maps to a CGDisplay;
+if absent, CGGetActiveDisplayList may be 0 -> WS has no display to composite to -> 0 swaps. (May be a
+red herring: iOS uses IOMobileFramebuffer not IOGraphics/IODisplay.)
+NEXT: flip watchmatch WindowServer->watchdogd (payload-only) to finally SEE ask_coregraphics's result
+(CGGetActiveDisplayList count 0x12+n, CGMainDisplayID 0x1d/0x1e) + watchdogd's display-manager/
+IOSurface probe suite -- the direct answer to whether CoreGraphics sees a display. Then decide:
+display-discovery fix (IODisplay/CGDisplay) vs compositor Metal-device match (acceleratorPort).
+STATUS: panic fix is a lasting win (boots now survive). Core blocker unchanged: WS does not composite.
