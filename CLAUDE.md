@@ -5129,3 +5129,24 @@ When phone is back + user OKs: run flash-cxinj9.sh, flashboot.sh, waitlog poller
 SUCCESS SIGNAL (generic tracer, pstore): WS opens IOGPU(type5) THEN IOGPU externalMethod selectors
 7/16/17/8 + NO SIGILL/objc-PAC autia crash = our swizzled device runs IN WindowServer and reaches
 command-queue creation. If SIGILL/autia -> crash PC tells whether the uniform-slide assumption held.
+
+## 2026-12-15: cxinj9 (swizzle) FLASHED — BOOT IN FLIGHT
+Phone reconnected (adb+root, magisk). Full reflash done, ALL read-backs VERIFIED on device:
+ - payload.cxinj9.img -> macosroot: read-back 8890beec ✓
+ - cxinj9.dmg -> SystemOS window sda blk 17974011 (712192 blocks): whole-window read-back 120747bd ✓
+ - SystemOS.vroot.cxinj9 -> sda blk 18727163 (5564 blocks): read-back 33ece39f ✓
+ - boot: Mu-stallion.img (0ab254e9, firmware-only, unchanged) flashed via flashboot.sh; rebooted.
+Splice kernel 62b396b1 (live-IOGPU splice + authapfs), root-policies ace144eb (signs cxinj9),
+fbmetal=2. waitlog.sh poller running (harness bg br0r27sh3); boot ~20-35m, phone falls into
+fastboot by itself and waitlog recovers to Android + reads /sys/fs/pstore.
+THE TEST: pristine .48 (real AGXPrincipalDevice) + our .05 swizzle overlay of
+getMetalPluginClassForService -> returns AGXPrincipalDevice with initWithAcceleratorPort:options:
+swizzled to our pac_init (forwards to IOGPUMetalDevice init via class_getMethodImplementation),
++ the SPLICE (WS finds+opens the IOGPU). So WS's Metal path calls getMetalPluginClassForService ->
+our blob runs -> class_replaceMethod swizzles the real AGXPrincipalDevice (NO objc class creation
+-> NO objc-PAC autia fault) -> WS creates the device and calls init -> our pac_init runs.
+WATCH pstore (generic tracer): (1) does macOS reach WS-stable (no SIGILL/autia crash = slide math
++ swizzle OK); (2) "renderer: spliced AGXAccelerator..." present; (3) WS opens IOGPU (type 5);
+(4) IOGPU externalMethod selectors 7/16/17/8 = our swizzled device reaches command-queue creation.
+If SIGILL/autia -> crash PC tells whether uniform-slide held / swizzle fired. If clean but inert
+(no IOGPU selectors) -> swizzle didn't intercept WS's init path, revisit which class/sel WS calls.
