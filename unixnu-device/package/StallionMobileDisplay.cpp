@@ -14533,6 +14533,15 @@ stallion_mobile_display_publish (IOService *platform)
 			gpu->setProperty ("MetalPluginName", "AGXMetalG19P");
 			gpu->setProperty ("MetalPluginClassName", "AGXG19PDevice");
 		}
+		/*
+		 * DisplayPortCount: IOMobileFramebuffer.framework's iomfb_populate_all_display_infos
+		 * (in WindowServer) reads this from the GPU/accelerator service to learn how many
+		 * displays to enumerate, then WAITS for that many framebuffers. Without it WS never
+		 * enumerates our framebuffer as a display -> 0 swaps / no desktop. (From the Snapdragon
+		 * port: AppleParavirtGPU::start sets DisplayPortCount=1 on the GPU nub, and its display
+		 * then appears.) We advertise one display port over our single framebuffer.
+		 */
+		gpu->setProperty ("DisplayPortCount", 1ULL, 32);
 		gpu->setProperty ("IOAccelRevision", 2ULL, 32);
 		gpu->setProperty ("IOAccelIndex", 0ULL, 32);
 		gpu->setProperty ("IOAccelTypes", 0ULL, 32);

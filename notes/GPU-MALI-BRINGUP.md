@@ -23835,3 +23835,23 @@ Investigate what selector 8 on the manager returns and what a real display needs
 resuming WS-side tracing).
 STATUS: panic fixed (lasting). Blocker reframed from "GPU renderer" to "no CGDisplay" -- a different,
 earlier layer. Far from pixels but the failure is now precisely located.
+
+## 2026-12-16: our timing SUCCEEDS; real gap = DisplayPortCount. Set it, boot in flight
+CORRECTION: our stallion_create_display_attributes DOES succeed -- log line 713 "the timing is
+1080x2424 at 60, shape 5" + "the mode was set". So display-attributes/timing are NOT the blocker,
+and "IODisplay would not allocate (IOGraphicsFamily 0)" is the UNUSED IOGraphics path (red herring;
+iOS uses IOMobileFramebuffer). Our stallion_create_display_attributes is already a near-port of
+ForSheng's createDisplayAttributes (same dicts/color/timing-via-withDimensions).
+THE REAL GAP (from ForSheng): iomfb_populate_all_display_infos (IOMobileFramebuffer.framework, in
+WindowServer) reads DisplayPortCount from the GPU/accelerator service to know how many displays to
+enumerate, then WAITS for that many framebuffers. ForSheng's AppleParavirtGPU::start sets
+setProperty("DisplayPortCount", 1, 32) on the GPU nub. OUR driver NEVER set DisplayPortCount ->
+WS likely never enumerates our framebuffer as a display -> 0 swaps / no desktop.
+FIX: gpu->setProperty("DisplayPortCount", 1ULL, 32) on the spliced accelerator (live path,
+StallionMobileDisplay.cpp:14544). kernel dda3f171, payload 2ec59b7b (watchmatch reverted to
+WindowServer to watch WS; wdfeed=8). PAYLOAD-ONLY (pristine cache 14330ed9 stays). boot + poller
+bc5esha6r.
+WATCH: does WS now ENUMERATE the display + start compositing -> swaps begun/done > 0, pixels change
+to many distinct values (real desktop)? Or IOGPU selectors appear? If still 0 swaps, the enumeration
+needs more (framebuffer must be associated with the accelerator as its DisplayPort child, or AGX
+path keys off something other than DisplayPortCount).
