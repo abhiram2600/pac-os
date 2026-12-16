@@ -24837,3 +24837,27 @@ NEXT DIAGNOSTIC (bounded, 1 boot, do deliberately): hook the IOGPUCommandQueue u
 This is the entry point for the remaining work. Everything else (boot, WS stability, device+queue, display
 scanout pipeline, Mali full-screen render) is DONE and proven. The project now sits at the GPU-compositor
 boundary: a deliberate effort (hook+dump command submission, then Metal->Mali translation), not quick ticks.
+
+## 2026-12-16: CORRECTION + complete architecture -- why WS can't submit (our own stub blocks it)
+Last tick's "separate IOGPUCommandQueue uc" guess was WRONG. The existing hook's own comment (StallionMobile
+Display.cpp ~13978) is explicit: the IOGPU user client's externalMethod IS the submit dispatch
+(CommandQueueCreate=7, create_shmem=14, submit=29, ...), and we ALREADY wrap it via the newUserClient
+override (slot 245) -> clone+resign the 311-entry client vtable -> replace entry 274 (externalMethod).
+It never fires because of OUR OWN stub: cxagx8 patched IOGPUDeviceCreateWithOptions's initial
+IOServiceOpen(IOGPU, type 5) to `mov w0,#0` (fake success, conn=0). So the Metal device's deviceRef holds a
+NULL IOGPU connection -- WS creates a command queue on it but there is no real kernel IOGPU userclient, so
+no externalMethod/submit (sel 29) ever reaches the kernel. That is WHY "IOGPU user client externalMethod
+hooked" and "selector N" never logged, and why there is no full-screen composite.
+WHY we stubbed it: the REAL IOServiceOpen(type 5) FAILS on this board (cxagx6/7 -> deviceRef null even with
+the selector calls patched; only cxagx8's fake-open gave non-null). IOGPUFamily's newUserClient(type 5)
+needs the real AGX accelerator backing, which we don't have.
+COMPLETE ARCHITECTURE (now fully understood):
+  WS Metal device -> IOGPUDeviceCreateWithOptions -> IOServiceOpen(IOGPU type 5) [FAILS here w/o AGX; we
+  faked it -> dead conn] -> IOGPU userclient externalMethod: sel 7 CommandQueueCreate, sel 29 SUBMIT ->
+  IOGPUFamily kernel -> AGX accelerator (absent).
+THE BACKEND (precisely): provide a FUNCTIONAL IOGPU device userclient (type 5) that (a) succeeds so deviceRef
+has a real conn and WS submits, (b) answers CommandQueueCreate (7), and (c) on submit (29) translates the
+submitted AGX/Metal command buffer into Mali-G715 CSF command streams (our proven CSF submit path renders
+full-screen -- the execution target). Our newUserClient override + externalMethod hook are ALREADY the
+interception point; the work is making the open succeed with a serviceable client and implementing the
+command translation. This is the large Metal-on-Mali effort; the hook infrastructure for it already exists.
