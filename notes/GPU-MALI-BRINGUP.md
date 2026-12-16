@@ -24861,3 +24861,12 @@ submitted AGX/Metal command buffer into Mali-G715 CSF command streams (our prove
 full-screen -- the execution target). Our newUserClient override + externalMethod hook are ALREADY the
 interception point; the work is making the open succeed with a serviceable client and implementing the
 command translation. This is the large Metal-on-Mali effort; the hook infrastructure for it already exists.
+
+## 2026-12-16: cxagx21 FLASHED -- log every IOGPU newUserClient (type+rc) to scope the backend
+First concrete backend data-gathering step. Added logging in stallion_hook_iogpu_newuserclient: every
+newUserClient on the IOGPU now logs "type=N rc=0xR client=p" (was silent on failure). Tells us which
+user-client types are opened and whether any succeed -- deciding whether the backend can use the real
+IOGPU client or must synthesize one. Payload-only (kernel), cache dc904b96 UNCHANGED. kernel+payload
+802e3700. poller (next). WATCH: which types appear; does type 5 (device uc) open and with what rc; are
+there CommandQueue-related opens. (Note: cxagx8's faked device IOServiceOpen means the Metal device itself
+skips its type-5 open, so expect mainly our announce opens + whatever WS/others open directly.)

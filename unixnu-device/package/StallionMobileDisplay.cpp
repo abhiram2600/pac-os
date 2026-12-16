@@ -14019,6 +14019,29 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 			(const void *)gIOGPUOrigNewUserClient, ptrauth_key_asia, 0);
 	int r = orig (self, task, sid, type, props, clientOut);
 
+	/*
+	 * cxagx21: log EVERY newUserClient on the IOGPU -- type + kern_return +
+	 * whether a client came back. This shows which user-client types are
+	 * opened (and whether type 5 / command-queue opens happen and succeed),
+	 * which decides whether the Metal-on-Mali backend can use the real
+	 * client or must synthesize one. Failed opens (r != 0) were previously
+	 * silent. Capped.
+	 */
+	{
+		static unsigned saidnuc = 0;
+
+		if (saidnuc < 40) {
+			char nl[112];
+
+			saidnuc++;
+			snprintf (nl, sizeof (nl),
+			          "renderer: IOGPU newUserClient type=%u rc=0x%x client=%p",
+			          type, (unsigned)r,
+			          clientOut != nullptr ? *clientOut : nullptr);
+			stallion_log_text (nl);
+		}
+	}
+
 	if (r != 0 || clientOut == nullptr || *clientOut == nullptr) {
 		return r;
 	}
