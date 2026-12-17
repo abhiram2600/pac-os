@@ -25499,3 +25499,23 @@ REMAINING BUILD (full, not payload-only — cache+vroot+manifest changed):
     SystemOS vroot hashes.bin -> sda@18727163 (5564 blks, expect 4222b31b), payload -> macosroot,
     then flashboot (Mu-stallion.img). Pre-flight read-backs; verify all. waitlog.
 Tooling: scratchpad/reseal_sw.py (reusable), sw-patch-params.json, cxsw.dmg (db988fb5).
+
+## cxsw BOOT RESULT (2026-12-16): Patch A removed the Metal abort; WS now times out (no compositor)
+
+Booted cache db988fb5 + vroot 4222b31b + payload 1310bbc2. Results:
+ - Patch A WORKED: NO "No suitable Metal devices" abort, NO SIGABRT/SIGTRAP. WindowServer exit changed
+   from 0x5 (crash) to **code 0x0 (clean exit)**. So the patched SkyLight .01 code executed (despite
+   ".01/.03 not in trust cache" warnings at map time -- amfi_get_out_of_my_way tolerates it).
+ - BUT still `swaps begun 0` all boot; WS comes up (~120s) then cleanly exits ~180s and RELAUNCHES in a
+   loop (pids 119->188->261...). The only FRAME is watchdogd's empty probe (mask 0, surf 0).
+ - WS exit stack (slide 0xed50000, symbolicated): start -> SLXServer -> server_loop ->
+   **CGXRunOneServicesPass -> run_timer_pass -> __perform_server_shutdown_block_invoke -> __cxa_finalize
+   -> __exit**. This is the orderly shutdown-on-timer = WS's services loop ran but there is NO COMPOSITOR,
+   so a timer shuts it down (exactly the behavior CLAUDE.md predicted for a nil compositor).
+PROGRESS: Patch A got WS past the Metal-abort crash into the services loop. NEW BLOCKER: the CPU software
+compositor (CompositorSW) is NOT being activated by metal_lovin=0 alone -- matches the Snapdragon port's
+finding that "changing the compositor selection alone isn't enough to bypass the shared capability check".
+WS never reaches render_update, so Patch B (BGRA) isn't exercised yet.
+NEXT: disassemble WSCompositorActivateDefault / activate_compositor_sw to find what ELSE gates SW-compositor
+activation (the "shared capability check" -- likely set_ca_window_shadows_enabled or a CADevice capability),
+and patch that too. Then WS should activate CompositorSW -> render_update -> (Patch B) BGRA swap -> pixels.
