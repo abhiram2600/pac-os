@@ -26706,3 +26706,27 @@ the AGXG17X personality (the Apple family NativeMaliMetal mirrors) for gpu_gen/r
 the IOGPU (or its provider nub) in the driver and re-boot; caps should populate.
 Net: GPU-1 done (client opens). GPU-2 = caps, and the caps come from a properly-propertied published IOGPU
 (already published; needs real props), NOT from hand-faking each selector. Device idle/stable, baseline 276d8520.
+
+## 2026-12-17: GPU-3 caps dependency fully traced (s_get_config sel-2 handler @0xaa56afc)
+Disassembled the sel-2 handler (s_get_config, from IOGPUDeviceUserClient dispatch table @0x85a8220, 24B/entry;
+sel2 handler=0xaa56afc, structOut 0x218=536 -- confirms the ABI). It builds the 536-byte caps blob from TWO
+internal objects on the client:
+  * A = [client+0x110]: calls A->vt[0x138] (disc 0x34f6); result + [client+0x118] -> structOut[0].
+  * B = [client+0xf8]: structOut[8] = double [B+0x274]; structOut[0x10] = word [B+0x27c];
+    structOut[0x14] = count = fn0xaa5d100([B+0x148]); then loop i<count: structOut[0x18+i*4] = B->[0x148]->vt[0x148](i).
+  * returns 0 on success.
+KEY: [client+0xf8] (B) is EXACTLY what reg2 (vt+0x5f0) sets -- and reg2 FAILED (returned 0) so B is NULL.
+reg2 obtains B by calling an imported fn (branch-island 0xaa99ac4 -> bound @0x85b4ac0) with (service, OSSymbol
+gKey@0x85afe70). The OSSymbol is a RUNTIME-bound global (zero in the static image), so its name isn't readable
+offline. B is NOT a simple property value -- it is a config OBJECT with sub-objects + vtables (per-core data:
+count + a counting method at B->[0x148]->vt[0x148]). That object is created by IOGPU::start FROM REAL HARDWARE;
+our stubbed start slots never build it, so the service has no B to hand reg2, so caps stay empty/not-ready.
+=> Confirms GPU-3a is the gate and sharpens it: either (A) give IOGPU real hardware (a GPU node / properties)
+so IOGPU::start builds B and A naturally [clean, the plan's path], or (B) fabricate B (and A) as stub objects
+with the exact fields s_get_config reads (B+0x274 double, B+0x27c word, B+0x148 sub-obj with a count fn and a
+per-index vt[0x148]) plus make reg2 return them -- doable but produces fabricated caps, and NativeMaliMetal
+(which consumes them) still must actually render (GPU-4, the Mesa PanVK->panthor->Mali CSF renderer, the bulk
+of the effort). NEXT TICK: decide A vs B; for A, find which IOGPU::start slot/path builds the config object B
+(walk the remaining abstract slots 274/293/305/307/310 with real sub-objects, or add the GPU node). Chain now
+fully mapped: WS opens client (GPU-1 done) -> externalMethod sel2 s_get_config -> reads B/A -> B from reg2 from
+service config object from IOGPU::start from hardware. Device idle/stable, baseline 276d8520.
