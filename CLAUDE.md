@@ -5296,3 +5296,23 @@ userspace keychain/securityd XPC). NOTE: ForSheng is on 25F71; we are 26C5035r â
 offsets for OUR cache. This is a CACHE change (SkyLight is in the dyld shared cache) -> full reflash
 (cache overlay + reseal + vroot + payload), not payload-only. NEXT: locate WSSystemCanCompositeWithMetal
 + the Metal once-block + framebuffer_pixel_format in our SkyLight; derive patches A/B; build + full reflash.
+
+## NEXT (resume here): build the SW-compositor patches + full reflash
+State: cxagx31 on device (swap_submit present path, consumes real frames once WS composites).
+Direction proven (Snapdragon SW-compositor route). Patch A fully derived; Patch B target = BGRA.
+ 1. PATCH A (SkyLight cache, derived â€” notes cxagx32): @0x1828dfe68 cbnz->nop (1f 20 03 d5),
+    @0x1828dfe6c mov w8,#1 -> #0 (08 00 80 52). Forces metal_lovin=0 + no abort -> CompositorSW.
+ 2. PATCH B (locate): our supported_frame_info already answers BGRA but SkyLight does NOT take the
+    dest-surface format from it (prior session: "nobody calls 0xa00 by selector"; it's internal).
+    The dest IOSurface (RGhA) is passed INTO WSCompositeDestinationCreateWithIOSurface @0x1826ef810
+    by its caller. Trace that caller (SLCADisplay / CompositorSW display setup) to where the dest
+    IOSurface is allocated + its format chosen; patch to BGRA (0x42475241). Gate decoded: accepts
+    BGRA/RGfA, rejects RGhA 0x52476841 -> abort.
+ 3. BUILD: apply A (+B if cache-side) to the dyld cache -> cache overlay + APFS reseal (reseal_agx*.py)
+    -> make-root-policies (new vroot) -> unixnu kernel + authapfs + unixnu payload -> FULL reflash
+    (cache+vroot+payload, flash-cxagx8.sh pattern, all read-backs). Profile systemos_image_sha256 will
+    change to the patched cache hash. Boot; expect WS -> render_update -> IOMFB swap with BGRA layers
+    -> cxagx31 presents -> first pixels (Snapdragon baseline: black + mouse cursor).
+Tooling note: writable cache for RE is scratchpad/dsc/ (base copied, subcaches symlinked from the
+mounted cryptex /Volumes/FizzSeedUpdate26C5035r.arm64eSystemCryptex/System/Library/dyld/); disassemble
+with `ipsw dyld disass scratchpad/dsc/dyld_shared_cache_arm64e --vaddr ...`.
