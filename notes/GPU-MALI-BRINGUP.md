@@ -25939,3 +25939,40 @@ NEXT EXPERIMENT: build a variant that makes the real Legacy the display-manager-
 opens (start by making the display manager's publish notification find the real Legacy, or by removing the
 shim), boot, and check: does watch_new_user_client fire (WS opened the real Legacy)? does swap_begin_gated
 run? swaps begun > 0? This is a payload-only reflash (driver change), ~30min boot.
+
+## cxsw ACTIONABLE plan (2026-12-16): make the shim DELEGATE swaps to the real Legacy's queue
+
+Pinned the exact missing link. The real Legacy (gFramebufferService) ALREADY has the full ForSheng
+machinery wired by our own code:
+ - stallion_begin_scanout (5076): creates a 16ms gVBL IOTimerEventSource -> stallion_vbl_fired ->
+   stallion_swap_begin_gated.
+ - stallion_swap_begin_gated (4461): while stallion_clean_queue(self): take a swap from the queue
+   (kCurrentSwap=0x2000), CPU-scan-out, complete; then re-arm VBL (setTimeoutMS 16).
+ - stallion_clean_queue (4437): swap ready when kCurrentSwap null and the queue has one.
+ - start_hardware override (409) starts the real Legacy without a DCP and calls begin_scanout.
+So the real Legacy has: VBL timer + swap-queue drain + CPU scanout + completion. What's MISSING: nothing
+ever ENQUEUES WS's swaps into that queue. The shim (which WS opens, display-manager-tracked, provider =
+the real Legacy) intercepts WS's swap_submit in stallion_shim_swap_submit (cxagx31 present) and does NOT
+enqueue into the real Legacy's swap queue, and WS's swap_wait goes to the shim's swap_wait, not the real
+Legacy's -- so the real VBL/swap_begin_gated/completion never runs for WS's frames and swap_wait
+(readiness) is never satisfied by the real machinery.
+
+THE EXPERIMENT (driver-only, payload reflash, ~30min boot): make the shim a THIN FORWARDER to the real
+Legacy for the swap path, so WS drives the real machinery:
+ - shim swap_submit -> call gFramebufferService's IOMobileFramebufferLegacy::swap_submit (the real one,
+   which enqueues into the swap queue) with WS's IOMFBSwapRec (the real Legacy's swap_submit is at
+   0xfffffff00ac29dc4; it allocates/queues an IOMFBSwapIORequest). Then our VBL -> swap_begin_gated drains
+   it -> CPU scanout -> completeCurrentSwap -> swap done -> swap_wait satisfied.
+ - shim swap_wait / swap_start / completion / notifications -> delegate to the real Legacy so WS's
+   readiness + completion match the real queue.
+ - Verify the IOMFBSwapRec (userspace, +0xdc ids, from cxagx31) vs the internal IOMFBSwapIORequest
+   (kSwapMainSurface, kCurrentSwap=0x2000) conversion the real swap_submit does.
+Alternative: make WS open the real Legacy directly (display-manager tracks it instead of the shim) -- but
+the shim is what the manager's publish notification picks (it's an IOMobileFramebufferShim; the shim start
+is skipped to avoid the DCP/device-tree read). Delegation is likely cleaner since the shim already wraps
+the real Legacy as provider. Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
+
+This is the single concrete code change most likely to produce a first frame: WS already composites and
+submits swaps to the shim; routing those into the real Legacy's already-wired VBL+scanout queue is the
+missing wire. NEXT SESSION: implement the shim->real-Legacy swap delegation, build (payload-only), flash,
+boot; watch swaps begun > 0, swap_begin_gated runs, pixels on panel.
