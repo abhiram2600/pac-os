@@ -25362,3 +25362,30 @@ REMAINING PRECISION (do before building — a wrong guess costs a full-reflash b
 gate actually feeds the dest-surface RGhA selection (disassemble the surface-pool / collect_surfaces /
 present_iosurface allocation that sets CASurface+0x18 to RGhA, and see which capability bit it tests).
 Then build Patch A (+B) -> cache overlay + reseal + vroot + payload -> FULL reflash.
+
+## cxagx32d (2026-12-16): PATCH B CONFIRMED — framebuffer_pixel_format @ 0x18e1e1048 (QuartzCore)
+
+The Snapdragon-named "framebuffer_pixel_format" is `CA::WindowServer::IOMFBDisplay::framebuffer_pixel_format()`
+@ **0x18e1e1048** (QuartzCore subcache). Decoded: default return w19 = **RGhA 0x52476841**; it calls
+`CA::WindowServer::Display::edr_headroom()` and if headroom > threshold (bss 0x1ed9f832c), or various
+extended-range/compression flags (bss 0x583/0x5a1, display+0x42a bit2, display+0x823/+0x835/+0x836) are
+set, returns a wide/HDR FourCC (RGhA / 0x62336138 / 0x26773461 / 0x77343061 ...). Only the SDR path
+(0x18e1e1178->0x18e1e1180) sets **w21 = BGRA 0x42475241**, routed through the format-negotiation vtbl
+call (+0xa60) -> return at the single epilogue loc_18e1e1230 (retab @ 0x18e1e1244). The HDR vs SDR
+decision derives from the display's edr_headroom + extended-range capability (which trace back to how our
+IOMobileFramebuffer/display is described to QuartzCore).
+
+**PATCH B (force BGRA dest), two forms:**
+  (b1) CACHE edit, bluntest: at entry 0x18e1e1048 return BGRA unconditionally -- 3 instrs:
+       0x18e1e1048: `20 48 8a 52` (movz w0,#0x5241)
+       0x18e1e104c: `e0 48 a8 72` (movk w0,#0x4247,lsl#16)   => w0 = 0x42475241 BGRA
+       0x18e1e1050: `c0 03 5f d6` (ret)
+       Skips edr/compression negotiation; directly yields the Snapdragon "select BGRA" outcome. Risk:
+       bypasses the +0xa60 format-negotiation; if a new failure appears, refine to the "natural path".
+  (b2) DT/shim side (no cache edit, cleaner if it works): make our IOMobileFramebuffer advertise SDR /
+       edr_headroom<=1.0 / no extended-range so this function naturally returns BGRA. Needs tracing how
+       IOMFBDisplay gets edr_headroom + the extended-range flags from the framebuffer.
+
+BOTH PATCHES NOW DERIVED. Patch A = SkyLight 0x1828dfe68 nop + 0x1828dfe6c mov w8,#0. Patch B (b1) =
+QuartzCore 0x18e1e1048 return BGRA. Next: cache-patch tooling -> apply A+B to the systemos cache ->
+overlay + APFS reseal -> make-root-policies (vroot) -> unixnu kernel+authapfs+payload -> FULL reflash.
