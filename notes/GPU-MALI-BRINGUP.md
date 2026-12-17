@@ -26897,3 +26897,11 @@ payload-only 276d8520.
 disc 0x9603), x0=B; then reads B+0x2a0 (q)/+0x2a8 (h). Our B vtable signed only func[272]; func[313] was disc 0
 -> PAC fail. FIX: sign B func[313] with 0x9603 too. sel 2 stays rc=0. Ladder: readiness->sel2 ok->sel0 vt272
 ok->sel0 +0x120 ok->sel0 vt313. Building payload-only 276d8520.
+
+## 2026-12-17: GPU-3caps4 -- sel 2 AND sel 0 both rc=0; sel 5 needs D as a struct (D+8 = cfg object)
+sel 0 fully cleared (both caps selectors rc=0; sel 0 structOut[0]=0x35, real-ish value flowing from B->vt).
+Panic moved to sel 5 (@0xaa56c28, lr via 0xc152504): sel 5 reads D=[client+0xd8], [D+8]; if [D+8]==0 it calls
+0xaa8a180(B,[D]) -> 0xba0b938 `ldr [x0+0x50]` where x0=[D]=D's SIGNED vtable ptr -> non-canonical deref -> data
+abort. So D must be a STRUCT (not a vtable-object): sel 5 at 0xaa56c58 `cbnz [D+8] -> skip` then uses [D+8] as a
+vtable-object (->vt[0x138]). FIX: D = zeroed 0x40 struct with D+8 = stallion_make_cfg_obj(0x34f6); so sel 5
+takes the skip. Ladder: readiness->sel2 ok->sel0 ok->sel5 D-struct. Building payload-only 276d8520.

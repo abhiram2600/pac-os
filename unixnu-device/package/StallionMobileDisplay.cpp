@@ -663,7 +663,19 @@ stallion_fabricate_caps (void *client)
 	}
 	*(uint64_t *) (c + 0xf8)  = (uint64_t) B;
 	*(uint64_t *) (c + 0x110) = stallion_make_cfg_obj (0x34f6);
-	*(uint64_t *) (c + 0xd8)  = stallion_make_cfg_obj (0x34f6);
+	/*
+	 * D=[client+0xd8] is a STRUCT (not a vtable-object): sel 5 reads D+8 and,
+	 * only if it is non-null, uses it as a vtable-object (D+8 ->vt[0x138]);
+	 * if D+8 is 0 it tries to BUILD it via 0xaa8a180(B,[D]) which derefs [D] as
+	 * an object and faults. So give D a zeroed struct with D+8 = a cfg object.
+	 */
+	{
+		uint8_t *D = (uint8_t *) IOMallocZeroData (0x40);
+		if (D != nullptr) {
+			*(uint64_t *) (D + 8) = stallion_make_cfg_obj (0x34f6);
+		}
+		*(uint64_t *) (c + 0xd8) = (uint64_t) D;
+	}
 	*(uint64_t *) (c + 0x118) = 0;
 	*(uint64_t *) (c + 0xe8)  = 0;
 	/*
