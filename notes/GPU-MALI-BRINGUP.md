@@ -27101,3 +27101,15 @@ CSF G715-class; the kbase decodes product/arch/version from this -- zumapro-kern
 split if an exact gpu_gen mapping is needed.) Shader core count not in captured logs; a plausible value
 (1..N) likely suffices for registration, or read SHADER_PRESENT next boot. This is a concrete input for the
 next-session abstract-slot / IOGPU-identity build. Caps milestone stands; device clean, baseline 276d8520.
+
+## 2026-12-17: REAL Mali device params complete -- SHADER_PRESENT 0x1110055 (7 cores), 1 tiler
+From on-device logs: "shader cores asked 0x1110055, ready 0x1110055; tilers ready 0x1". So SHADER_PRESENT =
+0x1110055 (bits 0,2,4,6,16,20,24 set = 7 shader cores -> Mali-G715 MP7), 1 tiler. Combined with GPU_ID
+0xb8a21030, the real-device build now has the key hardware parameters:
+  GPU_ID         = 0xb8a21030   (-> device-id / gpu_gen derivation input)
+  SHADER_PRESENT = 0x1110055    (-> gpu-core-count = 7, gpu-core-mask)
+  tilers         = 0x1
+  reg            = 0x1F000000 / 0x480000 ; interrupts JOB/MMU/GPU ; compatible arm,malit6xx (from zuma dtsi)
+These let the next session populate the IOGPU's GPU identity/config so IOGPUFamily builds real config (or feed
+IOGPU::start's abstract slots real values). All concrete inputs for the real-device build are now captured.
+Caps milestone stands; device clean, baseline 276d8520.
