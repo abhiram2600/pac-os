@@ -6232,3 +6232,32 @@ whether loginwindow attempts any render / errors -- find why loginwindow draws n
 that is the one place the GPU matters for login; if stuck, find the wait. The CA-layer-tree parse (cxagx30:
 dump a CA node, find the uint32 surface-id + rect) is the compositor-side step once a layer has content.
 Device: stable cxsw baseline (cache 276d8520, payload 5de7692e, WS stable).
+
+## 2026-12-17: CALIBRATION vs reference -- the full-OS login screen is GPU-gated with NO software fallback
+Cross-checked our notes against the Snapdragon reference (macOS-ForSheng, SM8550/Adreno 740). Decisive facts:
+  * Our own notes (GPU-MALI-BRINGUP.md:24247) already established, confirmed on BOTH ports: modern macOS app
+    rendering goes CoreAnimation -> Metal -> MTLCopyAllDevices, which has NO graceful software fallback -- it
+    abort()s. loginwindow/CoreAnimation can only render their CALayer content via a working Metal/GPU device
+    (notes 25585, 25998). The only things that render without the GPU are small CPU/CoreGraphics tiles
+    (512x512). So the full-OS LOGIN SCREEN is fundamentally gated on a working Mali (Tensor G4 CSF) Metal
+    backend -- there is no CPU path to it. The "CA-layer compositor" idea does not rescue this: the layer
+    surfaces are black because loginwindow cannot render them without Metal; compositing black = black.
+  * The reference does NOT reach the full-OS login screen either. Its real-device graphics target is macOS
+    RECOVERY (recoveryosd / Language Chooser), and its status.md states GPU accel (Adreno) is NOT implemented
+    and "当前显示路径由 CPU 复制" (display path is CPU copy). It DID photograph the stock Recovery Language
+    window + license text + continue arrow -- rendered by software CoreGraphics -- because Recovery's UI
+    predates/avoids the Metal-only app path. (Its multi-core build currently stalls at "WindowServer exec".)
+  * We boot the FULL installed macOS (profile roots: OS + Cryptex1,SystemOS + AppOS; "BaseSystem is not part
+    of it"), i.e. straight to WindowServer+loginwindow. That is why we keep hitting the Metal wall the
+    reference sidestepped by targeting Recovery.
+IMPLICATION / FORK (needs a human decision):
+  (A) To show the reference's achievement (visible macOS UI pixels via software CoreGraphics), the aligned
+      target is macOS RECOVERY / BaseSystem, which renders without the GPU and suits our already-working
+      SW compositor + CPU scanout. COST: obtain/build a BaseSystem root image + new UniXNU profile +
+      repartition/flash the device (authorization required; prior session caused a factory reset -- must be
+      careful).
+  (B) To show the FULL-OS login screen, the only route is a working Mali CSF Metal backend
+      (NativeMaliMetal.bundle command submission) -- deep, open-ended GPU bring-up from scratch for an
+      undocumented CSF Mali; may span many sessions with no guarantee of convergence.
+Display half is DONE and the device is clean/stable on the cxsw baseline (cache 276d8520). Surfacing the fork
+to the user rather than silently committing many multi-boot cycles to one path.
