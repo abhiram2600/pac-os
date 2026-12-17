@@ -4942,7 +4942,7 @@ stallion_create_display_attributes (void *self)
 		if (!(attributes->setObject ("SupportsPQEOTF", kOSBooleanFalse) &&
 		      attributes->setObject ("ProductAttributes", product) &&
 		      attributes->setObject ("Chromaticity", chromaticity) &&
-		      attributes->setObject ("DefaultColorSpaceIsSRGB", kOSBooleanFalse) &&
+		      attributes->setObject ("DefaultColorSpaceIsSRGB", kOSBooleanTrue) &&
 		      attributes->setObject ("DefaultWhitePoint", whitePoint) &&
 		      attributes->setObject ("SupportsStandby", kOSBooleanTrue) &&
 		      append_number (attributes, "ContinuousFrequencySupport", 3) &&
@@ -4990,6 +4990,14 @@ stallion_create_display_attributes (void *self)
 		display->setProperty ("primary", 1ULL, 32);
 		display->setProperty ("external", false);
 		display->setProperty ("BuiltIn", true);
+		/*
+		 * cxsw-e14: discourage CoreAnimation from allocating a GPU-lossless-
+		 * COMPRESSED composite destination (0x26424741 '&BGA'), which
+		 * WSCompositeDestinationCreateWithIOSurface aborts on (+0x1cc) and we
+		 * cannot CPU-copy. PCCCabalEnable advertises the panel's compression
+		 * codec; false should keep the backing store uncompressed BGRA.
+		 */
+		display->setProperty ("PCCCabalEnable", false);
 		done = display->setProperty ("DisplayAttributes", attributes) &&
 		       display->setProperty ("Transport", transport) &&
 		       display->setProperty ("ColorElements", colors) &&

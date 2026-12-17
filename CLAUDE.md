@@ -5878,3 +5878,13 @@ NEXT EXPERIMENTS (ranked; stop guess-reflashing -- design first):
  (3) LAST resort: Patch E -- accept 0x26424741 in the WSCompositeDest switch to get PAST the abort and observe
      the next gate (expensive; likely no visible frame since we cannot decompress, but keeps WS up to iterate).
 BREAKTHROUGH stands: Patch D put WS into real compositing at the reference's exact abort point -- furthest yet.
+
+## 2026-12-17: cxsw-e14 FLASHED (payload-only) -- discourage compressed backing store. Boot in flight (bq3aazb13)
+Cheapest next lever (payload-only, no cache reflash): (a) flipped DefaultColorSpaceIsSRGB false->TRUE (our
+chromaticity is already exact sRGB, so false was inconsistent) and (b) added display property
+PCCCabalEnable=false, to try to steer CoreAnimation off the GPU-lossless-COMPRESSED composite destination
+(0x26424741 '&BGA') toward plain uncompressed BGRA that WSCompositeDestinationCreateWithIOSurface accepts.
+Payload 2b905856; cache 276d8520 (A+B+C+D+F) + vroot stay.
+WATCH: "wsfmt: id 4 ... fmt" -- is it now 0x42475241 (BGRA)? If so, no more SIGABRT, WS stays up, composite
+loop, pixels. If still 0x26424741, PCCCabal/color-space are not the lever -> move to extracting QuartzCore/CA
+to find the compressed-IOSurface allocation, or Patch E (accept the format to advance).
