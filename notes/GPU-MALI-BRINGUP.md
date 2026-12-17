@@ -26283,3 +26283,34 @@ frontier the reference port is also stuck on for real hardware; per-step progres
 a ~30min boot. NEXT (analysis, no boot): disassemble Apple's disp_matches_shim (via its log strings) to
 find why paired stays 0 despite name match; AND/OR instrument to confirm whether WS's compositor actually
 waits on AED pairing vs something else. Patch A+B on device (db988fb5) stay.
+
+## cxsw pairing CORRECTION (2026-12-17): "paired 0" is a non-representative self-probe -- not WS's blocker
+
+Re-reading the prior session's own analysis (StallionMobileDisplay.cpp ~5716-5790): the
+get_displays_and_mapping_set / "paired 0" numbers come from the KERNEL's own harness ask
+(stallion_mapping_thread calling it), which the prior session explicitly concluded is NOT the real path:
+"Nothing in a working system has the kernel asking itself for a display mapping; get_displays_and_mapping_set
+exists to serve a USER CLIENT, and WindowServer is the thing that calls one." The self-ask even blocked on
+wait_for_start_complete (now faked). So "paired 0" from our probe does NOT reflect what WS sees -- it is a
+non-representative self-measurement. Chasing it (and disassembling disp_matches_shim further) re-treads
+ground the prior session already dead-ended. Dropping the pairing thread.
+
+DISPLAY-ARC HONEST CONSOLIDATION: WS opens the IOMobileFramebuffer shim + AppleDisplayManagerUserClient,
+runs its SkyLight services loop, never composites (swaps begun 0), and is SIGTERM'd ~60s -> relaunch loop.
+Mapped by elimination this session: framebuffer-selection NO (e3; manager matches shim by design); IODisplay
+abstract -> concrete AppleBacklightDisplay attaches (e4/e5) but WS drives the shim directly so IODisplay is
+moot; AED "paired 0" is a non-representative self-probe (this note). The actual blocker -- what WS's
+compositor waits on before its first render, and/or who SIGTERMs WS -- is NOT visible from our kernel-side
+logs; WS is userspace. Determining it needs either WS-side visibility or deeper SkyLight compositor-init RE,
+and this is a frontier the reference port (ForSheng) is also stuck on for real hardware.
+
+CANDIDATE NEXT STEPS (each substantial; none a cheap win):
+ (1) SIGTERM sender (E1): add a TARGETED kernel hook to log who signals WindowServer (careful: per
+     CLAUDE.md, bsd/osfmk edits are address-fragile -- use a minimal, name-gated psignal/proc_signal hook).
+     If launchd checkin-timeout, satisfying it may let WS stay up and composite or reveal the next blocker.
+ (2) Disassemble SkyLight's CGXRunOneServicesPass / the compositor path (slide 0xed50000 known) to find
+     what gates the first render_update after the shim opens -- deep userspace RE.
+ (3) Accept this as a hard, reference-shared frontier and consolidate; Patch A (past the Metal crash)
+     stands as the session's advance.
+Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) remain. Not launching a boot on a
+non-representative signal.
