@@ -5599,3 +5599,14 @@ substantial, no cheap win): (1) targeted kernel psignal/proc_signal hook to log 
 CGXRunOneServicesPass / compositor-init (slide 0xed50000) for the first-render gate; (3) accept hard
 reference-shared frontier. Patch A (past the Metal crash) stands as the advance. Detail: notes "cxsw pairing
 CORRECTION". Patch A+B on device (db988fb5) stay.
+
+## 2026-12-17: cxsw-e6 FLASHED — BOOT IN FLIGHT (poller buqvhkqax) — the RGhA-accept first-frame attempt
+BREAKTHROUGH context: e5 proved WS COMPOSITES -- SIGABRT stack = update_display_callback -> CGXUpdateDisplay
+-> UpdateDisplays -> SLCADisplay::render_update -> WSCompositeDestinationCreateWithIOSurface+0x1d0 (RGhA
+"Unimplemented pixel format" abort). Patch C fixes exactly that: SkyLight .01 @0x1826ef8c8 now compares the
+accepted half-float format against RGhA (0x52476841) instead of RGfA, so WS's RGhA dest surface is accepted
+(half-float path) and our scanout converts RGhA->BGRA. Cache 0ce4b048 (A+B+C), vroot 76e8e57c, payload
+b10a31b4 -- FULL reflash all read-backs verified. WATCH (uefi-debug-log.txt): NO SIGABRT at
+WSCompositeDestinationCreateWithIOSurface; swaps begun > 0 / "A FRAME WAS SUBMITTED" / our scanout running;
+PIXELS on the panel (first frame = likely black + cursor per Snapdragon). If a NEW abort appears, symbolicate
+it (slide from the SkyLight load addr) -- it's the next gate. Patch A+B+C all on device now.
