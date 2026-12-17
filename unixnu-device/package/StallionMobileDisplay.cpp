@@ -642,8 +642,12 @@ stallion_fabricate_caps (void *client)
 	if (Bvt != nullptr && B != nullptr && SB != nullptr) {
 		for (unsigned i = 0; i < BN; i++) {
 			uint64_t *slot = &Bvt[2 + i];
-			/* func[272] (byte 0x880) is B->vt method sel 0 calls, disc 0x82fa. */
-			uint16_t disc = (i == 272) ? 0x82fa : 0;
+			/*
+			 * B->vt methods the caps handlers call (sel 0): func[272]
+			 * (byte 0x880, disc 0x82fa) and func[313] (byte 0x9c8, disc 0x9603).
+			 */
+			uint16_t disc = (i == 272) ? 0x82fa
+			              : (i == 313) ? 0x9603 : 0;
 
 			*slot = (uint64_t) ptrauth_sign_unauthenticated (
 				ptrauth_strip ((const void *) &stallion_x_other, ptrauth_key_asia),

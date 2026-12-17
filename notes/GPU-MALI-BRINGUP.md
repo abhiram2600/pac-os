@@ -26891,3 +26891,9 @@ B-as-object worked: sel 0's B->vt[272] (0x82fa) no longer PAC-faults. Panic move
 null deref. FIX: set [client+0x120] = zeroed 0x80 object (reads +0x58 -> 0). sel 2 remains rc=0. Progress
 ladder: readiness gate -> sel 2 OK -> sel 0 B-vtable OK -> sel 0 [client+0x120]. Each boot one field. Building,
 payload-only 276d8520.
+
+## 2026-12-17: GPU-3caps3 -- [client+0x120] passed; sel 0 calls B->vt[313] (0x9603) next
+[client+0x120] object cleared the data abort. Panic moved to 0xaa56a98 (still sel 0): B->vt[0x9c8] (func[313],
+disc 0x9603), x0=B; then reads B+0x2a0 (q)/+0x2a8 (h). Our B vtable signed only func[272]; func[313] was disc 0
+-> PAC fail. FIX: sign B func[313] with 0x9603 too. sel 2 stays rc=0. Ladder: readiness->sel2 ok->sel0 vt272
+ok->sel0 +0x120 ok->sel0 vt313. Building payload-only 276d8520.
