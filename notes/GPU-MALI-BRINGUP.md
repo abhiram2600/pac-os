@@ -26781,3 +26781,26 @@ IOGPU::start, then the blraa sites for those vtable indices) to see what object/
 start stores from it into the device config; implement them in the driver's pure-slot answers (gPureAnswer /
 crafted objects, the framework already exists) backed by real Mali values. This is the real, principled GPU-2/3
 bridge and it uses the Mali CSF driver that already works. Device idle/stable, baseline 276d8520.
+
+## 2026-12-17: GPU-3 slot-274 boot -- stub-walking IOGPU::start past 274 is NOT viable (needs real objects)
+Added slot 274 crafted object + func4(disc 0x2e4a). Result: slot 274 no longer null-bails; start advanced, then
+PANIC: "PAC failure from kernel with IA key while branching to x8 at pc 0xfffffff00c152474, lr ...0xaa59638".
+Trace: start @0xaa59614 takes X=[this+0x108] (slot-274's object) + [this+0xd8], calls bl 0xaa99b74(X, [D], 0,
+0x04001001, 0, 0) -> stores result as A=[this+0x110] (the object sel 2 reads!). Inside 0xaa99b74 (@0xc152474):
+autda someobj (disc 0xcda1) -> vt+0x1f0 (index 62) -> blraa with disc 0xb392, x0=X. Our crafted X signs vt[62]
+with disc 0 -> PAC fail. Signing vt[62]=0xb392 would only move the panic deeper: 0xaa99b74 BUILDS object A by
+doing REAL work on X (a cascade of real method calls expecting a real IOGPU sub-object). So the crafted-stub
+walk of IOGPU::start DEAD-ENDS here -- start's device-config construction (0xaa99b74 building A from X, then
+more) requires REAL objects, not stubs. REVERTED kObjectSlots to {278,301} (the state that publishes the
+accelerator cleanly; func4/index-4 handling left in, harmless).
+PIVOT (thread-1): do NOT keep stubbing IOGPU::start. Two real options:
+  (B) Fabricate the CLIENT config objects directly: s_get_config/etc read A=[client+0x110], B=[client+0xf8],
+      D=[client+0xd8]; build those at the client level (intercept client init/reg in our synth path) with the
+      exact fields the selectors read -- bypassing IOGPU::start's config machinery. Produces FAKE caps but gets
+      Metal to instantiate PacDevice, whose probe then LOGS the full Metal->plugin ABI = the spec for the
+      translator. Bounded, observational value.
+  (C) The real renderer (thread-2): build NativeMaliMetal from the PacDevice probe into a translator that
+      creates real queues/buffers/pipelines and submits to the WORKING Mali CSF path (pixels proven). This is
+      the bulk; the Metal->plugin ABI is what (B) would reveal.
+HONEST: the login screen via GPU needs (C). (B) is the cheap enabler that specs (C). Stub-walking start (A) is
+abandoned as non-convergent. Device idle/stable (reverted to {278,301} baseline builds next). Baseline 276d8520.

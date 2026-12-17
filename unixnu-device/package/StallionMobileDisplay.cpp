@@ -15663,7 +15663,7 @@ stallion_mobile_display_publish (IOService *platform)
 	 * too. 274/293/305/307/310 remain and will be added as the walk reaches them.
 	 */
 	{
-		static const unsigned kObjectSlots[] = { 278, 301, 274 };
+		static const unsigned kObjectSlots[] = { 278, 301 };
 
 		for (unsigned i = 0; i < sizeof (kObjectSlots) / sizeof (kObjectSlots[0]); i++) {
 			uint64_t obj = stallion_make_gpu_stub_object ();
