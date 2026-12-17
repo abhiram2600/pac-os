@@ -6315,3 +6315,18 @@ keeps func4/func5, fixes the success test to (irc&1)!=0, per-step logged. Build:
 adb reboot). Booting; waitlog bhyvor029 polling. WATCH: "reg1=0x.. reg2=0x.." values, whether "RETURNING
 synthesized+registered" prints, whether "failed MACF" is GONE, and whether WS advances to externalMethod
 sel 7 (CommandQueueCreate). Vtable method addrs decoded offline via chained-fixup low32 (helpers kdis.py).
+
+## 2026-12-17: cxagx33 / GPU-1c RESULT + GPU-1d BOOTING -- reg1 ok, reg2 fails; isolate the MACF gate
+GPU-1c boot (payload 42704d12): no panic. init=0x1 (success), reg1 (vt+0x6a0, service) = 0x1 (SUCCESS),
+reg2 (vt+0x5f0, service) = 0x0 (FAIL). So reg1 (the IOService registration/attach) works; reg2 is the new
+gate. Disasm of reg2 @0xaa56514: it calls a GPU-family SINGLETON (@0x85b4ff8) method +0x600 (disc 0x3c68) and
+an imported lookup (branch-island 0xaa99ac4) over the SERVICE with an OSSymbol key @0x85afe70 -> stores
+[client+0xf8]; either returning 0 makes reg2 fail. reg2 genuinely needs real IOGPUFamily runtime state our stub
+lacks (satisfying it ~= the deep bring-up). reg1 @0xc0f40fc is real IOService registration machinery and
+succeeded. GPU-1d (payload 5eb8f2de, kernel 1309ea86): return the client as soon as reg1 succeeds (reg2
+best-effort/logged, NOT required) to ISOLATE the MAC open gate -- does reg1 alone give the provider identity
+MACF checks, and how far does WS's externalMethod then get? Flashed payload-only (cache 276d8520 + vroot
+untouched) via flashboot.sh; booting; waitlog bylir9cup polling. WATCH: "RETURNING synth client (reg1 ok, reg2
+FAILED)", whether "failed MACF" is GONE, whether WS now calls IOGPU externalMethod (sel 7 CommandQueueCreate /
+others) on our client, and any panic (localized by the externalMethod selector log). Vtable methods decoded
+offline (kdis.py); reg2 addr 0xaa56514, reg1 addr 0xc0f40fc.

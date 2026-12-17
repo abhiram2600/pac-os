@@ -14917,11 +14917,25 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 				          (unsigned long long)r1, (unsigned long long)r2);
 				stallion_log_text (rl);
 
-				if (r1 != 0 && r2 != 0) {
+				/*
+				 * GPU-1d: GPU-1c showed reg1 (vt+0x6a0) succeeds (0x1) but
+				 * reg2 (vt+0x5f0) returns 0 -- it needs real IOGPUFamily
+				 * runtime state (a GPU singleton @0x85b4ff8 method +0x600 and
+				 * a service property/interface lookup -> client+0xf8) our stub
+				 * lacks. To ISOLATE the MAC open gate, return the client once
+				 * reg1 (the IOService registration/attach) succeeds, even if
+				 * reg2 failed -- this tells us whether reg1 alone gives the
+				 * provider identity MACF checks, and how far WS's externalMethod
+				 * then gets (mapping the GPU-2 work). reg2's missing setup
+				 * ([client+0xf8]/[client+0x100]) may surface later; the
+				 * externalMethod selector log localizes any fault.
+				 */
+				if (r1 != 0) {
 					*clientOut = raw;
 					r = 0;
-					stallion_log_text ("route1: RETURNING synthesized+"
-					                   "registered IOGPUDeviceUserClient");
+					stallion_log_text ((r2 != 0)
+						? "route1: RETURNING synth+registered client (reg1+reg2 ok)"
+						: "route1: RETURNING synth client (reg1 ok, reg2 FAILED)");
 				} else {
 					raw->release ();
 				}
