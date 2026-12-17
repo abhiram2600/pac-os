@@ -25455,3 +25455,24 @@ FULL reflash. Build from PRISTINE (drop AGX .05/.48 overlay; SW route doesn't ne
 hash/assert before flashing (bad reseal = bad flash). NOTE: kernel args already have amfi_get_out_of_my_way
 + cs_enforcement_disable, but APFS seal/vroot is still enforced, so the reseal + make-root-policies is
 required.
+
+## cxagx33 (2026-12-16): patched+resealed systemos image BUILT and verified (cxsw.dmg)
+
+Generalized reseal_agx8 -> scratchpad/reseal_sw.py (params scratchpad/sw-patch-params.json). Ran it on a
+copy of the pristine dmg for BOTH subcaches; every assertion passed:
+ - .01 (fork 0x2ad42000): code page 2359 (C=0x24dc000), code block 589 re-enc delta 528, cs-slot block
+   1991 raw (slotdec 0x7c7a7c2), re-decode==final, 2 dstream recs + 2 data-hash chunks (2359, 7966).
+ - .03 (fork 0x2e4f1000): code page 6008 (C=0x5de0000), code block 1502 re-enc delta 632, cs-slot block
+   2001 raw (slotdec 0x7d1efe2), re-decode==final, 2 dstream recs + 2 data-hash chunks (6008, 8007).
+Readback from cxsw.dmg: both forks decode cleanly and ALL patch bytes present & correct (A: 1f2003d5 /
+08008052; B: 20488a52 / e048a872 / c0035fd6). (decoded != scNN.patched only by the 32-byte cs-slot, as
+intended.) **cxsw.dmg: sha256 db988fb5466badcd20ca9f2e83f276f5dacf46d6a9b8f7bde7bab755ba443632, size
+2917138432 (= 712192*4096 cache window).** This is the patched SystemOS image with Patch A + Patch B.
+
+NEXT (final build+flash): (1) make-root-policies over cxsw.dmg -- it C-verifies all 712192 blocks (the
+safety gate: if the reseal were wrong it FAILS here, so this is also the validation) -> new vroot
+hashes.bin. (2) profile systemos_image_sha256 = db988fb5... (3) unixnu kernel + authapfs + unixnu payload
+(embeds cxagx31 driver, already on device as source). (4) FULL reflash: cxsw.dmg -> sda@17974011
+(712192 blks), vroot -> sda@18727163, payload -> macosroot; all read-backs; flashboot + waitlog. Expect:
+WS uses SW compositor (Patch A), dest surface BGRA (Patch B) -> real swap -> cxagx31 presents -> first
+pixels. Build from pristine (no AGX overlay). reseal_sw.py is the reusable tool for future cache patches.
