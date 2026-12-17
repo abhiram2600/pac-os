@@ -25431,3 +25431,27 @@ reseal_agx8 approach of searching the dmg for the pristine 0x4000-page sha256 at
 generalizes: for each patch, hash the pristine 0x4000 page containing it, find that fork + block, re-
 encode, fix map, patch cs-slot + chunk hashes. BUILD IS NOW FULLY SCOPED: generalize reseal to (subcache,
 patchlist) x2 -> new dmg -> make-root-policies -> payload -> full reflash. No raw-cache ambiguity remains.
+
+## cxagx32g (2026-12-16): patches VERIFIED vs pristine; dmg forks LOCATED — build fully unblocked
+
+All research unknowns resolved. Verified both patches byte-for-byte against the PRISTINE subcaches
+(cryptex /Volumes/FizzSeedUpdate26C5035r.arm64eSystemCryptex/.../dyld/):
+ - Patch A in subcache .01 (text_base 0x180400000): file off 0x24dfe68 750200b5->1f2003d5,
+   0x24dfe6c 28008052->08008052. (MATCHED pristine.)
+ - Patch B in subcache .03 (text_base 0x188400000): file off 0x5de1048 7f2303d5->20488a52,
+   0x5de104c e923bc6d->e048a872, 0x5de1050 f65701a9->c0035fd6. (MATCHED pristine; prologue.)
+Produced patched decoded subcaches scratchpad/sc01.patched, sc03.patched (+ sc01.orig2/sc03.orig2).
+LOCATED their APFS forks in the pristine systemos dmg (141-22145-021.dmg) by header-signature scan +
+block-0 decode-verify:  **.01 fork RSRC=0x2ad42000 (NB=1995)**,  **.03 fork RSRC=0x2e4f1000 (NB=2003)**.
+Fork header convention confirmed: bm[0]=(NB+1)*4, monotonic u32 offsets, bm[NB]=FORKLEN (from .05 @
+0x31ac0000). Build params saved: scratchpad/sw-patch-params.json.
+
+BUILD (next, implementation only — no unknowns): generalize scratchpad/reseal_agx8.py to (RSRC,NB,orig,
+patched) and run for .01 and .03 on a copy of the pristine dmg: decode fork; find patched 0x4000 code
+page C; (replicate .05 faithfully) patch embedded cs page-hash slot + re-encode changed 0x10000
+block(s) + fix block map + patch APFS data-hash chunks (code chunk C//0x4000 and cs-slot chunk); assert
+decode_all==final each time. Then make-root-policies (new vroot) -> unixnu kernel+authapfs+payload ->
+FULL reflash. Build from PRISTINE (drop AGX .05/.48 overlay; SW route doesn't need Metal). Verify every
+hash/assert before flashing (bad reseal = bad flash). NOTE: kernel args already have amfi_get_out_of_my_way
++ cs_enforcement_disable, but APFS seal/vroot is still enforced, so the reseal + make-root-policies is
+required.
