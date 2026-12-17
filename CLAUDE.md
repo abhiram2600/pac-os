@@ -6505,3 +6505,28 @@ hardware-slot implementation (caps). Both back onto the Mali CSF driver that alr
 multi-iteration build. NEXT: either implement the IOGPU hardware slots for real (caps) or restructure PacDevice
 to not require caps-gated IOGPUMetalDevice init; then walk the compositor methods boot-by-boot. Device
 idle/stable, baseline 276d8520.
+
+## 2026-12-17: *** MILESTONE: caps phase SOLVED -- all 6 config selectors pass, Metal enters device creation ***
+Via the readiness flag ([client+0x100]=1) + a fabricated client object web (B/A/D/O120) + intercepting the
+deeper info selectors, ALL SIX IOGPUDeviceUserClient config selectors now pass:
+  sel 2 (s_get_config) rc=0 via orig (real-ish, structOut filled)
+  sel 0 (s_get_name)   rc=0 via orig (structOut[0]=0x35)
+  sel 5/9/256/258      intercepted in our externalMethod hook (zeroed structOut, rc=0)
+So Metal gets PAST the entire caps phase into DEVICE CREATION (IOGPUMetalDevice init, kernel 0xaa78xxx/
+0xc175xxx). The object web fabricated in stallion_fabricate_caps (StallionMobileDisplay.cpp):
+  [client+0x100]=1 (readiness; externalMethod @0xaa599d8 gate: tbz [client+0x100],#0 -> 0xe00002d8)
+  [client+0xf8]=B  : vtable-object, funcs 272(0x82fa)/313(0x9603), name "Mali-G715"@+0x230, sub-obj@+0x148(count0)
+  [client+0x110]=A : cfg-object, func 39(0x34f6)/41(0xfd11)
+  [client+0xd8]=D  : struct, D+8 = cfg-object(0x34f6/0xfd11)
+  [client+0x120]=O120 : vtable-object, func 44(0xd693), 0x100 buffer (+0x58 struct field)
+CURRENT WALL (GPU-3caps8, payload 5e889dc4): data abort at 0xaa5262c (lr 0xaa789e8): a kernel fn @0xaa789c8
+reads [x0+0x110] then [+0x20]; since [client+0x110]=A is valid (-> would read 0, no fault), x0 is NOT the
+client -- it is a DEVICE-INTERNAL object (IOGPUMetalDevice-side) whose +0x110 is GARBAGE, built from our ZERO
+caps. This is RENDERER-PLAN's "device context not populated" boundary: fake/zero caps let device creation START
+but Metal then builds internal state from those zeros and derefs garbage.
+=> HUGE progress (caps phase solved, device creation reached). NEXT (next tick): (a) confirm x0 at 0xaa789c8
+(disassemble its caller / find who passes x0) -- if client-side it is fixable, if device-internal it is the
+caps-VALUES wall; (b) likely need REAL caps VALUES (feature flags/counts/sizes in sel 2's 536-byte blob) so
+Metal builds valid internal state, which means RE'ing what each caps field means (vs the current zeros). The
+fabrication/intercept infrastructure + the full object web are in place. Device clean (stock boot restored);
+baseline 276d8520; best device-creation payload 5e889dc4.
