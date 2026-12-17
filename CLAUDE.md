@@ -5515,3 +5515,20 @@ cache db988fb5 + vroot 4222b31b unchanged (pre-flight verified). flashboot done.
 If WS still opens the shim or still doesn't composite, the next lever is the IODisplay (WS wants an
 IODisplay child) and/or forcing the manager to prefer the real Legacy / dropping the shim entirely.
 Patch A (SW compositor) + Patch B (BGRA) stay on device.
+
+## 2026-12-17: cxsw-e3 RESULT — E3 refuted; manager matches the SHIM by design; focus shifts to IODisplay/readiness
+cxsw-e3 booted. The deferral fired (real Legacy registered after the manager) but the manager STILL tracks
+the shim (log: "our shim is 0x..., the manager holds 0x..." = same ptr; fFbTotalCount stays 1 even though
+the real Legacy registered before the shim). So AppleDisplayManager matches IOMobileFramebufferShim
+SPECIFICALLY ("AED: match_display_to_shim") -- the shim is architecturally what WS/manager open, with the
+real Legacy correctly BEHIND it as the shim's provider. WS still opens the shim, never the Legacy
+(watch_new_user_client never fired), swaps begun 0, no composite. So E3 ("make WS open the real Legacy")
+is REFUTED -- the framebuffer choice was never the problem.
+REAL PROBLEM (unchanged, now isolated): after WS opens the shim, WS's COMPOSITOR never starts (never calls
+swap_submit). The shim fakes wait_for_start_complete so the user-client gate passes, but the compositor
+still doesn't render a first frame. Candidates for what WS's compositor waits on before its first
+render_update: (a) an IODisplay child -- WS "drives a display, not a framebuffer"; our IODisplay
+allocClassWithName fails (try a concrete subclass / ensure IOGraphicsFamily is started), and/or (b) a
+display-ready/vsync signal. cxsw-e3 change left in (harmless). NEXT: pursue the IODisplay attach and/or the
+compositor first-render readiness -- NOT swapping the framebuffer. Detail: notes/GPU-MALI-BRINGUP.md
+"cxsw-e3 BOOT RESULT". Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
