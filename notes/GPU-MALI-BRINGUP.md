@@ -26041,3 +26041,26 @@ queue/swap_wait machinery) instead of / in addition to the shim. Approaches to t
 This is the single most promising structural experiment. It is a driver change + payload reflash + boot.
 Patch A+B on device (db988fb5) stay. (Note: this is still a hard frontier the reference port is also
 stuck on for hardware; treat as a hypothesis to test, not a certain fix.)
+
+## cxsw E3 edit location (2026-12-16): the change lives in stallion_display_sample
+
+Init mapping: stallion_mobile_display_publish (line 14398) builds the REAL Legacy
+(build(kIOMobileFramebufferLegacy,&ours) @15259), overrides its vtable (start_hardware/swap_begin_gated/
+hooks), init/attach/start/registerService -> gFramebufferService, then stallion_display_attach (IODisplay,
+fails). Separately, stallion_display_sample (line 749) builds AppleDisplayManager + the connection manager
++ the SHIM (build_using(kIOMobileFramebufferShim) @1718, attach to gFramebufferService, registerService
+not-started). The manager's publish notification then matches the SHIM (fFbTotalCount=1) and WS opens it.
+So the E3 change ("make the manager track the real Legacy, which has the started swap machinery") lives in
+stallion_display_sample: instead of building a fresh shim for the manager to match, get the manager to
+track gFramebufferService (the real Legacy) -- e.g. register/re-publish the real Legacy after the manager
+is up, or make it enter the IOMobileFramebuffer matching set so the manager's notification catches it, and
+stop building the shim. stallion_display_sample is a large, intricate function (hundreds of lines of
+manager/connection/shim graph from many prior iterations); the change is delicate.
+
+HONEST: this is the precise implementation starting point for E3, but it is a substantial, careful driver
+change to an intricate init function, followed by a ~30min boot with uncertain payoff on a frontier the
+reference port is also stuck on for hardware. It deserves a focused implementation pass (not a rushed
+tick-end edit). The one verified advance remains Patch A (WS past the Metal-abort crash). Patch A+B on
+device (db988fb5) stay. Next focused session: implement the E3 change in stallion_display_sample (manager
+tracks the real Legacy; drop/neutralise the shim), build (payload-only), flash, boot; watch whether WS
+opens the real Legacy (watch_new_user_client fires), composites, and swaps begun > 0.
