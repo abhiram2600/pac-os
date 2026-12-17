@@ -26994,3 +26994,23 @@ REAL OSObjects (allocate via OSObject/allocClassWithName so refcount+lock are va
 caps VALUES so device creation succeeds cleanly, and/or (c) the real IOGPU::start-with-Mali device so the
 kernel owns the real objects. The caps milestone stands. Device clean (stock boot), baseline 276d8520,
 device-creation payload dea32e03.
+
+## 2026-12-17: STRATEGIC -- fabrication solved the caps SELECTORS but the client needs REAL init (reg2); pivot
+Full panic decode: far=0x8, x20=0 -> a kernel lock on a NULL object ([NULL+8]), during the client's
+registerNotificationPort/methodSetClientDomain (kernel IOGPUDeviceUserClient logs, confirmed not ours). So our
+synth client has a NULL lock/notification field the REAL init would set. Root: the synth client is
+allocClassWithName + partial init (func4/init/func5/reg1) with reg2 BYPASSED and caps hand-fabricated; it is
+therefore missing most of the kernel's real per-client init state (locks, notification objects, device-config
+links). Each kernel op on it finds the next NULL/garbage field -> an endless piecemeal-fabrication grind now
+requiring kernel-method disassembly per field.
+CONCLUSION (empirically earned): client-side caps fabrication was the right tool to PROVE the ABI + the
+readiness mechanism and to get all 6 config selectors to pass (the caps milestone), but a FUNCTIONAL client
+cannot be hand-fabricated field-by-field. The clean lever is to make reg2 SUCCEED so the KERNEL fully
+initializes the client (reg2 @0xaa56514 sets [client+0xf8]=B, the readiness byte, and -- importantly -- the
+rest of the client's init via the real paths). reg2 fails only because it looks up a device-config object on
+the SERVICE (import fn + OSSymbol key @0x85afe70) that our hollow IOGPU lacks.
+NEXT DIRECTION (next tick): fabricate on the SERVICE side instead of the client -- give the IOGPU service the
+config object reg2 looks up (OR make IOGPU::start build it), so reg2 runs to completion and the kernel inits
+the client properly (no per-field client fabrication). That is the single highest-leverage move, and it
+converges with the real-IOGPU-device path. Alternatively identify reg2's singleton gate (@0x85b4ff8 +0x600)
+first. Caps milestone stands; device clean (stock boot), baseline 276d8520, payload dea32e03.
