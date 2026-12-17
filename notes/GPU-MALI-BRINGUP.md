@@ -26838,3 +26838,24 @@ kObjectSlots and taught stallion_make_gpu_stub_object to sign index 62 (disc 0xb
 (0x2e4a), 5 (0x3a87 dtor), 39 (0xcaaf ->1). Building. WATCH: does start now build A and advance to the next
 abstract slot (293? 305/307/310) or the next X-method, or complete? Each boot answers one more. Baseline
 276d8520 (payload-only).
+
+## 2026-12-17: slot-72 boot -- IOGPU::start now COMPLETES (no panic) but the device is HOLLOW (not-ready)
+Signing X vt[72] (0xf358) cleared the A-constructor panic. Result: NO PAC panic; IOGPU::start runs to
+completion; accelerator publishes; WS reads MetalPluginName/ClassName and drives externalMethod sel
+2/0/5/258/256/9; "shown 1" (a 512 WS tile scanned to panel). So the start WALK is complete for slots
+274(+X methods 4/62/72)/278/301/299/300. BUT:
+  * orig newUserClient(type 5) STILL returns 0xe00002c7 -> we still SYNTH the client (our externalMethod hook
+    fires: "GPU-2c forced cfg sel rc=0"). So start completing did NOT make the published IOGPU produce a real
+    device client.
+  * The config selectors' orig still returns 0xe00002d8 (not-ready); structOut unfilled.
+ROOT: the crafted X returns 0 from vt[62]/vt[72], so A (the config object start builds) is HOLLOW, so the
+device is not "ready", so its newUserClient factory bails (unsupported) and the caps handlers bail (not-ready).
+CONCLUSION (boot-confirmed): completing IOGPU::start with STUB X objects publishes a hollow, non-ready device
+-- necessary but NOT sufficient. For a READY device (real client + real caps), X's methods (vt[62] value,
+vt[72] populate-A) must return REAL Mali-backed config, computed from the working CSF driver (GLB_VERSION
+0x2080000: core count, name, clocks, limits). That is the deep Mali IOGPU-device implementation -- the real
+remaining work, now reached at the instruction level (A's constructor 0xc152410; X methods 62/72; config
+object A class vtable @0x7e406f0). NEXT: RE A's constructor fully (what fields of A must be non-hollow for the
+device to be "ready" -- the readiness flag/field the newUserClient factory + caps gate check) and what X->vt[62]
+/vt[72] must supply; back them with real Mali values. Payload 4a95df4c gets start to complete cleanly; baseline
+stays 276d8520 (functionally equivalent hollow device). Device idle/stable.
