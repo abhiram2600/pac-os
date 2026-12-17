@@ -25389,3 +25389,31 @@ IOMobileFramebuffer/display is described to QuartzCore).
 BOTH PATCHES NOW DERIVED. Patch A = SkyLight 0x1828dfe68 nop + 0x1828dfe6c mov w8,#0. Patch B (b1) =
 QuartzCore 0x18e1e1048 return BGRA. Next: cache-patch tooling -> apply A+B to the systemos cache ->
 overlay + APFS reseal -> make-root-policies (vroot) -> unixnu kernel+authapfs+payload -> FULL reflash.
+
+## cxagx32e (2026-12-16): reseal mechanism understood; build is multi-subcache (plan recorded)
+
+The cache-patch pipeline (scratchpad/reseal_agx8.py, the cxagx8 template) works on the SYSTEMOS DMG, not
+the raw subcache files. Inside the APFS image each dyld subcache is stored as an LZFSE-compressed
+resource fork: a block map of NB 0x10000-byte blocks (some stored raw with a 0xFF prefix). To patch code:
+ 1. decode all blocks -> the subcache bytes; apply the byte edit.
+ 2. re-encode ONLY the modified 0x10000 block; shrink/fix every block-map offset after it by the delta.
+ 3. patch the APFS code-signature hash SLOT inside the fork (sha256 of the modified 0x4000 page) and the
+    APFS per-chunk DATA hashes (the OLD->NEW sha256 pairs) everywhere they appear outside the fork.
+ 4. update the dstream size records.
+reseal_agx8.py is HARDCODED to one subcache region (RSRC=0x31ac0000, NB=2004, "sc05.orig"/"sc05.iogpu8"
+= the IOGPU/AGX subcache) and one modified block (972). It is a correct TEMPLATE but single-subcache.
+
+**Our two patches live in DIFFERENT subcaches** (Patch A SkyLight @0x1828xxxxx; Patch B QuartzCore
+@0x18e1xxxxx) -- neither is the sc05/IOGPU region. So the build must:
+ 1. Identify which dyld subcache file (.NN) holds SkyLight and which holds QuartzCore (ipsw dyld
+    mappings / which .NN contains each vaddr), and find each one's APFS resource fork (its RSRC offset +
+    block map) inside the systemos dmg (the pristine is UniXNU/out/ipsw/26C5035r/141-22145-021.dmg).
+ 2. For EACH of the two subcaches: decode -> apply its patch -> re-encode modified block(s) -> fix block
+    map -> patch cs-slot + data-hash chunks (generalize reseal_agx8.py to take (subcache RSRC, patch
+    list)). Start from the PRISTINE dmg (drop the AGX overlay; the SW-compositor route doesn't need it)
+    OR from cxagx (afaa8325) if keeping AGX -- decide; pristine is cleaner.
+ 3. make-root-policies over the new dmg -> new vroot; new systemos_image_sha256 in the profile.
+ 4. unixnu kernel + authapfs + unixnu payload -> FULL reflash (cache+vroot+payload, read-backs).
+RISK: a wrong reseal = unbootable/panic = wasted ~30min boot. Build deliberately; verify decode==final
+and cs/data-hash patches before flashing. Patches (final): A SkyLight 0x1828dfe68 `1f 20 03 d5`,
+0x1828dfe6c `08 00 80 52`; B QuartzCore 0x18e1e1048 `20 48 8a 52`/`e0 48 a8 72`/`c0 03 5f d6`.
