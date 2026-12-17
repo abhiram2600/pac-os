@@ -26185,3 +26185,32 @@ compositor gets the display child it wants and may start rendering.
 Driver-only -> payload-only reflash (cache db988fb5 + vroot 4222b31b unchanged). TEST: "the display object
 attached to ..." (not "would not allocate"); IODisplayConnect in the registry; then does WS composite ->
 swaps begun > 0 / pixels? Scripts: build-cxagx31.sh, flash-cxsw-e3.sh (update payload hash). Patch A+B stay.
+
+## cxsw-e4 BOOT RESULT (2026-12-17): prepare was NOT the cause -- IODisplay is abstract; WS wants AppleCLCD + IODisplayConnect
+
+cxsw-e4 (payload 8fb36d16, kernel 0b9fab3c) booted. Removing prepare(kIODisplay) did NOT fix the IODisplay
+alloc -- "no display object -- IODisplay would not allocate (no prepare...) (IOGraphicsFamily answered 0)".
+So the prepare-corruption hypothesis is REFUTED. New facts:
+ - IOGraphicsFamily IS started (registry holds 1 IODisplayWrangler, line 2086). So the null alloc is NOT
+   "kext not started" -- IODisplay is simply NOT allocatable by name => IODisplay is ABSTRACT in macOS 27
+   (OSDeclareAbstractStructors / no public constructor). allocClassWithName can't make an abstract class.
+   To create a display we need a CONCRETE IODisplay subclass (which one is the open question).
+ - WS asks IOServiceMatching for provider **AppleCLCD** -> "NOT FOUND" (line 1638). AppleCLCD(2) is Apple's
+   CLCD display-controller class WS expects; we don't publish one.
+ - "IOFramebuffer is present" (the boot framebuffer), but "IODisplayConnect is not in the registry" (1215-6).
+ - WS exit 0x0 (SIGTERM), same restart loop; swaps begun 0; only the watchdogd empty FRAME probe. No composite.
+So WS's compositor wants the IOGraphics DISPLAY stack (a concrete IODisplay / IODisplayConnect, and it
+probes for AppleCLCD), none of which our IOMobileFramebuffer shim+Legacy provide. (cxsw-e4's prepare
+removal is harmless and left in; it changed nothing.)
+
+HONEST STATUS: three experiments this session (e3, e4) both REFUTED their hypotheses by elimination --
+framebuffer selection is not the issue (manager matches the shim by design), and IODisplay alloc is not a
+prepare bug (IODisplay is abstract). The real need is the IOGraphics display-attach stack WS drives, which
+is deep and may be shared-unsolved with the reference port on hardware. NEXT (analyze before more boots):
+ - Determine the CONCRETE IODisplay subclass to instantiate (and whether ForSheng's "IODisplay" alloc
+   actually works on 27 HW or only QEMU / whether they hit the same abstract wall).
+ - Check how a real Apple-Silicon display gets its IODisplay: IOMobileFramebuffer publishes, and
+   IOGraphics auto-attaches a display from the EDID -- maybe we should publish the EDID ON the framebuffer
+   and let IOGraphics' own matching create the (concrete) IODisplay, rather than hand-alloc "IODisplay".
+ - Whether WS's AppleCLCD probe (NOT FOUND) is fatal or a tolerated fallback.
+Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
