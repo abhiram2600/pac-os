@@ -26651,3 +26651,29 @@ sequence 2,0,5,258,256,9 -- Metal probes all six; we forced only 2+0, and 9 (and
 set {0,2,5,9,256,258} to rc=0 and dump each one's args+output to push past the abort and learn each ABI. No
 sel 7 (CommandQueueCreate) reached yet by probe or WS. (The "metal:" lines are a stallion ask_metal child
 probe; it's a proxy for whether MTLCreateSystemDefaultDevice succeeds.)
+
+## 2026-12-17: GPU-2c RESULT -- full device-config selector ABI; zero caps insufficient (need real values)
+Forced all config selectors {0,2,5,9,256,258} to rc=0 (structOut left ZERO). WS+loginwindow stable to 465s,
+no panic/regression. Captured each selector's structOutput size (the caps blob Metal reads):
+  sel 0  : structOut 0x40  (64 B)
+  sel 2  : structOut 0x218 (536 B)   -- the main device caps/identity blob
+  sel 5  : structOut 0x20  (32 B)
+  sel 9  : structOut 0x58  (88 B); ALSO takes a 0x68-byte struct INPUT (emargs s9 +28 = 0x68)
+  sel 256: structOut 0x98  (152 B)
+  sel 258: structOut 0x1c8 (456 B)
+All orig rc=0xe00002d8 (not-ready, because reg2 failed to populate device state); we force rc=0 but leave
+content ZERO. Result: Metal still does NOT create a device -- no sel 7 (CommandQueueCreate) by WS or probe, and
+the ask_metal child probe did not reach device creation this boot (0 "metal:" lines; in GPU-2b, with only 2/0
+forced, the probe DID reach MTLDevice creation and SIGABRT'd). CONCLUSION: rc=0 alone is not enough; Metal
+reads real capability VALUES out of these blobs (feature sets, GPU identity/family -> which also selects the
+Metal plugin: NativeMaliMetal vs AGXMetalG17X, core count, memory, limits). Zero caps => no valid MTLDevice.
+TWO PATHS for GPU-2d (both deep):
+ (A) SYNTHESIZE real caps: fill each blob with plausible values. Needs to know the layout/fields Metal +
+     NativeMaliMetal.bundle require -> RE the bundle (it's at /System/Library/Extensions/NativeMaliMetal.bundle
+     and /private/var/ngpu/addons/; in the .05 subcache/addons) to see which caps fields it reads and what
+     values make MTLDevice creation succeed. This is the key offline RE for the next tick.
+ (B) Make reg2 succeed so orig's config handlers populate REAL caps themselves (orig returns 0xe00002d8 only
+     because the device isn't "ready"); needs the IOGPUFamily singleton state + service property reg2 reads.
+NOTE (prior cxconv finding): even with a device, NativeMaliMetal.bundle reportedly "doesn't render" -> GPU-3.
+State: GPU-1 CLEARED (client opens, MACF ok). GPU-2 = get Metal to build an MTLDevice (caps). Device stable,
+baseline cache 276d8520; all work committed.
