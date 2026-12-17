@@ -5640,3 +5640,29 @@ WATCH (uefi-debug-log.txt): "notify registration type N mask M" lines (which typ
 "the first swap was submitted" / swaps begun > 0 / verify_swap running -> WS composing a real swap loop ->
 steady frames on the panel (not just 2 in 450s). If swaps still 0, the log's registered-type list says which
 exact type is the vblank one and we narrow delivery to it (and/or add swap_wait success).
+
+## 2026-12-17: cxsw-e7 was a NO-OP; cxsw-e8 FLASHED -- deliver swap-done to CoreAnimation. Boot in flight (waitlog bednwh2i5)
+e7 RESULT: identical to e6 (swaps begun 0, 2 frames, same pixel sum) -- it did NOTHING, and was partly wrong.
+Two reasons: (1) selector 72 does NOT call our set_notify_tag_mask (no "notify registration" log ever printed) --
+it calls add_notification (slot 0x9d8), so e7's accept-all handler was never on the path and gNotifyReq stayed
+empty, so the VBL vsync-delivery loop delivered to nothing. (2) ForSheng's set_notify_tag_mask is type-3-ONLY
+(`if (type != 3) return kIOReturnBadArgument`), so "accept all types" was the wrong idea anyway. Reverted the
+driver to the pre-e7 baseline.
+GROUND TRUTH established by disassembly: IOMobileFramebufferUserClient::set_notify (selector 72) = set_notify
+(self, void*, void*, IOMFB_NotificationType type, uint mask); checks type < 0xc; computes the request as
+&userclient[0x110 + type] (a per-type IOMFBNotifyRequest array embedded in the user client) and calls the
+provider's add_notification_gated AND set_notify_tag_mask_gated. add_notification (vtable slot 0x9d8) was
+pointed at stallion_colour_slot (logs + accepts, never STORES the request). And our swap-show
+(stallion_present_now) copies the surface to the panel but NEVER tells CoreAnimation the swap finished -- which
+is exactly ForSheng's documented failure: "a board that leaves the notify methods empty gets a few frames and
+then nothing: CoreAnimation waits to be told the last swap finished." NEW in the e8-predecessor log: WS now
+allocates a FULL-SCREEN 1080x2424 surface (iosurf id6) -- it is trying to composite the real desktop.
+cxsw-e8 FIX (driver, payload-only; cache A+B+C 0ce4b048 stays): (1) slot 0x9d8 (add_notification) now has a
+real handler stallion_slot_9d8(self, type, request, args) that STORES gNotifyReq[type]=request and LOGS the
+type ("notify: add_notification type N request P") -- ground truth on which notification WS registers.
+(2) stallion_present_now, after copying the frame, delivers the swap-done notification (stallion_swap_info_notify
+= ForSheng do_swap_info_notify) to gNotifyReq[3], logging "present: delivering swap-done to CoreAnimation".
+Built payload 812b98ae, flashed to macosroot + verified, flashboot done, waitlog bednwh2i5.
+WATCH (uefi-debug-log.txt): the "notify: add_notification type N" lines (which types WS registers -- if NOT 3,
+that is the type to deliver to, refine next); "present: delivering swap-done"; then swaps begun > 0 /
+verify_swap running / a STEADY stream of frames (not 2 in 450s) / the login desktop building on the panel.

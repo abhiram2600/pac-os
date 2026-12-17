@@ -26388,3 +26388,16 @@ Fix (driver): accept all types 0..0xb, keep gNotifyReq[type]=request, and from t
 gVblCount) to every registered non-type-3 request via stallion_send_async_result -- the family's sender shape,
 driven by our timer. Our handler replaces the family's registration so the family lists stay empty; we deliver
 directly to the stored request. payload a7161e3f, payload-only flash (cache A+B+C 0ce4b048 unchanged).
+
+## cxsw-e8 (2026-12-17): deliver swap-done to CoreAnimation (e7 was a no-op)
+e7 confirmed no-op: selector 72 never reaches our set_notify_tag_mask (it calls add_notification), and
+ForSheng's set_notify_tag_mask is type-3-only anyway -- reverted.
+Disassembly of IOMobileFramebufferUserClient::set_notify @0xac1a3c8: set_notify(self, void*, void*,
+IOMFB_NotificationType type, uint mask); type<0xc; request = &userclient[0x110 + type]; calls provider
+add_notification_gated + set_notify_tag_mask_gated via the command gate. So the registration request lives in
+the user client, one per type; add_notification (vtable slot 0x9d8) is the real registration entry.
+Our slot 0x9d8 was pointed at stallion_colour_slot (accepts, never stores). stallion_present_now copies the
+surface but never signals swap completion -> ForSheng's "few frames then nothing: CoreAnimation waits to be
+told the last swap finished."
+Fix: slot 0x9d8 -> stallion_slot_9d8 stores gNotifyReq[type]=request and logs the type; stallion_present_now
+delivers do_swap_info_notify (stallion_swap_info_notify) to gNotifyReq[3] after each present. Payload 812b98ae.

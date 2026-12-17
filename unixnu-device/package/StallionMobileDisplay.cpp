@@ -203,6 +203,7 @@ static void stallion_present_now (void *self, unsigned which);
 uint32_t stallion_slot_910 (void *self, uint64_t a1, uint64_t a2,
                             uint64_t a3, uint64_t a4);
 uint32_t stallion_slot_928 (void *self);
+uint32_t stallion_slot_9d8 (void *self, uint64_t type, void *request, void *args);
 uint32_t stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
                             uint64_t a4, uint64_t a5);
 uint32_t stallion_slot_a28 (void *self);
@@ -240,7 +241,6 @@ boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len
 int proc_selfpid (void);
 void proc_name (int pid, char *buf, int size);
 uint64_t mach_absolute_time (void);
-uint64_t mach_continuous_time (void);
 }
 
 // Declared the way the kernel declares it, which is not as C.
@@ -708,11 +708,14 @@ static IOMemoryMap *gScanoutMap;
 static uint8_t *gHalfToByte;
 static uint16_t *gRow;
 static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
-// cxsw-e7: the vblank pump's state. One registered notify request per
-// IOMFB_NotificationType, and the running vblank count the frame clock sends.
+// cxsw-e8: the notify request WindowServer registers through add_notification
+// (slot 0x9d8, selector 72's real path -- set_notify_tag_mask is never called),
+// kept per IOMFB_NotificationType so a shown frame can tell CoreAnimation the
+// swap finished (ForSheng: "a board that leaves the notify methods empty gets a
+// few frames and then nothing: CoreAnimation waits to be told the last swap
+// finished"). The request is &userclient[0x110 + type]; we store the pointer.
 static void *gNotifyReq[12];
-static uint64_t gVblCount;
-static void stallion_deliver_vbl (void *request);
+static uint32_t gLastSwapID;
 // Apple's own AppleDisplayManager personality, kept for the sampler to test,
 // and the dispmgr nub it selects, kept so matching can be asked for again.
 static OSDictionary *gManagerPersonality;
@@ -2933,7 +2936,7 @@ stallion_display_sample (void)
 									 * traffic is in these, and naming
 									 * them costs one template body.
 									 */
-									{ 0x9d8, 0xa59b, (const void *)&stallion_colour_slot<0x9d8> },
+									{ 0x9d8, 0xa59b, (const void *)&stallion_slot_9d8 },
 									{ 0x9e0, 0x2a83, (const void *)&stallion_colour_slot<0x9e0> },
 									{ 0x920, 0x3ffb, (const void *)&stallion_colour_slot<0x920> },
 									{ 0x918, 0x6110, (const void *)&stallion_colour_slot<0x918> },
@@ -4553,23 +4556,6 @@ stallion_swap_begin_gated (void *self)
 		          gShown, gDropped, gStalled, gLastLit);
 		stallion_log_text (line);
 	}
-	/*
-	 * cxsw-e7: every frame clock tick is a vblank. Deliver it to every
-	 * client that registered for a notification other than swap-info --
-	 * swap-info (type 3) is event-driven off a completed swap, below, and
-	 * firing it on a bare tick would lie about a frame that did not finish.
-	 * The vblank type is the one WindowServer waits on before its first
-	 * swap; the log line above records which types it registered.
-	 */
-	gVblCount++;
-	for (unsigned type = 0; type <= 0xb; type++) {
-		if (type == 3) {   // swap-info (kSwapInfoNotification): event-driven below
-			continue;
-		}
-		if (gNotifyReq[type] != nullptr) {
-			stallion_deliver_vbl (gNotifyReq[type]);
-		}
-	}
 	return gVBL->setTimeoutMS (16);
 }
 
@@ -4655,75 +4641,21 @@ static constexpr size_t kNotifyAsyncReference = 0x18;
 static constexpr size_t kNotifyMask = 0x78;
 static constexpr size_t kNotifyLastTime = 0x80;
 static constexpr uint64_t kSwapInfoDispatch = 0xfffffff00ac2e8a0ULL;
-
-/*
- * cxsw-e7: the vsync/vblank pump.
- *
- * The gate the earlier boots predicted in words at selector 72 above:
- * "a compositor that registers for vblank or swap-complete and never hears
- * one may wait for it forever ... the answer then will be to deliver the
- * notification, not to refuse the registration." The log proved it exactly:
- * WindowServer finishes the whole display handshake and then never calls the
- * swap-submit selector at all (`swaps begun 0`, verify_swap never entered),
- * because it is waiting on a notification it registered for and never gets.
- *
- * `add_notification_gated` (0xac2e120) accepts any type 0..0xb; types 3/4/5
- * have their own dispatch slots. `swap_notify_dispatch_gated` (0xac2e678) is
- * the vblank sender: it walks the request list at framebuffer+0x2078 and, for
- * each, calls IOUserClient::sendAsyncResult64WithOptions on request+0x18 with
- * a six-word payload (three uint64 split low/high) -- result 0, count 6,
- * options 1 (can-drop).
- *
- * Our handler replaces the family's registration, so the family's own lists
- * stay empty and its dispatchers find nothing to call. So we keep each
- * registered request ourselves, by type, and deliver the six-word vblank
- * payload to them directly from the frame clock -- the same shape the family
- * sender uses, driven by our timer instead of real hardware vblank.
- */
+static constexpr uint32_t kSwapInfoNotification = 3;
 
 struct StallionSwapInfo {
 	uint32_t swapID;
 	uint64_t words[5];
 };
 
-static void
-stallion_deliver_vbl (void *request)
-{
-	if (request == nullptr) {
-		return;
-	}
-	const uint64_t t = mach_absolute_time ();
-	const uint64_t ct = mach_continuous_time ();
-	const uint64_t n = gVblCount;
-	io_user_reference_t args[6] = {
-		(io_user_reference_t)(uint32_t)t,  (io_user_reference_t)(uint32_t)(t >> 32),
-		(io_user_reference_t)(uint32_t)ct, (io_user_reference_t)(uint32_t)(ct >> 32),
-		(io_user_reference_t)(uint32_t)n,  (io_user_reference_t)(uint32_t)(n >> 32),
-	};
-	stallion_send_async_result (
-		(io_user_reference_t *)((uint8_t *)request + kNotifyAsyncReference),
-		kIOReturnSuccess, args, 6, kIOUserNotifyOptionCanDrop);
-}
-
 IOReturn
 stallion_notify_tag_mask (void *, uint32_t type, void *request, unsigned int mask)
 {
-	static uint8_t seen[12];
-
-	if (type > 0xb || request == nullptr) {
+	if (type != kSwapInfoNotification || request == nullptr) {
 		return kIOReturnBadArgument;
 	}
-	if (seen[type] == 0) {
-		char line[120];
-
-		seen[type] = 1;
-		snprintf (line, sizeof (line),
-		          "mobile display: notify registration type %u mask %#x", type, mask);
-		stallion_log_text (line);
-	}
-	stallion_note ("a client asked for notifications", &gSeenNotifyMask);
+	stallion_note ("a client asked for swap notifications", &gSeenNotifyMask);
 	at<uint32_t> (request, kNotifyMask) = mask;
-	gNotifyReq[type] = request;
 	return kIOReturnSuccess;
 }
 
@@ -7130,6 +7062,35 @@ stallion_slot_928 (void *self)
 }
 
 /*
+ * cxsw-e8: add_notification (slot 0x9d8) -- selector 72's real registration
+ * path. set_notify calls this with (type, &userclient[0x110+type], args). We
+ * keep the request so a shown frame can deliver the swap-done notification
+ * CoreAnimation waits for, and log the type (ground truth: which notification
+ * WindowServer registers), then accept.
+ */
+uint32_t
+stallion_slot_9d8 (void *self, uint64_t type, void *request, void *args)
+{
+	static unsigned said = 0;
+
+	(void)self;
+	(void)args;
+	if (type < 12) {
+		gNotifyReq[(unsigned)type] = request;
+	}
+	if (said < 8) {
+		char line[120];
+
+		said++;
+		snprintf (line, sizeof (line),
+		          "notify: add_notification type %llu request %p (call %u)",
+		          (unsigned long long)type, request, said);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+/*
  * `0xa20` **is** the submit, so this is where a frame has to be presented.
  *
  * Selector 52 is a pure tail call to this slot, so its return is the
@@ -7768,6 +7729,27 @@ stallion_present_now (void *self, unsigned which)
 		stallion_paint_surface ((void *)gSurface);
 	}
 	stallion_copy_surface ((void *)gSurface);
+
+	/*
+	 * cxsw-e8: the frame is on the panel -- now tell CoreAnimation the swap
+	 * finished, which is what it waits for before composing the next one.
+	 * The swap-info notification (type 3) is delivered to the request
+	 * WindowServer registered through add_notification; without it a board
+	 * shows a few frames and then stalls (the ForSheng note). Deliver to the
+	 * swap-info request if present, and log once so the next boot says
+	 * whether it fired.
+	 */
+	gLastSwapID = which;
+	if (gNotifyReq[3] != nullptr) {
+		static unsigned toldDone = 0;
+		StallionSwapInfo info = { which, { mach_absolute_time (), 0, 0, 0, 0 } };
+
+		if (toldDone < 2) {
+			toldDone++;
+			stallion_log_text ("present: delivering swap-done to CoreAnimation");
+		}
+		stallion_swap_info_notify (self, gNotifyReq[3], &info);
+	}
 }
 
 static uint32_t
