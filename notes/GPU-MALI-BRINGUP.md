@@ -25336,3 +25336,29 @@ IOMobileFramebufferShim's reported display pixel format (supported_frame_info) -
 be allocated from the framebuffer's advertised format, so making the shim advertise BGRA could be the
 cleaner, kernel-side half of Patch B (no cache edit). TO CHECK next: what format our shim currently
 advertises and whether SkyLight allocates the dest surface from it.
+
+## cxagx32c (2026-12-16): Patch B narrowed to the EDR/extended-range capability gate (offline RE)
+
+Traced the RGhA dest surface. Caller of WSCompositeDestinationCreateWithIOSurface on the display path
+is `WS::Displays::SLCADisplay::render_update` @ 0x182ad1fb4 (the function CLAUDE.md flagged). The dest
+IOSurface it passes is `display->[0x10]->[0x80]`; the `CASurface` ctor (0x182adef04) DEFAULTS the format
+field (+0x18) to **BGRA 0x42475241**, so RGhA is selected later based on display capability.
+
+Capability functions (SkyLight / SLCADisplay):
+  - `supports_extended_formats` @ 0x182adeee0: returns (CAManager+0x3a8 & 2)==0 (bit1 clear => extended).
+  - `is_edr_capable` @ 0x182b06160: EDR headroom (virtual vtbl+0x3a0) > 1.0.
+  - `is_extended_range` @ 0x182b061b0: bit7 of display flags at `SLCADisplay+0xad8`.
+  - `is_enabled` bit5, `is_external` bit4 of the same +0xad8 byte.
+These gate RGhA (HDR/half-float) vs BGRA (SDR). Snapdragon's "8-bit SDR / IOAV color element" change is
+the same lever from the DT/display-attribute side.
+
+**PATCH B candidates (force SDR => BGRA dest):**
+  (a) cache edit: force `supports_extended_formats` to return 0 (e.g. @0x182adeef8 `cset w0,eq` ->
+      `mov w0,#0` = 00 00 80 52), and/or `is_extended_range`/`is_edr_capable` to 0. Simple, same build as
+      Patch A.
+  (b) kernel/DT side: make our IOMobileFramebuffer shim / device tree advertise the panel as SDR 8-bit,
+      non-EDR, so bit7 of +0xad8 stays clear and EDR headroom = 1.0 -> no cache edit for B.
+REMAINING PRECISION (do before building — a wrong guess costs a full-reflash boot cycle): confirm WHICH
+gate actually feeds the dest-surface RGhA selection (disassemble the surface-pool / collect_surfaces /
+present_iosurface allocation that sets CASurface+0x18 to RGhA, and see which capability bit it tests).
+Then build Patch A (+B) -> cache overlay + reseal + vroot + payload -> FULL reflash.
