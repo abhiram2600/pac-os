@@ -7287,12 +7287,16 @@ stallion_log_ws_surface_formats (void)
 		}
 		const uint64_t w = collection<uint64_t (*)(const void *)> (kSurfaceWidth) (s);
 		const uint64_t h = collection<uint64_t (*)(const void *)> (kSurfaceHeight) (s);
+		const uint64_t rb = collection<uint64_t (*)(const void *)> (kSurfaceBytesPerRow) (s);
 		const uint32_t f =
 			collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (s);
-		char sl[96];
+		char sl[120];
 
-		snprintf (sl, sizeof (sl), "wsfmt: id %u %llux%llu fmt 0x%x", id,
-		          (unsigned long long)w, (unsigned long long)h, f);
+		// cxsw-e15: rowBytes + bpp tells whether 0x26424741 is a readable
+		// 4-byte BGRA (mislabeled) or a truly compressed/exotic surface.
+		snprintf (sl, sizeof (sl), "wsfmt: id %u %llux%llu fmt 0x%x row %llu bpp %llu",
+		          id, (unsigned long long)w, (unsigned long long)h, f,
+		          (unsigned long long)rb, (unsigned long long)(w ? rb / w : 0));
 		stallion_log_text (sl);
 	}
 }

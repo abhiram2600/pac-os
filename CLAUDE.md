@@ -5888,3 +5888,14 @@ Payload 2b905856; cache 276d8520 (A+B+C+D+F) + vroot stay.
 WATCH: "wsfmt: id 4 ... fmt" -- is it now 0x42475241 (BGRA)? If so, no more SIGABRT, WS stays up, composite
 loop, pixels. If still 0x26424741, PCCCabal/color-space are not the lever -> move to extracting QuartzCore/CA
 to find the compressed-IOSurface allocation, or Patch E (accept the format to advance).
+
+## 2026-12-17: cxsw-e14 RESULT (ineffective) + cxsw-e15 FLASHED (rowBytes/bpp probe). Boot in flight (bejlxm7xf)
+e14 (DefaultColorSpaceIsSRGB=true + PCCCabalEnable=false) did NOT change id4: still 1080x2424 0x26424741.
+So color-space and PCCCabal are NOT the compression lever. Three format experiments (B, F, e14) have missed;
+need GROUND TRUTH on what 0x26424741 actually is before the next move.
+cxsw-e15 = extend the wsfmt scan to log rowBytes + bpp (getBytesPerRow accessor). Payload 94c814a3; cache
+276d8520 stays. This decides the strategy: if 0x26424741 is 4 bytes/pixel (a mislabeled-but-readable BGRA),
+then Patch E (route 0x26424741 -> BGRA path in WSCompositeDest, + handle it in copy_surface as BGRA) is safe
+and would both pass the abort AND display the frame. If it is ~1 bpp / exotic (truly GPU-compressed), Patch E
+would miscompute -> must instead stop CA compressing (deeper CA RE) or extract QuartzCore.
+WATCH: "wsfmt: id 4 1080x2424 fmt 0x26424741 row R bpp B" -- R/B value decides Patch E vs CA-RE.
