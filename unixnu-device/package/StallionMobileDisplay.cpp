@@ -8316,7 +8316,34 @@ stallion_display_attached (void *context, wait_result_t)
 	 * (loaded is logged below; a non-zero "already started" return is fine --
 	 * the metaclass is valid either way, so alloc unconditionally.)
 	 */
-	OSObject *object = OSMetaClass::allocClassWithName ("IODisplay");
+	/*
+	 * cxsw-e5: IODisplay is ABSTRACT in macOS 27 (IOGraphicsFamily is started --
+	 * IODisplayWrangler is in the registry -- yet allocClassWithName("IODisplay")
+	 * returns null, so it has no by-name constructor). ForSheng's "IODisplay"
+	 * alloc worked on 25F71 where IODisplay was concrete. Here we must allocate a
+	 * CONCRETE subclass. Try the internal-panel classes in order and take the
+	 * first that allocates.
+	 */
+	static const char *const kDisplayClasses[] = {
+		"AppleBacklightDisplay", "IOBacklightDisplay", "AppleDisplay", "IODisplay",
+	};
+	OSObject *object = nullptr;
+	const char *displayClass = nullptr;
+	for (unsigned which = 0;
+	     which < sizeof (kDisplayClasses) / sizeof (kDisplayClasses[0]); which++) {
+		object = OSMetaClass::allocClassWithName (kDisplayClasses[which]);
+		if (object != nullptr) {
+			displayClass = kDisplayClasses[which];
+			break;
+		}
+	}
+	{
+		char pick[120];
+		snprintf (pick, sizeof (pick),
+		          "cxsw-e5: display class allocated: %s",
+		          displayClass != nullptr ? displayClass : "NONE of the concrete subclasses");
+		stallion_log_text (pick);
+	}
 	IOService *child = OSDynamicCast (IOService, object);
 	bool attached = false;
 

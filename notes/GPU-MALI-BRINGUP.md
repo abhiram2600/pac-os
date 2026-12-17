@@ -26214,3 +26214,18 @@ is deep and may be shared-unsolved with the reference port on hardware. NEXT (an
    and let IOGraphics' own matching create the (concrete) IODisplay, rather than hand-alloc "IODisplay".
  - Whether WS's AppleCLCD probe (NOT FOUND) is fatal or a tolerated fallback.
 Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
+
+## cxsw-e5 (2026-12-17): alloc a CONCRETE IODisplay subclass (IODisplay is abstract on 27)
+
+cxsw-e4 proved IODisplay is abstract on 27 (IOGraphicsFamily started -- IODisplayWrangler present -- yet
+allocClassWithName("IODisplay")==null). Concrete IODisplay subclasses in our 27.3 kernelcache:
+AppleBacklightDisplay, IOBacklightDisplay, AppleDisplay (all inherit IODisplay). e5: in stallion_display_
+attach, try these in order (internal-panel-first) and alloc the first that succeeds; log which
+("cxsw-e5: display class allocated: X"). Then init + set IODisplayEDID + attach to the framebuffer as
+before. Driver-only -> payload reflash. TEST: which class allocates; does the display object attach; does
+IODisplayConnect appear in the registry; does WS then composite (swaps begun > 0)?
+CAVEAT: a concrete subclass may expect to be MATCHED to a framebuffer rather than hand-attached, and WS
+also probes AppleCLCD (not found) + wants IODisplayConnect (IOGraphics' connection object, normally created
+for an IOFramebuffer -- our Legacy casts "IOFramebuffer no"). So even an allocated IODisplay may not yield
+IODisplayConnect. This experiment isolates the "abstract" half; the IODisplayConnect/IOFramebuffer-bridge
+half may remain. Patch A+B stay (db988fb5).
