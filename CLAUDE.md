@@ -5316,3 +5316,23 @@ Direction proven (Snapdragon SW-compositor route). Patch A fully derived; Patch 
 Tooling note: writable cache for RE is scratchpad/dsc/ (base copied, subcaches symlinked from the
 mounted cryptex /Volumes/FizzSeedUpdate26C5035r.arm64eSystemCryptex/System/Library/dyld/); disassemble
 with `ipsw dyld disass scratchpad/dsc/dyld_shared_cache_arm64e --vaddr ...`.
+
+## 2026-12-16: cxsw FLASHED (SW-compositor patches A+B) — BOOT IN FLIGHT (poller b9ef1823m)
+Built + validated + flashed the software-compositor route end to end:
+ - Patched SystemOS dyld cache from PRISTINE: Patch A (SkyLight .01, force SW compositor: 0x1828dfe68
+   cbnz->nop, 0x1828dfe6c mov w8 #1->#0) + Patch B (QuartzCore .03 framebuffer_pixel_format->BGRA:
+   0x18e1e1048 3-instr return 0x42475241). Generalized reseal (scratchpad/reseal_sw.py) resealed both
+   subcaches' APFS forks (.01@0x2ad42000, .03@0x2e4f1000); every assert passed.
+ - cxsw.dmg sha256 db988fb5; make-root-policies PASS (all 712192 blocks C-verified) -> SystemOS vroot
+   4222b31b. profile systemos_image_sha256 -> db988fb5. kernel e115edb1 (authapfs), payload 1310bbc2
+   (embeds cxagx31 swap_submit present path).
+ - FULL reflash all read-backs VERIFIED: cache db988fb5 @sda 17974011, vroot 4222b31b @sda 18727163,
+   payload 1310bbc2 @macosroot. flashboot (Mu-stallion.img, stable). Pre-flight confirmed prior afaa8325/
+   decab522 before overwrite.
+THE TEST: does WS now use the CPU software compositor (no "No suitable Metal devices" abort), composite
+into a BGRA dest surface, and SUBMIT A REAL SWAP (swaps begun >0, swap_submit record with non-zero
+surface ids at +0xdc)? If yes, cxagx31 presents it -> FIRST PIXELS (Snapdragon baseline: black + mouse
+cursor; Recovery/login window is a later userspace matter). Watch waitlog b9ef1823m -> uefi-debug-log.txt
+for "panel: FRAME (n) ... mask!=0 layer0 surf=<nonzero>", "swaps begun", "shown", and any new abort.
+If it DID NOT help: check whether metal_lovin path changed and whether framebuffer_pixel_format returned
+BGRA (the dest surface format in the swap record). reseal_sw.py + sw-patch-params.json are reusable.
