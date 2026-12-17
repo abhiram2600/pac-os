@@ -5560,3 +5560,12 @@ ON the framebuffer (so publish EDID + let IOGraphics match, rather than hand-all
 WS's AppleCLCD-NOT-FOUND probe is fatal or tolerated, (4) whether ForSheng's "IODisplay" alloc actually
 works on 27 hardware or hits the same abstract wall. Detail: notes/GPU-MALI-BRINGUP.md "cxsw-e4 BOOT RESULT".
 Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
+
+## 2026-12-17: cxsw-e5 FLASHED — BOOT IN FLIGHT (poller brtnpptrk)
+e5: alloc a CONCRETE IODisplay subclass (IODisplay is abstract on 27). Tries AppleBacklightDisplay ->
+IOBacklightDisplay -> AppleDisplay -> IODisplay, allocs the first that succeeds, logs "cxsw-e5: display
+class allocated: X", then attaches with the EDID. Payload 18a58992 flashed (cache db988fb5 + vroot
+4222b31b unchanged). WATCH: "cxsw-e5: display class allocated: <which>"; "the display object attached";
+IODisplayConnect appears; WS composites (swaps begun > 0). Caveat: WS also wants IODisplayConnect (needs an
+IOFramebuffer bridge; our Legacy casts "IOFramebuffer no") + probes AppleCLCD (not found), so an allocated
+display may still not yield IODisplayConnect. Patch A+B stay.
