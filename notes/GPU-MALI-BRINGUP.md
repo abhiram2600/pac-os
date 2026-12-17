@@ -26951,3 +26951,16 @@ This is deep IOGPUMetalDevice-init RE. The full fabrication infra + object web a
 NEXT: trace Metal's device-creation path (what creates x19; which caps field feeds its +0x110/+0x88 collections)
 OR pivot to populating sel 2's caps blob with real non-zero values and observe which make the collections build.
 Device clean (stock boot); baseline 276d8520; device-creation payload 5e889dc4.
+
+## 2026-12-17: HYPOTHESIS -- the device-creation crash may be from INTERCEPTING setup selectors (9/256/258)
+sel 9 takes a 0x68-byte struct INPUT (emargs s9 +28=0x68), not just a struct output -> it is likely a
+CONFIGURE/SETUP command, not a pure getter. By intercepting sel 9/256/258 (returning 0, skipping orig) we may
+skip orig's SIDE-EFFECTS that initialize the device object's collections ([x19+0x110]/[x19+0x88]) -> they stay
+garbage -> the 0xaa5262c crash downstream. If so, the correct fix is NOT to intercept them but to let orig RUN
+(fabricating whatever client objects each needs, as we did for sel 0/2/5's first levels) so their setup
+executes. That is deeper fabrication (their object graphs) but is the "build a real device" path. Tension:
+orig-runs crashes in the selector's own graph (why we intercepted), vs intercept-skips-setup crashes later.
+RENDERER-PLAN's loop resolves it by fabricating each orig's needs. NEXT TICK options: (A) un-intercept sel 9,
+fabricate its object graph so orig's setup runs, re-boot; (B) trace what creates x19 and populates its
+collections to learn which selector's setup / which caps field drives them. The caps phase itself is SOLVED;
+this is device-object init. Device clean, baseline 276d8520, device-creation payload 5e889dc4.
