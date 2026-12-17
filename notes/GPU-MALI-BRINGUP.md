@@ -25544,3 +25544,28 @@ CADisplay and what drives render_update (the display-timer / UpdateDisplays path
 on our shim -- compare to how the Snapdragon port's display (RAMFB/GOP) got render_update pumping. Patch A
 (metal_lovin=0) is correct and should stay; the next patch/driver-change is about the display->compositor
 pump, not the Metal gate.
+
+## cxsw refined diagnosis (2026-12-16): display set up, but SW compositor never pumps render_update
+
+Log shows WS DID set up the display on our IOMobileFramebufferShim:
+  selector 57 (colour remap) -> "WINDOWSERVER ASKED US FOR THE COLOUR REMAP MODE"
+  selector 8  (panel size)   -> "WINDOWSERVER ASKED US HOW BIG THE PANEL IS"
+  "WINDOWSERVER SET THE DISPLAY DEVICE TO 0"; asked physical area.
+  (registerNotificationPort entered.) A second WS instance repeats 57/8 after the restart.
+But: `A FRAME WAS SUBMITTED` = 0 all boot; the only swap is watchdogd's empty probe (panel: FRAME (1),
+mask 0). So WS attaches the display, the SW compositor is active, yet it NEVER renders a frame -> no swap
+-> services-loop shutdown timer -> clean exit -> relaunch loop.
+
+KEY CONTRAST with Snapdragon: their first-frame result was a composited BLACK screen + mouse cursor --
+i.e. their SW compositor PUMPED render_update and produced a frame even with nothing drawing. Ours does
+not pump at all. The missing piece is almost certainly the **display update / vsync source**: SkyLight's
+UpdateDisplays/render_update is driven by a periodic display-vblank/update callback, and our shim handles
+swap_submit but likely never fires the vblank/update notification that drives the compositor's render loop.
+
+NEXT DIRECTION (driver-side, not a cache patch): make our IOMobileFramebufferShim drive display updates --
+fire the vsync/vblank / swap-complete notification SkyLight waits on so the SW compositor pumps
+render_update -> first swap. Investigate: (a) which IOMFB notification/callback SkyLight registers for
+display updates (the registerNotificationPort @1478 + the frame-info/vblank path), (b) whether our shim
+must call a completion/vblank up to WS after swap_start, (c) how the Snapdragon display driver pumped it.
+Patch A (metal_lovin=0) stays correct. Once the pump fires, Patch B (BGRA) becomes relevant (render_update
+-> dest surface format), and cxagx31's swap_submit present path shows the result.
