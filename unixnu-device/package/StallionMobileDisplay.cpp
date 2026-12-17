@@ -596,11 +596,16 @@ stallion_make_cfg_obj (uint16_t disc39)
 	}
 	for (unsigned i = 0; i < N; i++) {
 		uint64_t *slot = &vt[2 + i];
+		/*
+		 * func[39] (byte 0x138, disc from caller) is called on A (sel 2) and on
+		 * D+8 (sel 5). func[41] (byte 0x148, disc 0xfd11) is also called on D+8
+		 * (sel 5, @0xaa56cd8). Sign both; other slots answer 0 with disc 0.
+		 */
+		uint16_t d = (i == 39) ? disc39 : (i == 41) ? 0xfd11 : 0;
 
 		*slot = (uint64_t) ptrauth_sign_unauthenticated (
 			ptrauth_strip ((const void *) &stallion_x_other, ptrauth_key_asia),
-			ptrauth_key_asia,
-			ptrauth_blend_discriminator (slot, (i == 39) ? disc39 : 0));
+			ptrauth_key_asia, ptrauth_blend_discriminator (slot, d));
 	}
 	o[0] = (uint64_t) ptrauth_sign_unauthenticated (
 		(const void *) &vt[2], ptrauth_key_asda,

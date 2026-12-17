@@ -26905,3 +26905,10 @@ Panic moved to sel 5 (@0xaa56c28, lr via 0xc152504): sel 5 reads D=[client+0xd8]
 abort. So D must be a STRUCT (not a vtable-object): sel 5 at 0xaa56c58 `cbnz [D+8] -> skip` then uses [D+8] as a
 vtable-object (->vt[0x138]). FIX: D = zeroed 0x40 struct with D+8 = stallion_make_cfg_obj(0x34f6); so sel 5
 takes the skip. Ladder: readiness->sel2 ok->sel0 ok->sel5 D-struct. Building payload-only 276d8520.
+
+## 2026-12-17: GPU-3caps5 -- D-struct cleared sel 5 data abort; sel 5 calls [D+8]->vt[41] (0xfd11)
+D as a struct (D+8 = cfg obj) cleared the sel-5 data abort (took the cbnz skip). Panic moved to 0xaa56cd8
+(still sel 5): after calling [D+8]->vt[0x138] (func39, 0x34f6), sel 5 calls [D+8]->vt[0x148] (func41, disc
+0xfd11); my cfg obj only signed func39 -> PAC fail. FIX: stallion_make_cfg_obj now also signs func[41] with
+0xfd11 (harmless for A which doesn't call it). Ladder: readiness->sel2->sel0->sel5(D-struct)->sel5 D+8 vt41.
+Building payload-only 276d8520.
