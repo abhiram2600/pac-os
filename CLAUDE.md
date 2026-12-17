@@ -6131,3 +6131,27 @@ NEXT THREAD: the Mali GPU bringup so IOGPU newUserClient succeeds and apps rende
 ON DEVICE: cache 276d8520 (A+B+C+D+F), payload 5eb249a8 (IOSurface hook + 60fps content-aware scanout). WS stable.
 This is the furthest the project has ever reached: a fully working display pipeline with a stable WindowServer;
 only GPU-backed app rendering remains between here and a visible macOS desktop.
+
+## 2026-12-17: CONTENT ROADMAP -- converge the GPU (cxagx) and display (cxsw) halves. Strategic analysis.
+The black composite = IOGPU render clients fail (0xe00002c7) -> apps render nothing. Two patch lineages exist,
+and they are OPPOSITE strategies (not a naive merge):
+  * cxsw (CURRENT on device, cache 276d8520): Patch A metal_lovin=0 -> forces the no-Metal SW compositor;
+    Patch D cleared the SLXServer exit; the IOSurface parse_properties hook cleared the WSCompositeDestination
+    abort -> WindowServer STABLE + 60fps scanout works. But the SW compositor still needs IOGPU for surface
+    allocation; IOGPU fails -> black. Patch A tells WS to IGNORE Metal, so AGX patches would be moot here.
+  * cxagx (earlier, cache dc904b96 + sc05.iogpu8 AGX patches): make the real AGX/Metal device work
+    (IOServiceOpen 0x1940cb3f0->mov w0,#0; IOGPUDeviceCreateWithOptions selectors 2/0/5; AGXPrincipalDevice
+    swizzle; .05 subcache, RSRC 0x31ac0000 NB 2004, 16-byte/4-instr diff sc05.orig->sc05.iogpu8). Reached
+    "WS up + compositing, last gap = resolve layer surface-ID" -- but predates Patch D + the IOSurface hook, so
+    its WS likely also aborted at WSCompositeDest/SLXServer (never had those fixes).
+PATH TO VISIBLE CONTENT (next cycle, strategic): the Metal/AGX route is the one that RENDERS content (SW
+compositor alone can't, IOGPU-for-alloc fails). So: build a cache = cxagx .05 AGX patches + cxsw .03 Patch B
+(pixfmt BGRA) + cxsw .01 Patch C/D BUT **DROP Patch A** (keep Metal, not SW compositor) + the IOSurface
+parse_properties hook (BGRA composite dest) + Patch F; driver = IOSurface hook + content-aware scanout (which
+SOLVES cxagx's "resolve layer surface-ID" gap). Then AGX gives IOGPU render clients -> apps render -> WS
+composites real content into a BGRA dest -> our scanout shows it. All subcaches (.01/.03/.05) are
+non-overlapping so one reseal carries all. Files ready: sc0{1,3}.patched, sc05.iogpu8, reseal_sw.py (add .05
+rsrc 0x31ac0000 nb 2004), iosurf_patch.py, build-cxsw-e19.sh. ALTERNATIVE if AGX still stalls: keep cxsw + add
+IOGPU client synthesis (stub types 101-132 like type 5) to see if CA renders CPU-backed (reference says stubs
+alone are insufficient, but worth one boot).
+This is the project's other half; the display side is DONE. On device: cache 276d8520, payload 5eb249a8.
