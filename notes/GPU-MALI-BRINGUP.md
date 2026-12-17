@@ -25313,3 +25313,26 @@ policies) + payload -> FULL reflash (not payload-only). cxagx31's swap_submit pr
 device) consumes the resulting real frames. Expected first result (matching Snapdragon): WS reaches
 render_update / IOMFB swap queue, submits a real swap with BGRA layers, our hook presents -> first
 pixels (their baseline: black + mouse cursor; Recovery/login window is a later userspace matter).
+
+## cxagx32b (2026-12-16): the pixel-format gate decoded (Patch B target = BGRA, fix must be upstream)
+
+`_WSCompositeDestinationCreateWithIOSurface` @ **0x1826ef810** (SkyLight; worker
+`_CompositeDestinationCreateCommon` @ 0x1826ef77c). It calls `_IOSurfaceGetPixelFormat` (0x1826ef88c)
+on the passed dest IOSurface and dispatches on the FourCC:
+  - BGRA 0x42475241  -> accepted (loc_1826ef914)
+  - 'BGRA'-family / 0x20 / 0x52474241 -> accepted
+  - RGfA 0x52476641  -> accepted (half-float, loc_1826ef9f4)
+  - **RGhA 0x52476841 -> NOT matched -> b.ne loc_1826ef94c = WSCompositeDestinationRelease + return
+    null** = the "Unimplemented pixel format" reject the Snapdragon port hit. Our dest surface is RGhA.
+So the compositor's destination must be **BGRA**. Forcing this function to accept RGhA is the WRONG fix
+(Snapdragon verified the downstream IOMFB swap-queue + GOP copy expects BGRA; declaring RGhA elsewhere
+still failed). PATCH B must make the dest IOSurface be ALLOCATED as BGRA upstream.
+
+**Patch B remaining locate:** find the caller of WSCompositeDestinationCreateWithIOSurface (the
+SLCADisplay / CompositorSW display-setup path) and where the dest/framebuffer IOSurface format is
+chosen ("framebuffer_pixel_format allocation decision" in Snapdragon's words), and patch it to BGRA.
+Candidate entry points: the SLCADisplay render-update/display-setup code, and our own
+IOMobileFramebufferShim's reported display pixel format (supported_frame_info) -- the dest surface may
+be allocated from the framebuffer's advertised format, so making the shim advertise BGRA could be the
+cleaner, kernel-side half of Patch B (no cache edit). TO CHECK next: what format our shim currently
+advertises and whether SkyLight allocates the dest surface from it.
