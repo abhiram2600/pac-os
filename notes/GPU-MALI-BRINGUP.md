@@ -25617,3 +25617,27 @@ system so WS's compositor starts. Then make our shim answer IOMFBRGBSupportsCurs
 related cursor/display-ready properties/selectors) the way WS needs, so WS can "open the HID and display/
 cursor system" -> compositor produces the first frame -> swap -> cxagx31 presents it. Patch A (SW
 compositor) + Patch B (BGRA) remain in place on device (cache db988fb5). This is the current frontier.
+
+## cxsw ground truth (2026-12-16): WS's last acts before shutdown; MACF rejects synthesized GPU client
+
+Log lines right before WS[119] clean-exits (shutdown timer):
+  open IOGPU (type 5) -> our hook "newUserClient type=5 rc=0xe00002c7" -> cxagx24 "route1: RETURNING
+  synthesized IOGPUDeviceUserClient for type 5" -> **"IOUC IOGPUDeviceUserClient failed MACF in process
+  pid 119, WindowServer"** (the kernel IOUserClient MAC hook rejects our synthesized client). Repeated for
+  type 1048581 (0x100005). Then WS does ~8x IOSurfaceRootUserClient selector 20, then exit 0x0 (shutdown
+  timer). Same pattern for the relaunched WS[188] (lines 2236-2247). 4x "failed MACF" total.
+So: WS DOES probe the GPU even on the SW-compositor path; our synthesized IOGPUDeviceUserClient is created
+but rejected by the MAC policy (sandbox) hook. Per Snapdragon (ForSheng:2319) the SW compositor runs on
+CPU "阴影生成、IOSurface和vImage" (shadow-gen + IOSurface + vImage) -- NOT the GPU -- so the GPU-client
+MACF failure is probably TOLERATED (WS falls back to CPU IOSurfaces), not the direct blocker.
+
+Direct cause of exit = the SkyLight shutdown TIMER: start -> SLXServer -> server_loop ->
+CGXRunOneServicesPass -> run_timer_pass -> __perform_server_shutdown_block_invoke -> exit(0). WS schedules
+its OWN shutdown on a timer when some init condition isn't met in time.
+
+NEXT (most rigorous): RE what SCHEDULES __perform_server_shutdown_block and its GUARD condition -- that
+names exactly what WS is waiting for (a display/compositor-ready flag, a client, a first swap). Then
+satisfy it. Leads still open: display/cursor init (IOMFBRGBSupportsCursorOnSCLregionKey), the CPU SW
+compositor's IOSurface/vImage path not pumping render_update. Patch A+B remain on device (cache db988fb5).
+This session got WS past the Metal-abort crash to a powered-display + active-SW-compositor state that still
+idles out; the shutdown-timer guard is the next thing to decode.
