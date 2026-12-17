@@ -26229,3 +26229,28 @@ also probes AppleCLCD (not found) + wants IODisplayConnect (IOGraphics' connecti
 for an IOFramebuffer -- our Legacy casts "IOFramebuffer no"). So even an allocated IODisplay may not yield
 IODisplayConnect. This experiment isolates the "abstract" half; the IODisplayConnect/IOFramebuffer-bridge
 half may remain. Patch A+B stay (db988fb5).
+
+## cxsw-e5 BOOT RESULT (2026-12-17): concrete display attaches, but WS drives IOMobileFramebuffer -- "paired 0" is the lead
+
+e5 (payload 18a58992) booted. NARROW SUCCESS: "cxsw-e5: display class allocated: AppleBacklightDisplay"
+then "the display object attached to IOMobileFramebufferLegacy" -- a CONCRETE IODisplay subclass
+(AppleBacklightDisplay) allocates + attaches (vs the abstract-IODisplay null in e4). So that half is solved.
+BUT still: swaps begun 0, only the watchdogd empty FRAME, WS restart loop. No composite.
+
+REFRAME (important): the "display: IODisplayConnect is not in the registry" line is OUR driver's registry
+PROBE, not a WS error. WS actually:
+ - asks IOServiceFirstMatch for provider **IOMobileFramebuffer** (line 1505), opens the SHIM (type 0),
+   opens IOSurfaceRoot, reads display-scale/display-rotation from IOPlatformDevice "chosen".
+So WS drives the **IOMobileFramebuffer shim** DIRECTLY as its display -- NOT an IODisplay / IODisplayConnect.
+=> the e4/e5 IODisplay work is likely MOOT for the compositor (IODisplay/IODisplayConnect matter for
+CoreDisplay/EDID/color, not WS's render target). (AppleCLCD probe NOT-FOUND is likewise probably a tolerated
+fallback.)
+THE LOAD-BEARING SIGNAL: AED get_displays_and_mapping_set repeatedly reports "displays 1, **paired 0**,
+count 0" -- the display manager sees 1 display but it is NOT PAIRED (AED: match_display_to_shim runs but
+pairs 0). A display that is present-but-unpaired may be why WS's compositor never gets a usable display to
+render to. 
+
+NEXT: investigate the AED display<->shim PAIRING (why "paired 0"): what match_display_to_shim compares
+(connection name vs shim) and why it fails to pair our 1 display to the shim. This -- not IODisplay -- is
+the likely blocker to WS compositing. (e4/e5 changes are harmless; leave them. Three experiments e3/e4/e5
+have narrowed: framebuffer-selection NO, IODisplay-abstract YES-but-moot, pairing = next.) Patch A+B stay (db988fb5).
