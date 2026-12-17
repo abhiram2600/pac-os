@@ -26064,3 +26064,25 @@ tick-end edit). The one verified advance remains Patch A (WS past the Metal-abor
 device (db988fb5) stay. Next focused session: implement the E3 change in stallion_display_sample (manager
 tracks the real Legacy; drop/neutralise the shim), build (payload-only), flash, boot; watch whether WS
 opens the real Legacy (watch_new_user_client fires), composites, and swaps begun > 0.
+
+## cxsw IODisplay check (2026-12-16): metaclass address is CORRECT -> failure is instantiation-level
+
+Verified kIODisplay (StallionClasses.h:401): metaclass 0xfffffff00cc227f8 == IODisplay::gMetaClass in OUR
+27.3 kernelcache (confirmed via a2s + ipsw macho --symbol __ZN9IODisplay10gMetaClassE); IOGraphicsFamily
+is prelinked (--root list). So allocClassWithName("IODisplay") returning null is NOT a stale/wrong address
+-- it is instantiation-level. Likely causes (for the next experiment, not more analysis):
+ - IODisplay may be effectively abstract / lacks a usable OSMetaClass constructor registered for alloc,
+   so a CONCRETE subclass is needed (e.g. what ForSheng actually attaches -- re-check NativeLegacyDisplay's
+   IODisplay-attach code for the exact class/sequence; boot log also shows an IODisplayWrangler exists).
+ - A prelinked kext's OSMetaClasses register only when the kext is STARTED (its kmod start runs the static
+   OSMetaClass constructors). OSKextLoadKextWithIdentifier("IOGraphicsFamily") answered 0 (loaded), but if
+   it isn't actually STARTED, IODisplay's metaclass isn't registered for allocClassWithName. Check whether
+   IOGraphicsFamily is started (matched to a provider) vs merely prelinked-present.
+(The "com.apple.driver.AppleARMPlatform" kext string in kIODisplay is a wrong/cosmetic label; prepare_at
+uses only metaclass/name/superClass/metaVtable, so it doesn't affect allocation.)
+
+So BOTH remaining display sub-problems (E3: manager tracks the shim not the real Legacy; IODisplay: won't
+instantiate) are real and instantiation/registration-level, not address bugs. Next focused session runs an
+experiment (E3 change in stallion_display_sample, and/or get a concrete IODisplay subclass to attach after
+IOGraphicsFamily is truly started). Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay;
+Patch A remains the one verified advance of this arc.
