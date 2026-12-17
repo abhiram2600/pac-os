@@ -532,6 +532,16 @@ stallion_make_gpu_stub_object (void)
 		} else if (i == 5) {
 			fn = (const void *) &stallion_x_dtor;
 			disc = 0x3a87;
+		} else if (i == 4) {
+			/*
+			 * GPU-3 walk: IOGPU::start's slot-274 object X is used as
+			 * X->vt[0x20] (func4, disc 0x2e4a) right after slot 274 returns
+			 * (start @0xaa59608). Sign index 4 with 0x2e4a so that call
+			 * authenticates; answer 0 (stallion_x_other) until the walk shows
+			 * start needs otherwise.
+			 */
+			fn = (const void *) &stallion_x_other;
+			disc = 0x2e4a;
 		}
 		*slot = (uint64_t) ptrauth_sign_unauthenticated (
 			ptrauth_strip ((const void *) fn, ptrauth_key_asia),
@@ -15653,7 +15663,7 @@ stallion_mobile_display_publish (IOService *platform)
 	 * too. 274/293/305/307/310 remain and will be added as the walk reaches them.
 	 */
 	{
-		static const unsigned kObjectSlots[] = { 278, 301 };
+		static const unsigned kObjectSlots[] = { 278, 301, 274 };
 
 		for (unsigned i = 0; i < sizeof (kObjectSlots) / sizeof (kObjectSlots[0]); i++) {
 			uint64_t obj = stallion_make_gpu_stub_object ();

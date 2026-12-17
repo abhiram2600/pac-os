@@ -6440,3 +6440,15 @@ Prior-work resources: notes/RENDERER-PLAN.md, PORTING-PLAN.md, GPU-PLAN.md, GPU-
 mali-v10-genxml.xml (Valhall reg/cmd defs), mali-register-history.txt; zumapro-kernel mali_kbase/csf (local).
 Device idle/stable, baseline 276d8520. This session: GPU-1 cleared + GPU-2/3 mapped to kernel-field level +
 full-stack synthesis.
+
+## 2026-12-17: cxagx33 / GPU-3 slot-274 walk BOOTING -- continue IOGPU::start, give slot 274 a crafted object
+Resumed the principled thread-1 (walk IOGPU::start). Pinned slot 274's requirement from start's disasm
+(@0xaa595c0): start loads [this+0xf8], calls its vt[274] (byte 0x890, disc 0x80ca) with (obj, this+0x118),
+stores the result X at [this+0x108], BAILS if X is null (cbz -> 0xaa59724), then calls X->vt[0x20] (func4,
+disc 0x2e4a). gPureAnswer[274]=0 made X null -> bail. FIX: added 274 to kObjectSlots (crafted stub object) and
+taught stallion_make_gpu_stub_object to sign index 4 (func4) with disc 0x2e4a answering 0, so X->vt[0x20]
+authenticates. Build: kernel fb2ebc7c, payload 813e358d. Payload-only flash via flashboot.sh (cache 276d8520 +
+vroot untouched). Booting; waitlog bngv7f62b. WATCH the "pure:" walk: does start advance PAST 274 to the next
+abstract slot (293? then 305/307/310), or fault at X->func4, or complete? Each boot answers one more. The
+crafted-object framework (proven for 278/301) now covers 274. Goal: IOGPU::start completes with a built device
+config -> client caps populate -> Metal MTLDevice -> PacDevice instantiates (its probe then maps thread-2).
