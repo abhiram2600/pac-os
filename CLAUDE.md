@@ -5430,3 +5430,18 @@ immediately after async registerService -- may be a measurement artifact) and wh
 lets WS open it. If findable -> fixing StallionMobileDisplay (remove shim + make IODisplay allocate) is far
 smaller than porting NativeLegacyDisplay. If genuinely unmatchable -> the NativeLegacyDisplay 27.3 port is
 unavoidable. Detail: notes/GPU-MALI-BRINGUP.md "cxsw option-B feasibility". Patch A+B stay on device.
+
+## 2026-12-16: PRECISE FRONTIER (supersedes the pessimism above) — real Legacy already works, just isn't WS's FB
+Fully mapped the display architecture. GOOD NEWS: the real IOMobileFramebufferLegacy our driver builds
+ALREADY STARTS SUCCESSFULLY (start_hardware override, slot 409, avoids the DCP -- boot: "start_hardware --
+the firmware already lit the panel"), so it HAS the genuine IOMobileGraphicsFamily swap queue + swap_wait +
+notifications. The shim WS currently opens is registered-but-DELIBERATELY-UNSTARTED (its start reads an
+embedded device tree we lack), so it has NO real swap queue -> WS can't composite. The ONLY gap: WS opens
+the unstarted shim, never the started real Legacy (watch_new_user_client slot 245 never fired; AppleDisplay-
+Manager's publish notification points WS at the shim). So the FIX IS NARROW -- make the already-started real
+Legacy be the framebuffer WS opens (give it the display-manager publish match / register it as the IOMFB the
+manager tracks, and/or remove the shim), NOT the big NativeLegacyDisplay 27.3 ABI port. NEXT EXPERIMENT
+(payload-only driver change + ~30min boot): make the real Legacy the display-manager-visible FB WS opens;
+check watch_new_user_client fires, swap_begin_gated (slot 411 = our CPU scanout) runs, swaps begun > 0.
+IODisplay/EDID (stallion_display_attach) may still be needed for the compositor but the swap queue is the
+primary unblock. Detail: notes/GPU-MALI-BRINGUP.md "cxsw PRECISE frontier". Patch A+B stay on device.
