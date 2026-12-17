@@ -25875,3 +25875,32 @@ found by IOServiceMatching; no IODisplay). The proper fix (option B) is a real I
 IODisplay subclass -- which ALREADY EXISTS as drivers/GopFramebuffer/NativeLegacyDisplay.cpp but is gated
 off (NATIVE_LEGACY_DISPLAY) and written for sheng/25F71. Next major effort: evaluate/port/enable it for
 stallion/27.3 and wire the board probe to instantiate it, replacing the shim.
+
+## cxsw option-B feasibility (2026-12-16): NativeLegacyDisplay needs a FULL 25F71->27.3 ABI port
+
+Compared the ABIs decisively:
+ - 27.3 stallion IOMobileFramebufferLegacy: **9120 bytes, 483 slots** (StallionIOMFBAddresses.h /
+   StallionClasses.h, derived from OUR kernelcache; vtable 0x86232b8, metaclass 0xcc2cdf0).
+ - 25F71 sheng (NativeLegacyDisplay / ForSheng patch): sizeof(IOMobileFramebufferLegacy)==**6904**,
+   different slot count, with hardcoded swap-request/member offsets + vtable slot numbers for 25F71.
+The class size alone differs by 2216 bytes; the slot counts and every hardcoded offset differ. So
+NativeLegacyDisplay CANNOT be enabled as-is on 27.3 (XNU_NATIVE_LEGACY_DISPLAY=1 would link a driver whose
+offsets/slots are all wrong -> panic). Enabling it requires a FULL port: re-derive the class size, every
+swap/member offset (NativeLegacyRequest.h, OriginalMobileFramebufferABI.h), and every overridden vtable
+slot for 27.3 -- a large job. THIS IS WHY the prior session built the StallionMobileDisplay vtable-patch
+approach instead: it copies the REAL 27.3 Legacy vtable (9120/483, correct) and overrides slots derived at
+build time, so it is ABI-correct for 27.3 out of the box -- but it hits the IOKit findability/IODisplay
+wall because allocClassWithName+patched-vtable doesn't fully register for matching + can't alloc IODisplay.
+
+HONEST ASSESSMENT: neither display path is a quick win.
+ - Porting NativeLegacyDisplay 25F71->27.3 = large ABI re-derivation of an 87KB driver.
+ - Fixing StallionMobileDisplay = solve (a) why serviceMatching("IOMobileFramebuffer") returns 0 for our
+   started real-Legacy instance (is it the async-registerService measurement artifact the code comments
+   flag, i.e. actually findable later? or a true metaclass-matching failure?), and (b) why IODisplay won't
+   allocate via allocClassWithName even after loading IOGraphicsFamily + prepare().
+DECISION POINT for next session: first determine whether the StallionMobileDisplay real-Legacy instance is
+ACTUALLY findable later in boot (re-check registry well after registerService, not immediately) and whether
+removing the shim would let WS open it. If yes, fixing StallionMobileDisplay (remove shim + make IODisplay
+alloc) is far smaller than the NativeLegacyDisplay port. If the metaclass genuinely can't match, the
+NativeLegacyDisplay port is unavoidable. Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5)
+remain correct and necessary regardless.
