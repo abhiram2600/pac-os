@@ -7550,6 +7550,26 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 	if (!shown) {
 		stallion_present_now (self, (unsigned)a1);
 	}
+	/*
+	 * cxsw-e8: slot 0xa20 is the swap submit (a1 is the swap id). The frame
+	 * is on the panel now, so tell CoreAnimation the swap finished -- the
+	 * swap-info notification (type 3) WindowServer registered through
+	 * add_notification. Without it a board shows a few frames and then
+	 * stalls, because CoreAnimation waits to be told the last swap is done
+	 * before composing the next (the ForSheng note). This is the delivery
+	 * the pre-e8 driver was missing.
+	 */
+	gLastSwapID = (uint32_t)a1;
+	if (gNotifyReq[3] != nullptr) {
+		static unsigned toldDone = 0;
+		StallionSwapInfo info = { (uint32_t)a1, { mach_absolute_time (), 0, 0, 0, 0 } };
+
+		if (toldDone < 3) {
+			toldDone++;
+			stallion_log_text ("present: delivering swap-done to CoreAnimation");
+		}
+		stallion_swap_info_notify (self, gNotifyReq[3], &info);
+	}
 	return 0;
 }
 
@@ -7729,27 +7749,6 @@ stallion_present_now (void *self, unsigned which)
 		stallion_paint_surface ((void *)gSurface);
 	}
 	stallion_copy_surface ((void *)gSurface);
-
-	/*
-	 * cxsw-e8: the frame is on the panel -- now tell CoreAnimation the swap
-	 * finished, which is what it waits for before composing the next one.
-	 * The swap-info notification (type 3) is delivered to the request
-	 * WindowServer registered through add_notification; without it a board
-	 * shows a few frames and then stalls (the ForSheng note). Deliver to the
-	 * swap-info request if present, and log once so the next boot says
-	 * whether it fired.
-	 */
-	gLastSwapID = which;
-	if (gNotifyReq[3] != nullptr) {
-		static unsigned toldDone = 0;
-		StallionSwapInfo info = { which, { mach_absolute_time (), 0, 0, 0, 0 } };
-
-		if (toldDone < 2) {
-			toldDone++;
-			stallion_log_text ("present: delivering swap-done to CoreAnimation");
-		}
-		stallion_swap_info_notify (self, gNotifyReq[3], &info);
-	}
 }
 
 static uint32_t

@@ -5666,3 +5666,21 @@ Built payload 812b98ae, flashed to macosroot + verified, flashboot done, waitlog
 WATCH (uefi-debug-log.txt): the "notify: add_notification type N" lines (which types WS registers -- if NOT 3,
 that is the type to deliver to, refine next); "present: delivering swap-done"; then swaps begun > 0 /
 verify_swap running / a STEADY stream of frames (not 2 in 450s) / the login desktop building on the panel.
+
+## 2026-12-17: cxsw-e8 GROUND TRUTH + cxsw-e8b FLASHED (delivery moved to the submit). Boot in flight (byktw6r26)
+e8 RESULT: the add_notification handler fired and gave ground truth -- WindowServer registers notification
+types 3, 9, and 1 (type 3 = swap-info IS present; 9 and 1 are also registered). So gNotifyReq[3] is set early.
+BUT "present: delivering swap-done" NEVER printed and behaviour was unchanged (swaps begun 0, 2 frames). Cause:
+I put the delivery in stallion_present_now, but present_now is only the FALLBACK -- the frames are actually
+shown inside slot 0xa20 (the submit) via its lookupSurface path (it finds WS's 512x512 UI tile, copies it,
+sets shown=true, so present_now is skipped). The log confirms: slot 0xa20 entered -> "surface 512x512 fmt
+0x42475241" -> frames shown, and no "present:" lines at all.
+cxsw-e8b FIX: moved the swap-done delivery to the END of stallion_slot_a20 (runs for every submit; a1 is the
+swap id). After the frame is shown it delivers do_swap_info_notify (stallion_swap_info_notify) to gNotifyReq[3]
+with that swap id, logging "present: delivering swap-done to CoreAnimation". Built payload f69544cb, flashed to
+macosroot + verified, flashboot done, waitlog byktw6r26. Cache A+B+C 0ce4b048 unchanged.
+WATCH (uefi-debug-log.txt): "present: delivering swap-done" (confirms it fires this time); then swaps begun > 0
+/ verify_swap running / a STEADY stream of frames instead of 2 total / the login desktop building on the panel.
+If still stalled after delivery fires, the next levers: (a) the mask at request+0x78 may be 0 (no timestamp word
+delivered) -- set a sane mask; (b) CA may also wait on type 9 / type 1 notifications -- deliver those too;
+(c) swap_wait (CA polls whether prior swaps are done) may need to return success.

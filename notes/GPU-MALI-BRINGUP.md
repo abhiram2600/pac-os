@@ -26401,3 +26401,12 @@ surface but never signals swap completion -> ForSheng's "few frames then nothing
 told the last swap finished."
 Fix: slot 0x9d8 -> stallion_slot_9d8 stores gNotifyReq[type]=request and logs the type; stallion_present_now
 delivers do_swap_info_notify (stallion_swap_info_notify) to gNotifyReq[3] after each present. Payload 812b98ae.
+
+## cxsw-e8b (2026-12-17): swap-done delivery at the submit (slot 0xa20)
+e8 ground truth: WS registers notify types 3, 9, 1 via add_notification (slot 0x9d8); type 3 (swap-info) is
+present, stored in gNotifyReq[3]. e8's delivery was in stallion_present_now, which is only the fallback -- the
+frames are shown inside slot 0xa20's lookupSurface path (WS's 512x512 tile, shown=true), so present_now and its
+delivery were skipped. Fix: deliver do_swap_info_notify to gNotifyReq[3] at the END of slot 0xa20 (the submit;
+a1 = swap id) for every submit. Payload f69544cb.
+Next if still stalled: mask at request+0x78 may be 0 (set a sane mask so the timestamp word is sent); deliver to
+types 9/1 as well; make swap_wait return success.
