@@ -26730,3 +26730,34 @@ of the effort). NEXT TICK: decide A vs B; for A, find which IOGPU::start slot/pa
 (walk the remaining abstract slots 274/293/305/307/310 with real sub-objects, or add the GPU node). Chain now
 fully mapped: WS opens client (GPU-1 done) -> externalMethod sel2 s_get_config -> reads B/A -> B from reg2 from
 service config object from IOGPU::start from hardware. Device idle/stable, baseline 276d8520.
+
+## 2026-12-17: *** DECISIVE SCOPE FINDING: NativeMaliMetal is a DIAGNOSTIC PROBE, not a renderer ***
+Extracted NativeMaliMetal from addon-gpu.bin (notes/addon-gpu.bin, NGPUADD2, zlib members). The Metal plugin
+binary is only 90720 bytes (~88KB) -- far too small for a Mesa-PanVK renderer+compiler (that is MBs). Its
+symbols/strings show it is a HANDSHAKE PROBE, not a GPU driver:
+  * Principal class is PacDevice / PacUnusedPrincipal / PacBootstrap. PacDevice overrides forwardInvocation:,
+    methodSignatureForSelector:, respondsToSelector:, conformsToProtocol: -- a FORWARDING PROXY that logs what
+    Metal asks and answers nil.
+  * Functions pac_new_queue_with_descriptor, pac_new_render_pipeline, pac_new_compute_pipeline,
+    pac_new_library_with_data, pac_new_sampler_state, pac_max_buffer_length -- all STUBS.
+  * Strings: "answering nil without entering the superclass", "answering nil to break the cycle",
+    "IOGPUMetalDevice is missing", "principal cannot find IOGPUMetalCommandQueue", "zero makes Metal release
+    the queue mid-init". It exists to observe/learn the Metal plugin ABI, matching GPU-PHASE-PLAN's "handshake,
+    whole" logs. It does NOT render.
+  * mali_csffw.bin (299008 bytes) -- the real Mali CSF MCU firmware -- IS present in the addon.
+IMPLICATION (honest scope): the GPU RENDERER (GPU-4) is essentially UNBUILT. Completing the caps plumbing
+(GPU-2/3) only gets Metal to instantiate PacDevice, which answers nil -> still nothing renders. The remaining
+work is to BUILD the renderer, replacing the PacDevice probe with a real Metal plugin backed by a Mali CSF
+driver. Architecture per GPU-PHASE-PLAN.md:
+  (1) Kernel CSF driver: MCU boot (load mali_csffw.bin), the global interface (GLB_VERSION/shared region),
+      command-stream groups + queues (rings in shared mem), MMU/AS0 + page tables, the fence protocol. The
+      reference impl is Arm's kbase CSF in zumapro-kernel/google-modules/gpu/mali_kbase/csf (already local).
+      The clean shape is Mesa's pan_kmod backend (src/panfrost/lib/kmod) + panthor (the CSF kernel driver,
+      same HW generation) rather than hand-rolling.
+  (2) Metal -> Vulkan -> Valhall translation: Metal->SPIR-V->NIR->Valhall via Mesa PanVK + the Metal->Vulkan
+      translator -- all upstream code, the reference port's AdrenoMetal did the analogue (metal2vulkan+Turnip).
+  (3) Package as the Metal plugin replacing PacDevice.
+So: GPU-1 DONE (client opens). GPU-2/3 (device caps) understood to the kernel field level but only worth
+finishing as scaffolding to exercise the renderer. GPU-4 (the renderer) is the real, large, multi-session
+build -- the kernel CSF driver first (MCU boot with the firmware we already have). This matches the user's
+"build the GPU, however long it takes" directive. Device idle/stable, baseline 276d8520.

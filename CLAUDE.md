@@ -6397,3 +6397,14 @@ KEEP the synth-client code (gated, type-5, only when orig fails) as a fallback/o
 -IOGPU path will supersede it. Device idle/stable on cxsw baseline 276d8520; all committed. NEXT TICK: GPU-3a
 (add the mali ADT GPU node) -- read GPU-PHASE-PLAN.md "What a GPU node has to say" + the zumapro-kernel mali
 dtsi (zuma-gpu.dtsi) for exact property values.
+
+## 2026-12-17: SCOPE -- NativeMaliMetal is a diagnostic probe, not a renderer; GPU-4 (renderer) is the real build
+Extracted + inspected NativeMaliMetal (addon-gpu.bin): 90KB, principal class PacDevice -- a forwardInvocation:
+proxy that logs the Metal handshake and answers nil (pac_new_render_pipeline etc. are stubs). It does NOT
+render; it exists to learn the Metal plugin ABI. mali_csffw.bin (299KB Mali CSF MCU firmware) IS present.
+So completing the caps plumbing (GPU-2/3) only gets Metal to instantiate a nil-answering device. The remaining
+work = BUILD THE RENDERER (GPU-4), per GPU-PHASE-PLAN: (1) kernel Mali CSF driver -- MCU boot via
+mali_csffw.bin, global iface, command-stream queues, MMU, fences (reference: kbase csf in zumapro-kernel;
+clean shape: Mesa pan_kmod + panthor); (2) Metal->SPIR-V->NIR->Valhall via Mesa PanVK (upstream); (3) package
+as the Metal plugin replacing PacDevice. GPU-1 done; GPU-2/3 are scaffolding; GPU-4 is the large multi-session
+build. NEXT: begin the kernel CSF driver -- MCU boot with the firmware already in hand. Baseline 276d8520.
