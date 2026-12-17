@@ -26761,3 +26761,23 @@ So: GPU-1 DONE (client opens). GPU-2/3 (device caps) understood to the kernel fi
 finishing as scaffolding to exercise the renderer. GPU-4 (the renderer) is the real, large, multi-session
 build -- the kernel CSF driver first (MCU boot with the firmware we already have). This matches the user's
 "build the GPU, however long it takes" directive. Device idle/stable, baseline 276d8520.
+
+## 2026-12-17: thread-1 target pinned -- caps come from IOGPU device config via the abstract hardware slots
+Disassembled the config selectors (handlers from dispatch table @0x85a8220): they all read the client's config
+objects, which are copied from the IOGPU DEVICE's config at client init/reg:
+  sel 0 s_get_name?  reads B=[client+0xf8]: B+0x238 (w), B+0x240 (w), B+0x250 (q)->out+0x10
+  sel 1              reads B+0x230 as a 64-byte blob (copy fn 0xaa9a264, 0x40) -> the GPU NAME
+  sel 2 s_get_config reads A=[client+0x110] (A->vt+0x138) and B+0x274(dbl)/+0x27c(w)/+0x148(subobj+count)
+  sel 5              reads [client+0xe8], D=[client+0xd8] (D+8, D->vt+0x138)
+So the client carries A/B/D config objects (name, limits, per-core counts, clocks) populated from the IOGPU
+device. Fabricating them all = large + produces FAKE caps that the PacDevice probe can't use anyway -> low
+value. PRINCIPLED thread-1: make IOGPU::start build a REAL device config from the working Mali (firmware alive,
+GLB_VERSION 0x2080000) by implementing its abstract hardware-query slots -- 274, 293, 305, 307, 310, "where
+this board's hardware goes" (GPU-PHASE-PLAN) -- to return real Mali data (core count, name, clocks, limits from
+GLB/the CSF interface). Then start fills the device config, the client copies it, and ALL config selectors
+return real caps -> Metal builds the MTLDevice -> instantiates PacDevice (whose probe then maps thread-2, the
+translator). CONCRETE NEXT CODING TARGET: disassemble IOGPU::start's calls to slots 274/293/305/307/310 (find
+IOGPU::start, then the blraa sites for those vtable indices) to see what object/shape each must return and what
+start stores from it into the device config; implement them in the driver's pure-slot answers (gPureAnswer /
+crafted objects, the framework already exists) backed by real Mali values. This is the real, principled GPU-2/3
+bridge and it uses the Mali CSF driver that already works. Device idle/stable, baseline 276d8520.
