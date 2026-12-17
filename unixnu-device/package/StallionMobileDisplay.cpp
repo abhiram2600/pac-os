@@ -625,11 +625,33 @@ static void
 stallion_fabricate_caps (void *client)
 {
 	uint8_t *c = (uint8_t *) client;
+	/*
+	 * B is BOTH a data struct AND an object: the caps handlers read scalar
+	 * fields (name@+0x230, +0x238/+0x240/+0x250/+0x274/+0x27c/+0x100, sub-object
+	 * @+0x148) and also call B->vtable methods (sel 0: B->vt[272] byte 0x880
+	 * disc 0x82fa). So B needs a signed vtable at B[0]. Back it with a 320-slot
+	 * stub vtable (methods answer 0; only the slots handlers call need the right
+	 * disc) + a 0x300 data buffer.
+	 */
+	const unsigned BN = 320;
+	uint64_t *Bvt = (uint64_t *) IOMallocZeroData ((BN + 2) * sizeof (uint64_t));
 	uint8_t *B = (uint8_t *) IOMallocZeroData (0x300);
 	uint8_t *SB = (uint8_t *) IOMallocZeroData (0x40);
 	static const char nm[] = "Mali-G715";
 
-	if (B != nullptr && SB != nullptr) {
+	if (Bvt != nullptr && B != nullptr && SB != nullptr) {
+		for (unsigned i = 0; i < BN; i++) {
+			uint64_t *slot = &Bvt[2 + i];
+			/* func[272] (byte 0x880) is B->vt method sel 0 calls, disc 0x82fa. */
+			uint16_t disc = (i == 272) ? 0x82fa : 0;
+
+			*slot = (uint64_t) ptrauth_sign_unauthenticated (
+				ptrauth_strip ((const void *) &stallion_x_other, ptrauth_key_asia),
+				ptrauth_key_asia, ptrauth_blend_discriminator (slot, disc));
+		}
+		*(uint64_t *) B = (uint64_t) ptrauth_sign_unauthenticated (
+			(const void *) &Bvt[2], ptrauth_key_asda,
+			ptrauth_blend_discriminator ((void *) B, 0xcda1));
 		for (unsigned i = 0; nm[i] != '\0' && i < 48; i++) {
 			B[0x230 + i] = (uint8_t) nm[i];
 		}
@@ -642,7 +664,7 @@ stallion_fabricate_caps (void *client)
 	*(uint64_t *) (c + 0xe8)  = 0;
 	c[0x100] = 1;
 	__asm__ volatile ("dsb sy" ::: "memory");
-	stallion_log_text ("route1: fabricated caps B/A/D + readiness[0x100]=1");
+	stallion_log_text ("route1: fabricated caps B(obj)/A/D + readiness[0x100]=1");
 }
 
 uint64_t gOriginal[512];

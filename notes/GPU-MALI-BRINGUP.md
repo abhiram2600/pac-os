@@ -26874,3 +26874,13 @@ structOut). Wired into the synth path after the client is returned. Values are p
 boot shows the next field Metal needs (RENDERER-PLAN "each crash names the next"). WATCH: caps s2 rc now 0 with
 NONZERO structOut? does Metal advance to sel 7 / bare instance / MTLDevice? any crash in s_get_config (null
 field) names the next fab field. Building. Baseline 276d8520.
+
+## 2026-12-17: GPU-3caps BOOT -- sel 2 SUCCEEDS (rc=0)! next gate: B must be an object (sel 0 calls B->vt[272])
+Readiness flag worked: with c[0x100]=1 + fabricated B/A/D, externalMethod DISPATCHED and s_get_config (sel 2)
+returned **rc=0x0** (SUCCESS) -- first time caps dispatch succeeds (structOut all-zero since B scalars/A->vt are
+0, but the PATH works). Then PANIC in sel 0's handler @0xaa56a08: sel 0 reads B=[client+0xf8] and treats it as
+an OBJECT -- `ldr x16,[B]; autda x16 (0xcda1)` then B->vt[0x880] (index 272, disc 0x82fa) -> result into
+structOut; also reads B+0x100. Our raw B had B[0]=0 -> autda(null) PAC fail. FIX (this build): make B a proper
+object -- 320-slot stub vtable, B[0]=signed(&vt[2], asda, blend(B,0xcda1)), func[272] signed 0x82fa->0, plus the
+data fields (name@0x230, sub-object@0x148). Each boot names the next B slot/field. Progress ladder: readiness
+gate PASSED, sel 2 caps SUCCEEDS; now sel 0 needs B-as-object. Building (payload-only, 276d8520).
