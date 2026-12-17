@@ -26494,3 +26494,13 @@ BGRA; CA allocates it as the composite destination deterministically; WSComposit
 can't compress, so the surface is unusable regardless -- must prevent the compressed allocation. NEXT (payload-
 only): hook IOSurfaceRootUserClient create; when pixel format==0x26424741, rewrite to BGRA 0x42475241 (bpe 4,
 row width*4) before alloc, gated to that format only. On device: cache 276d8520, payload e16 (GPU synth off).
+
+## 2026-12-17: compression root cause = tiled (AFBC) scanout advertisement
+e17 (BuiltIn=false) ineffective (6th failed property try). IOSurface::init->parse_properties reads compression
+keys (IOSurfacePlaneCompressionType, IOSurfaceBufferTileFormat, CompressedTileHeader/Data planes): id4
+0x26424741 is AFBC GPU-tiled-compressed. CA tiles because our IOMobileFramebuffer advertises tiled scanout
+(DisplayPipeStrideRequirements + DisplayPipePlaneBaseAlignment, from the real disp0 node, not us). Reference's
+virtual display advertises linear -> linear BGRA. IOSurface is a kernelcache fileset (payload-only to patch).
+FIX (next, payload-only): (A) override/clear DisplayPipeStrideRequirements+DisplayPipePlaneBaseAlignment on our
+shim to advertise linear; or (B) hook IOSurface::parse_properties to strip compression/tile keys + force BGRA
+4bpp single-plane for the full-screen surface. Reverted BuiltIn/GPU-synth to correct state.

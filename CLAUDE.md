@@ -5948,3 +5948,29 @@ WATCH: wsfmt id4 -> 0x42475241 (BGRA)? If yes: no abort, composite loop, PIXELS.
 the main display / no composite), revert BuiltIn and go to the IOSurface-creation intercept
 (IOSurfaceRoot::create_surface_internal / IOSurface::init read the props dict -- rewrite format 0x26424741 ->
 BGRA there; IOSurface is kernelcache fileset com.apple.iokit.IOSurface @0xfffffff007b36a30).
+
+## 2026-12-17: ROOT CAUSE of the compression = display advertises TILED scanout (AFBC). The real gate, deepest char.
+e17 (BuiltIn=false) did NOT change id4 (still 0x26424741) -- 6th failed property experiment (B,F,e14,e16,e17 + bw).
+DEEPEST FINDING: IOSurface::init -> parse_properties(dict) reads MANY compression/tiling keys --
+IOSurfacePlaneCompressionType, IOSurfaceBufferTileFormat/TileMode, IOSurfacePlaneBytesPerCompressedTileHeader,
+IOSurfacePlaneCompressedTileData/Header*, etc. So id4 (0x26424741 '&BGA') is a full **AFBC GPU-TILED-COMPRESSED**
+surface (multi-plane: tile-header + tile-data), NOT a simple format. CoreAnimation allocates it because our
+display (IOMobileFramebuffer, a real-HW panel) advertises TILED scanout via DisplayPipeStrideRequirements +
+DisplayPipePlaneBaseAlignment (WS reads both from the shim; they come from the real disp0 node, NOT set by us).
+The reference AVOIDS this because its display is VIRTUAL (AppleParavirt) -- virtual displays advertise LINEAR
+scanout, so CA uses linear BGRA. We look like real HW -> CA tiles/compresses -> SkyLight's CPU
+WSCompositeDestinationCreateWithIOSurface+0x1cc aborts (cannot handle AFBC) and we cannot CPU-scan-out AFBC.
+IOSurface is kernelcache fileset com.apple.iokit.IOSurface (PAYLOAD-only to patch, not the dyld cache).
+TWO FIX PATHS (next; both payload-only kernel-side; design carefully):
+ (A) Make the display advertise LINEAR scanout: override/clear DisplayPipeStrideRequirements +
+     DisplayPipePlaneBaseAlignment on our shim (make copyProperty return null/linear for these keys), so CA stops
+     tiling and allocates linear BGRA. Cheapest if the "linear" shape is right; need the binary format or try
+     removing them.
+ (B) Hook IOSurface::parse_properties (or ::init) in our kernel driver: when the dict carries
+     IOSurfacePlaneCompressionType / BufferTileFormat for a full-screen surface, STRIP all compression/tile keys
+     and force IOSurfacePixelFormat=0x42475241, BytesPerElement=4, BytesPerRow=width*4, single-plane, so the
+     surface allocates as linear BGRA. More robust but ~15-key dict surgery.
+Reverted the two failed experiments to correct state (BuiltIn=true, gSynthesizeGpuDevice=true); NOT reflashed
+(device still has e17/e16 values -- display-neutral). Next build carries the revert + the chosen fix.
+BREAKTHROUGH stands (Patch D -> WS compositing). Sole remaining display gate: AFBC-tiled composite dest; fix via
+(A) advertise-linear or (B) strip-compression-at-IOSurface-create. Both payload-only.

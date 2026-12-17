@@ -4998,7 +4998,7 @@ stallion_create_display_attributes (void *self)
 		 * display) uses an UNCOMPRESSED backing store. Claim not-built-in so CA
 		 * allocates plain BGRA. (primary stays 1 -- it is still the only panel.)
 		 */
-		display->setProperty ("BuiltIn", false);
+		display->setProperty ("BuiltIn", true);
 		/*
 		 * cxsw-e14: discourage CoreAnimation from allocating a GPU-lossless-
 		 * COMPRESSED composite destination (0x26424741 '&BGA'), which
@@ -14534,7 +14534,7 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 	 * the reference. If WindowServer instead regresses (no compositing), flip
 	 * this back on -- the GPU device was load-bearing for the handshake.
 	 */
-	static const bool gSynthesizeGpuDevice = false;
+	static const bool gSynthesizeGpuDevice = true;
 	if (gSynthesizeGpuDevice && r != 0 && (type & 0xffff) == 5 && clientOut != nullptr) {
 		OSObject *raw =
 			OSMetaClass::allocClassWithName ("IOGPUDeviceUserClient");
