@@ -5974,3 +5974,13 @@ Reverted the two failed experiments to correct state (BuiltIn=true, gSynthesizeG
 (device still has e17/e16 values -- display-neutral). Next build carries the revert + the chosen fix.
 BREAKTHROUGH stands (Patch D -> WS compositing). Sole remaining display gate: AFBC-tiled composite dest; fix via
 (A) advertise-linear or (B) strip-compression-at-IOSurface-create. Both payload-only.
+
+## 2026-12-17: cxsw-e18 FLASHED (hide tiled-scanout props from CA). Boot in flight (btvytl6ge)
+Fix path (A): the shim's copyProperty now returns NULL for DisplayPipeStrideRequirements and
+DisplayPipePlaneBaseAlignment (the tiled-scanout requirement CoreAnimation reads before allocating the AFBC
+compressed composite destination). A linear/virtual display has no such requirement; hiding them should make CA
+allocate a plain LINEAR BGRA backing store -> no abort -> pixels. Payload 30993ac5 (payload-only; cache 276d8520
+stays; BuiltIn/GPU-synth reverted to correct state in this build).
+WATCH: wsfmt id4 -> 0x42475241 (BGRA) + bpp 4? If yes: composite loop, DESKTOP. If still 0x26424741: CA reads the
+tiling requirement elsewhere (the real disp0 DT node) -> go to path (B): hook IOSurface::parse_properties to strip
+compression/tile keys and force linear BGRA.

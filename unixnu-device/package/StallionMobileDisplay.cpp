@@ -3349,24 +3349,54 @@ public:
 	 * case something asks for MetalPluginName. The reference port's own
 	 * accelerator counts these reads for the same reason.
 	 */
+	/*
+	 * cxsw-e18: hide the TILED-scanout requirement. WindowServer/CoreAnimation
+	 * reads DisplayPipeStrideRequirements + DisplayPipePlaneBaseAlignment here
+	 * and, finding tiling requirements, allocates an AFBC GPU-tiled-COMPRESSED
+	 * composite destination (0x26424741 '&BGA', 1bpp) that SkyLight's CPU
+	 * WSCompositeDestinationCreateWithIOSurface aborts on and we cannot scan out.
+	 * Returning null for these (as a linear/virtual display would) should make
+	 * CA allocate a plain LINEAR BGRA backing store instead.
+	 */
+	static bool
+	stallion_hidden_property (const char *key)
+	{
+		return key != nullptr &&
+		       (strcmp (key, "DisplayPipeStrideRequirements") == 0 ||
+		        strcmp (key, "DisplayPipePlaneBaseAlignment") == 0);
+	}
+
 	OSObject *
 	copyProperty (const char *key) const APPLE_KEXT_OVERRIDE
 	{
 		stallion_note_property (key);
+		if (stallion_hidden_property (key)) {
+			return nullptr;
+		}
 		return IORegistryEntry::copyProperty (key);
 	}
 
 	OSObject *
 	copyProperty (const OSSymbol *key) const APPLE_KEXT_OVERRIDE
 	{
-		stallion_note_property (key != nullptr ? key->getCStringNoCopy () : nullptr);
+		const char *name = key != nullptr ? key->getCStringNoCopy () : nullptr;
+
+		stallion_note_property (name);
+		if (stallion_hidden_property (name)) {
+			return nullptr;
+		}
 		return IORegistryEntry::copyProperty (key);
 	}
 
 	OSObject *
 	copyProperty (const OSString *key) const APPLE_KEXT_OVERRIDE
 	{
-		stallion_note_property (key != nullptr ? key->getCStringNoCopy () : nullptr);
+		const char *name = key != nullptr ? key->getCStringNoCopy () : nullptr;
+
+		stallion_note_property (name);
+		if (stallion_hidden_property (name)) {
+			return nullptr;
+		}
 		return IORegistryEntry::copyProperty (key);
 	}
 
