@@ -26469,3 +26469,11 @@ Added stallion_log_ws_surface_formats() to the 15s poller: scans gWSTask surface
 @0xaef3e80) and logs "wsfmt: id N WxH fmt 0xF" (<=10 samples). Finds the composite-destination format
 WSCompositeDestinationCreateWithIOSurface aborts on (os_log %i not in pstore). Payload 217db733; cache f747eb7c
 stays. Next: real fix once the format+bpp are known.
+
+## cxsw-e13 (2026-12-17): Patch F -- force the format-decision fn to BGRA
+e12 wsfmt showed WS's full-screen composite destination is 0x26424741 ('&BGA' = compressed BGRA, ~1088 stride),
+which WSCompositeDestinationCreateWithIOSurface rejects -> SIGABRT. Reference-proven fix: framebuffer_pixel_format
+-> BGRA before allocation. Patch B (.03 0x5de1048) was the wrong (adjacent trivial) fn; the real decision fn is
+0x18e1e1054 (.03): picks RGhA/10-bit/compressed-'&' variants by HDR/EDR flags, returns w0=w19. Patch F overwrites
+its entry with movz/movk/ret -> always BGRA (0x42475241). Full reflash: cache 276d8520 (A+B+C+D+F), vroot
+19f50d12, payload 9deaaadf. If WS still gets 0x26424741, the decision point is elsewhere.

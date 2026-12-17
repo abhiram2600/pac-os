@@ -5831,3 +5831,24 @@ us whether to add it to the SkyLight switch (with correct bpp) or fix what our d
 cache f747eb7c (A+B+C+D) + vroot stay; payload 217db733 (driver = e10 + e12 scan). flashboot, waitlog btlqe77vt.
 WATCH: "wsfmt: ..." lines -- find WS's composite destination surface (likely full-screen 1080x2424) and its
 fmt. Then design the real fix (Patch E route-unknown-to-that-bpp, or driver mode/format fix).
+
+## 2026-12-17: cxsw-e13 FLASHED (Patch F: force format-decision -> BGRA). FULL reflash. Boot in flight (b1bzryg82)
+e12 gave the answer: "wsfmt: id 4 1080x2424 fmt 0x26424741" -- WindowServer's OWN full-screen composite
+DESTINATION is 0x26424741 ('&BGA' = GPU-lossless-COMPRESSED BGRA; ~1088-byte stride for 1080px). SkyLight's
+WSCompositeDestinationCreateWithIOSurface does not implement that format -> the SIGABRT (code 0x6). Reference
+(macOS-ForSheng droidvm docs) CONFIRMS: same abort class (theirs on RGhA 1380411457), PROVEN fix = make the
+original framebuffer_pixel_format select BGRA BEFORE allocation, so IOSurfaceGetPixelFormat returns BGRA
+(0x42475241 = recognized) and the frame copies. Our Patch B (.03 0x5de1048, framebuffer_pixel_format -> return
+BGRA) was INEFFECTIVE because the ADJACENT function at 0x18e1e1054 (.03) is the real format-DECISION point: it
+picks RGhA(0x52476841)/10-bit 'w40a'(0x77343061)/compressed '&'-variants (0x26773461 '&w4a', and the computed
+'&BGA' 0x26424741) based on HDR/EDR flags, and returns it in w0=w19. Patch B never touched it.
+cxsw-e13 = Patch F: overwrite the entry of that decision fn (.03 file off 0x5de1054, unslid 0x18e1e1054) with
+`movz w0,#0x5241; movk w0,#0x4247,lsl16; ret` -> it now ALWAYS returns BGRA (0x42475241), so WS allocates an
+UNCOMPRESSED BGRA composite destination that WSCompositeDestinationCreateWithIOSurface recognises. Reference-
+proven direction. FULL reflash done + verified: cache 276d8520 (A+B+C+D+F), vroot 19f50d12, payload 9deaaadf;
+prior cache f747eb7c confirmed first; make-root-policies PASS; root-policies 3-window verify PASS.
+WATCH (uefi-debug-log.txt): WindowServer STAYS UP (no SIGABRT code 0x6, no pid churn); "wsfmt: id N ... fmt
+0x42475241" for the full-screen surface (BGRA now, not 0x26424741); First swap / real composite loop; and --
+the goal -- actual desktop pixels on the panel (our copy_surface handles BGRA). If a NEW abort/format appears,
+wsfmt + the backtrace name it. If WS still makes 0x26424741, the decision fn is elsewhere (patch 0x18e1e1048's
+callers / find the true framebuffer_pixel_format allocation point).

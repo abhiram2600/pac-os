@@ -2,8 +2,8 @@ BOOTATTEMPT build 05:24:16 Dec  3 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 05:24:16 Dec  3 2026
 sec: vector table installed
-dram: page 0x8F0000000 held 47D16000 0000007C on entry (something else owned it)
-KERNELLOG: no log at 0x8858B4000, it now holds AABE20F0 9C07AB46
+dram: page 0x8F0000000 held 00000000 00000000 on entry (cleared)
+KERNELLOG: no log at 0x8858B4000, it now holds 1E0002EB EE03092A
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -87,9 +87,9 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x027C027C
-disp: dma fetching on 4175 of 20000 samples, enable=0x40000004
-disp: after   frames=34 te=0x029B029B
-disp: VERDICT frames+31 dma_busy=1 int_pend=0x00000000
+disp: dma fetching on 8664 of 20000 samples, enable=0x40000004
+disp: after   frames=33 te=0x029A029A
+disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
 sec: CPU HOB built
 sec: boot mode set
@@ -118,38 +118,38 @@ kprintf
 Darwin Kernel Version 25.5.0: Wed Nov 25 11:22:09 CST 2026; abhiram:ios-obj/DEVELOPMENT_ARM64_BCM2837
 vm_mem_bootstrap
 pmap_steal
-pmap_startup() init/release time: 190147 microsec
-pmap_startup() 991064 page entries, 0 of them excluded memory, 1 unused
-vm_page_bootstrap: 991064 free pages, 57512 wired pages
+pmap_startup() init/release time: 190908 microsec
+pmap_startup() 991065 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 991065 free pages, 57511 wired pages
 VM bootstrap: 30 maps, 128 entries and 16 nodes available
 Enable all vm_debug options with boot-arg vm_debug=1
 kmem
 Maximum number of VM swap files: 5
-zone_meta               : 0xfffffff126858000 - 0xfffffff12b3fe000 (75M)
-bufferhdr               : 0xfffffff12b3fe000 - 0xfffffff12bbb6000 (7M)
-kmem_ptr_range_0        : 0xfffffff12bbb6000 - 0xfffffff278df3000 (5G)
-ipc_kernel_copy_map     : 0xfffffff278df3000 - 0xfffffff2795f3000 (8M)
-gIOKitPageableFixed     : 0xfffffff2795f3000 - 0xfffffff2d95f3000 (1536M)
-compressor              : 0xfffffff2d95f3000 - 0xfffffff519700000 (9G)
-kmem_data_shared_range  : 0xfffffff519700000 - 0xfffffff66693d000 (5G)
-bsd_pageable            : 0xfffffff66693d000 - 0xfffffff66aabf000 (65M)
-zones                   : 0xfffffff66aabf000 - 0xfffffffa6aabf000 (16G)
-kmem_data_private_range : 0xfffffffa6aabf000 - 0xfffffffbb7cfc000 (5G)
-ipc_kernel_map          : 0xfffffffbb7cfc000 - 0xfffffffbb9cfc000 (32M)
-kmem_io                 : 0xfffffffbb9cfc000 - 0xfffffffbf9cfc000 (1024M)
-mb                      : 0xfffffffbf9cfc000 - 0xfffffffbffcfc000 (96M)
+bsd_pageable            : 0xfffffff1450f2000 - 0xfffffff149274000 (65M)
+compressor              : 0xfffffff149274000 - 0xfffffff389381000 (9G)
+zone_meta               : 0xfffffff389381000 - 0xfffffff38df27000 (75M)
+mb                      : 0xfffffff38df27000 - 0xfffffff393f27000 (96M)
+zones                   : 0xfffffff393f27000 - 0xfffffff793f27000 (16G)
+bufferhdr               : 0xfffffff793f27000 - 0xfffffff7946df000 (7M)
+ipc_kernel_map          : 0xfffffff7946df000 - 0xfffffff7966df000 (32M)
+kmem_io                 : 0xfffffff7966df000 - 0xfffffff7d66df000 (1024M)
+kmem_ptr_range_0        : 0xfffffff7d66df000 - 0xfffffff91963e000 (5G)
+kmem_data_shared_range  : 0xfffffff91963e000 - 0xfffffffa5c59d000 (5G)
+ipc_kernel_copy_map     : 0xfffffffa5c59d000 - 0xfffffffa5cd9d000 (8M)
+kmem_data_private_range : 0xfffffffa5cd9d000 - 0xfffffffb9fcfc000 (5G)
+gIOKitPageableFixed     : 0xfffffffb9fcfc000 - 0xfffffffbffcfc000 (1536M)
 vm: "vm_compressor_mode" is 4
 zalloc
 Unable to find vm tag  for btlog
-zone_init: map VM    0xfffffff66aabf000:0xfffffff704457000 (2457M, 2457M usable)
-zone_init: map RO    0xfffffff704457000:0xfffffff737794000 (819M, 819M usable)
-zone_init: map GEN0  0xfffffff737794000:0xfffffff7d112d000 (2457M, 2457M usable)
-zone_init: map GEN1  0xfffffff7d112d000:0xfffffff86aac6000 (2457M, 2457M usable)
-zone_init: map GEN2  0xfffffff86aac6000:0xfffffff90445f000 (2457M, 2457M usable)
-zone_init: map GEN3  0xfffffff90445f000:0xfffffff99ddf8000 (2457M, 2457M usable)
-zone_init: map DATA  0xfffffff99ddf8000:0xfffffffa6aabf000 (3276M, 3276M usable)
-zone_init: metadata  0xfffffff126868000:0xfffffff12a868000 (64M)
-zone_init: metabits  0xfffffff12a868000:0xfffffff12b3ee000 (11M)
+zone_init: map VM    0xfffffff393f27000:0xfffffff42d8bf000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff42d8bf000:0xfffffff460bfc000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff460bfc000:0xfffffff4fa595000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff4fa595000:0xfffffff593f2e000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff593f2e000:0xfffffff62d8c7000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff62d8c7000:0xfffffff6c7260000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff6c7260000:0xfffffff793f27000 (3276M, 3276M usable)
+zone_init: metadata  0xfffffff389391000:0xfffffff38d391000 (64M)
+zone_init: metabits  0xfffffff38d391000:0xfffffff38df17000 (11M)
 zone_init: extra     0:0 (0B)
 VM bootstrap done: 28 maps, 104 entries and 12 nodes left
 atm_init
@@ -393,11 +393,11 @@ kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
 kext: com.apple.driver.AppleDisplayManager load answered 0
 kext: com.apple.driver.AppleMobileDispT605X-DCP load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0xb4c25df007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0xa5a864f007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xfea21f7007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x82985ff007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x2af0acf007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0x57ca85f007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0x2aa0aff008620cb0, now 0x5fe7eff00861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0x93a51d7008620cb0, now 0x8cf85f00861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -440,23 +440,23 @@ gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
 gpu: coherency features 0x1, enable held 0, now 0x1f
 gpu: the reserved region at 0xfb600000 held 0 and behaves as memory
 gpu: 256 pages of page table in the reserved low region, level 0 at 0xfb600000
-gpu: a page below 4 GB was granted at 0x88f762000
-gpu: the run at 0x8c000000 is empty for 1 of 64 blocks of 64 KB, so 64 KB
-gpu: low 0x8d8ea000 holds 00000001 00000000 0d8ea088 ffffff80 12d68ec6 ffffffdf
-gpu: low 0x8e5ce000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8f396000 holds 00065801 00000000 00065803 00000000 00065805 00000000
-gpu: low 0x8f456000 holds 00000001 00000000 0f456008 ffffff80 0f456008 ffffff80
-gpu: low 0x8c000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
+gpu: a page below 4 GB was granted at 0x88f735000
+gpu: the run at 0x8c000000 is empty for 0 of 64 blocks of 64 KB, so 0 KB
+gpu: low 0x8d8ea000 holds 0003a801 00000000 0003a803 00000000 0003a805 00000000
+gpu: low 0x8e5ce000 holds ffffffff ffffffff 61f14c00 ffffffd0 1f801800 ffffff80
+gpu: low 0x8f396000 holds 00000000 00000000 00000000 00000000 00000000 00000000
+gpu: low 0x8f456000 holds 30e0350d 00000000 6b23b2ef 00000000 30e0350d 00000000
+gpu: low 0x8c000000 holds 00000000 00000000 00000000 00000000 560a4b20 ffffff80
 gpu: low 0x8d000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8e000000 holds a9007c1f e9000509 e9000128 95041016 f85c83a0 eb1a001f
-gpu: low 0x8f000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
+gpu: low 0x8e000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
+gpu: low 0x8f000000 holds 00000001 00000000 199044c8 ffe7ff80 622e282d ffffffd0
 gpu: low 0x90000000 holds 41524150 30323033 000106b0 00000008 00000003 004c4c50
-gpu: low 0x98000000 holds 2072656c 636f6c62 7974206b 203a6570 6d006425 5f696c61
+gpu: low 0x98000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0xa0000000 holds 30425641 01000000 00000000 00000000 40020000 00000000
-gpu: low 0xc0000000 holds 04034b50 08080014 00000008 cae33821 002f9966 002d0000
+gpu: low 0xc0000000 holds 3956166a a93da3b3 f942ba68 a93effa9 381f03aa b9406109
 gpu: low 0xe0000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0xf0000000 holds 4e5a5f5f 70704138 4f49656c 45314450 5f5f0076 41384e5a
-gpu: low 0xfe000000 holds 12081136 230400f3 f0200604 50600107 16612002 31113405
+gpu: low 0xfe000000 holds f94008a4 eb02023f 1a888010 9a8c81c8 eb04007f 9a8881e8
 disk: the loader carried a 109 KiB addon
 gpu: firmware 0x2080000, 299008 bytes, entries to 0x318
 gpu: 768 pages for the firmware in the reserved low region at 0xfb700000
@@ -556,15 +556,15 @@ gpu: the clock from the top at 0x600 held 00000000, now 00000010 after 0 us
 gpu: the clock from the top at 0x610 held 00000000, now 00000010 after 0 us
 gpu: the clock from the top at 0x620 held 00000000, now 00000010 after 0 us
 gpu: dividers 0xb 0 0x2 0 0 0
-com.agpu: the cycle counter went 0x9cb4dc to 0x9cb71d in a millisecond, so the GPU is clocked and ticking
+com.applegpu: the cycle counter went 0x9c506d to 0x9c52ab in a millisecond, so the GPU is clocked and ticking
 gpu: letting the coprocessor go, with AUTO as the driver does
 gpu: MCU_CONTROL reads back 0x2
 gpu: mcu 0x1 before the doorbell
-pple.AppleFSCompressionTypeDatagpu: 0 faults were serviced while waiting
-lgpu: the ping asked for 0x100, the firmware answered 0x100 after 10 us -- it is talking
-esgpu: the timers asked 0x40a and answered 0x40a after 20 us -- progress, power-off and idle are set
-sgpu: the cores offered were 0x1110055, allocation asked 0x4 and answered 0x4 after 10 us -- the firmware has its cores
- gpu: group 0 describes 00000000 04003000 04007000 00006700 00006700 00000008
+.AppleFSCompressionTypeDatalessgpu: 0 faults were serviced while waiting
+ gpu: the ping asked for 0x100, the firmware answered 0x100 after 10 us -- it is talking
+kmgpu: the timers asked 0x40a and answered 0x40a after 20 us -- progress, power-off and idle are set
+ogpu: the cores offered were 0x1110055, allocation asked 0x4 and answered 0x4 after 10 us -- the firmware has its cores
+dgpu: group 0 describes 00000000 04003000 04007000 00006700 00006700 00000008
 gpu: group 1 describes 00000000 04003080 04007040 00006700 00006700 00000008
 gpu: group 2 describes 00000000 04003100 04007080 00006700 00006700 00000008
 gpu: group 3 describes 00000000 04003180 040070c0 00006700 00006700 00000008
@@ -573,20 +573,20 @@ gpu: group 5 describes 00000000 04003280 04007140 00006700 00006700 00000008
 gpu: group 6 describes 00000000 04003300 04007180 00006700 00006700 00000008
 gpu: group 7 describes 00000000 04003380 040071c0 00006700 00006700 00000008
 gpu: address space 1 holds transtab 0xfb600000 transcfg 0x42000006, settled in 0 us
-kmogpu: group 0 asked for state 1 with 7 cores, answered 1 after 30 us -- the firmware has a running group
-dgpu: address space 1 flushed in 10 us, status 0, fault 0 at 0, mmu irq now 0xff0000
- sgpu: the queue asked for state 1, answered 1 after 20 us, extract 0 -- the firmware has a queue
+ sgpu: group 0 asked for state 1 with 7 cores, answered 1 after 20 us -- the firmware has a running group
+tgpu: address space 1 flushed in 10 us, status 0, fault 0 at 0, mmu irq now 0xff0000
+argpu: the queue asked for state 1, answered 1 after 20 us, extract 0 -- the firmware has a queue
 gpu: l2 present 0x1 ready 0x1, tilers present 0x1
 gpu: the level 2 cache is on after 0 us
 gpu: the level 2 cache is on again for the ring
-tartgpu: shader cores asked 0x1110055, ready 0x1110055 after 50 us, tilers ready 0x1
+tgpu: shader cores asked 0x1110055, ready 0x1110055 after 20 us, tilers ready 0x1
 gpu: with an empty ring, CS_ACTIVE 0x1 after 0 us, endpoints now 0
 gpu: address space 1 flushed in 10 us, status 0, fault 0 at 0, mmu irq now 0xff0000
 gpu: scratch mapped, ring head left zero
 gpu: before the ring -- group req 0 ack 0, global req 0x1 ack 0x1, insert 0x40
 
-com.applegpu: after the ring -- group req 0x1 ack 0x1, global req 0 ack 0, extract 0x40
-.gpu: the first submission's stores: extract 0x40 after 0 us, fault 0, blocked 0, scratch 00000000 00000000 -- no write yet
+com.applgpu: after the ring -- group req 0x1 ack 0x1, global req 0 ack 0, extract 0x40
+egpu: the first submission's stores: extract 0x40 after 0 us, fault 0, blocked 0, scratch 00000000 00000000 -- no write yet
 gpu: the idle event was answered 0 times, GLB_ACK now 0x400070e, CS_ACTIVE 0x1
 gpu: the firmware raised 0x1 and was acknowledged 0 times, CS_ACTIVE 0x1
 gpu: GLB_ACK 0x400070e, fatal status 0, info 0000000000000000
@@ -621,8 +621,8 @@ gpu:   level 1 slot   0 of the table at 0xfb601000 holds 0xfb602403
 gpu:   level 2 slot  56 of the table at 0xfb602000 holds 0xfb60d403
 gpu:   level 3 slot 257 of the table at 0xfb60d000 holds 0x400000fb806457
 gpu: the cursors hold insert 0x40 extract-init 0, extract 0x40, CS_ACTIVE 0x1
-AppleFgpu: step 0 REQ_RESOURCE [COMPUTE] at 0x40: extract 0x48 of 0x48 after 60 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
-SCgpu: step 1 opcode 28 at 0x48: extract 0x50 of 0x50 after 20 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+.Applegpu: step 0 REQ_RESOURCE [COMPUTE] at 0x40: extract 0x48 of 0x48 after 60 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+FSCgpu: step 1 opcode 28 at 0x48: extract 0x50 of 0x50 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 omgpu: step 2 MOVE32 r0x3e, 0 at 0x50: extract 0x58 of 0x58 after 20 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 prgpu: step 3 MOVE32 r0x3f, 0 at 0x58: extract 0x60 of 0x60 after 20 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 esgpu: step 4 MOVE48 r0x50, scratch at 0x60: extract 0x68 of 0x68 after 20 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
@@ -638,9 +638,9 @@ d gpu: step 13 MOVE32 r0x5c, 1 at 0xa8: extract 0xb0 of 0xb0 after 20 us, cmd pt
 stgpu: step 14 SYNC_WAIT32 scratch > 1, impossible at 0xb0: extract 0xb8 of 0xb8 after 20 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 argpu: step 15 a NOP after the impossible wait at 0xb8: extract 0xc0 of 0xc0 after 20 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 tgpu: the whole program in one go: extract 0x110 of 0x110 after 20 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch c0ffee11 feedface
-
 gpu: address space 1 flushed in 10 us, status 0, fault 0 at 0, mmu irq now 0xff0000
-gpu: painted 4121 instructions to 0x50000000: extract 0x82c8 of 0x82c8 after 1100 us, fault 0, mmu 0xff0000, AS1 fault 0 at 0, frame 0xfac00000 (1080x2424 row 4320) holds ffff00ff ffff00ff ffff00ff -- THE GPU DREW ON THE SCREEN
+
+gpu: painted 4121 instructions to 0x50000000: extract 0x82c8 of 0x82c8 after 1140 us, fault 0, mmu 0xff0000, AS1 fault 0 at 0, frame 0xfac00000 (1080x2424 row 4320) holds ffff00ff ffff00ff ffff00ff -- THE GPU DREW ON THE SCREEN
 gpu: after the staircase and a cache clean, extract 0x82c8, scratch c0ffee11 feedface -- THE GPU WROTE TO MEMORY
 gpu: eight nops at a zeroed head: insert 0x40, extract 0x82c8 after 0 us, program counter 0, fault 0 fatal 0 -- THE GPU RAN THEM
 gpu: group 0 at 0: 00000000 04003000 04007000 00006700 00006700 00000008 0000000c 00000000
@@ -652,7 +652,7 @@ gpu: the configuration update asked 0x200 and answered 0x200 after 10 us -- the 
 apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
 ktriage_register_subsystem_strings: set subsystem 7 strings
 gpu: after 9 ms the cores ready are 0 of 0x1110055, tilers 0x1, level 2 0
-gpu: the cycle counter is now 0xb3d6d5, 1515448 ticks since the release
+gpu: the cycle counter is now 0xb3d9e5, 1541946 ticks since the release
 gpu: after 1 ms: mcu 0x1 GLB_VERSION 0x2080000 gpu irq 0x600 status 0x1 fault 0 at 0
 gpu: the protection unit's fault status is 0
 gpu: mcu 0x1 (enabled) gpu irq 0x600 mmu irq 0xff0000 fault 0 at 0 extra 0
@@ -713,7 +713,7 @@ mobile display: start_hardware -- the firmware already lit the panel
 mobile display: the timing is 1080x2424 at 60, shape 5
 mobile display: the mode was set
 mobile display: one mode published, and it is the panel's own
-mobile display: scanout 1080x2424 row 4320 depth 32 at 0xfffffff51a217000
+mobile display: scanout 1080x2424 row 4320 depth 32 at 0xfffffff91a155000
 mobile display: the frame clock is running
 mobile display: power asked: system 1, windowserver 1
 mobile display: on
@@ -723,7 +723,7 @@ mobile display: the registry holds 0 services matching IOMobileFramebufferLegacy
 mobile display: the registry holds 1 services matching IOFramebuffer
 mobile display: this object calls itself IOMobileFramebufferLegacy and casts: IOMobileFramebuffer yes, legacy yes, IOFramebuffer no, IOService yes
 UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x88e0cc000
+UFS: request list installed at 0x88e0cb000
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -913,8 +913,8 @@ owner Data: libexec shim stage 5, status 0
 Data mount returned
 load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
 load_init_program: attempting to load /sbin/launchd
-shared_region: 0x4810bf48ac6bf7c5 [1(launchd)] check_np(0x16f3e48a8) vm_shared_region_start_address() returned 0x1
-shared_region: 0x4810bf48ac6bf7c5 [1(launchd)] check_np(0x16f3e3f08) vm_shared_region_start_address() returned 0x1
+shared_region: 0x2c163815d5ef313 [1(launchd)] check_np(0x16f3698a8) vm_shared_region_start_address() returned 0x1
+shared_region: 0x2c163815d5ef313 [1(launchd)] check_np(0x16f368f08) vm_shared_region_start_address() returned 0x1
 dyld[1]: result from check_np(): -1, errno 12
 ASP: AMFI pointer initialized
 who: at 15 s WindowServer is gone and loginwindow is gone
@@ -937,7 +937,7 @@ panel: |::  .: ..: .:: .:....:........  .. .......      |
 panel: |    .                                           |
 panel: |-:...-..::.-:-..:. :-:..... .                   |
 panel: |-.  .: . . . .  ... ..  .. ..   ..  ..          |
-panel: |--.:::..:..  . ... .     .  ..                  |
+panel: |--.:::.::..  . ..: .  .  .  .                   |
 panel: at 0 s the registry holds 1 matching IOMobileFramebuffer
 panel: at 0 s the registry holds 1 matching IOMobileFramebufferLegacy
 panel: at 0 s the registry holds 0 matching AppleDisplayManager
@@ -971,7 +971,7 @@ IOAVDisplayConnection: 22 slots were pure
 IOAVDisplayConnectionManager: slot 272 is pure
 IOAVDisplayConnectionManager: slot 273 is pure
 IOAVDisplayConnectionManager: 2 slots were pure
-panel: the display manager at 0xfffffff7d0f6a500 now offers a name from slot 56 and a watched slot 279
+panel: the display manager at 0xfffffff460e9b700 now offers a name from slot 56 and a watched slot 279
 panel: the connection has a 300-slot table with our name at 0x888
 panel: the manager holds 0 shims; [0] 0 [1] 0 [2] 0
 AED: get_displays_and_mapping_set starting
@@ -1043,8 +1043,7 @@ AED: match_display_to_shim starting
 --- IOAVDisplayConnection Details ---
   --- Display Information ---
   Product ID: 0x0
-  Monitor Name: disp0
-  Manufacture Year: 0slot: 0xb88 entered (1) with 0x20006 0xfffffffa6bc10008 0xfffffff7d10b0700 0x0
+  Monitor Name: disp0slot: 0xb88 entered (1) with 0x20006 0xfffffffa5e710008 0xfffffff460eac780 0x0
 slot: 0xb88 entered (2) with 0x6000 0x2080 0xfffffff00c8bc000 0xfffffff00c8bc080
 panel: the shim was asked something and said no (1)
 panel: the shim was asked something and said no (2)
@@ -1054,7 +1053,8 @@ panel: the shim was asked something and said no (5)
 
 AppleDisplayManager: service matched shim: 0, fFbTotalCount=1
 AppleDisplayManager: Display Wall not supported on this platform!
-AppleDisplayManager: getPlatformExtDisplayLimits failed. AED will not be functional  Manufacture Week: 0
+AppleDisplayManager: getPlatformExtDisplayLimits failed. AED will not be functional  Manufacture Year: 0
+  Manufacture Week: 0
   Horizontal Size (cm): 0
   Vertical Size (cm): 0
   Display Capabilities: Present
@@ -1083,13 +1083,13 @@ Connection details: 1 displays, 1 total active pipes
 Profiling 1 displays
 Profiled display 0 at index 0: disp0 (PID:0x0)
 panel: get_displays_and_mapping_set after the shim answered 0, displays 1, paired 0, count -1
-panel: eight seconds in, the manager at 0xfffffff7d0f6a500 holds 1 shims, and libkern counts 1 of its class
-panel: our shim is 0xfffffffa6bc10000, the manager holds 0xfffffffa6bc10000, its table is 0xfffffff99e520010, slot 517 strips to 0xfffffff00c25c414 and our gate is 0xfffffff00c25c414
-panel: the manager's lock at +0x440 is 0xfffffff99e5d4f80 and it was free
+panel: eight seconds in, the manager at 0xfffffff460e9b700 holds 1 shims, and libkern counts 1 of its class
+panel: our shim is 0xfffffffa5e710000, the manager holds 0xfffffffa5e710000, its table is 0xfffffff6c7979010, slot 517 strips to 0xfffffff00c25c664 and our gate is 0xfffffff00c25c664
+panel: the manager's lock at +0x440 is 0xfffffff6c7a07390 and it was free
 panel: calling the shim's gate the way Apple does
 panel: the shim's pairing gate was asked
 panel: the gate answered 1
-panel: the manager holds 1 shims; [0] 0xfffffffa6bc10000 [1] 0 [2] 0
+panel: the manager holds 1 shims; [0] 0xfffffffa5e710000 [1] 0 [2] 0
 AED: get_displays_and_mapping_set starting
 panel: the display manager was given one connection
 HDMI debounce: setting display to zero pipes
@@ -1166,7 +1166,7 @@ Connection details: 1 displays, 1 total active pipes
 panel: the mapping answered 0 with 4 non-zero words, the first at 0
 panel: mapping [0..7] 00000101 00000100 73696400 00003070 00000000 00000000 00000000 00000000
 panel: mapping [0..] 00000101 00000100 73696400 00003070
-clock: the root service at 0xfffffff99dde2a20 is active with 2 children; asking IOKit to match it again
+clock: the root service at 0xfffffff4fa5e78e0 is active with 2 children; asking IOKit to match it again
 clock: after matching it has 2 children and the registry holds 0 IOTimeSyncClockManager
 clock:   a child calls itself IOTimeSyncClockManager and is active
 clock: publishing the clock manager, which was started but never registered
@@ -1233,44 +1233,41 @@ panel: at 60 s the registry holds 1 named disp0,t605x
 panel: at 60 s the display manager's personality selects 1
 who: at 90 s WindowServer is gone and loginwindow is gone
 panel: at 75 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
-shared_region: 0x4810bf48ac6bf7c5 [1(launchd)] map(0x4810bf4b10a6943d:'dyld_shared_cache_arm64e.01'): not in trust cache
-shared_region: 0x4810bf48ac6bf7c5 [1(launchd)] map(0x4810bf4b10a68ffd:'dyld_shared_cache_arm64e.03'): not in trust cache
+shared_region: 0x2c163815d5ef313 [1(launchd)] map(0x2c163828ea33743:'dyld_shared_cache_arm64e.01'): not in trust cache
+shared_region: 0x2c163815d5ef313 [1(launchd)] map(0x2c163828ea342f3:'dyld_shared_cache_arm64e.03'): not in trust cache
 shared cache auth: cputype 16777228 subtype 2 (arm64 16777228 arm64e 2) authenticated 6 of 14 slid mappings
-slid mapping: file 0x4000..0x1ef0000 at 0x1fb448000 slide 0x1b2ec000 authenticated 0
-slid mapping: file 0x1ef0000..0x8f94000 at 0x1fd334000 slide 0x1b2ec000 authenticated 1
-slid mapping: file 0x8f94000..0xb4cc000 at 0x2063d8000 slide 0x1b2ec000 authenticated 0
-slid mapping: file 0xb4cc000..0xb4f0000 at 0x208910000 slide 0x1b2ec000 authenticated 0
-slid mapping: file 0xb4f0000..0xd1b8000 at 0x208934000 slide 0x1b2ec000 authenticated 1
-slid mapping: file 0x4000..0x1540000 at 0x2833b8000 slide 0x1b2ec000 authenticated 0
-slid mapping: file 0x1540000..0x6bd8000 at 0x2848f4000 slide 0x1b2ec000 authenticated 1
-slid mapping: file 0x6bd8000..0xa4a4000 at 0x28bf8c000 slide 0x1b2ec000 authenticated 0
-slid mapping: file 0xa4a4000..0xc210000 at 0x28f858000 slide 0x1b2ec000 authenticated 1
-slid mapping: file 0x4000..0x299c000 at 0x2f3338000 slide 0x1b2ec000 authenticated 0
-slid mapping: file 0x299c000..0x64fc000 at 0x2f5cd0000 slide 0x1b2ec000 authenticated 1
-slid mapping: file 0x64fc000..0x9418000 at 0x2fb830000 slide 0x1b2ec000 authenticated 0
-slid mapping: file 0x9418000..0x941c000 at 0x2fe74c000 slide 0x1b2ec000 authenticated 0
-slid mapping: file 0x941c000..0xa864000 at 0x2fe750000 slide 0x1b2ec000 authenticated 1
+slid mapping: file 0x4000..0x1ef0000 at 0x1f06b8000 slide 0x1055c000 authenticated 0
+slid mapping: file 0x1ef0000..0x8f94000 at 0x1f25a4000 slide 0x1055c000 authenticated 1
+slid mapping: file 0x8f94000..0xb4cc000 at 0x1fb648000 slide 0x1055c000 authenticated 0
+slid mapping: file 0xb4cc000..0xb4f0000 at 0x1fdb80000 slide 0x1055c000 authenticated 0
+slid mapping: file 0xb4f0000..0xd1b8000 at 0x1fdba4000 slide 0x1055c000 authenticated 1
+slid mapping: file 0x4000..0x1540000 at 0x278628000 slide 0x1055c000 authenticated 0
+slid mapping: file 0x1540000..0x6bd8000 at 0x279b64000 slide 0x1055c000 authenticated 1
+slid mapping: file 0x6bd8000..0xa4a4000 at 0x2811fc000 slide 0x1055c000 authenticated 0
+slid mapping: file 0xa4a4000..0xc210000 at 0x284ac8000 slide 0x1055c000 authenticated 1
+slid mapping: file 0x4000..0x299c000 at 0x2e85a8000 slide 0x1055c000 authenticated 0
+slid mapping: file 0x299c000..0x64fc000 at 0x2eaf40000 slide 0x1055c000 authenticated 1
+slid mapping: file 0x64fc000..0x9418000 at 0x2f0aa0000 slide 0x1055c000 authenticated 0
+slid mapping: file 0x9418000..0x941c000 at 0x2f39bc000 slide 0x1055c000 authenticated 0
+slid mapping: file 0x941c000..0xa864000 at 0x2f39c0000 slide 0x1055c000 authenticated 1
 shared cache auth remap: 6 sections, returned 0x0
 dyld[1]: dyld cache mapped system-wide: development, auth GOTs: mapped
 dyld[1]: dyld: simulator status (/ rw: false; kernel: false, platform: false; pthread: false
-shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1fd334000 start 0x1ef0000 end 0x8f94000 slide 0x1b2ec000 ptrauth 1 key 0x1
+shared cache slide: version 5 slide-page 16384 kernel-page 4096 slid-address 0x1f25a4000 start 0x1ef0000 end 0x8f94000 slide 0x1055c000 ptrauth 1 key 0x1
 skip attaching fsw to lo0 using legacy TX model
-com.apple.xpc.launchd|2026-11-24 03:23:55.218041 <Notice>: boot-mode set by sysctl: main
-com.apple.xpc.launchd|2026-11-24 03:23:55.277254 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
-com.apple.xpc.launchd|2026-11-24 03:23:55.277640 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
-com.apple.xpc.launchd|2026-11-24 03:23:55.277813 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 cs_enforcement_disable=1 fbmetal=2 aks=1 watchexit=WindowServer watchmatch=WindowServer fsdelay=45 wdfeed=8 iomfb=1 iomfb_panic_on_boot_failure=1 exclaves_relaxed_requirements=0x1fff gpu-addon=1 gpu-power=1 gpu-mcu=1 fbshim=1
-com.apple.xpc.launchd|2026-11-24 03:23:55.281525 (system) <Notice>: entering ondemand mode
-com.apple.xpc.launchd|2026-11-24 03:23:55.282200 (system) <Notice>: created
-com.apple.xpc.launchd|2026-11-24 03:23:55.438549 (exclaves-boot) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:55.453828 (fsck) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:55.604511 <Notice>: boot-mode set by sysctl: main
+com.apple.xpc.launchd|2026-11-24 03:23:55.661765 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
+com.apple.xpc.launchd|2026-11-24 03:23:55.662159 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
+com.apple.xpc.launchd|2026-11-24 03:23:55.662310 <Notice>: boot-args = -v vc-text=1 use_contiguous_hint=0 sched_preemption_disable_debug_mode=0 apfs-boot-shim=1 libexec-boot-shim=1 csr-active-config=0x7f amfi_get_out_of_my_way=1 cs_enforcement_disable=1 fbmetal=2 aks=1 watchexit=WindowServer watchmatch=WindowServer fsdelay=45 wdfeed=8 iomfb=1 iomfb_panic_on_boot_failure=1 exclaves_relaxed_requirements=0x1fff gpu-addon=1 gpu-power=1 gpu-mcu=1 fbshim=1
+com.apple.xpc.launchd|2026-11-24 03:23:55.666018 (system) <Notice>: entering ondemand mode
+com.apple.xpc.launchd|2026-11-24 03:23:55.666673 (system) <Notice>: created
+com.apple.xpc.launchd|2026-11-24 03:23:55.822907 (exclaves-boot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:55.838147 (fsck) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
-who: at 105 s WindowServer is gone and loginwindow is gone
-fresh: fsck(2)
-panel: at 90 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
-vnode_create_internal: alias vnode (vid = 529799601) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 529799601), is in state of change (end) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 413934041) is in state of change (start) v_flags = 0x820 v_numoutput = 0
-vnode_create_internal: alias vnode (vid = 413934041), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 499966308) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 499966308), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 384094441) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 384094441), is in state of change (end) v_flags = 0x820 v_numoutput = 0
 shared cache auth remap: 6 sections, returned 0x0
 ** Checking the container superblock.
    Checking the checkpoint with transaction ID 23.
@@ -1279,110 +1276,113 @@ shared cache auth remap: 6 sections, returned 0x0
 ** Checking the APFS volume superblock.
    The volume FizzSeedUpdate26C5035r.arm64eSystemCryptex was formatted by newfs_apfs (2332.120.31.100.1) and last modified by apfs_sealvolume (3288.60.7).
 ** QUICKCHECK ONLY; FILESYSTEM CLEAN
-com.apple.xpc.launchd|2026-11-24 03:23:56.359773 (mount-phase-1) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.695498 (mount-phase-1) <Notice>: Doing boot task
 shared cache auth remap: 6 sections, returned 0x0
 apfs_boot_util (owner): phase 1: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:23:56.475957 (data-protection) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.793041 (data-protection) <Notice>: Doing boot task
 init_data_protection: No SEP present on this device
-com.apple.xpc.launchd|2026-11-24 03:23:56.547716 (detect-installed-roots) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.547987 <Notice>: No cookie from system volume
-com.apple.xpc.launchd|2026-11-24 03:23:56.548652 <Notice>: No cookie: /System/Volumes/Preboot/72B884800F3BDC24FC0B084151D433A3FAEC14E477BFA75840B299E9219FBB5F7E9D4337E0F618FFFDBB954EB08B828C/.roots-installed
-com.apple.xpc.launchd|2026-11-24 03:23:56.548818 <Notice>: No cookie: /System/Volumes/iSCPreboot/72B884800F3BDC24FC0B084151D433A3FAEC14E477BFA75840B299E9219FBB5F7E9D4337E0F618FFFDBB954EB08B828C/.roots-installed
-com.apple.xpc.launchd|2026-11-24 03:23:56.548879 (select-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.548914 <Notice>: Boot mode forced.
-com.apple.xpc.launchd|2026-11-24 03:23:56.548947 (commit-boot-mode) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.548981 <Notice>: boot-mode committed: main
-com.apple.xpc.launchd|2026-11-24 03:23:56.549029 (auto-pivot-root) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.549079 (allow-non-platform-code) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.549113 <Notice>: allowing non-platform code now
-com.apple.xpc.launchd|2026-11-24 03:23:56.549269 (restore-datapartition) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.616193 (restore-datapartition) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:23:56.616331 (mount-phase-2) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.865132 (detect-installed-roots) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.865408 <Notice>: No cookie from system volume
+com.apple.xpc.launchd|2026-11-24 03:23:56.866106 <Notice>: No cookie: /System/Volumes/Preboot/72B884800F3BDC24FC0B084151D433A3FAEC14E477BFA75840B299E9219FBB5F7E9D4337E0F618FFFDBB954EB08B828C/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:23:56.866276 <Notice>: No cookie: /System/Volumes/iSCPreboot/72B884800F3BDC24FC0B084151D433A3FAEC14E477BFA75840B299E9219FBB5F7E9D4337E0F618FFFDBB954EB08B828C/.roots-installed
+com.apple.xpc.launchd|2026-11-24 03:23:56.866336 (select-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.866371 <Notice>: Boot mode forced.
+com.apple.xpc.launchd|2026-11-24 03:23:56.866405 (commit-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.866443 <Notice>: boot-mode committed: main
+com.apple.xpc.launchd|2026-11-24 03:23:56.866491 (auto-pivot-root) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.866541 (allow-non-platform-code) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.866575 <Notice>: allowing non-platform code now
+com.apple.xpc.launchd|2026-11-24 03:23:56.866704 (restore-datapartition) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:56.934145 (restore-datapartition) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:23:56.934224 (mount-phase-2) <Notice>: Doing boot task
 apfs_boot_util (owner): phase 2: Data is mounted by the kernel; the read-only root container has no other role volumes
-com.apple.xpc.launchd|2026-11-24 03:23:56.885556 (enable-swap) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.885747 <Notice>: swap enabled
-com.apple.xpc.launchd|2026-11-24 03:23:56.885804 (sandbox-enable-root-translation) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.886604 (init-with-data-volume) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:56.981852 (deferred_install) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:57.001375 (deferred_install) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:23:57.001449 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:57.027258 (fips) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.202614 (enable-swap) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.202832 <Notice>: swap enabled
+com.apple.xpc.launchd|2026-11-24 03:23:57.202887 (sandbox-enable-root-translation) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.203656 (init-with-data-volume) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.280237 (deferred_install) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.300070 (deferred_install) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:23:57.300144 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:57.324676 (fips) <Notice>: Doing boot task
 About to call the FIPS_POST function in the corecrypto.dylib
-Tracing: disabled
-FIPSPOST_USER [3315285349] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
-FIPSPOST_USER [3318302805] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_hmac
-FIPSPOST_USER [3321291996] fipspost_run_post:107: PASSED: (95 ms) - fipspost_post_integrity
-03:23:57:191: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
-FIPSPOST_USER [3323731467] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_indicator
-03:23:57:565: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
-03:23:57:603: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
+Tracing: disabledwho: at 105 s WindowServer is gone and loginwindow is gone
+fresh: MobileAssetEarly(9) cc_fips_test(10)
+panel: at 90 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+
+FIPSPOST_USER [3348595685] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
+FIPSPOST_USER [3349857860] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_hmac
+FIPSPOST_USER [3350814866] fipspost_run_post:107: PASSED: (5 ms) - fipspost_post_integrity
+FIPSPOST_USER [3352656829] fipspost_run_post:107: PASSED: (45 ms) - fipspost_post_indicator
+FIPSPOST_USER [3354350738] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
+03:23:57:487: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
+FIPSPOST_USER [3356145887] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cbc
+03:23:57:907: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
+03:23:57:957: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
 
-FIPSPOST_USER [3325466829] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ecb
-FIPSPOST_USER [3326881754] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cbc
-FIPSPOST_USER [3327629860] fipspost_run_post:107: PASSED: (11 ms) - fipspost_post_rsa_sig
-FIPSPOST_USER [3328646644] fipspost_run_post:107: PASSED: (21 ms) - fipspost_post_ecdsa
-03:23:57:759: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
+FIPSPOST_USER [3358133078] fipspost_run_post:107: PASSED: (11 ms) - fipspost_post_rsa_sig
+03:23:58:001: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
 
-03:23:57:797: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
-03:23:57:819: [MobileAssetEarlyBootTask]: ============================Run completed============================
-FIPSPOST_USER [3329862645] fipspost_run_post:107: PASSED: (28 ms) - fipspost_post_ecdh
-FIPSPOST_USER [3331864873] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
-FIPSPOST_USER [3332358125] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
-FIPSPOST_USER [3332865294] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
-FIPSPOST_USER [3333360712] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
-FIPSPOST_USER [3334526052] fipspost_run_post:107: PASSED: (27 ms) - fipspost_post_pbkdf
-FIPSPOST_USER [3335019648] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
-FIPSPOST_USER [3335515355] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
-FIPSPOST_USER [3336008171] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
-FIPSPOST_USER [3336505754] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
-FIPSPOST_USER [3336999435] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
-FIPSPOST_USER [3338404415] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
-FIPSPOST_USER [3339438353] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_rsa_enc_dec
-FIPSPOST_USER [3339936455] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
-FIPSPOST_USER [3340536230] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
-FIPSPOST_USER [3341683351] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
-FIPSPOST_USER [3342174818] fipspost_post:229: all tests PASSED (1094 ms)
+03:23:58:080: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
+03:23:58:101: [MobileAssetEarlyBootTask]: ============================Run completed============================
+FIPSPOST_USER [3360783069] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_ecdsa
+FIPSPOST_USER [3362789274] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_ecdh
+FIPSPOST_USER [3363281945] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
+FIPSPOST_USER [3363773670] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
+FIPSPOST_USER [3364266272] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
+FIPSPOST_USER [3364771961] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
+FIPSPOST_USER [3365940466] fipspost_run_post:107: PASSED: (27 ms) - fipspost_post_pbkdf
+FIPSPOST_USER [3366433481] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
+FIPSPOST_USER [3366929074] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
+FIPSPOST_USER [3367420936] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
+FIPSPOST_USER [3367917852] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
+FIPSPOST_USER [3368410960] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
+FIPSPOST_USER [3369818332] fipspost_run_post:107: PASSED: (37 ms) - fipspost_post_ffdh
+FIPSPOST_USER [3370850147] fipspost_run_post:107: PASSED: (22 ms) - fipspost_post_rsa_enc_dec
+FIPSPOST_USER [3371348847] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
+FIPSPOST_USER [3371945461] fipspost_run_post:107: PASSED: (4 ms) - fipspost_post_mlkem
+FIPSPOST_USER [3373097045] fipspost_run_post:107: PASSED: (26 ms) - fipspost_post_mldsa
+FIPSPOST_USER [3373588104] fipspost_post:229: all tests PASSED (1016 ms)
 Returned from calling the FIPS_POST function in the corecrypto.dylib: result = true
-com.apple.xpc.launchd|2026-11-24 03:23:58.322690 (keystore-init) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:58.947949 (cache-start) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:59.003212 (usermanagerd) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:58.625582 (keystore-init) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:59.247395 (cache-start) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:59.302484 (usermanagerd) <Notice>: Doing boot task
 ****** IN UMD_INIT ****
 ****** DONE UMD_INIT ****
-com.apple.xpc.launchd|2026-11-24 03:23:59.107623 (dirs_cleaner) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:59.406000 (dirs_cleaner) <Notice>: Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.dirs_cleaner | 65285
-[System Event] [3364029925] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:59.168955 (dirs_cleaner-usr) <Notice>: Skipping boot-task
-[System Event] [3365077365] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
-[System Event] [3365594651] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
-[System Event] [3366121379] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
-[System Event] [3366650369] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
-[System Event] [3367188636] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
-[System Event] [3367720273] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
-[System Event] [3368251342] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
-[System Event] [3368780433] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
-[System Event] [3369318407] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
-[System Event] [3369858001] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
-[System Event] [3370410083] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
-[System Event] [3370942510] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
-[System Event] [3371475599] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
-[System Event] [3372027472] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
-[System Event] [3372570964] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
-[System Event] [3373111909] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
-[System Event] [3373667604] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
-[System Event] [3374219105] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
-[System Event] [3374753572] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
-[System Event] [3375296029] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
-[System Event] [3375837985] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
-[System Event] [3376381852] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
-[System Event] [3376924248] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
-com.apple.xpc.launchd|2026-11-24 03:23:59.169641 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
-[System Event] [3378904729] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:59.467018 (dirs_cleaner-usr) <Notice>: Skipping boot-task
+[System Event] [3395843619] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
+[System Event] [3395846125] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
+[System Event] [3395847460] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
+[System Event] [3395848747] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
+[System Event] [3395850023] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
+[System Event] [3395854084] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
+[System Event] [3395856344] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
+[System Event] [3395858418] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
+[System Event] [3395860073] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
+[System Event] [3395862243] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
+[System Event] [3395863604] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
+[System Event] [3395864906] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
+[System Event] [3395866174] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
+[System Event] [3395868226] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
+[System Event] [3395869528] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
+[System Event] [3395870815] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
+[System Event] [3395872077] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
+[System Event] [3395873360] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
+[System Event] [3395874646] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
+[System Event] [3395876241] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
+[System Event] [3395877495] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
+[System Event] [3395878726] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
+[System Event] [3395879952] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
+[System Event] [3395881626] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
+[System Event] [3400093151] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:23:59.488957 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
+com.apple.xpc.launchd|2026-11-24 03:23:59.513377 (xpcroleaccountd) <Notice>: Doing boot task
+[System Event] [3411196717] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.init_featureflags | 65285
-com.apple.xpc.launchd|2026-11-24 03:23:59.718353 (xpcroleaccountd) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:23:59.775820 (init_featureflags) <Notice>: Doing boot task
-[System Event] [3385474280] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
-[System Event] [3403110064] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:00.760320 (auearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:00.114256 (init_featureflags) <Notice>: Doing boot task
+[System Event] [3433953235] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.040078 (auearlyboot) <Notice>: Doing boot task
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): Starting Early Boot
 auearlyboot: -[AppleFirmwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoot entries (
 )
@@ -1390,7 +1390,7 @@ auearlyboot: No Early Boot Accessories
 auearlyboot: -[FudEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
 auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): End Early Boot
 auearlyboot: Exitng Early Boot
-[System Event] [3420653982] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
+[System Event] [3451087454] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
 aidearlyboot: Starting Accessory Firmware Updater Early Boot
 aidearlyboot: -[AIDEarlyBoot run:](): Starting Early Boot
 aidearlyboot: -[AIDFirmwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoot entries (
@@ -1404,7 +1404,7 @@ aidearlyboot: Exitng Early Boot
 endpointsecurityd: Starting early boot task
 endpointsecurityd: Loaded 0 early boot clients from .early_boot.plist
 endpointsecurityd: No need to downcall, there are no early boot clients
-com.apple.xpc.launchd|2026-11-24 03:24:01.474209 (aidearlyboot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.737313 (aidearlyboot) <Notice>: Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.tzinit | 65285
 tzinit: Unable to locate data; resetting to system partition: No such file or directory
 AMFI: [non-fatal] unable to accelerate context: com.apple.rootless-init | 65285
@@ -1415,8 +1415,14 @@ failed to load virtual random: (-147) (-536870212)
 init_exclavekit (owner): this board has no exclaves; nothing to start
 libBootCache: could not insert prefetch tag: 2 No such file or directory
 AMFI: [non-fatal] unable to accelerate context: com.apple.Installer-Progress | 65285
+[System Event] [3521420677] [INFO] [Subsystem: launchd] [Event: EndpointSecurity] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.781287 (EndpointSecurity) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.820874 (rc.server) <Notice>: Doing boot task
+[System Event] [3530828767] [INFO] [Subsystem: launchd] [Event: rc.server] Doing boot task
 AMFI: [non-fatal] unable to accelerate context: com.apple.warmd | 65285
-AMFI: [non-fatal] unable to accelerate context: com.apple.dynamic_pager | 65285renderer: IOGPU newUserClient type=122 rc=0xe00002c7 client=0
+[System Event] [3536915775] [INFO] [Subsystem: launchd] [Event: rc.server] optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:24:01.841877 (rc.server) <Notice>: optional boot task not present
+AMFI: [non-fatal] unable to accelerate context: com.apple.KernelEventAgent | 65285renderer: IOGPU newUserClient type=122 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=125 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=128 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=130 rc=0xe00002c7 client=0
@@ -1426,101 +1432,60 @@ renderer: IOGPU newUserClient type=125 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=115 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=118 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=119 rc=0xe00002c7 client=0
-
-AMFI: [non-fatal] unable to accelerate context: com.apple.KernelEventAgent | 65285renderer: IOGPU newUserClient type=105 rc=0xe00002c7 client=0
+renderer: IOGPU newUserClient type=105 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=101 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=102 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=103 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=104 rc=0xe00002c7 client=0
 
-mem: most 0 KB by pid 0who: at 120 s WindowServer is gone and loginwindow is up
-who: their pids are 0 and 107
-fresh: centaurid(31) xpcproxy(32) UserEventAgent(33) logd(34) wifiFirmwareLoad(36) fseventsd(37) xpcproxy(38) xpcproxy(39) xpcproxy(40) xpcproxy(41) IOMFB_FDR_Loader(42) xpcproxy(43) xpcproxy(44) configd(45)
-fresh: xpcproxy(46) powerd(47) xpcproxy(48) UpdateSettingsTo(49) amfid(50) DumpPanic(51) remoted(52) mount_nfs(53) keybagd(54) xpcproxy(55) xpcproxy(56) ifcstart(57) watchdogd(58) ManagedClient(59) warmd(60)
-fresh: mds(61) xpcproxy(62) kernelmanagerd(63) diskarbitrationd(64) Installer Progre(65) pfctl(66) xpcproxy(67) syslogd(68) xpcproxy(69) thermalmonitord(70) xpcproxy(71) xprotectd(72) opendirectoryd(73)
-fresh: xpcproxy(74) apsd(75) launchservicesd(76) xpcproxy(77) xpcproxy(78) securityd(79) xpcproxy(81) xpcproxy(82) CSCSupportd(83) autofsd(84) dasd(85) corerepaird(86) scsid(87) xpcproxy(88) AppleCredentialM(89)
-fresh: xpcproxy(90) logind(91) xpcproxy(92) KernelEventAgent(93) xpcproxy(94) xpcproxy(95) smb-sync-prefere(96) bluetoothd(97) notifyd(98) sandboxd(99) corebrightnessd(100) xpcproxy(101) tccd(103) dirhelper(104)
-fresh: watchdogd(105) watchdogd(106) loginwindow(107) runningboardd(108) cfprefsd(109) aslmanager(110) powerexperienced(111) logd_helper(112) xpcproxy(113) diskarbitrationd(114) diskarbitrationd(115)
-fresh: diskarbitrationd(116) coreservicesd(117)
-census at 2 min: launchd centaurid xpcproxy UserEventAgent logd wifiFirmwareLoad fseventsd xpcproxy xpcproxy xpcproxy xpcproxy IOMFB_FDR_Loader xpcproxy xpcproxy configd xpcproxy powerd xpcproxy
-census: UpdateSettingsTo amfid DumpPanic remoted mount_nfs keybagd xpcproxy xpcproxy ifcstart watchdogd ManagedClient warmd mds xpcproxy kernelmanagerd diskarbitrationd Installer Progre pfctl
-census: xpcproxy syslogd xpcproxy thermalmonitord xpcproxy xprotectd opendirectoryd xpcproxy apsd launchservicesd xpcproxy xpcproxy securityd xpcproxy xpcproxy CSCSupportd autofsd dasd corerepaird
-census: scsid xpcproxy AppleCredentialM xpcproxy logind xpcproxy KernelEventAgent xpcproxy xpcproxy smb-sync-prefere bluetoothd notifyd sandboxd corebrightnessd xpcproxy tccd dirhelper watchdogd
-census: watchdogd loginwindow runningboardd cfprefsd aslmanager powerexperienced logd_helper xpcproxy diskarbitrationd diskarbitrationd diskarbitrationd coreservicesd
-census: 85 processes
-panel: at 105 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
-colour: slot 0x9e0 set (1)
+AMFI: [non-fatal] unable to accelerate context: com.apple.dynamic_pager | 65285
+apfs_lowdisk_check_volume:355: disk7s1 sending lowdisk notification: 0x2204 NLV with free: 778301 status: 0x2colour: slot 0x9e0 set (1)
 colour: slot 0x9e0 set (2)
 colour: slot 0x9e0 set (3)
 colour: slot 0x9e0 set (4)
-
-apfs_lowdisk_check_volume:355: disk7s1 sending lowdisk notification: 0x2204 NLV with free: 778305 status: 0x2204 NLV
-AMFI: [non-fatal] unable to accelerate context: com.apple.digest-service | 65285pure: slot 274 was asked for, ret 0xfffffff00aa595f0
+who: 1 WindowServer alive: 119 0 0 0
+who: at 120 s WindowServer is up and loginwindow is up
+who: their pids are 119 and 110
+fresh: centaurid(31) xpcproxy(32) logd(33) UserEventAgent(34) wifiFirmwareLoad(36) fseventsd(37) xpcproxy(38) xpcproxy(39) xpcproxy(40) xpcproxy(41) xpcproxy(43) xpcproxy(44) configd(45) endpointsecurity(46)
+fresh: powerd(47) xpcproxy(48) UpdateSettingsTo(49) amfid(50) DumpPanic(51) remoted(52) mount_nfs(53) keybagd(54) xpcproxy(55) xpcproxy(56) ifcstart(57) watchdogd(58) ManagedClient(59) warmd(60) mds(61)
+fresh: xpcproxy(62) kernelmanagerd(63) diskarbitrationd(64) Installer Progre(65) xpcproxy(67) syslogd(68) xpcproxy(69) thermalmonitord(70) contextstored(71) xprotectd(72) opendirectoryd(73) xpcproxy(74) apsd(75)
+fresh: launchservicesd(76) xpcproxy(77) xpcproxy(78) securityd(79) xpcproxy(81) xpcproxy(82) CSCSupportd(83) autofsd(84) dasd(85) corerepaird(86) scsid(87) xpcproxy(88) AppleCredentialM(89) xpcproxy(90) logind(91)
+fresh: xpcproxy(92) KernelEventAgent(93) xpcproxy(94) xpcproxy(95) smb-sync-prefere(96) bluetoothd(97) notifyd(98) sandboxd(99) corebrightnessd(100) xpcproxy(101) tccd(102) dirhelper(103) cfprefsd(105)
+fresh: watchdogd(106) powerexperienced(107) watchdogd(108) aslmanager(109) loginwindow(110) runningboardd(111) ospredictiond(112) coreservicesd(113) xpcproxy(114) xpcproxy(115) diskarbitrationd(116)
+fresh: diskarbitrationd(117) diskarbitrationd(118) WindowServer(119) xpcproxy(120) xpcproxy(121)
+census at 2 min: launchd centaurid xpcproxy logd UserEventAgent wifiFirmwareLoad fseventsd xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy configd endpointsecurity powerd xpcproxy
+census: UpdateSettingsTo amfid DumpPanic remoted mount_nfs keybagd xpcproxy xpcproxy ifcstart watchdogd ManagedClient warmd mds xpcproxy kernelmanagerd diskarbitrationd Installer Progre xpcproxy
+census: syslogd xpcproxy thermalmonitord contextstored xprotectd opendirectoryd xpcproxy apsd launchservicesd xpcproxy xpcproxy securityd xpcproxy xpcproxy CSCSupportd autofsd dasd corerepaird scsid
+census: xpcproxy AppleCredentialM xpcproxy logind xpcproxy KernelEventAgent xpcproxy xpcproxy smb-sync-prefere bluetoothd notifyd sandboxd corebrightnessd xpcproxy tccd dirhelper cfprefsd watchdogd
+census: powerexperienced watchdogd aslmanager loginwindow runningboardd ospredictiond coreservicesd xpcproxy xpcproxy diskarbitrationd diskarbitrationd diskarbitrationd WindowServer xpcproxy
+census: xpcproxy
+census: 87 processes
+panel: at 105 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+204 NLVpure: slot 274 was asked for, ret 0xfffffff00aa595f0
 renderer: IOGPU newUserClient type=1048581 rc=0xe00002c7 client=0
 route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
 renderer: IOGPU user client externalMethod hooked
 renderer: IOGPU externalMethod selector 2
-renderer: IOGPU newUserClient type=107 rc=0xe00002c7 client=0
 
-com.apple.xpc.launchd|2026-11-24 03:24:01.518546 (EndpointSecurity) <Notice>: Doing boot task
-[System Event] [3712205546] [INFO] [Subsystem: launchd] [Event: EndpointSecurity] Doing boot taskkeystore: a client opened it (further opens are not printed)
+mem: most 0 KB by pid 0
+[System Event] [3748304014] [INFO] [Subsystem: launchd] [Event: tzinit] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.841903 (tzinit) <Notice>: Doing boot taskrenderer: IOGPU newUserClient type=107 rc=0xe00002c7 client=0
 
-[System Event] [3712212312] [INFO] [Subsystem: launchd] [Event: rc.server] Doing boot task
-[System Event] [3712214061] [INFO] [Subsystem: launchd] [Event: rc.server] optional boot task not present
-[System Event] [3712215615] [INFO] [Subsystem: launchd] [Event: tzinit] Doing boot task
-[System Event] [3712217104] [INFO] [Subsystem: launchd] [Event: dirhelper] Doing boot task
-[System Event] [3712218618] [INFO] [Subsystem: launchd] [Event: rootless-init] Doing boot task
-[System Event] [3712220137] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] Doing boot task
-[System Event] [3712221684] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] optional boot task not presentpanel: capabilities entering, call 1
-panel: capabilities asked by WindowServer on 0xfffffff7d0f6a500 -- answered 0, reply 00000000
+AMFI: [non-fatal] unable to accelerate context: com.apple.digest-service | 65285keystore: a client opened it (further opens are not printed)
 
-[System Event] [3712225958] [INFO] [Subsystem: launchd] [Event: systemstats] Doing boot task
-[System Event] [3712227468] [INFO] [Subsystem: launchd] [Event: sysstatuscheck] Doing boot task
-[System Event] [3712228960] [INFO] [Subsystem: launchd] [Event: prng_seedctl] Doing boot task
-[System Event] [3712230420] [INFO] [Subsystem: launchd] [Event: workload-properties-init] Doing boot task
-[System Event] [3712231939] [INFO] [Subsystem: launchd] [Event: init-exclavekit] Doing boot task
-[System Event] [3712240032] [INFO] [Subsystem: launchd] [Event: boot] Early boot complete. Continuing system boot.who: 1 WindowServer alive: 121 0 0 0
-who: at 135 s WindowServer is up and loginwindow is up
-who: their pids are 121 and 107
-fresh: trustd(118) ospredictiond(119) securityd_system(120) WindowServer(121) xpcproxy(122) automount(125) PowerUIAgent(129) xpcproxy(130) authd(131) kextload(132) containermanager(133) xpcproxy(135) kmutil(136)
-fresh: airportd(137) systemkeychain(138) nehelper(139) bash(140) symptomsd(141) findmydeviced(142) clocksyncd(143) lsd(144)
-panel: at 120 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
-panel: at 120 s the registry holds 2 matching IOMobileFramebuffer
-panel: at 120 s the registry holds 1 matching IOMobileFramebufferLegacy
-panel: at 120 s the registry holds 1 matching AppleDisplayManager
-panel: at 120 s the registry holds 1 matching IOMobileFramebufferShim
-panel: at 120 s the registry holds 4 matching AppleARMIODevice
-panel: at 120 s the registry holds 0 matching AppleDisplayManagerUserClient
-panel: at 120 s the registry holds 0 matching IOAVDisplayConnection
-panel: at 120 s the registry holds 1 matching IOTimeSyncRootService
-panel: at 120 s the registry holds 1 matching IOTimeSyncClockManager
-panel: at 120 s the registry holds 1 named dispmgr
-panel: at 120 s the registry holds 1 named disp0,t605x
-panel: at 120 s the display manager's personality selects 1
-
-AMFI: [non-fatal] unable to accelerate context: com.apple.automount | 65285
-ALUC:init(pid: 113 pidversion: 282), fskitd_entitled 1 fsmodule_entitled 0 support_block_resource 0
+ALUC:init(pid: 115 pidversion: 289), fskitd_entitled 1 fsmodule_entitled 0 support_block_resource 0
 methodSetClientDomain entered
-registerNotificationPort entered
-com.apple.xpc.launchd|2026-11-24 03:24:01.558216 (rc.server) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:01.579418 (rc.server) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:24:01.579444 (tzinit) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:01.608814 (dirhelper) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:01.688059 (rootless-init) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:01.708796 (finish-demo-restore) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:01.712886 (finish-demo-restore) <Notice>: optional boot task not present
-com.apple.xpc.launchd|2026-11-24 03:24:01.713741 (systemstats) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:01.787768 (sysstatuscheck) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:01.814479 (prng_seedctl) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:01.863443 (workload-properties-init) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:01.884445 (init-exclavekit) <Notice>: Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:02.734170 (boot) <Notice>: Early boot complete. Continuing system boot.
-AMFI: [non-fatal] unable to accelerate context: com.apple.kextload | 65285
+registerNotificationPort enteredpanel: capabilities entering, call 1
+panel: capabilities asked by WindowServer on 0xfffffff460e9b700 -- answered 0, reply 00000000
+
+AMFI: [non-fapanel: the shim was asked whether it had finished starting, and said yes
+surface: windowserver asked which surface is displayed
+surface: WE MADE AN IOSURFACE in task 0xfffffff4fa4eb7c0, 1080x2424, and its id is 1
+surface: handed windowserver port name 0x4113 for surface id 1 (call 1)
+panel: WINDOWSERVER ASKED US FOR THE COLOUR REMAP MODE
+tal] unable to accelerate context: com.apple.automount | 65285
 AMFI: [non-fatal] unable to accelerate context: com.apple.usbmuxd | 65285
-process opendirectoryd[73] crossed thread count high watermark (32), EXC_RESOURCE suppressed, internal diagnostics disabled.
-AMFI: [non-fatal] unable to accelerate context: com.apple.systemkeychain | 65285
-[System Event] [3893364695] [INFO] [Subsystem: launchd] [Event: cache-tag] Doing boot task
-com.apple.xpc.launchd|2026-11-24 03:24:03.521421 (cache-tag) <Notice>: Doing boot task
+AMFI: [non-fatal] unable to accelerate context: com.apple.kextload | 65285
 match: WindowServer asked for every match for provider IOHIDSystem name - -- asked
 open: WindowServer opens IOHIDSystem (type 0)
 call: WindowServer calls selector 0 on IOHIDUserClient
@@ -1538,7 +1503,7 @@ AppleDisplayManager newUserClient init. IOMFB drivers 1 Display Wall supported 0
 AppleDisplayManager newUserClient: Tiling manager is null
 call: WindowServer calls selector 14 on AppleDisplayManagerUserClient
 AED: display_capabilities_get starting
-  IOTimeSyncTimeSyncTimePort(0x0000000000000000): Created general notifier 0xfffffff90498e5c0 for local clock port 0xfffffff86a6cc200
+  IOTimeSyncTimeSyncTimePort(0x0000000000000000): Created general notifier 0xfffffff62b7c07a0 for local clock port 0xfffffff62d876400
 poke: WindowServer walks the children in plane IODeviceTree on IOPlatformDevice named arm-io
 poke: WindowServer reads one property (bin) device_type on IOPlatformDevice named intc
 poke: WindowServer reads one property (bin) compatible on IOPlatformDevice named intc
@@ -1557,28 +1522,43 @@ poke: WindowServer reads one property (bin) canvas-height on IOMobileFramebuffer
 poke: WindowServer reads one property (bin) external on IOMobileFramebufferShim named IOMobileFramebufferShim
 poke: WindowServer reads one property (bin) GainMapVersion on IOMobileFramebufferShim named IOMobileFramebufferShim
 call: WindowServer calls selector 88 on IOMobileFramebufferUserClient
-panel: the shim was asked whether it had finished starting, and said yes
 static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
 call: WindowServer calls selector 83 on IOMobileFramebufferUserClient
-surface: windowserver asked which surface is displayed
-surface: WE MADE AN IOSURFACE in task 0xfffffff7d0ea07b0, 1080x2424, and its id is 1
-surface: handed windowserver port name 0x4123 for surface id 1 (call 1)
 match: WindowServer asked for every match for provider - name IOSurfaceRoot -- asked
 open: WindowServer opens IOSurfaceRoot (type 0)
 call: WindowServer calls selector 13 on IOSurfaceRootUserClient
+call: WindowServer calls selector 34 on IOSurfaceRootUserClient
+poke: WindowServer reads one property (bin) IOMFBIntDcpUsedForExtWhenLidClose on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSupportsVerificationOnlyKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+call: WindowServer calls selector 57 on IOMobileFramebufferUserClient
+poke: WindowServer reads one property (bin) display-scale on IOPlatformDevice named chosen
+poke: WindowServer reads one property (bin) display-rotation on IOPlatformDevice named chosen
+[System Event] [3978731441] [INFO] [Subsystem: launchd] [Event: dirhelper] Doing boot task
+[System Event] [3978733498] [INFO] [Subsystem: launchd] [Event: rootless-init] Doing boot task
+[System Event] [3978735029] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] Doing boot task
+[System Event] [3978736515] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] optional boot task not present
+[System Event] [3978737978] [INFO] [Subsystem: launchd] [Event: systemstats] Doing boot task
+[System Event] [3978739498] [INFO] [Subsystem: launchd] [Event: sysstatuscheck] Doing boot task
+[System Event] [3978740930] [INFO] [Subsystem: launchd] [Event: prng_seedctl] Doing boot task
+[System Event] [3978742384] [INFO] [Subsystem: launchd] [Event: workload-properties-init] Doing boot task
+[System Event] [3978743802] [INFO] [Subsystem: launchd] [Event: init-exclavekit] Doing boot task
+[System Event] [3978751634] [INFO] [Subsystem: launchd] [Event: boot] Early boot complete. Continuing system boot.
+open: WindowServer opens IOMobileFramebufferShim (type 0)
+com.apple.xpc.launchd|2026-11-24 03:24:01.870138 (dirhelper) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.963871 (rootless-init) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.985100 (finish-demo-restore) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:01.988992 (finish-demo-restore) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-24 03:24:01.989841 (systemstats) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:02.063393 (sysstatuscheck) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:02.089890 (prng_seedctl) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:02.158447 (workload-properties-init) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:02.159492 (init-exclavekit) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.031437 (boot) <Notice>: Early boot complete. Continuing system boot.
 poke: WindowServer reads one property (bin) dfr on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
 poke: WindowServer reads one property (bin) AppleTV on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
 poke: WindowServer reads one property (bin) external on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
 poke: WindowServer reads one property (bin) primary on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
 poke: WindowServer reads one property (bin) IOMFBIntDcpUsedForExtWhenLidClose on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
-call: WindowServer calls selector 34 on IOSurfaceRootUserClient
-poke: WindowServer reads one property (bin) IOMFBIntDcpUsedForExtWhenLidClose on IOMobileFramebufferShim named IOMobileFramebufferShim
-poke: WindowServer reads one property (bin) IOMFBSupportsVerificationOnlyKey on IOMobileFramebufferShim named IOMobileFramebufferShim
-call: WindowServer calls selector 57 on IOMobileFramebufferUserClient
-panel: WINDOWSERVER ASKED US FOR THE COLOUR REMAP MODE
-poke: WindowServer reads one property (bin) display-scale on IOPlatformDevice named chosen
-poke: WindowServer reads one property (bin) display-rotation on IOPlatformDevice named chosen
-open: WindowServer opens IOMobileFramebufferShim (type 0)
 poke: WindowServer reads one property (bin) primary on IOMobileFramebufferShim named IOMobileFramebufferShim
 poke: WindowServer reads one property (bin) canvas-width on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
 poke: WindowServer reads one property (bin) canvas-height on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
@@ -1657,20 +1637,20 @@ poke: WindowServer reads one property (bin) supports-apt on IOPlatformDevice nam
 match: WindowServer asked for one match for provider AppleCLCD name - -- NOT FOUND
 poke: WindowServer reads one property (bin) ColorElements on IOMobileFramebufferShim named IOMobileFramebufferShim
 call: WindowServer calls selector 74 on IOMobileFramebufferUserClient
-frames: supported_frame_info (1) with 0x0 0xfffffff2782a883c 0xfffffff99ebbe810 0xfffffff2782a8838
-frames: argument 3 at 0xfffffff99ebbe810 holds 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-frames: argument 4 at 0xfffffff2782a8838 holds 00000000 00000000 782a88a0 fffffff2 0470b000 fffffff9 782a8880 fffffff2
+frames: supported_frame_info (1) with 0x0 0xfffffff91918883c 0xfffffff6c7fd2010 0xfffffff919188838
+frames: argument 3 at 0xfffffff6c7fd2010 holds 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+frames: argument 4 at 0xfffffff919188838 holds 00000000 00000000 191888a0 fffffff9 c6dc4000 fffffff6 19188880 fffffff9
 frames: answered one supported frame, BGRA, count 1 in both out-parameters
 call: WindowServer sets a notification port of type 3 on IOMobileFramebufferUserClient
 call: WindowServer calls selector 72 on IOMobileFramebufferUserClient
-notify: add_notification type 3 request 0xfffffff90470b328 (call 1)
+notify: add_notification type 3 request 0xfffffff6c6dc4328 (call 1)
 call: WindowServer calls selector 73 on IOMobileFramebufferUserClient
 colour: slot 0x9e8 set (1)
 call: WindowServer sets a notification port of type 7 on IOMobileFramebufferUserClient
 poke: WindowServer reads one property (bin) SupportRelbufInfoCb on IOMobileFramebufferShim named IOMobileFramebufferShim
 call: WindowServer sets a notification port of type 9 on IOMobileFramebufferUserClient
 call: WindowServer calls selector 72 on IOMobileFramebufferUserClient
-notify: add_notification type 9 request 0xfffffff90470b748 (call 2)
+notify: add_notification type 9 request 0xfffffff6c6dc4748 (call 2)
 match: WindowServer asked for one match for provider IODTNVRAM name - -- found
 poke: WindowServer reads one property (bin) boot-args on IODTNVRAM named options
 match: WindowServer asked to be told about (IOServiceFirstMatch) for provider - name - -- asked
@@ -1684,28 +1664,37 @@ poke: WindowServer reads one property (bin) GainMapVersion on IOMobileFramebuffe
 call: WindowServer calls selector 88 on IOMobileFramebufferUserClient
 static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
 call: WindowServer calls selector 74 on IOMobileFramebufferUserClient
-frames: supported_frame_info (2) with 0x0 0xfffffff27829883c 0xfffffff99ebbe810 0xfffffff278298838
-frames: argument 3 at 0xfffffff99ebbe810 holds 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-frames: argument 4 at 0xfffffff278298838 holds 00000000 00000000 782988a0 fffffff2 0470a000 fffffff9 78298880 fffffff2
+frames: supported_frame_info (2) with 0x0 0xfffffff91918883c 0xfffffff6c7fd2010 0xfffffff919188838
+frames: argument 3 at 0xfffffff6c7fd2010 holds 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+frames: argument 4 at 0xfffffff919188838 holds 00000000 00000000 191888a0 fffffff9 c6b46000 fffffff6 19188880 fffffff9
 frames: answered one supported frame, BGRA, count 1 in both out-parameters
 call: WindowServer sets a notification port of type 1 on IOMobileFramebufferUserClient
 call: WindowServer calls selector 72 on IOMobileFramebufferUserClient
-notify: add_notification type 1 request 0xfffffff90470a1c8 (call 3)
+notify: add_notification type 1 request 0xfffffff6c6b461c8 (call 3)
 match: WindowServer asked for one match for provider AppleSMC name - -- NOT FOUND
-KextLog: kernelmanagerd is not active
-Failed to handle the new encryption key. Error 0xe00002d8KextLog: kernelmanagerd is not active
-KextLog: kernelmanagerd is not active
-KextLog: Loading FileSet KC(s)
-deferred rematching count 0
-Driver com.apple.DriverKit-IOUserDockChannelSerial has crashed 0 time(s)
-DK: IOUserDockChannelSerial-0x1000001fc waiting for server com.apple.IOUserDockChannelSerial-1000001fc
-AMFI: [non-fatal] unable to accelerate context: com.apple.mDNSResponderHelper | 65285who: 1 WindowServer alive: 121 0 0 0
-who: at 150 s WindowServer is up and loginwindow is up
-who: their pids are 121 and 107
-fresh: triald_system(145) mDNSResponder(146) biomed(147) security(148) xpcproxy(149) syspolicyd(150) mobileassetd(151) xpcproxy(152) cloudd(153) mdmclient(154) backupd(155) xpcproxy(156)
-panel: at 135 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
-
-poke: WindowServer reads property hid-workgroup-interval on IOPlatformDevice named product
+who: 1 WindowServer alive: 119 0 0 0
+who: at 135 s WindowServer is up and loginwindow is up
+who: their pids are 119 and 110
+fresh: digest-service(122) PowerUIAgent(123) xpcproxy(124) automount(125) xpcproxy(126) authd(127) airportd(128) containermanager(129) kextload(130) triald_system(134) clocksyncd(135) fsck_apfs(136) fsck_apfs(137)
+fresh: nehelper(138) kmutil(139) xpcproxy(140) findmydeviced(141) fsck_apfs(142) xpcproxy(143) xpcproxy(144)
+panel: at 120 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+wsfmt: id 1 1080x2424 fmt 0x42475241
+panel: at 120 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 120 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 120 s the registry holds 1 matching AppleDisplayManager
+panel: at 120 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 120 s the registry holds 4 matching AppleARMIODevice
+panel: at 120 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 120 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 120 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 120 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 120 s the registry holds 1 named dispmgr
+panel: at 120 s the registry holds 1 named disp0,t605x
+panel: at 120 s the display manager's personality selects 1
+AMFI: [non-fatal] unable to accelerate context: com.apple.systemkeychain | 65285
+[System Event] [4114816987] [INFO] [Subsystem: launchd] [Event: cache-tag] Doing boot task
+com.apple.xpc.launchd|2026-11-24 03:24:03.817582 (cache-tag) <Notice>: Doing boot task
+Failed to handle the new encryption key. Error 0xe00002d8poke: WindowServer reads property hid-workgroup-interval on IOPlatformDevice named product
 match: WindowServer asked to be told about (IOServiceTerminate) for provider AppleUSBLightningAdapter name - -- asked
 match: WindowServer asked to be told about (IOServiceFirstMatch) for provider IOPCIDevice name - -- asked
 match: WindowServer asked to be told about (IOServiceFirstMatch) for provider IOUSBHostDevice name - -- asked
@@ -1746,8 +1735,6 @@ poke: WindowServer reads one property (bin) Unregistered on IOHIDSystem named IO
 open: WindowServer opens IOHIDSystem (type 1)
 poke: WindowServer reads one property (bin) HIDParameters on IOHIDSystem named IOHIDSystem
 poke: WindowServer reads one property (bin) HIDParameters on IOHIDSystem named IOHIDSystem
-mem: most 13202 KB by pid 121
-match: WindowServer asked to be told about (IOServiceMatched) for provider IOPortFeaturePowerSource name - -- asked
 open: WindowServer opens IOPMrootDomain (type 0)
 interest: WindowServer wants IOAppPowerStateInterest on IOPMrootDomain named IOPMrootDomain
 poke: WindowServer reads one property (bin) PressCountTrackingEnabled on IOHIDSystem named IOHIDSystem
@@ -1782,9 +1769,9 @@ colour: slot 0x920 set (1)
 get_clamshell_state fAPClamshellState 0 from_kernel 0 fReceivedClamshellStateFromSkyLight 0 
 property doesnt Exists 
 call: WindowServer calls selector 12 on IOMobileFramebufferUserClient
-slot: 0x898 entered (1) with 0xfffffff90470b000 0xfffffff12bc5c8a0 0xfffffff00861e380 0x65
-page: 0x898 arg 1 +0x00 0861d828 cdab0cf0 00020003 00000000 04595500 fffffff9 d0e0a1f0 fffffff7
-page: 0x898 arg 1 +0x20 d0e0afb0 fffffff7 d12fc780 fffffff7 6bc10000 fffffffa 00000001 00000000
+slot: 0x898 entered (1) with 0xfffffff6c6dc4000 0xfffffff918f188a0 0xfffffff00861e380 0x65
+page: 0x898 arg 1 +0x00 0861d828 19c93370 00020003 00000000 2da65200 fffffff6 c6b6b1f0 fffffff6
+page: 0x898 arg 1 +0x20 c6b6b1c8 fffffff6 fa97e5c0 fffffff4 5e710000 fffffffa 00000001 00000000
 page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 slot: 0xb88 entered (3) with 0x6000 0x2080 0xfffffff00c8bc000 0xfffffff00c8bc080
@@ -1841,27 +1828,14 @@ call: WindowServer calls selector 10 on IOSurfaceRootUserClient
 call: WindowServer calls selector 20 on IOSurfaceRootUserClient
 open: WindowServer opens IOHIDSystem (type 1)
 call: WindowServer calls selector 4 on IOHIDUserClient
-poke: WindowServer reads one property (bin) HIDParameters on IOHIDSystem named IOHIDSystemrenderer: IOGPU newUserClient type=5 rc=0xe00002c7 client=0
-route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
-renderer: IOGPU user client externalMethod hooked
-
+poke: WindowServer reads one property (bin) HIDParameters on IOHIDSystem named IOHIDSystem
+poke: WindowServer reads one property (bin) HIDParameters on IOHIDSystem named IOHIDSystem
 match: WindowServer asked for one match for provider AGXAccelerator name - -- found
 open: WindowServer opens IOGPU (type 5)
-IOUC IOGPUDeviceUserClient failed MACF in process pid 121, WindowServer
-poke: WindowServer reads one property (bin) HIDParameters on IOHIDSystem named IOHIDSystem
-match: WindowServer asked to be told about (IOServicePublish) for provider IOAccelerator name - -- asked
-poke: WindowServer reads one property (bin) MetalPluginName on IOGPU named accelerator
-poke: WindowServer reads one property (bin) MetalPluginClassName on IOGPU named accelerator
-poke: WindowServer reads one property (bin) IOClassNameOverride on IOGPU named accelerator
-interest: WindowServer wants IOGeneralInterest on IOGPU named accelerator
-poke: WindowServer reads one property (bin) SafeEjectRequested on IOGPU named accelerator
-open: WindowServer opens IOGPU (type 1048581)
-renderer: IOGPU newUserClient type=1048581 rc=0xe00002c7 client=0
+renderer: IOGPU newUserClient type=5 rc=0xe00002c7 client=0
 route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
 renderer: IOGPU user client externalMethod hooked
-IOUC IOGPUDeviceUserClient failed MACF in process pid 121, WindowServer
-match: WindowServer asked for one match for provider IODTNVRAM name - -- found
-poke: WindowServer reads one property (bin) boot-args on IODTNVRAM named options
+IOUC IOGPUDeviceUserClient failed MACF in process pid 119, WindowServer
 poke: WindowServer reads one property (bin) HIDEventTranslationModifierFlags on IOHIDSystem named IOHIDSystem
 poke: WindowServer reads one property (bin) MTEventSource on IOHIDSystem named IOHIDSystem
 poke: WindowServer reads one property (bin) HIDScrollResolutionX on IOHIDSystem named IOHIDSystem
@@ -1879,54 +1853,85 @@ poke: WindowServer reads one property (bin) HIDScrollResolution on IOHIDSystem n
 poke: WindowServer reads one property (bin) DigitizerTipThreshold on IOHIDSystem named IOHIDSystem
 poke: WindowServer reads one property (bin) Digitizer on IOHIDSystem named IOHIDSystem
 poke: WindowServer reads one property (bin) NeedsHostState on IOHIDSystem named IOHIDSystem
+match: WindowServer asked to be told about (IOServicePublish) for provider IOAccelerator name - -- asked
+poke: WindowServer reads one property (bin) MetalPluginName on IOGPU named accelerator
+poke: WindowServer reads one property (bin) MetalPluginClassName on IOGPU named accelerator
+poke: WindowServer reads one property (bin) IOClassNameOverride on IOGPU named accelerator
+interest: WindowServer wants IOGeneralInterest on IOGPU named accelerator
+poke: WindowServer reads one property (bin) SafeEjectRequested on IOGPU named accelerator
+open: WindowServer opens IOGPU (type 1048581)
+renderer: IOGPU newUserClient type=1048581 rc=0xe00002c7 client=0
+route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
+renderer: IOGPU user client externalMethod hooked
+IOUC IOGPUDeviceUserClient failed MACF in process pid 119, WindowServer
+match: WindowServer asked for one match for provider IODTNVRAM name - -- found
+poke: WindowServer reads one property (bin) boot-args on IODTNVRAM named options
 call: WindowServer calls selector 4 on IOHIDUserClient
 call: WindowServer calls selector 20 on IOSurfaceRootUserClient
 call: WindowServer calls selector 10 on IOSurfaceRootUserClient
 call: WindowServer calls selector 20 on IOSurfaceRootUserClient
 call: WindowServer calls selector 4 on IOHIDUserClient
 open: WindowServer opens IOPMrootDomain (type 0)
+match: WindowServer asked to be told about (IOServiceMatched) for provider IOPortFeaturePowerSource name - -- askedwho: 1 WindowServer alive: 119 0 0 0
+who: at 150 s WindowServer is up and loginwindow is up
+who: their pids are 119 and 110
+fresh: lsd(145) cupsd(146) bash(147) mobileassetd(148) systemstatusd(150) eligibilityd(151) colorsync.displa(152) com.apple.ColorS(153) colorsyncd(154) digest-service(155) xpcproxy(157) xpcproxy(158)
+fresh: systemkeychain(159)
+panel: at 135 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+wsfmt: id 1 1080x2424 fmt 0x42475241
+wsfmt: id 2 512x512 fmt 0x42475241
+wsfmt: id 3 512x512 fmt 0x42475241
+
 poke: WindowServer reads one property (bin) Product on IOHIDSystem named IOHIDSystem
 interest: WindowServer wants IOAppPowerStateInterest on IOPMrootDomain named IOPMrootDomain
 match: WindowServer asked to be told about (IOServiceFirstPublish) for provider DCPAVCECInterfaceProxy name - -- asked
 match: WindowServer asked to be told about (IOServicePublish) for provider - name - -- asked
+mem: most 36388 KB by pid 119
 match: WindowServer asked to be told about (IOServicePublish) for provider - name - -- asked
-AMFI: [non-fatal] unable to accelerate context: com.apple.DriverKit-IOUserDockChannelSerial | 65285
-shared_region: 0x4810bf48aca08ad5 [152(com.apple.Driver)] check_np(0x16f714658) vm_shared_region_start_address() returned 0x1
-shared_region: 0x4810bf48aca08ad5 [152(com.apple.Driver)] check_np(0x16f713cb8) vm_shared_region_start_address() returned 0x1
-who: 1 WindowServer alive: 121 0 0 0
+tx_flush:1344: disk7 xid 125 tx stats: # 20 owait 0 0us finish 20 bar2 20 f 2 enter 205 fq 27 291 314us close 0us prep 327us flush 817us
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+KextLog: kernelmanagerd is not active
+KextLog: kernelmanagerd is not active
+KextLog: kernelmanagerd is not active
+KextLog: Loading FileSet KC(s)
+deferred rematching count 0
+Driver com.apple.DriverKit-IOUserDockChannelSerial has crashed 0 time(s)
+DK: IOUserDockChannelSerial-0x100000207 waiting for server com.apple.IOUserDockChannelSerial-100000207
+who: 1 WindowServer alive: 119 0 0 0
 who: at 165 s WindowServer is up and loginwindow is up
-who: their pids are 121 and 107
-fresh: ManagedClient(161) systemstatusd(162) eligibilityd(163) colorsync.displa(164) kernelmanager_he(165) xpcproxy(166) com.apple.ColorS(170) colorsyncd(171) com.apple.Ambien(173) secinitd(175)
-fresh: WirelessRadioMan(179) makequeues(180) findmybeaconingd(181) backgroundtaskma(182)
+who: their pids are 119 and 110
+fresh: com.apple.Ambien(170) secinitd(171) syspolicyd(172) WirelessRadioMan(173) mDNSResponder(174) findmybeaconingd(175) xpcproxy(176) digest-service(177) cloudd(178) kernelmanager_he(179) mdmclient(180)
+fresh: ManagedClient(181) bluetoothd(182)
 panel: at 150 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
-shared cache auth: cputype 16777228 subtype 2 (arm64 16777228 arm64e 2) authenticated 2 of 5 slid mappings
-tx_flush:1344: disk7 xid 125 tx stats: # 20 owait 0 0us finish 20 bar2 20 f 3 enter 911 fq 21 276 260us close 0us prep 1103us flush 1399us
-slid mapping: file 0x10e0000..0x1104000 at 0x19dc68000 slide 0x1cb88000 authenticated 0
-slid mapping: file 0x1104000..0x11a4000 at 0x19dc8c000 slide 0x1cb88000 authenticated 1
-slid mapping: file 0x11a4000..0x11dc000 at 0x19fd2c000 slide 0x1cb88000 authenticated 0
-slid mapping: file 0x11dc000..0x11e0000 at 0x19fd64000 slide 0x1cb88000 authenticated 0
-slid mapping: file 0x11e0000..0x11fc000 at 0x19fd68000 slide 0x1cb88000 authenticated 1
-DK: IOUserDockChannelSerial-0x1000001fc server launched, validating
-DK: IOUserDockChannelSerial-0x1000001fc::start(IOUserResources-0x10000011e) ok
-DK: IOUserServer(com.apple.IOUserDockChannelSerial-0x1000001fc)-0x10000020f::systemPower(0x30) effective 1 current 1
-who: 1 WindowServer alive: 121 0 0 0
+wsfmt: id 1 1080x2424 fmt 0x42475241
+wsfmt: id 2 512x512 fmt 0x42475241
+wsfmt: id 3 512x512 fmt 0x42475241
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+who: 1 WindowServer alive: 119 0 0 0
 who: at 180 s WindowServer is up and loginwindow is up
-who: their pids are 121 and 107
-fresh: writeconfig(183) digest-service(184) xpcproxy(185)
+who: their pids are 119 and 110
+fresh: makequeues(183)
 panel: at 165 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
-call: WindowServer calls selector 20 on IOSurfaceRootUserClient
-call: WindowServer calls selector 20 on IOSurfaceRootUserClient
-call: WindowServer calls selector 20 on IOSurfaceRootUserClient
-call: WindowServer calls selector 20 on IOSurfaceRootUserClient
-call: WindowServer calls selector 20 on IOSurfaceRootUserClient
-call: WindowServer calls selector 20 on IOSurfaceRootUserClient
-call: WindowServer calls selector 20 on IOSurfaceRootUserClient
-call: WindowServer calls selector 20 on IOSurfaceRootUserClient
-who: 1 WindowServer alive: 121 0 0 0
+wsfmt: id 1 1080x2424 fmt 0x42475241
+wsfmt: id 2 512x512 fmt 0x42475241
+wsfmt: id 3 512x512 fmt 0x42475241
+tx_flush:1344: disk7 xid 145 tx stats: # 40 owait 0 0us finish 40 bar2 40 f 2 enter 83 fq 22 39 198us close 1us prep 621us flush 1120us
+AMFI: [non-fatal] unable to accelerate context: com.apple.DriverKit-IOUserDockChannelSerial | 65285
+shared_region: 0x2c163815bc5ac9b [176(com.apple.Driver)] check_np(0x16ee1f658) vm_shared_region_start_address() returned 0x1
+shared_region: 0x2c163815bc5ac9b [176(com.apple.Driver)] check_np(0x16ee1ecb8) vm_shared_region_start_address() returned 0x1who: 1 WindowServer alive: 119 0 0 0
 who: at 195 s WindowServer is up and loginwindow is up
-who: their pids are 121 and 107
-fresh: xpcproxy(186)
+who: their pids are 119 and 110
 panel: at 180 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+wsfmt: id 1 1080x2424 fmt 0x42475241
+wsfmt: id 2 512x512 fmt 0x42475241
+wsfmt: id 3 512x512 fmt 0x42475241
 panel: at 180 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 180 s the registry holds 1 matching IOMobileFramebufferLegacy
 panel: at 180 s the registry holds 1 matching AppleDisplayManager
@@ -1939,16 +1944,9 @@ panel: at 180 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 180 s the registry holds 1 named dispmgr
 panel: at 180 s the registry holds 1 named disp0,t605x
 panel: at 180 s the display manager's personality selects 1
-mem: most 36548 KB by pid 121
-who: 1 WindowServer alive: 121 0 0 0
-who: at 210 s WindowServer is up and loginwindow is up
-who: their pids are 121 and 107
-fresh: suhelperd(187) xpcproxy(188)
-panel: at 195 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+
 match: WindowServer asked for every match for provider IOThunderboltSwitch name - -- asked
-_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
-attrlistbulk_iterator:19736: disk1s1 Spent too much time (18446744073709)s in iterating, stop iterating
-tx_flush:1344: disk7 xid 145 tx stats: # 40 owait 0 0us finish 40 bar2 40 f 4 enter 15 fq 11 26 106us close 0us prep 264us flush 691us
+mem: most 36508 KB by pid 119
 call: WindowServer calls selector 20 on IOSurfaceRootUserClient
 call: WindowServer calls selector 20 on IOSurfaceRootUserClient
 poke: WindowServer reads one property (bin) soc-generation on IOPlatformDevice named arm-io
@@ -1959,87 +1957,351 @@ call: WindowServer calls selector 5 on IOSurfaceRootUserClient
 call: WindowServer calls selector 27 on IOSurfaceRootUserClient
 call: WindowServer calls selector 9 on IOSurfaceRootUserClient
 call: WindowServer calls selector 27 on IOSurfaceRootUserClient
-WindowServer[121] exit: code 0x6 pc 0x19b83d650 lr 0x19b879960 sp 0x16f2067a0 fp 0x16f2067c0
-WindowServer exit regs: x0 0x0 x1 0x0 x2 0x0 x3 0x0 x8 0x4a91cbf5f9922824 x16 0x148
-WindowServer exit frames: 0xb17800019b90d4ac 0xbd0600019d9db9e0 0xd94200019ddbdfb8 0x3a3d00019da964a0 0x611b00019da915c0 0x340b00019dc2731c 0xe84e00019da1c9e4 0xd11b80019da1cad4 0x8a7a00019da62fd4 0xfc6080019da61774 0xf96e00019da62064 0x816e00019da61ea4 0WindowServer images: 48 of 545
-  image 0x100be7000 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
-  image 0x1ac858000 /System/Library/PrivateFrameworks/BiomeLibrary.framework/Versions/A/BiomeLibrary
-  image 0x19d99b000 /System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight
-  image 0x2e9206000 /usr/lib/libSystem.B.dylib
-  image 0x19b740000 /usr/lib/libsharedcache.dylib
-  image 0x1aa806000 /System/Library/PrivateFrameworks/BiomeStreams.framework/Versions/A/BiomeStreams
-  image 0x1aa7ce000 /System/Library/PrivateFrameworks/BiomeStorage.framework/Versions/A/BiomeStorage
-  image 0x1a3176000 /System/Library/PrivateFrameworks/BiomeFoundation.framework/Versions/A/BiomeFoundation
-  image 0x1a3236000 /System/Library/PrivateFrameworks/ProtocolBuffer.framework/Versions/A/ProtocolBuffer
-  image 0x1a710b000 (unnamed)
-  image 0x19beaf000 /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation
-  image 0x19b6f0000 /usr/lib/libobjc.A.dylib
-  image 0x19fa09000 /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation
-  image 0x19b915000 /usr/lib/swift/libswiftCore.dylib
-  image 0x1ae869000 /usr/lib/swift/libswiftCoreFoundation.dylib
-  image 0x1a2018000 /usr/lib/swift/libswiftDispatch.dylib
-  image 0x2eada1000 /usr/lib/swift/libswiftIOKit.dylib
-  image 0x1a29d7000 /usr/lib/swift/libswiftObjectiveC.dylib
-  image 0x1a8a7a000 /usr/lib/swift/libswiftXPC.dylib
-  image 0x2eaf6b000 /usr/lib/swift/libswift_Builtin_float.dylib
-  image 0x1a29ba000 /usr/lib/swift/libswiftos.dylib
-  image 0x1a2224000 /usr/lib/libsqlite3.dylib
-  image 0x1a29db000 /System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC
-  image 0x1e7ea1000 /System/Library/PrivateFrameworks/PoirotSchematizer.framework/Versions/A/PoirotSchematizer
-  image 0x1a215f000 /usr/lib/libMobileGestalt.dylib
-  image 0x1e1c4d000 /System/Library/PrivateFrameworks/BiomeSync.framework/Versions/A/BiomeSync
-  image 0x1c2ebd000 /System/Library/PrivateFrameworks/OSAnalytics.framework/Versions/A/OSAnalytics
-  image 0x1b9440000 /System/Library/PrivateFrameworks/BiomeDSL.framework/Versions/A/BiomeDSL
-  image 0x1b1510000 /System/Library/PrivateFrameworks/BiomePubSub.framework/Versions/A/BiomePubSub
-  image 0x1d1535000 /System/Library/PrivateFrameworks/LoggingSupport.framework/Versions/A/LoggingSupport
-  image 0x1a028e000 /System/Library/Frameworks/Security.framework/Versions/A/Security
-  image 0x1a21ec000 /System/Library/PrivateFrameworks/CoreAnalytics.framework/Versions/A/CoreAnalytics
-  image 0x2ca093000 /System/Library/PrivateFrameworks/SoftLinking.framework/Versions/A/SoftLinking
-  image 0x1a31bf000 /System/Library/PrivateFrameworks/ProactiveSupport.framework/Versions/A/ProactiveSupport
-  image 0x2a734b000 /System/Library/PrivateFrameworks/FeatureFlags.framework/Versions/A/FeatureFlags
-  image 0x1bad28000 (unnamed)
-  image 0x1e28c7000 /System/Library/PrivateFrameworks/PoirotUDFs.framework/Versions/A/PoirotUDFs
-  image 0x1a8ac4000 /usr/lib/swift/libswift_StringProcessing.dylib
-  image 0x2eaf8e000 /usr/lib/system/libcache.dylib
-  image 0x2eaf93000 /usr/lib/system/libcommonCrypto.dylib
-  image 0x2eafa0000 /usr/lib/system/libcompiler_rt.dylib
-  image 0x1d329a000 /usr/lib/system/libcopyfile.dylib
-  image 0x19fef3000 /usr/lib/system/libcorecrypto.dylib
-  image 0x1a0880000 /usr/lib/system/libdispatch.dylib
-  image 0x19b74b000 /usr/lib/system/libdyld.dylib
-  image 0x2eb10d000 /usr/lib/system/libkeymgr.dylib
-  image 0x2eb128000 /usr/lib/system/libmacho.dylib
-  image 0x1d3250000 /usr/lib/system/libquarantine.dylib
+WindowServer[119] exit: code 0x6 pc 0x190aad650 lr 0x190ae9960 sp 0x16ef937a0 fp 0x16ef937c0
+WindowServer exit regs: x0 0x0 x1 0x0 x2 0x0 x3 0x0 x8 0xf1b8548e699e4133 x16 0x148
+WindowServer exit frames: 0x9518800190b7d4ac 0x4061000192c4b9e0 0x882a80019302dfb8 0xd52a800192d064a0 0x3f6e000192d015c0 0x4d800192e9731c 0x4e45800192c8c9e4 0x1a2a000192c8cad4 0x8b1f000192cd2fd4 0x9b59800192cd1774 0x6455000192cd2064 0x1935000192cd1ea4 0xcWindowServer images: 48 of 545
+  image 0x100e5a000 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+  image 0x1a1ac8000 /System/Library/PrivateFrameworks/BiomeLibrary.framework/Versions/A/BiomeLibrary
+  image 0x192c0b000 /System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight
+  image 0x2de476000 /usr/lib/libSystem.B.dylib
+  image 0x1909b0000 /usr/lib/libsharedcache.dylib
+  image 0x19fa76000 /System/Library/PrivateFrameworks/BiomeStreams.framework/Versions/A/BiomeStreams
+  image 0x19fa3e000 /System/Library/PrivateFrameworks/BiomeStorage.framework/Versions/A/BiomeStorage
+  image 0x1983e6000 /System/Library/PrivateFrameworks/BiomeFoundation.framework/Versions/A/BiomeFoundation
+  image 0x1984a6000 /System/Library/PrivateFrameworks/ProtocolBuffer.framework/Versions/A/ProtocolBuffer
+  image 0x19c37b000 (unnamed)
+  image 0x19111f000 /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation
+  image 0x190960000 /usr/lib/libobjc.A.dylib
+  image 0x194c79000 /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation
+  image 0x190b85000 /usr/lib/swift/libswiftCore.dylib
+  image 0x1a3ad9000 /usr/lib/swift/libswiftCoreFoundation.dylib
+  image 0x197288000 /usr/lib/swift/libswiftDispatch.dylib
+  image 0x2e0011000 /usr/lib/swift/libswiftIOKit.dylib
+  image 0x197c47000 /usr/lib/swift/libswiftObjectiveC.dylib
+  image 0x19dcea000 /usr/lib/swift/libswiftXPC.dylib
+  image 0x2e01db000 /usr/lib/swift/libswift_Builtin_float.dylib
+  image 0x197c2a000 /usr/lib/swift/libswiftos.dylib
+  image 0x197494000 /usr/lib/libsqlite3.dylib
+  image 0x197c4b000 /System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC
+  image 0x1dd111000 /System/Library/PrivateFrameworks/PoirotSchematizer.framework/Versions/A/PoirotSchematizer
+  image 0x1973cf000 /usr/lib/libMobileGestalt.dylib
+  image 0x1d6ebd000 /System/Library/PrivateFrameworks/BiomeSync.framework/Versions/A/BiomeSync
+  image 0x1b812d000 /System/Library/PrivateFrameworks/OSAnalytics.framework/Versions/A/OSAnalytics
+  image 0x1ae6b0000 /System/Library/PrivateFrameworks/BiomeDSL.framework/Versions/A/BiomeDSL
+  image 0x1a6780000 /System/Library/PrivateFrameworks/BiomePubSub.framework/Versions/A/BiomePubSub
+  image 0x1c67a5000 /System/Library/PrivateFrameworks/LoggingSupport.framework/Versions/A/LoggingSupport
+  image 0x1954fe000 /System/Library/Frameworks/Security.framework/Versions/A/Security
+  image 0x19745c000 /System/Library/PrivateFrameworks/CoreAnalytics.framework/Versions/A/CoreAnalytics
+  image 0x2bf303000 /System/Library/PrivateFrameworks/SoftLinking.framework/Versions/A/SoftLinking
+  image 0x19842f000 /System/Library/PrivateFrameworks/ProactiveSupport.framework/Versions/A/ProactiveSupport
+  image 0x29c5bb000 /System/Library/PrivateFrameworks/FeatureFlags.framework/Versions/A/FeatureFlags
+  image 0x1aff98000 (unnamed)
+  image 0x1d7b37000 /System/Library/PrivateFrameworks/PoirotUDFs.framework/Versions/A/PoirotUDFs
+  image 0x19dd34000 /usr/lib/swift/libswift_StringProcessing.dylib
+  image 0x2e01fe000 /usr/lib/system/libcache.dylib
+  image 0x2e0203000 /usr/lib/system/libcommonCrypto.dylib
+  image 0x2e0210000 /usr/lib/system/libcompiler_rt.dylib
+  image 0x1c850a000 /usr/lib/system/libcopyfile.dylib
+  image 0x195163000 /usr/lib/system/libcorecrypto.dylib
+  image 0x195af0000 /usr/lib/system/libdispatch.dylib
+  image 0x1909bb000 /usr/lib/system/libdyld.dylib
+  image 0x2e037d000 /usr/lib/system/libkeymgr.dylib
+  image 0x2e0398000 /usr/lib/system/libmacho.dylib
+  image 0x1c84c0000 /usr/lib/system/libquarantine.dylib
 AppleDisplayManagerUserClient stop
 AppleDisplayManagerUserClient clientClose
 AppleDisplayManagerUserClient Freeing
-Swapping clinet stop 0xfffffffa6bc10000 
-renderer: IOGPU newUserClient type=81 rc=0xe00002c7 client=0
+Swapping clinet stop 0xfffffffa5e710000 
+who: at 210 s WindowServer is gone and loginwindow is up
+who: their pids are 0 and 110
+fresh: xpcproxy(184) writeconfig(185)
+panel: at 195 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+wsfmt: id 1 1080x2424 fmt 0x42475241
+wsfmt: id 2 512x512 fmt 0x42475241
+wsfmt: id 3 512x512 fmt 0x42475241
+wsfmt: id 4 1080x2424 fmt 0x26424741
+shared cache auth: cputype 16777228 subtype 2 (arm64 16777228 arm64e 2) authenticated 2 of 5 slid mappings
+slid mapping: file 0x10e0000..0x1104000 at 0x18dc38000 slide 0xcb58000 authenticated 0
+slid mapping: file 0x1104000..0x11a4000 at 0x18dc5c000 slide 0xcb58000 authenticated 1
+slid mapping: file 0x11a4000..0x11dc000 at 0x18fcfc000 slide 0xcb58000 authenticated 0
+slid mapping: file 0x11dc000..0x11e0000 at 0x18fd34000 slide 0xcb58000 authenticated 0
+slid mapping: file 0x11e0000..0x11fc000 at 0x18fd38000 slide 0xcb58000 authenticated 1
+AMFI: [non-fatal] unable to accelerate context: com.apple.mDNSResponderHelper | 65285
+tx_flush:1344: disk7 xid 165 tx stats: # 60 owait 0 0us finish 60 bar2 60 f 3 enter 60 fq 17 24 1142us close 0us prep 303us flush 844us
+DK: IOUserDockChannelSerial-0x100000207 server launched, validating
+DK: IOUserDockChannelSerial-0x100000207::start(IOUserResources-0x10000011e) ok
+DK: IOUserServer(com.apple.IOUserDockChannelSerial-0x100000207)-0x100000215::systemPower(0x30) effective 1 current 1
+match: WindowServer asked for every match for provider IOHIDSystem name - -- asked
+open: WindowServer opens IOHIDSystem (type 0)
+call: WindowServer calls selector 0 on IOHIDUserClient
+match: WindowServer asked for one match for provider AppleDisplayManager name - -- found
+open: WindowServer opens AppleDisplayManager (type 0)
+AppleDisplayManager: AppleDisplayManager newUserClient(0) 
+AppleDisplayManager: found AppleDCPDPTXRemotePortUFP: disp0,t605x
+AppleDisplayManager: found AppleDCPDPTXRemotePortUFP: dispmgr
+AppleDisplayManager: found AppleDCPDPTXRemotePortUFP: AppleDCPDPTXRemotePortUFP
+AppleDisplayManager: found AppleDCPDPTXRemotePortUFP: gpu
+ADM: AED Flash reduction is enabled
+AppleDisplayManagerUserClient init
+AppleDisplayManagerUserClient start
+call: WindowServer calls selector 14 on AppleDisplayManagerUserClient
+panel: capabilities entering, call 2
+AED: display_capabilities_get starting
+panel: capabilities asked by WindowServer on 0xfffffff460e9b700 -- answered 0, reply 00000000
+poke: WindowServer walks the children in plane IODeviceTree on IOPlatformDevice named arm-io
+poke: WindowServer reads one property (bin) device_type on IOPlatformDevice named intc
+poke: WindowServer reads one property (bin) compatible on IOPlatformDevice named intc
+poke: WindowServer reads one property (bin) device_type on IOPlatformDevice named disp0
+poke: WindowServer reads one property (bin) compatible on IOPlatformDevice named disp0
+match: WindowServer asked to be told about (IOServiceFirstMatch) for provider IOMobileFramebuffer name - -- asked
+poke: WindowServer reads one property (bin) dfr on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) AppleTV on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) external on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) primary on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBIntDcpUsedForExtWhenLidClose on IOMobileFramebufferShim named IOMobileFramebufferShim
+open: WindowServer opens IOMobileFramebufferShim (type 0)
+poke: WindowServer reads one property (bin) primary on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) canvas-width on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
+poke: WindowServer reads one property (bin) canvas-height on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
+poke: WindowServer reads one property (bin) external on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) GainMapVersion on IOMobileFramebufferShim named IOMobileFramebufferShim
+call: WindowServer calls selector 88 on IOMobileFramebufferUserClient
+static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
+call: WindowServer calls selector 83 on IOMobileFramebufferUserClient
+surface: handed windowserver port name 0x4023 for surface id 1 (call 2)
+match: WindowServer asked for every match for provider - name IOSurfaceRoot -- asked
+open: WindowServer opens IOSurfaceRoot (type 0)
+call: WindowServer calls selector 13 on IOSurfaceRootUserClient
+call: WindowServer calls selector 34 on IOSurfaceRootUserClient
+poke: WindowServer reads one property (bin) IOMFBIntDcpUsedForExtWhenLidClose on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSupportsVerificationOnlyKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+call: WindowServer calls selector 57 on IOMobileFramebufferUserClient
+poke: WindowServer reads one property (bin) display-scale on IOPlatformDevice named chosen
+poke: WindowServer reads one property (bin) display-rotation on IOPlatformDevice named chosen
+open: WindowServer opens IOMobileFramebufferShim (type 0)
+poke: WindowServer reads one property (bin) primary on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) canvas-width on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
+poke: WindowServer reads one property (bin) canvas-height on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
+poke: WindowServer reads one property (bin) external on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) GainMapVersion on IOMobileFramebufferShim named IOMobileFramebufferShim
+call: WindowServer calls selector 8 on IOMobileFramebufferUserClient
+call: WindowServer calls selector 28 on IOMobileFramebufferUserClient
+poke: WindowServer reads one property (bin) artwork-display-gamut on IOPlatformDevice named product
+poke: WindowServer reads one property (bin) DisplayAttributes on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) Transport on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBUUID on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) DisplayContainerID on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) ColorElements on IOMobileFramebufferShim named IOMobileFramebufferShim
+call: WindowServer calls selector 15 on IOMobileFramebufferUserClient
+call: WindowServer calls selector 22 on IOMobileFramebufferUserClient
+call: WindowServer calls selector 8 on IOMobileFramebufferUserClient
+call: WindowServer calls selector 29 on IOMobileFramebufferUserClient
+poke: WindowServer reads one property (bin) chip-id on IOPlatformDevice named chosen
+poke: WindowServer reads one property (bin) edrScaleinGP on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) product-id on IOPlatformDevice named product
+call: WindowServer calls selector 33 on IOMobileFramebufferUserClient
+colour: slot 0xae0 set (2)
+poke: WindowServer reads one property (bin) IOMFBSupportsGPLite on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSupportsSecureIndicator on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSupportHWSecureAnimation on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSupportsLFC on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBScalingLimits on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBScalingLimits on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) DisplayPipeStrideRequirements on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) DisplayPipeStrideRequirements on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) DisplayPipePlaneBaseAlignment on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) DisplayPipePlaneBaseAlignment on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBMaxSrcPixels on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBMaxSrcPixels on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBNumLayers on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBNumLayers on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) maxAverageBpp on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) maxAverageBpp on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) maxPeakBpp on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) maxPeakBpp on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) MaxDisplayBandwidthLimitKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) MaxDisplayBandwidthLimitKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) MaxMultiPipeAggregateBandwidth on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) MaxMultiPipeAggregateBandwidth on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) PCCCabalEnable on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) PCCCabalEnable on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBRGBMultiPlaneSupportKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBRGBMultiPlaneSupportKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBYUVSupportKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBYUVSupportKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBYUVPackedUnSupported on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBYUVPackedUnSupported on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBYUV420UnSupported on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBYUV420UnSupported on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSupportsICC on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSupportsICC on IOMobileFramebufferShim named IOMobileFramebufferShimwho: 1 WindowServer alive: 189 0 0 0
+who: at 225 s WindowServer is up and loginwindow is up
+who: their pids are 189 and 110
+fresh: backgroundtaskma(186) ReportCrash(187) backupd(188) WindowServer(189) mDNSResponderHel(190) digest-service(191) suhelperd(192) ReportCrashServi(193)
+panel: at 210 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+
+poke: WindowServer reads one property (bin) IOMFBDisplayRefresh on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBDisplayRefresh on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSupportsRotation on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSupportsRotation on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBDisableFlip on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBDisableFlip on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBBlendDisabledKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBBlendDisabledKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+match: WindowServer asked for one match for provider AppleM2ScalerCSCDriver name - -- NOT FOUND
+match: WindowServer asked for one match for provider AppleM2ScalerParavirtDriver name - -- NOT FOUND
+poke: WindowServer reads one property (bin) IOMFBRGBSupportsCursorOnSCLregionKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBRGBSupportsCursorOnSCLregionKey on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSwapAppleLookSupported on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IOMFBSwapAppleLookSupported on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) IdleCachingMethod on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) supports-apt on IOPlatformDevice named disp0
+match: WindowServer asked for one match for provider AppleCLCD name - -- NOT FOUND
+poke: WindowServer reads one property (bin) ColorElements on IOMobileFramebufferShim named IOMobileFramebufferShim
+call: WindowServer calls selector 74 on IOMobileFramebufferUserClient
+frames: supported_frame_info (3) with 0x0 0xfffffff91894883c 0xfffffff6c85d9810 0xfffffff918948838
+frames: argument 3 at 0xfffffff6c85d9810 holds 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+frames: argument 4 at 0xfffffff918948838 holds 00000000 00000000 189488a0 fffffff9 c6b45000 fffffff6 18948880 fffffff9
+frames: answered one supported frame, BGRA, count 1 in both out-parameters
+call: WindowServer sets a notification port of type 3 on IOMobileFramebufferUserClient
+call: WindowServer calls selector 72 on IOMobileFramebufferUserClient
+notify: add_notification type 3 request 0xfffffff6c6b45328 (call 4)
+call: WindowServer calls selector 73 on IOMobileFramebufferUserClient
+colour: slot 0x9e8 set (2)
+call: WindowServer sets a notification port of type 7 on IOMobileFramebufferUserClient
+poke: WindowServer reads one property (bin) SupportRelbufInfoCb on IOMobileFramebufferShim named IOMobileFramebufferShim
+call: WindowServer sets a notification port of type 9 on IOMobileFramebufferUserClient
+call: WindowServer calls selector 72 on IOMobileFramebufferUserClient
+notify: add_notification type 9 request 0xfffffff6c6b45748 (call 5)
+match: WindowServer asked for one match for provider IODTNVRAM name - -- found
+poke: WindowServer reads one property (bin) boot-args on IODTNVRAM named options
+match: WindowServer asked to be told about (IOServiceFirstMatch) for provider - name - -- asked
+match: WindowServer asked to be told about (IOServiceFirstMatch) for provider IOHIDDevice name - -- asked
+open: WindowServer opens IOMobileFramebufferShim (type 0)
+poke: WindowServer reads one property (bin) primary on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) canvas-width on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
+poke: WindowServer reads one property (bin) canvas-height on IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
+poke: WindowServer reads one property (bin) external on IOMobileFramebufferShim named IOMobileFramebufferShim
+poke: WindowServer reads one property (bin) GainMapVersion on IOMobileFramebufferShim named IOMobileFramebufferShim
+call: WindowServer calls selector 88 on IOMobileFramebufferUserClient
+static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
+call: WindowServer calls selector 74 on IOMobileFramebufferUserClient
+frames: supported_frame_info (4) with 0x0 0xfffffff91894883c 0xfffffff6c85d9810 0xfffffff918948838
+frames: argument 3 at 0xfffffff6c85d9810 holds 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+frames: argument 4 at 0xfffffff918948838 holds 00000000 00000000 189488a0 fffffff9 c68b0000 fffffff6 18948880 fffffff9
+frames: answered one supported frame, BGRA, count 1 in both out-parameters
+call: WindowServer sets a notification port of type 1 on IOMobileFramebufferUserClient
+call: WindowServer calls selector 72 on IOMobileFramebufferUserClient
+notify: add_notification type 1 request 0xfffffff6c68b01c8 (call 6)
+match: WindowServer asked for one match for provider AppleSMC name - -- NOT FOUND
+poke: WindowServer reads property hid-workgroup-interval on IOPlatformDevice named product
+match: WindowServer asked to be told about (IOServiceTerminate) for provider AppleUSBLightningAdapter name - -- asked
+match: WindowServer asked to be told about (IOServiceFirstMatch) for provider IOPCIDevice name - -- asked
+match: WindowServer asked to be told about (IOServiceFirstMatch) for provider IOUSBHostDevice name - -- asked
+match: WindowServer asked to be told about (IOServiceFirstMatch) for provider IOThunderboltSwitch name - -- asked
+match: WindowServer asked to be told about (IOServiceMatched) for provider IOPortTransportStateDisplayPort name - -- asked
+match: WindowServer asked to be told about (IOServiceMatched) for provider IOPortTransportProtocolAppleUVDM name - -- asked
+match: WindowServer asked to be told about (IOServiceMatched) for provider IOPortTransportComponentCCUSBPD name - -- asked
+match: WindowServer asked to be told about (IOServiceFirstMatch) for provider IOFireWireDevice name - -- asked
+match: WindowServer asked to be told about (IOServiceFirstMatch) for provider IOService name - -- asked
+poke: WindowServer reads one property (bin) IOCFPlugInTypes on IOHIDSystem named IOHIDSystem
+poke: WindowServer reads one property (bin) OSKernelCPUType on IORegistryEntry named Root
+poke: WindowServer reads one property (bin) OSKernelCPUSubtype on IORegistryEntry named Root
+poke: WindowServer reads EVERY property - on IOHIDSystem named IOHIDSystem
+match: WindowServer asked for one match for provider IOHIDSystem name - -- found
+open: WindowServer opens IOHIDSystem (type 3)
+call: WindowServer calls selector 0 on IOHIDEventSystemUserClient
+interest: WindowServer wants IOGeneralInterest on IOHIDSystem named IOHIDSystem
+poke: WindowServer reads one property (bin) DeviceUsagePairs on IOHIDSystem named IOHIDSystem
+poke: WindowServer reads one property (bin) Built-In on IOHIDSystem named IOHIDSystem
+open: WindowServer opens IOHIDSystem (type 1)
+open: WindowServer opens IOPMrootDomain (type 0)
+interest: WindowServer wants IOAppPowerStateInterest on IOPMrootDomain named IOPMrootDomain
+call: WindowServer sets a notification port of type 100 on IOHIDEventSystemUserClient
+call: WindowServer calls selector 25 on IOMobileFramebufferUserClient
+colour: slot 0x920 set (2)
+get_clamshell_state fAPClamshellState 0 from_kernel 0 fReceivedClamshellStateFromSkyLight 0 
+property doesnt Exists 
+call: WindowServer calls selector 12 on IOMobileFramebufferUserClient
+slot: 0x898 entered (2) with 0xfffffff6c6b45000 0xfffffff918e188a0 0xfffffff00861e380 0x65
+page: 0x898 arg 1 +0x00 0861d828 34a78e70 00020003 00000000 2da65a60 fffffff6 c6a9ee20 fffffff6
+page: 0x898 arg 1 +0x20 c7209268 fffffff6 fa97c400 fffffff4 5e710000 fffffffa 00000001 00000000
+page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+slot: 0xb88 entered (4) with 0x6000 0x2080 0xfffffff00c8bc000 0xfffffff00c8bc080
+colour: slot 0xb90 set (2)
+request_power_change fId 0 second_external 0 powerstate 1 fdisplaytype 0
+get_clamshell_state fAPClamshellState 0 from_kernel 0 fReceivedClamshellStateFromSkyLight 0 
+property doesnt Exists 
+call: WindowServer calls selector 79 on IOMobileFramebufferUserClient
+colour: slot 0xa68 set (2)
+open: WindowServer opens IOMobileFramebufferShim (type 0)
+call: WindowServer calls selector 88 on IOMobileFramebufferUserClient
+static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
+match: WindowServer asked to be told about (IOServiceMatched) for provider IOHIDDevice name - -- asked
+match: WindowServer asked to be told about (IOServiceTerminate) for provider IOHIDDevice name - -- asked
+call: WindowServer calls selector 1 on IOHIDUserClient
+call: WindowServer sets a notification port of type 0 on IOHIDUserClient
+call: WindowServer calls selector 0 on IOSurfaceRootUserClient
+call: WindowServer calls selector 9 on IOSurfaceRootUserClient
+call: WindowServer calls selector 0 on IOSurfaceRootUserClient
+call: WindowServer calls selector 9 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+call: WindowServer calls selector 10 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+open: WindowServer opens IOHIDSystem (type 1)
+call: WindowServer calls selector 4 on IOHIDUserClient
+match: WindowServer asked for one match for provider AGXAccelerator name - -- found
+open: WindowServer opens IOGPU (type 5)
+renderer: IOGPU newUserClient type=5 rc=0xe00002c7 client=0
+route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
+renderer: IOGPU user client externalMethod hooked
+IOUC IOGPUDeviceUserClient failed MACF in process pid 189, WindowServer
+call: WindowServer calls selector 4 on IOHIDUserClient
+match: WindowServer asked to be told about (IOServicePublish) for provider IOAccelerator name - -- asked
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+call: WindowServer calls selector 10 on IOSurfaceRootUserClient
+call: WindowServer calls selector 20 on IOSurfaceRootUserClient
+match: WindowServer asked to be told about (IOServicePublish) for provider IOAccelerator name - -- askedrenderer: IOGPU newUserClient type=1048581 rc=0xe00002c7 client=0
+route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
+renderer: IOGPU user client externalMethod hooked
+
+call: WindowServer calls selector 4 on IOHIDUserClient
+interest: WindowServer wants IOGeneralInterest on IOGPU named accelerator
+open: WindowServer opens IOGPU (type 1048581)
+IOUC IOGPUDeviceUserClient failed MACF in process pid 189, WindowServer
+match: WindowServer asked for one match for provider IODTNVRAM name - -- found
+match: WindowServer asked to be told about (IOServiceMatchrenderer: IOGPU newUserClient type=81 rc=0xe00002c7 client=0
+ed) for provider IOPortFeaturePowerSource name - -- asked
 hid: found IOHIDSystem, opening type 0
+open: WindowServer opens IOPMrootDomain (type 0)
+interest: WindowServer wants IOAppPowerStateInterest on IOPMrootDomain named IOPMrootDomain
+match: WindowServer asked to be told about (IOServiceFirstPublish) for provider DCPAVCECInterfaceProxy name - -- asked
+match: WindowServer asked to be told about (IOServicePublish) for provider - name - -- asked
+match: WindowServer asked to be told about (IOServicePublish) for provider - name - -- asked
 hid: IOHIDSystem publishes 31 properties
-hid:   IOClass = <CFString 0x100dc9930 [0x1fd60a920]>{contents = "IOHIDSystem"}
+hid:   IOClass = <CFString 0x10130a290 [0x1f287a920]>{contents = "IOHIDSystem"}
 hid:   HIDScrollCountMaxTimeDeltaBetween = 600 (0x258)
-hid:   IOPersonalityPublisher = <CFString 0x100dc2910 [0x1fd60a920]>{contents = "com.apple.iokit.IOHIDFamily"}
+hid:   IOPersonalityPublisher = <CFString 0x10130ee20 [0x1f287a920]>{contents = "com.apple.iokit.IOHIDFamily"}
 hid:   IOResourceMatch = IOBSD
-hid:   IOMatchedAtBoot = <CFBoolean 0x1fd6f44e0 [0x1fd60a920]>{value = true}
+hid:   IOMatchedAtBoot = <CFBoolean 0x1f29644e0 [0x1f287a920]>{value = true}
 hid:   HIDServiceGlobalModifiersUsage = 1 (0x1)
-hid:   IOProviderClass = <CFString 0x1fd68ab68 [0x1fd60a920]>{contents = "IOResources"}
-hid:   IOReportLegendPublic = <CFBoolean 0x1fd6f44e0 [0x1fd60a920]>{value = true}
+hid:   IOProviderClass = <CFString 0x1f28fab68 [0x1f287a920]>{contents = "IOResources"}
+hid:   IOReportLegendPublic = <CFBoolean 0x1f29644e0 [0x1f287a920]>{value = true}
 hid:   IOProbeScore = 0 (0x0)
-hid:   HIDIdleTime = 0 (0x0)
-hid:   HIDScrollCountIgnoreMomentumScrolls = <CFBoolean 0x1fd6f44e0 [0x1fd60a920]>{value = true}
-hid:   HIDtx_flush:1344: disk7 xid 165 tx stats: # 60 owait 0 0us finish 60 bar2 60 f 6 enter 106 fq 29 48 185us close 0us prep 404us flush 1169us
-ScrollCountAccelerationFactor = 163840 (0x28000)
-hid:   HIDServiceSupport = <CFBoolean 0x1fd6f44e0 [0x1fd60a920]>{value = true}
-hid:   HIDScrollCountMouseCanReset = <CFBoolean 0x1fd6f44e0 [0x1fd60a920]>{value = true}
+hid:   HIDIdleTime = 260394799479 (0x3ca0bd5177)
+hid:   HIDScrollCountIgnoreMomentumScrolls = <CFBoolean 0x1f29644e0 [0x1f287a920]>{value = true}
+hid:   HIDScrollCountAccelerationFactor = 163840 (0x28000)
+hid:   HIDServiceSupport = <CFBoolean 0x1f29644e0 [0x1f287a920]>{value = true}
+hid:   HIDScrollCountMouseCanReset = <CFBoolean 0x1f29644e0 [0x1f287a920]>{value = true}
 hid:   IOCFPlugInTypes = {
     "0516B563-B15B-11DA-96EB-0014519758EF" = "IOHIDFamily.kext/Contents/PlugIns/IOHIDNXEventRouter.plugin";
 }
 hid:   VendorID = 1452 (0x5ac)
-hid:   CFBundleIdentifierKernel = <CFString 0x100dc2910 [0x1fd60a920]>{contents = "com.apple.iokit.IOHIDFamily"}
+hid:   CFBundleIdentifierKernel = <CFString 0x10130ee20 [0x1f287a920]>{contents = "com.apple.iokit.IOHIDFamily"}
 hid:   HIDScrollCountMinDeltaToSustain = 20 (0x14)
 hid:   IOMatchCategory = IOHID
-hid:   CFBundleIdentifier = <CFString 0x100dc2910 [0x1fd60a920]>{contents = "com.apple.iokit.IOHIDFamily"}
+hid:   CFBundleIdentifier = <CFString 0x10130ee20 [0x1f287a920]>{contents = "com.apple.iokit.IOHIDFamily"}
 hid:   HIDScrollCountBootDefault = {
     HIDScrollCountAccelerationFactor = 163840;
     HIDScrollCountIgnoreMomentumScrolls = 1;
@@ -2054,7 +2316,7 @@ hid:   PrimaryUsage = 23 (0x17)
 hid:   CursorState = {
 }
 hid:   HIDPowerOnDelayNS = 500000000 (0x1dcd6500)
-hid:   IOGeneralInterest = <CFString 0x1fd66b8c8 [0x1fd60a920]>{contents = "IOCommand is not serializable"}
+hid:   IOGeneralInterest = <CFString 0x1f28db8c8 [0x1f287a920]>{contents = "IOCommand is not serializable"}
 hid:   PrimaryUsagePage = 65280 (0xff00)
 hid:   HIDScrollCountMinDeltaToStart = 30 (0x1e)
 hid:   HIDScrollCountMaxTimeDeltaToSustain = 250 (0xfa)
@@ -2086,12 +2348,8 @@ hid:   HIDParameters = {
 }
 hid:   HIDScrollCountMax = 2000 (0x7d0)
 hid: type 0 answered 0xe00002bd
-hid: type 1 answered 0xe00002cd
-hid: type 2 answered 0xe00002c7who: at 225 s WindowServer is gone and loginwindow is up
-who: their pids are 0 and 107
-fresh: amsdstat(189) bash(190) watchdogd(191) xpcproxy(192) xpcproxy(193) xpcproxy(194)
-panel: at 210 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
-
+hid: type 1 answered 0x0 (opened)
+hid: type 2 answered 0xe00002c7
 hid: type 3 answered 0xe00002bd
 hid: type 4 answered 0xe00002c7
 hid: type 5 answered 0xe00002c7
@@ -2105,39 +2363,50 @@ hid: registry holds 0 AppleMultitouchDevice
 hid: registry holds 0 IOHIDPointing
 hid: registry holds 0 IOHIDKeyboard
 hid: registry holds 0 AppleEmbeddedHIDEventService
+keystore: selector 142 answered -536870201
 ws-log: which volume cannot be identified (early, straight from main)
 volume: / as uid 88 -> identified
 volume: / became identifiable after 0 seconds of waiting
 volume: / -> identified
 volume: /usr -> identified
+AMFI: [non-fatal] unable to accelerate context: com.apple.CodeSigningHelper | 65285
+who: 1 WindowServer alive: 189 0 0 0
+who: at 240 s WindowServer is up and loginwindow is up
+who: their pids are 189 and 110
+fresh: bluetoothd(195) tzlinkd(196) xpcproxy(197) xpcproxy(198) digest-service(199) sysextd(202) com.apple.CodeSi(205) watchdogd(206) xpcproxy(207) xpcproxy(208)
+panel: at 225 s the pixels sum to 0x105c47196 (unchanged) with 4 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+wsfmt: id 5 512x512 fmt 0x42475241
+wsfmt: id 6 512x512 fmt 0x42475241
 volume: /usr/libexec -> identified
 volume: /private/var -> identified
 volume: /System/Volumes/Data -> identified
 volume: /System/Volumes/Preboot -> identified
-volume: /System/Library/Filesystems/apfs.fs/Contents/Resources -> identified
-volume: /System/Library/PrivateFrameworks -> identified
+mem: most 36508 KB by pid 119
+com.apple.xpc.launchd|2026-11-24 03:26:19.100893 (system/com.apple.cameracaptureAMFI: [non-fatal] unable to accelerate context: com.apple.audio.Core-Audio-Driver-Service.helper | 65285
+d) <Notice>: bootout initiated by: smd[32]
+volume: /System/Library/Filesystems/apfs.fs/Contents/Resources -> HUNG (killed after 5s)
+AMFI: [non-fatal] unable to accelerate context: com.apple.audio.DriverHelper | 65285
+volume: /System/Library/PrivateFrameworks -> HUNG (killed after 5s)
 mobile display: watchdogd opens it, type 0
 mobile display: that open answered 0x0
 swap: candidate 1 is class IOMobileFramebufferLegacy named IOMobileFramebufferLegacy
 swap: candidate 2 is class IOMobileFramebufferShim named IOMobileFramebufferShim
 swap: 2 framebuffers, using IOMobileFramebufferShim (ours)
 swap: framebuffer opened (0xe2)
-attrlistbulk_iterator:19736: disk7s1 Spent too much time (18446744073709)s in iterating, stop iterating
-slot: 0x910 entered (1) with 0x0 0xfffffff2783488a0 0xfffffff00861e380 0x65
+slot: 0x910 entered (1) with 0x0 0xfffffff918e188a0 0xfffffff00861e380 0x65
 swap: selector 18 answered (0xe3)
 swap: selector 8 answered (0xe5)
 swap: selector 8 gave 1080x2424 (0xf0)
-slot: 0x898 entered (2) with 0xfffffff904707000 0xfffffff2783188a0 0xfffffff00861e380 0x65
-page: 0x898 arg 1 +0x00 0861d828 9783c2f0 00020003 00000000 04599300 fffffff9 d10a4b78 fffffff7
-page: 0x898 arg 1 +0x20 d10a4c68 fffffff7 d12fb100 fffffff7 6bc10000 fffffffa 00000001 00000000
+slot: 0x898 entered (3) with 0xfffffff6c68a9000 0xfffffff918e188a0 0xfffffff00861e380 0x65
+page: 0x898 arg 1 +0x00 0861d828 eefdddf0 00020003 00000000 2da65620 fffffff6 c6a9e6f0 fffffff6
+page: 0x898 arg 1 +0x20 c6a9e718 fffffff6 fa97ae00 fffffff4 5e710000 fffffffa 00000001 00000000
 page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 slot: 0x8d8 entered (1), handed back swap id 1
 swap: step 0xe7 (0xe7)
-slot: 0xa20 entered (1) with 0x1 0xfffffff99e520a30 0xfffffff00861e380 0x65 0xfffffff904707000
-iosurf[id2] 0xfffffff7d15c8810 -> 512 x 512 fmt 0x42475241
-iosurf[id3] 0xfffffff7d15c8c08 -> 512 x 512 fmt 0x42475241
-iosurf[id4] 0xfffffff7d15c8020 -> 1080 x 2424 fmt 0x26424741
+slot: 0xa20 entered (1) with 0x1 0xfffffff6c7979a30 0xfffffff00861e380 0x65 0xfffffff6c68a9000
+iosurf[id5] 0xfffffff461114418 -> 512 x 512 fmt 0x42475241
+iosurf[id6] 0xfffffff461114810 -> 512 x 512 fmt 0x42475241
 mobile display: surface 512x512 row 2048 offset 0 format 0x42475241
 present: delivering swap-done to CoreAnimation
 renderer: IOGPU newUserClient type=105 rc=0xe00002c7 client=0
@@ -2145,78 +2414,32 @@ renderer: IOGPU newUserClient type=101 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=102 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=103 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=104 rc=0xe00002c7 client=0
-renderer: IOGPU newUserClient type=1048581 rc=0xe00002c7 client=0
-route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
-renderer: IOGPU user client externalMethod hooked
-renderer: IOGPU externalMethod selector 2
-renderer: IOGPU newUserClient type=107 rc=0xe00002c7 client=0
-renderer: IOGPU newUserClient type=81 rc=0xe00002c7 client=0
-panel: FRAME (1) record=0xfffffff99efb5c14 swapID=0 mask=0x0
-panel:   layer0 surf=0 dst=(0,0 0x0)
-panel:   layer1 surf=0 dst=(0,0 0x0)
-panel:   layer2 surf=0 dst=(0,0 0x0)
-panel:   layer3 surf=0 dst=(0,0 0x0)
-panel: the display manager was given one connection
-who: at 240 s WindowServer is gone and loginwindow is up
-who: their pids are 0 and 107
-fresh: secinitd(195) searchpartyd(197) countryd(198) bash(199) cfprefsd(200) trustd(202) modelcatalogd(212) tailspind(214) bind_unix_socket(215) watchdogd(217) apfsd(220) softwareupdated(221) digest-service(222)
-fresh: bluetoothd(223) socketfilterfw(224)
-panel: at 225 s the pixels sum to 0x8643f216 (CHANGED) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
-panel: |                        :...:...:............:::|
-panel: |                         .  .                   |
-panel: |                            .   .               |
-panel: |      .                         .               |
-panel: |.-..:- .: .:-   ..                              |
-panel: |-...-: :....-: ....                             |
-panel: |..              .                               |
-panel: |-:.--.::::: .:....:. .....                      |
-panel: |... :: .::  ...                                 |
-panel: |.. .::.... .. .                                 |
-panel: | .                                              |
-panel: | :*::. ...:                                     |
-panel: | ...-...:.                                      |
-panel: |... -- ..:                                      |
-panel: |.. .    :-                                      |
-panel: |-:.-:-..--.--.  .                               |
-panel: |.:.:.:. .. :.. ...                              |
-panel: |:: .:.  :.:.   ..                               |
-mobile display: 1 frames shown, 0 dropped, 0 ticks stalled, 0 pixels lit
-panel: capabilities entering, call 2
-panel: capabilities asked by WindowServer on 0xfffffff7d0f6a500 -- answered 0, reply 00000000
-surface: handed windowserver port name 0x4023 for surface id 1 (call 2)
-colour: slot 0xae0 set (2)
-frames: supported_frame_info (3) with 0x0 0xfffffff27821883c 0xfffffff99f21c810 0xfffffff278218838
-frames: argument 3 at 0xfffffff99f21c810 holds 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-frames: argument 4 at 0xfffffff278218838 holds 00000000 00000000 782188a0 fffffff2 0637d000 fffffff9 78218880 fffffff2
-frames: answered one supported frame, BGRA, count 1 in both out-parameters
-notify: add_notification type 3 request 0xfffffff90637d328 (call 4)
-colour: slot 0x9e8 set (2)
-notify: add_notification type 9 request 0xfffffff90637d748 (call 5)
-frames: supported_frame_info (4) with 0x0 0xfffffff27821883c 0xfffffff99f21b010 0xfffffff278218838
-frames: argument 3 at 0xfffffff99f21b010 holds 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-frames: argument 4 at 0xfffffff278218838 holds 00000000 00000000 782188a0 fffffff2 0637b000 fffffff9 78218880 fffffff2
-frames: answered one supported frame, BGRA, count 1 in both out-parameters
-notify: add_notification type 1 request 0xfffffff90637b1c8 (call 6)
-colour: slot 0x920 set (2)
-slot: 0x898 entered (3) with 0xfffffff90637d000 0xfffffff277fa88a0 0xfffffff00861e380 0x65
-page: 0x898 arg 1 +0x00 0861d828 9dfb11f0 00020003 00000000 04599700 fffffff9 d0cbde70 fffffff7
-page: 0x898 arg 1 +0x20 d0cbd150 fffffff7 d12fbbc0 fffffff7 6bc10000 fffffffa 00000001 00000000
-page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-slot: 0xb88 entered (4) with 0x6000 0x2080 0xfffffff00c8bc000 0xfffffff00c8bc080
-colour: slot 0xb90 set (2)
-colour: slot 0xa68 set (2)
-renderer: IOGPU newUserClient type=5 rc=0xe00002c7 client=0
-route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
-renderer: IOGPU user client externalMethod hooked
-renderer: IOGPU newUserClient type=1048581 rc=0xe00002c7 client=0
-route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
-renderer: IOGPU user client externalMethod hooked
-who: 1 WindowServer alive: 227 0 0 0
+who: 1 WindowServer alive: 189 0 0 0
 who: at 255 s WindowServer is up and loginwindow is up
-who: their pids are 227 and 107
-fresh: cupsd(225) containermanager(226) WindowServer(227) ReportCrash(228) bluetoothd(230) chmod(233) digest-service(234) ReportCrashServi(235)
-panel: at 240 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
+who: their pids are 189 and 110
+fresh: coresymbolicatio(210) com.apple.cmio.v(211) tailspind(215) bluetoothd(217) apfsd(218) countryd(219) amsdstat(220) bash(221) secinitd(222) UVCAssistant(223) coreaudiod(224) digest-service(226) distnoted(227)
+fresh: com.apple.audio.(231) AudioComponentRe(232) modelcatalogd(233) searchpartyd(234) cfprefsd(235) trustd(236) bash(237) watchdogd(238)
+panel: at 240 s the pixels sum to 0x8643f216 (CHANGED) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
+wsfmt: id 5 512x512 fmt 0x42475241
+wsfmt: id 6 512x512 fmt 0x42475241
+panel: |                       :-:..::..:...:........:::|
+panel: |                                                |
+panel: |                                                |
+panel: |                        .                       |
+panel: |-...:-:.-: .-: :... ..  :   :.  ..              |
+panel: |:.. =: .....:.......  . ..  .                   |
+panel: |..               .                              |
+panel: |-::.:::::::......     .            .            |
+panel: | .. .: ..:.. .                                  |
+panel: |:.. -: .   ....  .                              |
+panel: |                                                |
+panel: | -#.-- .:.:.                                    |
+panel: | ...-:.::.                                      |
+panel: |:.  .-  :-.                                     |
+panel: |.. .    -. .                                    |
+panel: |::.::-:..- -:      .                            |
+panel: |:: ..:  .....: ... ...  ..  ..                  |
+panel: |-: .:.. :.:... ..   .    .                      |
 panel: at 240 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 240 s the registry holds 1 matching IOMobileFramebufferLegacy
 panel: at 240 s the registry holds 1 matching AppleDisplayManager
@@ -2229,31 +2452,31 @@ panel: at 240 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 240 s the registry holds 1 named dispmgr
 panel: at 240 s the registry holds 1 named disp0,t605x
 panel: at 240 s the display manager's personality selects 1
-keystore: selector 142 answered -536870201
-who: 1 WindowServer alive: 227 0 0 0
+mobile display: 1 frames shown, 0 dropped, 0 ticks stalled, 0 pixels lit
+who: 1 WindowServer alive: 189 0 0 0
 who: at 270 s WindowServer is up and loginwindow is up
-who: their pids are 227 and 107
-fresh: com.apple.Mobile(236) coresymbolicatio(238) distnoted(240) com.apple.Mobile(241) bluetoothd(244) tzlinkd(245) digest-service(247) bash(249)
+who: their pids are 189 and 110
+fresh: MenuBarAgent(239) imklaunchagent(240) gamepolicyd(241) xpcproxy(242) universalaccessd(243) PreloginSystemBa(244) pkd(245) bash(246) xpcproxy(247)
 panel: at 255 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
+wsfmt: id 5 512x512 fmt 0x42475241
+wsfmt: id 6 512x512 fmt 0x42475241
 frames: answered one supported frame, BGRA, count 1 in both out-parameters
-notify: add_notification type 1 request 0xfffffff9063771c8 (call 7)
-who: 1 WindowServer alive: 227 0 0 0
+notify: add_notification type 1 request 0xfffffff6c68a71c8 (call 7)
+who: 1 WindowServer alive: 189 0 0 0
 who: at 285 s WindowServer is up and loginwindow is up
-who: their pids are 227 and 107
-fresh: bluetoothd(253) MenuBarAgent(256) imklaunchagent(257) xpcproxy(258) com.apple.CodeSi(259) universalaccessd(260) PreloginSystemBa(261) gamepolicyd(262) digest-service(263) storagekitd(264) xpcproxy(265)
-fresh: bash(266) xpcproxy(267)
+who: their pids are 189 and 110
+fresh: digest-service(249) socketfilterfw(250) bash(252)
 panel: at 270 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
-who: 1 WindowServer alive: 227 0 0 0
-who: at 300 s WindowServer is up and loginwindow is up
-who: their pids are 227 and 107
-fresh: digest-service(272)
-panel: at 285 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
-keystore: selector 78 answered -536870201
-keystore: selector 78 answered -536870201
 keystore: selector 142 answered -536870201
+keystore: selector 78 answered -536870201
+keystore: selector 78 answered -536870201
+who: at 300 s WindowServer is gone and loginwindow is up
+who: their pids are 0 and 110
+fresh: ReportCrashServi(254) digest-service(256) bash(258)
+panel: at 285 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
 who: at 315 s WindowServer is gone and loginwindow is up
-who: their pids are 0 and 107
-fresh: xpcproxy(277) ReportCrashServi(278) bind_unix_socket(281)
+who: their pids are 0 and 110
+fresh: cupsd(260) chmod(261)
 panel: at 300 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
 panel: at 300 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 300 s the registry holds 1 matching IOMobileFramebufferLegacy
@@ -2268,22 +2491,33 @@ panel: at 300 s the registry holds 1 named dispmgr
 panel: at 300 s the registry holds 1 named disp0,t605x
 panel: at 300 s the display manager's personality selects 1
 who: at 330 s WindowServer is gone and loginwindow is up
-who: their pids are 0 and 107
-fresh: cupsd(282) digest-service(284) bash(290)
+who: their pids are 0 and 110
+fresh: diagnosticservic(272) digest-service(281)
 panel: at 315 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
+renderer: IOGPU newUserClient type=1048581 rc=0xe00002c7 client=0
+route1: RETURNING synthesized IOGPUDeviceUserClient for type 5
+renderer: IOGPU user client externalMethod hooked
+renderer: IOGPU externalMethod selector 2
+renderer: IOGPU newUserClient type=107 rc=0xe00002c7 client=0
+renderer: IOGPU newUserClient type=81 rc=0xe00002c7 client=0
+panel: FRAME (1) record=0xfffffff6c862a414 swapID=0 mask=0x0
+panel:   layer0 surf=0 dst=(0,0 0x0)
+panel:   layer1 surf=0 dst=(0,0 0x0)
+panel:   layer2 surf=0 dst=(0,0 0x0)
+panel:   layer3 surf=0 dst=(0,0 0x0)
 who: at 345 s WindowServer is gone and loginwindow is up
-who: their pids are 0 and 107
-fresh: diagnosticservic(292) digest-service(297) ViewBridgeAuxili(303) xpcproxy(304) bash(305)
+who: their pids are 0 and 110
+fresh: xpcproxy(286) xpcproxy(287) bind_unix_socket(288) xpcproxy(289) xpcproxy(290) watchdogd(291)
 panel: at 330 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
-who: 1 WindowServer alive: 308 0 0 0
-who: at 360 s WindowServer is up and loginwindow is up
-who: their pids are 308 and 107
-fresh: plutil(306) osanalyticshelpe(307) WindowServer(308) chmod(309)
+panel: the display manager was given one connection
+who: at 360 s WindowServer is gone and loginwindow is up
+who: their pids are 0 and 110
+fresh: plutil(292) digest-service(296) bind_unix_socket(298) appinstalld(299) com.apple.Mobile(301) osanalyticshelpe(302)
 panel: at 345 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
-who: 1 WindowServer alive: 308 0 0 0
+who: 1 WindowServer alive: 305 0 0 0
 who: at 375 s WindowServer is up and loginwindow is up
-who: their pids are 308 and 107
-fresh: appinstalld(311) com.apple.Mobile(312) distnoted(314) aneuserd(317) aned(320) sysextd(322) bluetoothd(328) bash(332)
+who: their pids are 305 and 110
+fresh: com.apple.Mobile(304) WindowServer(305) distnoted(306) softwareupdated(309) cupsd(311) audiomxd(312) aneuserd(313) aned(314) AirPlayXPCHelper(322) bluetoothd(324) bind_unix_socket(325) xpcproxy(326)
 panel: at 360 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
 panel: at 360 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 360 s the registry holds 1 matching IOMobileFramebufferLegacy
@@ -2297,40 +2531,26 @@ panel: at 360 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 360 s the registry holds 1 named dispmgr
 panel: at 360 s the registry holds 1 named disp0,t605x
 panel: at 360 s the display manager's personality selects 1
-who: 1 WindowServer alive: 308 0 0 0
+who: 1 WindowServer alive: 305 0 0 0
 who: at 390 s WindowServer is up and loginwindow is up
-who: their pids are 308 and 107
-fresh: cupsd(336) bluetoothd(342) SharePointManage(349) perl(354) certtool(356)
+who: their pids are 305 and 110
+fresh: distnoted(328) AppIntentsLiveEn(331) digest-service(334) bluetoothd(337) bash(340)
 panel: at 375 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
-who: 1 WindowServer alive: 308 0 0 0
+who: 1 WindowServer alive: 305 0 0 0
 who: at 405 s WindowServer is up and loginwindow is up
-who: their pids are 308 and 107
-fresh: rpcsvchost(374) cloudtelemetryd(378) distnoted(379) bluetoothd(380) xpcproxy(381)
+who: their pids are 305 and 110
+fresh: bluetoothd(346) xpcproxy(350) digest-service(351)
 panel: at 390 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
-slot: 0x910 entered (2) with 0x0 0xfffffff277e688a0 0xfffffff00861e380 0x65
-slot: 0x898 entered (4) with 0xfffffff906376000 0xfffffff277e688a0 0xfffffff00861e380 0x65
-page: 0x898 arg 1 +0x00 0861d828 06a88670 00020003 00000000 04599140 fffffff9 d0cb8178 fffffff7
-page: 0x898 arg 1 +0x20 d0cb81a0 fffffff7 d12f9300 fffffff7 6bc10000 fffffffa 00000001 00000000
-page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-slot: 0x8d8 entered (2), handed back swap id 1
-slot: 0xa20 entered (2) with 0x1 0xfffffff99e520a30 0xfffffff00861e380 0x65 0xfffffff906376000
-iosurf[id5] 0xfffffff7d17dc418 -> 512 x 512 fmt 0x42475241
-iosurf[id6] 0xfffffff7d17dc810 -> 512 x 512 fmt 0x42475241
-iosurf[id7] 0xfffffff7d17dcc08 -> 1080 x 2424 fmt 0x26424741
-present: delivering swap-done to CoreAnimation
-who: 1 WindowServer alive: 308 0 0 0
+who: 1 WindowServer alive: 305 0 0 0
 who: at 420 s WindowServer is up and loginwindow is up
-who: their pids are 308 and 107
-fresh: coreaudiod(382) distnoted(384) com.apple.audio.(389) com.apple.cmio.v(390) AudioComponentRe(392) com.apple.audio.(393) UVCAssistant(402) audiomxd(403) AirPlayXPCHelper(404) distnoted(405) bluetoothd(406)
-fresh: bash(416) sample(417) head(418) AppIntentsLiveEn(419)
-panel: at 405 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 2 dropped 0 stalled 0 done 0
-mobile display: 2 frames shown, 0 dropped, 0 ticks stalled, 0 pixels lit
-who: 1 WindowServer alive: 308 0 0 0
+who: their pids are 305 and 110
+fresh: SharePointManage(359) perl(363) digest-service(365) bluetoothd(368) perl(369) bash(370)
+panel: at 405 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
+who: 1 WindowServer alive: 305 0 0 0
 who: at 435 s WindowServer is up and loginwindow is up
-who: their pids are 308 and 107
-fresh: bash(427) bluetoothd(436) bash(440) head(441) bash(442) ps(443) grep(444) head(445) awk(446)
-panel: at 420 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 2 dropped 0 stalled 0 done 0
+who: their pids are 305 and 110
+fresh: certtool(373) cupsd(379) bluetoothd(380) digest-service(383)
+panel: at 420 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
 panel: at 420 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 420 s the registry holds 1 matching IOMobileFramebufferLegacy
 panel: at 420 s the registry holds 1 matching AppleDisplayManager
@@ -2343,16 +2563,16 @@ panel: at 420 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 420 s the registry holds 1 named dispmgr
 panel: at 420 s the registry holds 1 named disp0,t605x
 panel: at 420 s the display manager's personality selects 1
-who: 1 WindowServer alive: 308 0 0 0
+who: 1 WindowServer alive: 305 0 0 0
 who: at 450 s WindowServer is up and loginwindow is up
-who: their pids are 308 and 107
-fresh: bluetoothd(453)
-panel: at 435 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 2 dropped 0 stalled 0 done 0
-who: 1 WindowServer alive: 308 0 0 0
+who: their pids are 305 and 110
+fresh: bluetoothd(386) digest-service(388)
+panel: at 435 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
+who: 1 WindowServer alive: 305 0 0 0
 who: at 465 s WindowServer is up and loginwindow is up
-who: their pids are 308 and 107
-fresh: bluetoothd(457)
-panel: at 450 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 2 dropped 0 stalled 0 done 0
+who: their pids are 305 and 110
+fresh: certtool(391) digest-service(394) bluetoothd(397)
+panel: at 450 s the pixels sum to 0x8643f216 (unchanged) with 4 distinct values; swaps begun 0 shown 1 dropped 0 stalled 0 done 0
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -2362,3 +2582,16 @@ UFS: entry 33 is "super" at sector 418278
 UFS: the next boot will stop in fastboot (misc sector 36870)
 watchdog: asked the bootloader to stop in fastboot (EL3 answered 0)
 watchdog: no longer being fed; this phone will reset itself shortly
+slot: 0x910 entered (2) with 0x0 0xfffffff9189588a0 0xfffffff00861e380 0x65
+slot: 0x898 entered (4) with 0xfffffff6c68a5000 0xfffffff9189588a0 0xfffffff00861e380 0x65
+page: 0x898 arg 1 +0x00 0861d828 5ffbb5f0 00020003 00000000 2da669e0 fffffff6 c6869948 fffffff6
+page: 0x898 arg 1 +0x20 c68698a8 fffffff6 fb2876c0 fffffff4 5e710000 fffffffa 00000001 00000000
+page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+slot: 0x8d8 entered (2), handed back swap id 1
+slot: 0xa20 entered (2) with 0x1 0xfffffff6c7979a30 0xfffffff00861e380 0x65 0xfffffff6c68a5000
+iosurf[id5] 0xfffffff461114418 -> 512 x 512 fmt 0x42475241
+iosurf[id6] 0xfffffff461114810 -> 512 x 512 fmt 0x42475241
+iosurf[id7] 0xfffffff461114c08 -> 1080 x 2424 fmt 0x26424741
+present: delivering swap-done to CoreAnimation
+mobile display: 2 frames shown, 0 dropped, 0 ticks stalled, 0 pixels lit
