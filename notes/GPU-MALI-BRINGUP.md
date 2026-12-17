@@ -25417,3 +25417,17 @@ reseal_agx8.py is HARDCODED to one subcache region (RSRC=0x31ac0000, NB=2004, "s
 RISK: a wrong reseal = unbootable/panic = wasted ~30min boot. Build deliberately; verify decode==final
 and cs/data-hash patches before flashing. Patches (final): A SkyLight 0x1828dfe68 `1f 20 03 d5`,
 0x1828dfe6c `08 00 80 52`; B QuartzCore 0x18e1e1048 `20 48 8a 52`/`e0 48 a8 72`/`c0 03 5f d6`.
+
+## cxagx32f (2026-12-16): patch subcaches pinned — A=.01 (SkyLight), B=.03 (QuartzCore)
+
+Mapped the two patch vaddrs to dyld subcaches (ipsw dyld info, 81 subcaches):
+ - PATCH A (SkyLight 0x1828dfd58 / edits 0x1828dfe68,0x1828dfe6c) -> subcache **.01**
+   (__TEXT base 0x180400000, 130MB). In-subcache file offset = vaddr - 0x180400000.
+ - PATCH B (QuartzCore 0x18e1e1048) -> subcache **.03** (__TEXT base = 0x18830c000 per ipsw, 131MB).
+reseal_agx8.py handled subcache ".05" (RSRC=0x31ac0000 in the dmg). So the build touches .01 and .03,
+NOT .05 -- must locate each of their APFS resource forks (RSRC offset + block map + cs-slot + data-hash
+chunks) in the systemos dmg (pristine UniXNU/out/ipsw/26C5035r/141-22145-021.dmg) and reseal each. The
+reseal_agx8 approach of searching the dmg for the pristine 0x4000-page sha256 at the patch site
+generalizes: for each patch, hash the pristine 0x4000 page containing it, find that fork + block, re-
+encode, fix map, patch cs-slot + chunk hashes. BUILD IS NOW FULLY SCOPED: generalize reseal to (subcache,
+patchlist) x2 -> new dmg -> make-root-policies -> payload -> full reflash. No raw-cache ambiguity remains.
