@@ -26086,3 +26086,36 @@ instantiate) are real and instantiation/registration-level, not address bugs. Ne
 experiment (E3 change in stallion_display_sample, and/or get a concrete IODisplay subclass to attach after
 IOGraphicsFamily is truly started). Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay;
 Patch A remains the one verified advance of this arc.
+
+## cxsw DECISIVE correction (2026-12-16): real Legacy IS findable -- it's a PUBLISH-TIMING issue, not matching
+
+The existing cxsw log's PERIODIC registry sampler (kNames includes IOMobileFramebuffer/Legacy/Shim)
+answers the findability question definitively -- NO new boot needed, and it CORRECTS my earlier
+"real Legacy not in the registry" error (that was the async-read artifact right after registerService):
+  at 0 s:   1 IOMobileFramebuffer, 1 IOMobileFramebufferLegacy, 0 Shim
+  at 60 s+: 2 IOMobileFramebuffer, 1 IOMobileFramebufferLegacy, 1 Shim, 1 AppleDisplayManager
+So the real Legacy IS findable (1 IOMobileFramebufferLegacy throughout); from 60s there are 2
+IOMobileFramebuffer (the real Legacy + the shim, both IOMobileFramebuffer subclasses). serviceMatching
+finds the real Legacy fine. E3's premise ("not findable") was WRONG.
+
+So why does AppleDisplayManager track the SHIM, not the real Legacy? Timing. The real Legacy
+registerService()'d at log line 720 -- BEFORE AppleDisplayManager started (956). The shim registered at
+1034 -- AFTER. AppleDisplayManager almost certainly uses a FIRST-PUBLISH notification (kIOFirstPublish),
+which fires ONLY for services published AFTER the notification is installed -- NOT for already-published
+services. So the manager never got a publish event for the real Legacy (published too early) but did for
+the shim. This is EXACTLY why the shim exists: to be the framebuffer published after the manager so the
+manager catches it. But the shim is unstarted (no real swap queue) -> WS can't composite.
+
+TRACTABLE FIX (the real E3, corrected): make the REAL Legacy be the framebuffer published AFTER the
+display manager starts, so the manager's first-publish notification catches IT (which has the started swap
+queue/swap_wait machinery), and drop/neutralise the shim. Concretely: in stallion_mobile_display_publish,
+build+init+attach+start the real Legacy but DEFER its registerService() until after the manager is up
+(re-registering does NOT re-fire first-publish -- it must be the FIRST registerService that happens after
+the manager). Then the manager tracks the real Legacy, WS opens it, WS drives the real swap_wait/queue ->
+our VBL/swap_begin_gated scanout -> potentially first frame.
+TO CONFIRM before coding: check what notification type the driver's AppleDisplayManager uses / that it is
+first-publish (if it's IOServiceMatchedNotification/getMatchingServices it WOULD catch pre-existing, so
+the reason would differ). But the timing correlation (early real-Legacy publish never tracked; late shim
+publish tracked) strongly indicates first-publish.
+This corrects the frontier: the fix is a publish-ORDERING change (defer real-Legacy registerService past
+the manager + drop the shim), far smaller than an ABI port or a findability rewrite. Patch A+B stay (db988fb5).
