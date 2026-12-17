@@ -26512,3 +26512,11 @@ IOSurface::parse_properties (kernelcache fileset; DIRECT bl from init @~0xaedae3
 IOSurfaceBufferTileFormat/IOSurfacePlaneCompressionType, rewrite to linear BGRA (format 0x42475241, bpe 4,
 row W*4, allocSize W*4*H; remove all Plane/BufferTile/Element/BitsPerBlock keys), then call real parse_properties.
 Patch init's bl to our hook post-build. Only AFBC surfaces rewritten. Payload-only. Implement carefully (panic risk).
+
+## cxsw-e19 (2026-12-17): path (B) -- IOSurface parse_properties hook -> linear BGRA composite dest
+Added extern "C" stallion_iosurface_parse_hook(self, dict): if dict has IOSurfaceBufferTileFormat /
+IOSurfacePlaneCompressionType, strip Plane*/BufferTile*/BitsPerBlock keys in place and set
+IOSurfacePixelFormat=0x42475241, BytesPerElement=4, ElementW/H=1, BytesPerRow=W*4, AllocSize=W*4*H, then call
+real parse_properties (@0xfffffff00aedb03c + slide). Hooked by repointing IOSurface::init's bl @0xaedae38 to the
+hook (static kernel patch via scratchpad/iosurf_patch.py; build order kernel->authapfs->iosurf_patch->payload).
+Payload 3565cae7, kernel d3bcaa25; cache 276d8520 stays. Expect wsfmt id4 -> BGRA, no abort, desktop on panel.

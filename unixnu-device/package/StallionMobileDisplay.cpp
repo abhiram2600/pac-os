@@ -765,6 +765,92 @@ static IOService *platformFor (IOService *nub)
  * that say which, so they go in the line rather than being inferred from a sum
  * that does not change.
  */
+/*
+ * cxsw-e19 / path (B): force WindowServer's composite destination LINEAR.
+ *
+ * CoreAnimation allocates the full-screen composite destination as an AFBC
+ * GPU-tiled-COMPRESSED surface (pixel format 0x26424741 '&BGA', 1 byte/pixel),
+ * which SkyLight's CPU WSCompositeDestinationCreateWithIOSurface+0x1cc aborts on
+ * (SIGABRT, relaunch loop) and which our CPU scanout cannot read. No display
+ * property changes CA's decision (7 experiments). So rewrite the surface at the
+ * point it is built: IOSurface::init calls IOSurface::parse_properties(dict)
+ * (direct bl @0xfffffff00aedae38; parse_properties @0xfffffff00aedb03c) which
+ * turns the creation dict into the surface layout before allocate(). A
+ * post-build patch repoints that bl to this hook. When the dict carries AFBC
+ * markers (IOSurfaceBufferTileFormat / IOSurfacePlaneCompressionType) we rewrite
+ * it IN PLACE to a plain linear BGRA surface -- the same shape as the simple
+ * 4-byte BGRA surfaces that already work -- then call the real parse_properties.
+ * Only AFBC surfaces are touched; every other surface passes straight through.
+ * In place (not a copy) so IOSurface::init's own later reads stay consistent; if
+ * the dict is immutable the setObject/removeObject no-op and we are no worse off.
+ */
+extern "C" uint64_t
+stallion_iosurface_parse_hook (void *self, OSDictionary *dict)
+{
+	typedef uint64_t (*ParseFn) (void *, OSDictionary *);
+	ParseFn real = (ParseFn)ptrauth_sign_unauthenticated (
+		(const void *)(0xfffffff00aedb03cULL + (uintptr_t)vm_kernel_slide),
+		ptrauth_key_asia, 0);
+
+	if (dict == nullptr ||
+	    (dict->getObject ("IOSurfaceBufferTileFormat") == nullptr &&
+	     dict->getObject ("IOSurfacePlaneCompressionType") == nullptr)) {
+		return real (self, dict);
+	}
+
+	OSNumber *wN = OSDynamicCast (OSNumber, dict->getObject ("IOSurfaceWidth"));
+	OSNumber *hN = OSDynamicCast (OSNumber, dict->getObject ("IOSurfaceHeight"));
+	if (wN == nullptr || hN == nullptr) {
+		return real (self, dict);
+	}
+	const uint64_t W = wN->unsigned64BitValue ();
+	const uint64_t H = hN->unsigned64BitValue ();
+	const uint64_t row = W * 4;
+
+	// Collect the tile/compression keys first, then remove (do not mutate while
+	// iterating). Leave IOSurfaceElement* -- reset below to the 1x1 BGRA element.
+	OSArray *drop = OSArray::withCapacity (40);
+	OSCollectionIterator *it = OSCollectionIterator::withCollection (dict);
+	if (it != nullptr && drop != nullptr) {
+		OSSymbol *k;
+
+		while ((k = OSDynamicCast (OSSymbol, it->getNextObject ())) != nullptr) {
+			const char *n = k->getCStringNoCopy ();
+
+			if (n != nullptr &&
+			    (strncmp (n, "IOSurfacePlane", 14) == 0 ||
+			     strncmp (n, "IOSurfaceBufferTile", 19) == 0 ||
+			     strncmp (n, "IOSurfaceBitsPerBlock", 21) == 0)) {
+				drop->setObject (k);
+			}
+		}
+		for (unsigned i = 0; i < drop->getCount (); i++) {
+			dict->removeObject (OSDynamicCast (OSSymbol, drop->getObject (i)));
+		}
+	}
+	OSSafeReleaseNULL (it);
+	OSSafeReleaseNULL (drop);
+
+	struct { const char *key; uint64_t value; unsigned bits; } linear[] = {
+		{ "IOSurfacePixelFormat", 0x42475241, 32 },   // 'BGRA'
+		{ "IOSurfaceBytesPerElement", 4, 32 },
+		{ "IOSurfaceElementWidth", 1, 32 },
+		{ "IOSurfaceElementHeight", 1, 32 },
+		{ "IOSurfaceBytesPerRow", row, 32 },
+		{ "IOSurfaceAllocSize", row * H, 64 },
+	};
+	for (unsigned i = 0; i < sizeof (linear) / sizeof (linear[0]); i++) {
+		OSNumber *num = OSNumber::withNumber (linear[i].value, linear[i].bits);
+
+		if (num != nullptr) {
+			dict->setObject (linear[i].key, num);
+			num->release ();
+		}
+	}
+	stallion_log_text ("iosurf: rewrote AFBC composite destination to linear BGRA");
+	return real (self, dict);
+}
+
 extern "C" void
 stallion_display_sample (void)
 {

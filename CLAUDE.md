@@ -6007,3 +6007,23 @@ API / key handling is wrong -> implement carefully, one boot. This is substantia
 ON DEVICE: cache 276d8520 (A+B+C+D+F), payload = e18 (harmless copyProperty filter; BuiltIn/GPU-synth correct).
 BREAKTHROUGH stands (Patch D -> WS compositing). Sole gate: AFBC composite dest -> fix by path (B) IOSurface
 parse_properties linear-BGRA rewrite.
+
+## 2026-12-17: cxsw-e19 FLASHED -- PATH (B): IOSurface parse_properties hook forces composite dest LINEAR BGRA
+THE definitive fix for the AFBC-compressed composite destination. Added stallion_iosurface_parse_hook(self,
+dict) (extern "C", in the kernel): when the IOSurface creation dict carries AFBC markers
+(IOSurfaceBufferTileFormat / IOSurfacePlaneCompressionType), it removes every IOSurfacePlane*/BufferTile*/
+BitsPerBlock key IN PLACE and sets IOSurfacePixelFormat=0x42475241 (BGRA), BytesPerElement=4, ElementWidth=1,
+ElementHeight=1, BytesPerRow=W*4, AllocSize=W*4*H -- turning the full-screen AFBC surface into a plain linear
+BGRA one like the simple surfaces that already work -- then calls the real parse_properties. Only AFBC surfaces
+are touched. HOOK = static kernel patch: IOSurface::init's `bl parse_properties` (@0xfffffff00aedae38, target
+parse_properties @0xaedb03c) is repointed to our hook (in __TEXT_EXEC, ~20-25MB away, within bl range).
+BUILD ORDER NOW (scratchpad/build-cxsw-e19.sh): ./unixnu kernel -> authapfs_patch.py -> iosurf_patch.py ->
+./unixnu payload. iosurf_patch.py looks up _stallion_iosurface_parse_hook's address dynamically (prelink layout
+shifts per build) and patches the call-site; must run between the kernel build and payload. (This boot I patched
+kernel.macho by hand after a full build, then re-ran ./unixnu payload -- same result; the script makes it
+reproducible.) Payload 3565cae7 (kernel.macho d3bcaa25, patched). Payload-only flash; cache 276d8520 stays.
+WATCH (uefi-debug-log.txt): "iosurf: rewrote AFBC composite destination to linear BGRA" (hook fired); wsfmt id4
+-> 0x42475241 bpp 4 (BGRA, not 0x26424741); NO SIGABRT / no WS pid churn; swaps begun > 0 / composite loop;
+pixel sum CHANGED with many values; and -- THE GOAL -- the login desktop on the panel (copy_surface handles BGRA).
+If a NEW abort/format appears, wsfmt + backtrace name it. If the hook does NOT fire (no "iosurf: rewrote" line),
+the call-site patch did not take (recheck iosurf_patch address) or parse_properties has another caller.
