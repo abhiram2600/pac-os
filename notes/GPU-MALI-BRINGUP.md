@@ -25519,3 +25519,28 @@ WS never reaches render_update, so Patch B (BGRA) isn't exercised yet.
 NEXT: disassemble WSCompositorActivateDefault / activate_compositor_sw to find what ELSE gates SW-compositor
 activation (the "shared capability check" -- likely set_ca_window_shadows_enabled or a CADevice capability),
 and patch that too. Then WS should activate CompositorSW -> render_update -> (Patch B) BGRA swap -> pixels.
+
+## cxsw analysis (2026-12-16): compositor SELECTION is correct; blocker is downstream (no render_update)
+
+Traced the SkyLight compositor-selection path (slide 0xed50000):
+ - WSCompositorActivateDefault @0x182837070: runs activate_compositor_default (once), then reads
+   default_to_metal (bss 0x1eb1b6fb0): bit0==1 -> activate_compositor_sw (@0x182836bd8), bit0==0 ->
+   activate_compositor_metal.
+ - activate_compositor_default_block_invoke @0x1828382b0: if metal_lovin(0x1eb1b7638)==0 -> sets
+   default_to_metal=1. So **Patch A (metal_lovin=0) => default_to_metal=1 => activate_compositor_sw**.
+   CONFIRMED: Patch A routes WS to the CPU software compositor.
+ - activate_compositor_sw is short: logs "Software compositor activated." and returns (succeeds).
+So the SW compositor IS selected and activated. Yet WS submits no swap and the services loop shuts it
+down on a timer (clean exit 0x0). This is EXACTLY the Snapdragon intermediate state ("reached
+activate_compositor_sw but no first swap submitted, WindowServer exits/restarts"). WS does NOT crash
+(no SIGABRT), so render_update is NOT hitting the RGhA abort -- Patch B isn't even exercised; render_update
+likely isn't being called at all (no per-display composite happening).
+
+HYPOTHESIS for the remaining gap: the activated SW compositor has no CADisplay to drive, or our
+IOMobileFramebuffer(Shim) isn't presenting a display the SW compositor binds to and pumps via
+SLCADisplay::render_update. (Early log: "IOMobileFramebufferLegacy would not allocate" -- benign here but
+the real DCP framebuffer never allocates; WS runs on the shim.) NEXT: RE how SkyLight creates/attaches the
+CADisplay and what drives render_update (the display-timer / UpdateDisplays path), and why it isn't firing
+on our shim -- compare to how the Snapdragon port's display (RAMFB/GOP) got render_update pumping. Patch A
+(metal_lovin=0) is correct and should stay; the next patch/driver-change is about the display->compositor
+pump, not the Metal gate.
