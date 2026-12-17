@@ -26314,3 +26314,37 @@ CANDIDATE NEXT STEPS (each substantial; none a cheap win):
      stands as the session's advance.
 Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) remain. Not launching a boot on a
 non-representative signal.
+
+## cxsw-e5 BREAKTHROUGH (2026-12-17): WS COMPOSITES -> aborts at the pixel-format check (RGhA), Patch B not preventing it
+
+The e5 WS exit is code 0x6 = SIGABRT (not SIGTERM/clean). Symbolicated (slide 0x190ac000): the abort stack is
+  update_display_callback+2572 -> CGXUpdateDisplay+96 -> WS::Updater::UpdateDisplays+20132 ->
+  SLCADisplay::render_update+968 -> WSCompositeDestinationCreateWithIOSurface+464(0x1d0) -> __pthread_kill
+So WindowServer's compositor NOW REACHES render_update and composites (the display pump works -- likely the
+e5 concrete-display attach unblocked it), and aborts at WSCompositeDestinationCreateWithIOSurface+0x1d0 =
+the "Unimplemented pixel format" branch (the dest IOSurface is RGhA; this function accepts BGRA/RGfA and
+aborts on RGhA, decoded long ago). This is EXACTLY the Snapdragon RGhA abort -- and it means WS got much
+FURTHER than any prior boot (previously swaps begun 0 / never composited; now it renders and hits the
+format gate).
+BUT Patch B (QuartzCore framebuffer_pixel_format @0x18e1e1048 forced to BGRA) did NOT prevent it. This is
+the first boot WS actually reached the format check, and the dest surface is still RGhA -> so the dest
+surface's format is NOT controlled by framebuffer_pixel_format (or Patch B isn't effective). NEXT:
+ 1. Verify Patch B is in the on-device cache (cxsw.dmg .03 / framebuffer_pixel_format returns BGRA).
+ 2. If applied: the dest surface (render_update's, at display->[0x10]->[0x80]) gets RGhA elsewhere -- find
+    + patch the real allocator, OR patch WSCompositeDestinationCreateWithIOSurface to accept RGhA / treat it
+    as BGRA (cheapest: make the +0x1cc/+0x1d0 reject fall through to the BGRA path), OR add an RGhA->BGRA
+    convert. This is now the concrete, load-bearing fix to a FIRST FRAME. Patch A+B on device (db988fb5).
+
+## cxsw-e6 (2026-12-17): Patch C -- accept RGhA in WSCompositeDestinationCreateWithIOSurface (the first-frame fix)
+
+e5 showed WS COMPOSITES (render_update runs) and SIGABRTs at WSCompositeDestinationCreateWithIOSurface+0x1d0
+= the RGhA "Unimplemented pixel format" reject (dest IOSurface is RGhA; Patch B's framebuffer_pixel_format
+->BGRA did NOT change the surface format). Patch C (SkyLight .01, one instruction @0x1826ef8c8):
+change the accepted half-float format comparison from RGfA (0x52476641) to RGhA (0x52476841) --
+mov w8,#0x6641 (28 c8 8c 52) -> mov w8,#0x6841 (28 08 8d 52). Then our RGhA dest surface takes the existing
+accepted half-float branch instead of aborting. Our scanout (copy_surface) already converts RGhA->BGRA
+(gHalfToByte) for the panel. .01 now carries Patch A (SW compositor) + Patch C; .03 carries Patch B.
+Generalized reseal_sw.py to multiple changed pages/blocks (rebuild-fork-from-final). cxswc.dmg sha256
+0ce4b048; make-root-policies PASS (712192 blocks); vroot 76e8e57c; profile systemos_image_sha256->0ce4b048.
+FULL reflash (cache+vroot+payload). THE TEST: does WS get past WSCompositeDestinationCreateWithIOSurface
+(no SIGABRT at +0x1d0), composite into the RGhA surface, swap -> our scanout -> FIRST FRAME on the panel?
