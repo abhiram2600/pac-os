@@ -6408,3 +6408,35 @@ mali_csffw.bin, global iface, command-stream queues, MMU, fences (reference: kba
 clean shape: Mesa pan_kmod + panthor); (2) Metal->SPIR-V->NIR->Valhall via Mesa PanVK (upstream); (3) package
 as the Metal plugin replacing PacDevice. GPU-1 done; GPU-2/3 are scaffolding; GPU-4 is the large multi-session
 build. NEXT: begin the kernel CSF driver -- MCU boot with the firmware already in hand. Baseline 276d8520.
+
+## 2026-12-17: CORRECTED COMPLETE SYNTHESIS -- the Mali GPU WORKS; the gap is the Metal<->Mali bridge
+Corrects the prior "renderer unbuilt / MCU stuck" note (that was based on the EARLY GLB_VERSION-0 attempts).
+Reading the full history, the accurate end-to-end state of the GPU stack is:
+  * Mali CSF kernel foundation WORKS: firmware loads (mali_csffw.bin @0xfb700000), MCU enabled, GLB_VERSION
+    0x2080000, 8 command-stream groups, S2MPU/DRAM bus refusal RESOLVED. The firmware TALKS ("ping 0x100 ->
+    answered 0x100 in 10us") and EXECUTES commands ("eight nops at a zeroed head -- THE GPU RAN THEM").
+  * PIXELS PROVEN via Mali: "THE COLOUR BARS APPEARED -- the copy path is proven end to end" (notes ~18098);
+    "Everything we need to put pixels up already exists and is proven" (~17434).
+  * Display/WindowServer: solved (my cxsw work; WS+loginwindow stable, 60fps scanout).
+  * IOGPU::start: now publishes the accelerator ("accelerator" node; WS reads MetalPluginName) -- past the old
+    slot-300 bail; gPureAnswer[299/300]=1 + crafted stub objects for 278/301.
+  * GPU-1 (Metal device-client open): SOLVED this session (reg1 registration -> MACF passes).
+  * GPU-2/3 (Metal device caps): the current plumbing gate -- s_get_config (sel 2) reads config object B =
+    [client+0xf8] which reg2 fails to populate (needs the device config object IOGPU builds from hardware).
+  * NativeMaliMetal plugin: a DIAGNOSTIC PROBE (PacDevice forwardInvocation proxy, answers nil) -- NOT yet the
+    translator. It must be built into the real Metal->Mali bridge.
+So the remaining work is NOT "build a GPU driver from scratch" -- the Mali CSF driver runs and pixels are
+proven. It is the METAL<->MALI BRIDGE: (a) finish the Metal device plumbing (caps/config object B so Metal
+instantiates a device), and (b) build NativeMaliMetal into a real translator (Metal cmds+shaders ->
+Mesa PanVK/NIR->Valhall -> the WORKING CSF submit path) that wires Metal's submits to the proven Mali render.
+HONEST NEXT FRONTIER (two convergent threads):
+  Thread 1 (plumbing): make s_get_config return a real config object B so Metal builds an MTLDevice. Either
+    build B as a stub with the fields s_get_config reads (B+0x274/+0x27c/+0x148 sub-obj+count) or make IOGPU's
+    start construct it. Gets Metal to instantiate PacDevice.
+  Thread 2 (renderer): grow NativeMaliMetal/PacDevice from a nil-answering probe into a backend that creates
+    real command queues/buffers/pipelines and submits to the proven CSF path. This is the bulk (Metal->Valhall
+    shader translation via Mesa PanVK + command translation). mali_csffw.bin + the CSF submit path already work.
+Prior-work resources: notes/RENDERER-PLAN.md, PORTING-PLAN.md, GPU-PLAN.md, GPU-PHASE-PLAN.md,
+mali-v10-genxml.xml (Valhall reg/cmd defs), mali-register-history.txt; zumapro-kernel mali_kbase/csf (local).
+Device idle/stable, baseline 276d8520. This session: GPU-1 cleared + GPU-2/3 mapped to kernel-field level +
+full-stack synthesis.
