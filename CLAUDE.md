@@ -5545,3 +5545,18 @@ payload isn't regenerated -- and `bash build... | tail` MASKS the failure (pipe 
 run the build WITHOUT a tail pipe (capture EXIT=$?), and verify scratchpad/authapfs_patch.py exists first.
 Its content is in notes (cxagx c. the 20-byte SIG e20316aab256019440e1ff34ff43053900e4, cbz 40e1ff34@sig+8
 -> 0affff17). Patch A (SW compositor) + Patch B (BGRA) stay on device.
+
+## 2026-12-17: cxsw-e4 RESULT — prepare wasn't it; IODisplay is ABSTRACT; WS wants the IOGraphics display stack
+Removing prepare(kIODisplay) did NOT fix the IODisplay alloc (still null). IOGraphicsFamily IS started
+(registry has 1 IODisplayWrangler), so IODisplay returning null = it's ABSTRACT in macOS 27 (can't
+allocClassWithName an abstract class). New: WS probes IOServiceMatching for AppleCLCD -> NOT FOUND (1638),
+and "IODisplayConnect is not in the registry" though "IOFramebuffer is present". So WS's compositor wants
+the IOGraphics DISPLAY stack (a concrete IODisplay / IODisplayConnect; it looks for AppleCLCD) that our
+IOMobileFramebuffer shim+Legacy don't provide. Same restart loop, swaps begun 0, no composite.
+Two experiments this session (e3, e4) both refuted by elimination (framebuffer selection NOT the issue;
+IODisplay alloc NOT a prepare bug). NEXT (analyze before more boots): (1) which CONCRETE IODisplay subclass
+to instantiate, (2) whether a real display's IODisplay is auto-created by IOGraphics from an EDID published
+ON the framebuffer (so publish EDID + let IOGraphics match, rather than hand-alloc "IODisplay"), (3) whether
+WS's AppleCLCD-NOT-FOUND probe is fatal or tolerated, (4) whether ForSheng's "IODisplay" alloc actually
+works on 27 hardware or hits the same abstract wall. Detail: notes/GPU-MALI-BRINGUP.md "cxsw-e4 BOOT RESULT".
+Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
