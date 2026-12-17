@@ -25065,3 +25065,22 @@ command interface live. REMAINING (large, multi-week): implement the queue's sha
 translate AGX->Mali CSF -- AND get WS to actually GPU-composite (may need login to progress past idle).
 NEXT investigation: hook the client's clientMemoryForType (does WS try to map queue memory? which type/size)
 to see the ring WS expects -> provide DRAM for it. This is the submission-ring backend.
+
+## 2026-12-16: ring-memory path -- no clientMemoryForType override; the ring is born in s_new_command_queue
+IOGPUDeviceUserClient has NO clientMemoryForType override (inherits IOUserClient's). So the command ring is
+NOT mapped via a device-client memory type we can trivially hook -- it is allocated + registered INSIDE the
+real s_new_command_queue (which also wires IOGPUCommandQueue's shared-event/work_submitted machinery). Our
+faked sel 7 returns a handle but allocates no ring, so WS has nothing to submit through -> no sel 29.
+To make submit real: our faked s_new_command_queue must allocate a DRAM IOBufferMemoryDescriptor (the ring),
+register it so WS's IOConnectMapMemory returns it, and return a valid handle -- i.e. a real-enough queue, not
+a stub. That is a substantial implement step (disassemble the real s_new_command_queue to match its memory
+registration + output struct).
+HONEST STRATEGIC NOTE (two real blockers remain, both large):
+ (A) the submission ring (above) -- real queue memory so WS can submit command buffers; then intercept the
+     submit/doorbell, read the buffer, translate AGX->Mali CSF.
+ (B) WS only GPU-composites a FULL frame when it has content; at the idle login it draws CPU tiles only, so
+     even a working ring may not yield a submit until login progresses (auth/display-config gated).
+PROGRESS THIS SESSION (real, cxagx7-27): wrong "dead end" corrected; WS+loginwindow stable; display scanout
+pipeline proven; synthesized device client ACCEPTED; WS drives the command-queue-creation protocol (sel
+7/16) on it with no crash/teardown. The device command interface is live. The remaining backend (A)+(B) is
+a large multi-week build; next increment = real ring memory in s_new_command_queue. No VISIBLE desktop yet.
