@@ -25700,3 +25700,43 @@ upstream. This is a substantial driver rework but is the reference-PROVEN path t
 the shim stalls. Keep Patch A (SW compositor) -- it's still needed so WS doesn't require Metal. Patch B
 (BGRA) still relevant for the dest surface. Next: study why IOMobileFramebufferLegacy "would not allocate"
 on our HW and which hooks ForSheng overrides to make it start.
+
+## cxsw rework blueprint (2026-12-16): real-Legacy-subclass via start_hardware override — maps to our 27.3 kernel
+
+Decoded the exact mechanism from the ForSheng patch and confirmed every piece EXISTS in our 27.3
+kernelcache (symbols present in kernel.macho.a2s):
+  IOMobileFramebufferLegacy::start(IOService*)            -- the real start; does default surface + service
+  IOMobileFramebufferLegacy::start_hardware()            -- vtable hook start() calls BEFORE the default
+     surface + registerService (tests return bit 0); DEFAULT impl reaches for a DCP -> "would not allocate"
+  IOMobileFramebufferLegacy::swap_begin_gated()          -- family's swap-queue drain
+  IOMobileFramebufferLegacy::hotPlug_notify(uint64)      -- tell WS the display is active
+  IOMobileFramebufferLegacy::hotPlug_notify_gated(uint64, IOMFB_TiledDisplayInfo*, bool)
+
+ForSheng's NativeGOPDisplay (template): start() maps the GOP framebuffer (getConsoleInfo / PE_Video,
+32-bit), calls IOMobileFramebufferLegacy::start(provider); overrides start_hardware() to do
+createDisplayAttributes() + make a 16ms IOTimerEventSource (vblFired -> swap_begin_gated) on the family's
+workloop + hotPlug_notify(1) + return true (so Legacy::start SUCCEEDS without a DCP); overrides
+clean_queue_gated() (swap ready when kCurrentSwap null and kSwapQueueFirst set) and swap_begin_gated()
+(CPU-copy the swap's main IOSurface at kSwapMainSurface=+2752 to the GOP scanout, then complete the swap).
+
+REWORK PLAN for StallionMobileDisplay (fake-shim -> real-Legacy via vtable override, which our driver
+already does for the shim):
+ 1. Make a real IOMobileFramebufferLegacy instance be created + started as the framebuffer (so WS opens
+    IT, not our shim). Override its vtable `start_hardware` slot with our impl: createDisplayAttributes
+    (timing 1080x2424@60 + color element) + VBL 16ms timer -> swap_begin_gated + hotPlug_notify(1) ->
+    return true. This is what makes Legacy allocate WITHOUT a DCP (the current "would not allocate").
+ 2. Override swap_begin_gated: drain the family swap queue, CPU-copy the swap's main IOSurface (re-derive
+    kSwapMainSurface / kCurrentSwap / kSwapQueueFirst offsets for 27.3) into gScanout (we already have
+    copy_surface + gScanout + gVideo), complete the swap via the family's completion.
+ 3. Override clean_queue_gated for the swap-ready check.
+ 4. Handle macOS 27's swap record: 1760 bytes (selector 5) vs the family's expected size -- ForSheng
+    converts 1760->1416 (convertSwapRecord via an external-method hook). Re-derive for 27.3 (our
+    IOMFBSwapRec layout from cxagx31: ids@+0xdc etc. is the userspace record; the family's internal
+    IOMFBSwapIORequest is different -- kSwapMainSurface=+2752 is into the REQUEST).
+ 5. Re-derive ALL IOMobileFramebufferLegacy swap-request/private offsets for OUR 27.3 kernelcache
+    (ForSheng's are 25F71). Vtable slots: start_hardware, swap_begin_gated, clean_queue_gated,
+    hotPlug_notify -- symbol-resolve in kernel.macho.a2s.
+ 6. Keep Patch A (SW compositor) + Patch B (BGRA) on device (cache db988fb5).
+This replaces the fake-shim present path; cxagx31's swap_submit present becomes unnecessary once the real
+family swap queue + our swap_begin_gated scanout runs. Reference: ForSheng 0001-native-gop-display.patch,
+gop_scanout.h, gop_layers.h, framebuffer_owner.h; DroidVM upstream macOS-DroidVM@031c35a.
