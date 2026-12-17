@@ -5390,3 +5390,18 @@ metaclass/matching registration that allocClassWithName skips) + get IODisplay t
 a PROPER IOMobileFramebufferLegacy subclass kext (OSDefineMetaClassAndStructors + IOKitPersonalities) like
 ForSheng NativeGOPDisplay + NativeLegacyDisplay (EDID->IOGraphicsFamily->IODisplay). Remove the shim once
 the real Legacy is findable. Full detail: notes/GPU-MALI-BRINGUP.md "cxsw CORRECTION". Patch A+B stay.
+
+## 2026-12-16: ROOT CAUSE + recommended path = OPTION B (compiled subclass kext)
+Deep-dived both display-side walls; they share ONE root cause: OSMetaClass::allocClassWithName + a
+hand-patched vtable + this driver's prepare() do NOT register a real metaclass or participate in IOKit
+class matching. That is why (1) IOServiceMatching("IOMobileFramebuffer") finds our started real Legacy
+0 times (so WS opens the shim), and (2) allocClassWithName("IODisplay") returns null even after loading
+IOGraphicsFamily + prepare() (no usable metaclass). IOKit must name/match/call-virtuals on these classes,
+which needs OSDefineMetaClassAndStructors (its static registrar runs at kext load) -- something a fake
+instance can't synthesize. RECOMMENDED NEXT: OPTION B -- add a COMPILED IOKit kext to the stallion build
+with real IOMobileFramebufferLegacy + IODisplay subclasses + IOKitPersonalities (port ForSheng
+drivers/GopFramebuffer/ NativeGOPDisplay + NativeLegacyDisplay). Then WS finds+opens the REAL Legacy (full
+swap queue/swap_wait/notifications) and sees a real IODisplay (EDID); start_hardware (proven: starts the
+Legacy with no DCP) + swap_begin_gated (CPU scanout to the GOP framebuffer) carry over as C++ overrides.
+This is a build-infrastructure change (compiled kext, not just hook patches). Patch A+B stay on device.
+Detail: notes/GPU-MALI-BRINGUP.md "cxsw root-cause consolidation".
