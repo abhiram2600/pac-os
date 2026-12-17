@@ -6270,3 +6270,19 @@ FIRST GATE (unchanged, concrete): every IOGPU newUserClient returns 0xe00002c7 (
 (notes 24875, 25263, 26534). WS/CoreAnimation/loginwindow therefore cannot open a GPU user client -> cannot
 render CALayer content -> composite stays black. Step 1 = make IOGPU newUserClient SUCCEED and hand back a user
 client the Metal plugin (NativeMaliMetal.bundle) can drive. Device clean/stable on cxsw baseline 276d8520.
+
+## 2026-12-17: cxagx33 / GPU-1a BUILT + FLASHED + BOOTING -- fix synth type-5 client construction
+First GPU-route boot. Driver change (payload-only): rewrote the type-5 IOGPUDeviceUserClient synthesis in
+stallion_hook_iogpu_newuserclient to replicate IOGPU::newUserClient's REAL construction sequence exactly:
+alloc -> vt func4 (byte+0x20, disc 0x2e4a) -> init(raw, 0, task, type>>16) -> vt func5 (byte+0x28, disc 0x3a87),
+success == (init_rc & 1)==0. Fixes TWO bugs in the old synth: (1) passed an OSDictionary* where the real path
+passes 0 in x1; (2) treated a NONZERO init return as SUCCESS, but the real path FAILS on bit0 set -- so we had
+been returning a client whose init had FAILED, the likely reason the kernel's IOKit MAC open hook rejected it
+("IOUC IOGPUDeviceUserClient failed MACF in process WindowServer"). Per-step logging localizes any panic.
+Build: kernel dc32552b, payload b3fcd5c0 (iosurf hook relocated to 0xfffffff00c259fac). Flash: payload-only to
+macosroot; cache 276d8520 + vroot 19f50d12 UNTOUCHED (pre-flight verified cache). Rebooted; waitlog.sh polling.
+WATCH in pstore: the GPU-1a log lines (pre-init helper / init rc=0xNN / post-init helper / RETURNING), whether
+"failed MACF" still appears for WS pid, and whether WS/loginwindow then advance to the device externalMethod
+protocol (CommandQueueCreate sel 7). Offline RE this session pinned: IOGPU::newUserClient dispatch, the type-5
+factory is just metaClass->alloc() (so allocClassWithName is equivalent), the two construction thunks
+(func4->func9 / func5->func10), and the init-arg + success-convention bugs above (helpers kdis.py/kxref*).

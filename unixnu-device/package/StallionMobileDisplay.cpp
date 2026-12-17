@@ -14817,18 +14817,68 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 	 */
 	static const bool gSynthesizeGpuDevice = true;
 	if (gSynthesizeGpuDevice && r != 0 && (type & 0xffff) == 5 && clientOut != nullptr) {
+		/*
+		 * cxagx33 / GPU-1a: replicate IOGPU::newUserClient's REAL type-5
+		 * construction sequence exactly, on an alloc'd IOGPUDeviceUserClient.
+		 * The real path @0xaa88524 is:
+		 *   raw = this->vtable[303]()      ; factory == metaClass->alloc()
+		 *   raw->vt[func4]  (byte +0x20, disc 0x2e4a)   ; pre-init helper
+		 *   ret = init(raw, 0, task, type>>16)  (direct bl 0xaa5646c)
+		 *   raw->vt[func5]  (byte +0x28, disc 0x3a87)   ; post-init helper
+		 *   if (ret & 1) FAIL              ; success == bit0 CLEAR
+		 * Two bugs fixed vs the old synth: (1) it passed an OSDictionary* in
+		 * x1 where the real path passes 0; (2) it treated a NONZERO init
+		 * return as success (`if (ucinit(...))`), but the real path FAILS on
+		 * bit0 set -- so we were returning a client whose init had FAILED,
+		 * which is almost certainly why the kernel's IOKit MAC open hook then
+		 * rejected it ("IOUC IOGPUDeviceUserClient failed MACF ...").
+		 * The factory is just metaClass->alloc(), so allocClassWithName gives
+		 * the identical object; and because the real kernel calls func4 BEFORE
+		 * init on a freshly-alloc'd object, calling it here is safe by
+		 * construction. Per-step logging localizes any panic.
+		 */
 		OSObject *raw =
 			OSMetaClass::allocClassWithName ("IOGPUDeviceUserClient");
 
 		if (raw != nullptr) {
-			typedef bool (*InitFn) (void *, OSDictionary *, task_t, uint64_t);
+			typedef void (*VoidMethodFn) (void *);
+			typedef uint64_t (*InitFn) (void *, void *, task_t, uint64_t);
+
+			/* Resolve func4 (+0x20) and func5 (+0x28) on raw's own vtable. */
+			uint64_t vtsig = *(uint64_t *)raw;
+			const uint64_t *vtbase = (const uint64_t *)ptrauth_auth_data (
+				(const void *)vtsig, ptrauth_key_asda,
+				ptrauth_blend_discriminator (raw, kIOGPUObjectVtablePtrDisc));
+			const uint64_t *rvt = vtbase - 2;   /* &entry[0] */
+
+			VoidMethodFn preInit = (VoidMethodFn)ptrauth_auth_function (
+				(const void *)rvt[6], ptrauth_key_asia,
+				ptrauth_blend_discriminator (&rvt[6], kIOGPUClientDiv[6]));
+			VoidMethodFn postInit = (VoidMethodFn)ptrauth_auth_function (
+				(const void *)rvt[7], ptrauth_key_asia,
+				ptrauth_blend_discriminator (&rvt[7], kIOGPUClientDiv[7]));
 			InitFn ucinit = (InitFn)ptrauth_sign_unauthenticated (
 				(const void *)(0xfffffff00aa5646cULL +
 				               (uintptr_t)vm_kernel_slide),
 				ptrauth_key_asia, 0);
-			OSDictionary *props = OSDictionary::withCapacity (4);
 
-			if (ucinit (raw, props, (task_t)task, 0)) {
+			stallion_log_text ("route1: GPU-1a pre-init helper (vt+0x20)");
+			preInit (raw);
+
+			stallion_log_text ("route1: GPU-1a init(raw,0,task,type>>16)");
+			uint64_t irc = ucinit (raw, nullptr, (task_t)task,
+			                       (uint64_t)((type >> 16) & 0xffff));
+
+			stallion_log_text ("route1: GPU-1a post-init helper (vt+0x28)");
+			postInit (raw);
+
+			char il[96];
+			snprintf (il, sizeof (il),
+			          "route1: GPU-1a init rc=0x%llx (success=bit0 clear)",
+			          (unsigned long long)irc);
+			stallion_log_text (il);
+
+			if ((irc & 1) == 0) {
 				*clientOut = raw;
 				r = 0;
 				stallion_log_text ("route1: RETURNING synthesized "
@@ -14836,7 +14886,6 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 			} else {
 				raw->release ();
 			}
-			OSSafeReleaseNULL (props);
 		}
 	}
 
