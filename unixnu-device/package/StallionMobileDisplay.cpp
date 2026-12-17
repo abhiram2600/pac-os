@@ -207,6 +207,9 @@ uint32_t stallion_slot_9d8 (void *self, uint64_t type, void *request, void *args
 // cxsw-e12: log every IOSurface format in WindowServer's task, to catch the
 // composite destination WSCompositeDestinationCreateWithIOSurface aborts on.
 void stallion_log_ws_surface_formats (void);
+// cxsw-e20: copy WindowServer's composited frame (its full-screen BGRA dest
+// surface, now that the abort is cleared) straight to the panel each VBL tick.
+static void stallion_scanout_ws_composite (void);
 uint32_t stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
                             uint64_t a4, uint64_t a5);
 uint32_t stallion_slot_a28 (void *self);
@@ -4657,6 +4660,15 @@ stallion_swap_begin_gated (void *self)
 	}
 
 	/*
+	 * cxsw-e20: WindowServer does not drive our swap path, but its composite
+	 * destination is a full-screen BGRA surface in its task. Copy it to the
+	 * panel here every tick -- this is what finally shows WS's frame. It
+	 * increments gShown (so the green block below stops) and disables the
+	 * console on the first copy.
+	 */
+	stallion_scanout_ws_composite ();
+
+	/*
 	 * While no frame has arrived, prove the rest of the path.
 	 *
 	 * A small block in the top right corner, written through the same
@@ -7430,6 +7442,93 @@ stallion_log_ws_surface_formats (void)
 		          id, (unsigned long long)w, (unsigned long long)h, f,
 		          (unsigned long long)rb, (unsigned long long)(w ? rb / w : 0));
 		stallion_log_text (sl);
+	}
+}
+
+/*
+ * cxsw-e20: put WindowServer's composited frame on the panel.
+ *
+ * The abort is cleared (the IOSurface hook made WS's composite destination plain
+ * BGRA) and WS runs a steady composite loop -- but WS never drives our swap path,
+ * so its frame (a full-screen BGRA IOSurface in its task) sits in RAM, unshown.
+ * Copy it to the GOP framebuffer ourselves each VBL tick. Find that destination
+ * once -- the largest full-screen BGRA surface in WS's task that is not our own
+ * displayed surface -- then resolve it by id and copy it every tick.
+ * IOSurfaceRoot::lookupSurface returns a +1 reference, so release each hit.
+ */
+static uint32_t gWSCompositeID;
+
+static void
+stallion_scanout_ws_composite (void)
+{
+	if (gWSTask == nullptr || gScanout == nullptr) {
+		return;
+	}
+	const void *vtref = (gSurface != nullptr) ?
+		ptrauth_strip (*(void *const *)gSurface, ptrauth_key_asia) : nullptr;
+	if (vtref == nullptr) {
+		return;
+	}
+	if (gSurfaceRoot == nullptr) {
+		OSDictionary *m = IOService::serviceMatching ("IOSurfaceRoot");
+
+		gSurfaceRoot = m != nullptr ? IOService::copyMatchingService (m) : nullptr;
+		OSSafeReleaseNULL (m);
+	}
+	if (gSurfaceRoot == nullptr) {
+		return;
+	}
+	typedef void *(*Lookup) (void *, uint32_t, task_t);
+	Lookup lookup = (Lookup)ptrauth_sign_unauthenticated (
+		(const void *)(0xfffffff00aef3e80ULL + (uintptr_t)vm_kernel_slide),
+		ptrauth_key_asia, 0);
+
+	if (gWSCompositeID == 0) {
+		uint64_t bestArea = 0;
+
+		for (uint32_t id = 1; id <= 96; id++) {
+			if (id == gSurfaceID) {
+				continue;
+			}
+			void *const s = lookup (gSurfaceRoot, id, gWSTask);
+
+			if (s == nullptr) {
+				continue;
+			}
+			if (ptrauth_strip (*(void *const *)s, ptrauth_key_asia) == vtref) {
+				const uint64_t w =
+					collection<uint64_t (*)(const void *)> (kSurfaceWidth) (s);
+				const uint64_t h =
+					collection<uint64_t (*)(const void *)> (kSurfaceHeight) (s);
+				const uint32_t f =
+					collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (s);
+
+				if (f == kFormatBGRA && w >= gVideo.v_width && h >= gVideo.v_height &&
+				    w * h > bestArea) {
+					bestArea = w * h;
+					gWSCompositeID = id;
+				}
+			}
+			((OSObject *)s)->release ();
+		}
+		if (gWSCompositeID != 0) {
+			char line[96];
+
+			snprintf (line, sizeof (line),
+			          "scanout: WindowServer composite surface is id %u", gWSCompositeID);
+			stallion_log_text (line);
+		}
+	}
+	if (gWSCompositeID == 0) {
+		return;
+	}
+	void *const s = lookup (gSurfaceRoot, gWSCompositeID, gWSTask);
+
+	if (s != nullptr) {
+		if (ptrauth_strip (*(void *const *)s, ptrauth_key_asia) == vtref) {
+			stallion_copy_surface (s);
+		}
+		((OSObject *)s)->release ();
 	}
 }
 

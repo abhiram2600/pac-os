@@ -6069,3 +6069,15 @@ full-screen 1080x2424 BGRA surface in WS's task that is NOT our own id (gSurface
 composites into -- cache it, and copy_surface() it to the panel every tick (copy_surface also disables the
 console). That puts WS's composited login UI on the panel without needing WS to submit a swap.
 ON DEVICE: cache 276d8520 (A+B+C+D+F), payload b101ee60 (IOSurface hook live, id4->BGRA). Driver has the hook.
+
+## 2026-12-17: cxsw-e20 FLASHED -- scan out WS's composite frame to the panel. Boot in flight (b2ago7zc6)
+Builds on the e19c breakthrough (WS stable, id4 = BGRA composite dest). WS does not drive our swap path, so its
+composited frame sits in RAM unshown. cxsw-e20: stallion_scanout_ws_composite() -- find WS's full-screen BGRA
+composite surface (largest 1080x2424 BGRA in gWSTask that is NOT our gSurfaceID = id4), then copy_surface() it
+to the GOP framebuffer EVERY VBL tick (16ms). copy_surface disables the console on first copy and increments
+gShown (stopping the green block). lookupSurface +1 refs are released each call. Payload df520e17; cache 276d8520.
+WATCH: "scanout: WindowServer composite surface is id N"; "mobile display: N frames shown" climbing; pixel sum
+CHANGED with MANY distinct values (real desktop); panel ASCII = the login UI (no console text / green block).
+THIS IS THE GOAL -- WS's composited login screen on the Pixel 10a panel. If the panel shows garbage/black, id4
+may be a stale/back buffer (WS double-buffers) -> track the most-recently-composited of the full-screen BGRA
+surfaces, or hook swap/present to learn which buffer is current.
