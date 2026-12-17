@@ -25136,3 +25136,12 @@ NEXT: re-examine the swap record / CA layer node to extract per-layer (surface, 
 into the scanout = the real login screen. The GPU-command backend work (cxagx23-28: synthesized device
 client accepted, drives queue creation) stays valid for the eventual desktop/rendering path, but is parked
 -- it does not produce the login image.
+
+## 2026-12-16: cxagx29 FLASHED (payload-only) -- compositor: hunt WS's layer IOSurfaces via swap->CA node
+Pivoted to the display path. In slot_a20 (swap submit): for each layer entry (a5+0x18/0x20), follow ptr_g
+(strip) into the CA layer node, scan the node's fields (<=0x200, page-capped) for a pointer whose stripped
+[0]==vtref (a real IOSurface); consider_surface logs geometry + tracks largest; present the largest
+full-screen BGRA/RGhA one = WS's composited layer (the login image). kernel+payload 6e0874a5, cache afaa8325
+UNCHANGED. poller (next). WATCH: "iosurf[L.k.i+o] WxH fmt" -> WS's layer surfaces found in the CA nodes; and
+whether a full-screen one lands on the panel (real login content). If the CA node holds no direct IOSurface
+ptr (likely by-id again), next: extract the surface ID from the CA node + lookupSurface it.

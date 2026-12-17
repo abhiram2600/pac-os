@@ -7208,20 +7208,19 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 	}
 
 	/*
-	 * cxagx22: follow the layer entries' ptr_g to the surface + dest rect, so
-	 * the swap's layers can be composited (the near-term route to a real
-	 * frame). The layer arrays are a5+0x18 / a5+0x20 pointees: inline 0x28-byte
-	 * entries { vtptr, a, b=idx, c, d, e=4, f=4, signed ptr_g@+0x20 }. ptr_g is
-	 * PAC-signed -> strip. Dump each ptr_g's head + its stripped vtable (class)
-	 * so we learn where the IOSurface + rect live. One-time, page-capped reads.
+	 * cxagx29: PIVOT to the display compositor. WS submits this swap with layer
+	 * entries (a5+0x18/0x20, 0x28B, ptr_g@+0x20 -> a CA layer node). Hunt WS's
+	 * actual layer IOSurfaces: for each entry, follow ptr_g (strip PAC) into the
+	 * CA node and scan ITS fields (page-capped) for a pointer whose stripped [0]
+	 * == vtref (a real IOSurface); consider_surface logs geometry + tracks the
+	 * largest. Present the largest full-screen BGRA/RGhA one = WS's composited
+	 * layer (the login image). All reads guarded (strip, canonical, in-page).
 	 */
-	static bool gPgDumped = false;
-
-	if (!gPgDumped && vtref != nullptr && a5 != 0 && (a5 & 0xfff) == 0) {
-		char line[160];
+	if (!shown && vtref != nullptr && a5 != 0 && (a5 & 0xfff) == 0) {
 		const unsigned arroff[] = { 0x18, 0x20 };
+		void *caBest = nullptr;
+		uint64_t caBestArea = 0;
 
-		gPgDumped = true;
 		for (unsigned k = 0; k < 2; k++) {
 			const uint64_t arr = (uint64_t)ptrauth_strip (
 				*(void *const *)(a5 + arroff[k]), ptrauth_key_asia);
@@ -7233,7 +7232,7 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 				const unsigned eo = i * 0x28;
 
 				if ((arr & 0xfff) + eo + 0x28 > 0x1000) {
-					break;              /* stay in the array's page */
+					break;
 				}
 				const uint64_t g = (uint64_t)ptrauth_strip (
 					*(void *const *)(arr + eo + 0x20), ptrauth_key_asia);
@@ -7241,28 +7240,34 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 				if ((g >> 48) != 0xffff || (g & 0x7) != 0) {
 					continue;
 				}
-				const void *gvt =
-					ptrauth_strip (*(void *const *)g, ptrauth_key_asia);
-
-				snprintf (line, sizeof (line),
-				          "ptrg a5+%02x[%u] g=%p gvt=%p%s", arroff[k], i,
-				          (void *)g, gvt, gvt == vtref ? " IOSURFACE" : "");
-				stallion_log_text (line);
-				/* dump g's head (page-capped) to find surface ptr + rect */
+				/* scan the CA node g's fields for an IOSurface pointer */
 				unsigned cap = (unsigned)(0x1000 - (g & 0xfff));
-				if (cap > 0x60) {
-					cap = 0x60;
+				if (cap > 0x200) {
+					cap = 0x200;
 				}
-				for (unsigned o = 0; o + 0x20 <= cap; o += 0x20) {
-					const volatile uint32_t *w =
-						(const volatile uint32_t *)(g + o);
+				for (unsigned o = 0; o + 8 <= cap; o += 8) {
+					const uint64_t p = (uint64_t)ptrauth_strip (
+						*(void *const *)(g + o), ptrauth_key_asia);
 
-					snprintf (line, sizeof (line),
-					          "ptrg   +%02x %08x %08x %08x %08x %08x %08x %08x %08x",
-					          o, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
-					stallion_log_text (line);
+					if ((p >> 48) != 0xffff || (p & 0x7) != 0) {
+						continue;
+					}
+					if (ptrauth_strip (*(void *const *)p, ptrauth_key_asia) !=
+					    vtref) {
+						continue;
+					}
+					char tag[20];
+
+					snprintf (tag, sizeof (tag), "L%u.%u+%x", k, i, o);
+					stallion_consider_surface ((void *)p, &caBest, &caBestArea,
+					                           said <= 1 ? tag : nullptr);
 				}
 			}
+		}
+		if (caBest != nullptr &&
+		    caBestArea * 4 >= (uint64_t)gVideo.v_width * gVideo.v_height) {
+			stallion_copy_surface (caBest);
+			shown = true;
 		}
 	}
 
