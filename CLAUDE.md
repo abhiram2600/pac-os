@@ -5984,3 +5984,26 @@ stays; BuiltIn/GPU-synth reverted to correct state in this build).
 WATCH: wsfmt id4 -> 0x42475241 (BGRA) + bpp 4? If yes: composite loop, DESKTOP. If still 0x26424741: CA reads the
 tiling requirement elsewhere (the real disp0 DT node) -> go to path (B): hook IOSurface::parse_properties to strip
 compression/tile keys and force linear BGRA.
+
+## 2026-12-17: cxsw-e18 RESULT -- still compressed (7th fail). DISPLAY-PROPERTY APPROACH DEAD. Commit to path (B).
+e18 (shim copyProperty returns null for DisplayPipeStrideRequirements + DisplayPipePlaneBaseAlignment) did NOT
+change id4 (still 0x26424741 1bpp). CA reads the tiling requirement from the real disp0 DT node directly, not
+our shim. CONCLUSION: NO display property we set changes CA's AFBC decision (7 experiments: B, F, e14 color/PCC,
+e16 GPU-less, e17 BuiltIn, e18 stride-props, + bandwidth). The compressed composite destination is forced; the
+ONLY fix is to make the SURFACE ALLOCATION linear.
+PATH (B) -- DEFINITIVE FIX (payload-only; IOSurface is kernelcache fileset com.apple.iokit.IOSurface):
+IOSurface::init calls IOSurface::parse_properties(OSDictionary* dict) @0xfffffff00aedaf.. (DIRECT bl from init
+at ~0xfffffff00aedae38), which reads the dict's format/stride/compression keys and sets the surface layout
+before IOSurface::allocate(). Hook it: stallion_iosurface_parse_hook(self, dict) -- if dict has an AFBC marker
+(IOSurfaceBufferTileFormat OR IOSurfacePlaneCompressionType), REWRITE dict to a plain linear BGRA surface
+(exactly like the working id1-3,5,6 surfaces): read IOSurfaceWidth/Height; set IOSurfacePixelFormat=0x42475241,
+IOSurfaceBytesPerElement=4, IOSurfaceBytesPerRow=W*4, IOSurfaceAllocSize=W*4*H; REMOVE every key beginning
+"IOSurfacePlane"/"IOSurfaceBufferTile"/"IOSurfaceElement"/"IOSurfaceBitsPerBlock" (collect keys first via
+OSCollectionIterator, then removeObject -- do not mutate while iterating); then call the REAL parse_properties
+(slid addr) and return. HOOK MECHANISM: post-build patch init's `bl parse_properties` (0xaedae38) to `bl
+stallion_iosurface_parse_hook` (verify the driver is within +/-128MB bl range of the call site; else trampoline).
+Only AFBC surfaces are rewritten; the simple BGRA surfaces pass through untouched. RISK: kernel panic if the dict
+API / key handling is wrong -> implement carefully, one boot. This is substantial; implement fresh next tick.
+ON DEVICE: cache 276d8520 (A+B+C+D+F), payload = e18 (harmless copyProperty filter; BuiltIn/GPU-synth correct).
+BREAKTHROUGH stands (Patch D -> WS compositing). Sole gate: AFBC composite dest -> fix by path (B) IOSurface
+parse_properties linear-BGRA rewrite.

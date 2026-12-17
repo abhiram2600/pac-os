@@ -26504,3 +26504,11 @@ virtual display advertises linear -> linear BGRA. IOSurface is a kernelcache fil
 FIX (next, payload-only): (A) override/clear DisplayPipeStrideRequirements+DisplayPipePlaneBaseAlignment on our
 shim to advertise linear; or (B) hook IOSurface::parse_properties to strip compression/tile keys + force BGRA
 4bpp single-plane for the full-screen surface. Reverted BuiltIn/GPU-synth to correct state.
+
+## cxsw-e18 RESULT + path (B) plan (2026-12-17)
+e18 (hide DisplayPipeStride/PlaneBaseAlignment on shim) ineffective (7th failed property experiment). CA reads
+tiling from the real disp0 DT node, not our shim. No property changes the AFBC decision. DEFINITIVE FIX = hook
+IOSurface::parse_properties (kernelcache fileset; DIRECT bl from init @~0xaedae38): when dict has
+IOSurfaceBufferTileFormat/IOSurfacePlaneCompressionType, rewrite to linear BGRA (format 0x42475241, bpe 4,
+row W*4, allocSize W*4*H; remove all Plane/BufferTile/Element/BitsPerBlock keys), then call real parse_properties.
+Patch init's bl to our hook post-build. Only AFBC surfaces rewritten. Payload-only. Implement carefully (panic risk).
