@@ -14045,9 +14045,36 @@ stallion_mali_prepare_address_space (void)
  */
 static uint64_t gIOGPUOrigNewUserClient;   // raw IMP (sign w/ asia disc 0 to call)
 static uint64_t gIOGPUOrigExternalMethod;  // raw IMP
+static uint64_t gIOGPUOrigClientMemory;    // raw IMP of clientMemoryForType (slot 300)
 
 typedef int (*StallionNewUserClientFn) (void *, void *, void *, uint32_t, void *, void **);
 typedef int (*StallionExternalMethodFn) (void *, uint32_t, void *, void *, void *, void *);
+typedef int (*StallionClientMemoryFn) (void *, uint32_t, void *, void *);
+
+/*
+ * cxagx28: hook clientMemoryForType (vtable slot 300, the inherited
+ * IOUserClient one -- IOGPUDeviceUserClient does NOT override it). WS maps a
+ * command queue's shared RING via IOConnectMapMemory -> clientMemoryForType.
+ * Logging it answers A-vs-B: if WS calls it (after faked queue-create) it WANTS
+ * to submit and is blocked on ring memory (blocker A -> we provide DRAM); if WS
+ * never calls it, WS simply isn't GPU-compositing at idle login (blocker B).
+ */
+static int
+stallion_hook_iogpu_clientmemory (void *self, uint32_t type, void *options,
+                                  void *memory)
+{
+	StallionClientMemoryFn orig = (StallionClientMemoryFn)
+		ptrauth_sign_unauthenticated (
+			(const void *)gIOGPUOrigClientMemory, ptrauth_key_asia, 0);
+	int rc = orig (self, type, options, memory);
+	char l[112];
+
+	snprintf (l, sizeof (l),
+	          "route1: clientMemoryForType type=%u rc=0x%x mem=%p", type,
+	          (unsigned)rc, memory != nullptr ? *(void **)memory : nullptr);
+	stallion_log_text (l);
+	return rc;
+}
 
 static int
 stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
@@ -14225,6 +14252,16 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 			ptrauth_key_asia);
 	}
 
+	if (gIOGPUOrigClientMemory == 0) {
+		gIOGPUOrigClientMemory = (uint64_t)ptrauth_strip (
+			ptrauth_auth_function (
+				(const void *)orig_vt[300],   /* clientMemoryForType */
+				ptrauth_key_asia,
+				ptrauth_blend_discriminator (&orig_vt[300],
+				                             kIOGPUClientDiv[300])),
+			ptrauth_key_asia);
+	}
+
 	uint64_t *copy = (uint64_t *)IOMallocZeroData (
 		kIOGPUClientVtableSlots * sizeof (uint64_t));
 	if (copy == nullptr) {
@@ -14245,6 +14282,11 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 		ptrauth_key_asia,
 		ptrauth_blend_discriminator (&copy[kIOGPUClientExternalMethodSlot],
 		                             kIOGPUClientExternalMethodDisc));
+	copy[300] = (uint64_t)ptrauth_sign_unauthenticated (   /* clientMemoryForType */
+		ptrauth_strip ((const void *)&stallion_hook_iogpu_clientmemory,
+		               ptrauth_key_asia),
+		ptrauth_key_asia,
+		ptrauth_blend_discriminator (&copy[300], kIOGPUClientDiv[300]));
 	*(const void **)client = ptrauth_sign_unauthenticated (
 		(const void *)&copy[2], ptrauth_key_asda,
 		ptrauth_blend_discriminator (client, kIOGPUObjectVtablePtrDisc));

@@ -25102,3 +25102,17 @@ CSF (large, a GPU-ISA translator); (C) get WS to actually GPU-composite a full f
 only at idle login). This is a genuine multi-week GPU-driver build, not a few more tick-sized patches. No
 VISIBLE desktop yet. The command-path progress (synthesized client accepted + driven) is real and is the
 foundation the backend builds on; next increment = synthesize a real-enough queue+ring (deliberate effort).
+
+## 2026-12-16: IOGPUDeviceUserClient vtable slot map (from kernel.macho, chained-fixup decoded)
+vtable @0xfffffff0085a7758. Key slots: 274=externalMethod, 275=registerNotificationPort(override),
+294=clientClose(override), 300=clientMemoryForType (INHERITED IOUserClient -- the ring map point),
+301=exportObjectToClient, 304=getTargetAndMethodForIndex, 307=getTargetAndTrapForIndex(override),
+308=deviceUserClientStart, 310=set_display_params_for_gpu. kIOGPUClientDiv[] (header) gives each slot's disc.
+
+## 2026-12-16: cxagx28 FLASHED (payload-only) -- hook clientMemoryForType (slot 300) to decide blocker A vs B
+Added a vtable hook on slot 300 (clientMemoryForType) in our synthesized client (same clone/resign machinery
+as the externalMethod hook). Logs "route1: clientMemoryForType type=%u rc=.. mem=..". kernel+payload 0cb9d77a,
+cache afaa8325 UNCHANGED. poller (next). DECIDES: if WS calls clientMemoryForType after faked queue-create ->
+WS wants to map the queue RING and is blocked on memory (blocker A -> provide DRAM ring next); if WS never
+calls it -> WS isn't GPU-compositing at idle login (blocker B -> the login image comes from compositing WS's
+swap layers, a different path). Either answer sets the next build direction concretely.
