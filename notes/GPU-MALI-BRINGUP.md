@@ -27071,3 +27071,21 @@ the gpu_gen-derivation fn (0xb74af0), the device-config constructor (0xc152410),
 readiness flag ([client+0x100]), and the property-set site (driver 4234). Next session: find the device-id/
 config input to 0xb74af0's gpu_gen derivation (what GPU identity IOGPUFamily expects) and provide it on the
 live IOGPU. Device clean, baseline 276d8520.
+
+## 2026-12-17: clarification -- stuck in KERNEL client-setup (before PacDevice); real path = make orig newUserClient succeed
+Current log: Metal evaluates the plugin bundle (NativeMaliMetal Info.plist -> 2, AGXMetalG17X -> 0) but there
+are NO "plugin:" PacDevice logs and NO "metal:" probe -- so execution never reaches PacDevice (the userspace
+Metal principal class). The faults (registerNotificationPort NULL-lock, teardown casa) are all in KERNEL-side
+IOGPUDeviceUserClient setup on our SYNTH client, which lacks real init state. So we are EARLIER than
+device-object creation: the synth client itself isn't functional for the kernel's own client-setup ops.
+CONSOLIDATED CONCLUSION (stable across many angles this session): the synth IOGPUDeviceUserClient was a
+workaround for the hollow live IOGPU (orig newUserClient type 5 returns unsupported because IOGPU::start built
+a hollow config). The clean fix is to make the LIVE IOGPU's config REAL so orig newUserClient SUCCEEDS and the
+kernel returns a fully-initialized client -- no synth, no fabricated fields, no NULL-lock/teardown faults. That
+requires IOGPU::start to build real config, which requires its abstract hardware slots (274/293/305/307/310) to
+return REAL Mali-backed objects/data. THIS is the one remaining build, and it is deep (the IOGPU device-config
+model + the Mali CSF interface). All mapped sites: IOGPU::start walk (gPureAnswer/kObjectSlots in driver),
+A-ctor 0xc152410 (X->vt[62]/vt[72]), gpu_gen derivation 0xb74af0, reg2 0xaa56514, readiness [client+0x100].
+SESSION BOUNDARY: deep static RE in this context has converged; the real-device build benefits from a fresh,
+focused session (and likely reading the Mali kbase CSF device-query paths for the real values). Caps phase
+SOLVED remains the milestone. Fabrication infra stays as a proven diagnostic. Device clean, baseline 276d8520.
