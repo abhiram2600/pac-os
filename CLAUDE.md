@@ -5461,3 +5461,22 @@ VBL -> swap_begin_gated drains + CPU scanout -> completeCurrentSwap -> swap_wait
 This is the single most promising code change (WS already submits swaps to the shim; just route them into
 the real Legacy's already-wired VBL+scanout queue). Detail: notes/GPU-MALI-BRINGUP.md "cxsw ACTIONABLE plan".
 Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
+
+## 2026-12-16: CORRECTION — the swap-delegation plan is WITHDRAWN (WS never calls swap_submit)
+The prior "delegate shim swaps to the real Legacy" experiment is moot: the cxsw boot has swaps begun 0 /
+A FRAME WAS SUBMITTED 0, so WS NEVER calls the shim's swap_submit (only watchdogd's probe did). Delegating
+there is a no-op. The real blocker is UPSTREAM: WS comes up, does display setup, probes the GPU (MACF-
+rejected), does IOSurface ops, and -- without ever compositing a frame -- is SIGTERM'd (perform_server_
+shutdown from the SIGTERM handler) and relaunched in a loop. So WS's compositor never starts rendering.
+Remaining candidates need BOOT EXPERIMENTS, not more analysis:
+ (E1) What SIGTERMs WS (~60-75s)? launchd checkin/health? If stopping it lets WS stay up, does it then
+      composite? 
+ (E2) What readiness state does WS's render loop (CGXRunOneServicesPass) wait on before the first
+      render_update, and does the shim/real-Legacy provide it?
+ (E3) Make WS open the REAL Legacy (display-manager tracks it, not the shim) so WS talks to the started
+      swap machinery + real swap_wait -- structural fix, needs the display-manager registration change.
+HONEST STATUS: one verified advance this whole arc (Patch A: WS past the Metal-abort crash). The display
+compositor-start is a hard frontier the reference port (ForSheng) is ALSO stuck on for real hardware
+(QEMU/RAMFB reached first-frame; hardware shows the same WS restart loop). Further progress needs
+deliberate boot-experiments. Detail: notes/GPU-MALI-BRINGUP.md "cxsw CORRECTION to the delegation plan".
+Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
