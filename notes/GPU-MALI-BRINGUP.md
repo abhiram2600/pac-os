@@ -27113,3 +27113,29 @@ From on-device logs: "shader cores asked 0x1110055, ready 0x1110055; tilers read
 These let the next session populate the IOGPU's GPU identity/config so IOGPUFamily builds real config (or feed
 IOGPU::start's abstract slots real values). All concrete inputs for the real-device build are now captured.
 Caps milestone stands; device clean, baseline 276d8520.
+
+## 2026-12-17: A-constructor field layout mapped -- real-device build now fully specified
+A-ctor 0xc152410 builds config object A (x25, 368B, class vtable 0x7e406f0) from slot-274's X and [D]:
+  [A+0xc]  = w20 (flag/type, ~1)      [A+0x20]=x22  [A+0x28]=x23 (ctor args)
+  [A+0x30] = X->vt[62]() result (x24)  [A+0x38]=[D]  [A+0x40]=fn0xba0b938([D])
+  then X->vt[72](X,X,D,A,flags) (disc 0xf358) populates A further.
+A is later consumed via its vtable methods (A->vt[0x138] in sel 2). So "real A" = a real instance built by the
+kernel when slot-274's X returns real Mali data through vt[62]/vt[72]. This is the last mapping piece.
+
+### REAL-DEVICE BUILD -- fully specified (for the next focused session)
+Goal: make the live IOGPU build a REAL device config so orig newUserClient(type 5) SUCCEEDS -> kernel returns a
+fully-initialized client -> real caps -> device registers (no synth, no NULL/teardown faults).
+Real hardware values (captured from on-device logs):
+  GPU_ID 0xb8a21030 ; SHADER_PRESENT 0x1110055 (7 cores) ; 1 tiler ; reg 0x1F000000/0x480000 ; IRQ JOB/MMU/GPU ;
+  compatible arm,malit6xx ; GLB_VERSION 0x2080000 ; firmware mali_csffw.bin (addon-gpu.bin).
+Mapped sites (all in kernel.macho unslid):
+  IOGPU::start walk        driver gPureAnswer[]/kObjectSlots (StallionMobileDisplay.cpp ~L427,L15666)
+  slot-274 object X ctor   A-ctor 0xc152410 ; X methods vt[62](0xb392)/vt[72](0xf358)
+  gpu_gen derivation       0xb74af0 (setProperty gpu_gen/type from a low-level identity input)
+  caps handlers            dispatch tbl 0x85a8220 ; s_get_config 0xaa56afc ; readiness gate externalMethod 0xaa599d8 ([client+0x100])
+  reg2 (client reg)        0xaa56514 (looks up service config via OSSymbol @0x85afe70)
+  property-set point       StallionMobileDisplay.cpp:4234 (sets IOAccel*/MetalPluginName on the accelerator)
+Approach: implement IOGPU::start's abstract slots (274/293/305/307/310) so their objects return real Mali data
+(core count 7, GPU_ID, from the working CSF driver), letting the kernel build real A/B/config -> reg2 succeeds.
+Iterate boot-by-boot (the proven "each crash names the next" ladder) reading A's field needs. Caps milestone +
+fabrication infra remain as scaffold/diagnostic. Device clean, baseline 276d8520.
