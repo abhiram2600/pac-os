@@ -25116,3 +25116,23 @@ cache afaa8325 UNCHANGED. poller (next). DECIDES: if WS calls clientMemoryForTyp
 WS wants to map the queue RING and is blocked on memory (blocker A -> provide DRAM ring next); if WS never
 calls it -> WS isn't GPU-compositing at idle login (blocker B -> the login image comes from compositing WS's
 swap layers, a different path). Either answer sets the next build direction concretely.
+
+## 2026-12-16: cxagx28 RESULT -- BLOCKER B CONFIRMED: WS does NOT submit GPU work at idle login. PIVOT.
+No panic. Faked sel 7+16 again, but clientMemoryForType was NEVER called (0 hits). So after creating the
+command queue + notification queue, WS does NOT map a command ring and does NOT submit -- it has no GPU
+rendering to do at the idle login screen. The GPU COMMAND PATH (queue/ring/submit -> AGX->Mali) is therefore
+NOT the route to a visible login screen: WS sets up the GPU device but never uses it at login.
+STRATEGIC PIVOT (important): the login image is produced by WS compositing its CoreAnimation layers and
+submitting a SWAP to IOMobileFramebuffer (slot 0xa20 / swap_submit DOES fire, cxagx8-27). On Apple Silicon
+the display controller (DCP/IOMFB) composites those layers into the scanout. We stub IOMFB, so to show the
+login screen WE must composite WS's swap layers ourselves and scan out. This is the DISPLAY/SWAP COMPOSITOR
+path -- the correct route for the login screen (vs the GPU command backend, which only matters once there is
+real GPU rendering, i.e. past login into a desktop).
+WHAT WE HAVE for this path: lookupSurface(id, WS-task) WORKS (resolves WS's IOSurfaces); copy_surface/scanout
+WORKS; swap_submit (slot 0xa20, record a5) fires with the layer arrays (+0x18/0x20, 0x28-byte entries ->
+ptr_g -> CA layer nodes). MISSING: each layer's (surface id/ptr + dest rect) to blit it correctly. That is
+the cxagx22 CA-layer-tree parse -- now re-approached WITH lookupSurface proven.
+NEXT: re-examine the swap record / CA layer node to extract per-layer (surface, rect); composite the layers
+into the scanout = the real login screen. The GPU-command backend work (cxagx23-28: synthesized device
+client accepted, drives queue creation) stays valid for the eventual desktop/rendering path, but is parked
+-- it does not produce the login image.
