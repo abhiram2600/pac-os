@@ -792,29 +792,16 @@ stallion_iosurface_parse_hook (void *self, OSDictionary *dict)
 		(const void *)(0xfffffff00aedb03cULL + (uintptr_t)vm_kernel_slide),
 		ptrauth_key_asia, 0);
 
-	// cxsw-e19b: diagnostic -- confirm the hook runs and show each surface's
-	// format + which compression markers its dict actually carries.
-	static unsigned seen = 0;
-	if (dict != nullptr && seen < 16) {
-		OSNumber *f = OSDynamicCast (OSNumber, dict->getObject ("IOSurfacePixelFormat"));
-		char line[180];
+	// cxsw-e19c: the e19b diagnostic showed id4 (0x26424741, 1 byte/pixel) has
+	// NO compression/tile keys -- WindowServer just requests that pixel format
+	// directly, and WSCompositeDestinationCreateWithIOSurface does not implement
+	// it (abort). So gate on the FORMAT value and rewrite that surface to plain
+	// linear BGRA (which the switch accepts and our CPU scanout can read).
+	OSNumber *fmtN = dict != nullptr ?
+		OSDynamicCast (OSNumber, dict->getObject ("IOSurfacePixelFormat")) : nullptr;
+	const uint32_t fmt = fmtN != nullptr ? fmtN->unsigned32BitValue () : 0;
 
-		seen++;
-		snprintf (line, sizeof (line),
-		          "iosurf-hook: call %u fmt 0x%llx tileFmt=%d tileMode=%d compType=%d planeComp=%d",
-		          seen, f != nullptr ? (unsigned long long)f->unsigned64BitValue () : 0ull,
-		          dict->getObject ("IOSurfaceBufferTileFormat") != nullptr,
-		          dict->getObject ("IOSurfaceBufferTileMode") != nullptr,
-		          dict->getObject ("IOSurfacePlaneCompressionType") != nullptr,
-		          dict->getObject ("IOSurfacePlaneCompressionFootprint") != nullptr);
-		stallion_log_text (line);
-	}
-
-	if (dict == nullptr ||
-	    (dict->getObject ("IOSurfaceBufferTileFormat") == nullptr &&
-	     dict->getObject ("IOSurfaceBufferTileMode") == nullptr &&
-	     dict->getObject ("IOSurfacePlaneCompressionType") == nullptr &&
-	     dict->getObject ("IOSurfacePlaneCompressionFootprint") == nullptr)) {
+	if (dict == nullptr || fmt != 0x26424741) {
 		return real (self, dict);
 	}
 

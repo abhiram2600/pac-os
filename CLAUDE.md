@@ -6040,3 +6040,16 @@ hook addr dynamically). Payload 9c031175; cache 276d8520 stays.
 WATCH: "iosurf-hook: call N fmt 0x.. tileFmt=.. ..." lines. If present with id4's 0x26424741 -> the hook runs,
 read which marker is set, gate on it (then the rewrite fires). If NO iosurf-hook lines at all -> parse_properties
 is not id4's path; find id4's real creation (create_surface_internal direct, or IOSurfaceClient) and hook there.
+
+## 2026-12-17: cxsw-e19c FLASHED -- hook now gates on format 0x26424741 (not compression). Boot (bwvji7hco)
+e19b diagnostic was DECISIVE: the parse_properties hook RUNS (iosurf-hook call 1..7), and id4's dict is
+"fmt 0x26424741 tileFmt=0 tileMode=0 compType=0 planeComp=0" -- NO compression/tile keys. So 0x26424741 is NOT
+AFBC; WindowServer just requests that 1-byte/pixel pixel format directly, and WSCompositeDestinationCreate-
+WithIOSurface simply does not implement it -> abort. My e19 gate (compression markers) therefore never matched.
+cxsw-e19c: gate the hook on IOSurfacePixelFormat == 0x26424741 and rewrite that surface to linear BGRA
+(0x42475241, BytesPerElement=4, ElementW/H=1, BytesPerRow=W*4, AllocSize=W*4*H). Payload b101ee60; cache
+276d8520 stays. (iosurf_patch re-applied; hook @0xc259fac.)
+WATCH: "iosurf: rewrote AFBC composite destination to linear BGRA" (now fires for id4); wsfmt id4 -> 0x42475241
+bpp 4; NO SIGABRT / no WS pid churn; swaps begun > 0; pixel sum CHANGED many values; LOGIN DESKTOP ON PANEL.
+RISK: if WS specifically needs 0x26424741 (not just as the dest), it may misbehave; if so, narrow the rewrite to
+only the full-screen (1080x2424) surface. If a new abort appears, symbolicate.
