@@ -25145,3 +25145,21 @@ full-screen BGRA/RGhA one = WS's composited layer (the login image). kernel+payl
 UNCHANGED. poller (next). WATCH: "iosurf[L.k.i+o] WxH fmt" -> WS's layer surfaces found in the CA nodes; and
 whether a full-screen one lands on the panel (real login content). If the CA node holds no direct IOSurface
 ptr (likely by-id again), next: extract the surface ID from the CA node + lookupSurface it.
+
+## 2026-12-16: cxagx29 RESULT -- CA layer nodes hold NO direct IOSurface ptr; surface is by ID in CA too
+No panic. The CA-node field scan (via swap->layer entry->ptr_g->CA node, fields <=0x200) found NO
+IOSurface-vtable pointer. So CoreAnimation layer nodes reference their contents surface by ID (uint32), not
+pointer -- same as everywhere in this stack. (Fallback still shows a 512x512 WS tile via lookupSurface,
+cxagx20; panel sum 0x8643f216 unchanged.)
+So the display-compositor path needs: from each CA layer node, extract the surface ID (a uint32 matching WS's
+ids, seen 1-6 via lookupSurface) + the layer's dest rect (bounds/transform in the node), then
+lookupSurface(id) + blit at rect. That is parsing CoreAnimation's private kernel layer-node layout -- deep,
+undocumented. On Apple Silicon the IOMFB/DCP composites via this CA representation (no clean IOMFBSwap struct
+with surfaceID+rect arrays -- it is all CA/DCP), so there is no shortcut struct to parse.
+STATE: both routes to a VISIBLE login image are now fully characterized as deep, undocumented RE:
+ (A) GPU command/render backend -- but WS doesn't submit at idle login (cxagx28), so it won't show login.
+ (B) display compositor -- parse CA layer tree for per-layer (surface id + rect) -> lookupSurface + blit.
+     Next concrete step: dump a CA layer node fully, hunt a uint32 == a known WS surface id (1-6) = the
+     contents-surface field, and rect-like fields (bounds) nearby; then composite.
+Everything up to the compositor is proven; the compositor is deep CA-tree RE (or the full GPU backend). No
+visible desktop yet. The synthesized device-client/command-queue work (cxagx23-28) is parked but valid.
