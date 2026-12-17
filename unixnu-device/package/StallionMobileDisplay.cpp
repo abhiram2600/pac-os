@@ -662,6 +662,12 @@ stallion_fabricate_caps (void *client)
 	*(uint64_t *) (c + 0xd8)  = stallion_make_cfg_obj (0x34f6);
 	*(uint64_t *) (c + 0x118) = 0;
 	*(uint64_t *) (c + 0xe8)  = 0;
+	/*
+	 * sel 0 also reads [client+0x120] and calls 0xaa7afec = `ldr x0,[arg+0x58]`
+	 * on it -> a data abort when [client+0x120] is null. Give it a zeroed
+	 * object (reads +0x58 -> 0).
+	 */
+	*(uint64_t *) (c + 0x120) = (uint64_t) IOMallocZeroData (0x80);
 	c[0x100] = 1;
 	__asm__ volatile ("dsb sy" ::: "memory");
 	stallion_log_text ("route1: fabricated caps B(obj)/A/D + readiness[0x100]=1");

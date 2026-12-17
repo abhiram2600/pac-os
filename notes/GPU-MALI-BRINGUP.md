@@ -26884,3 +26884,10 @@ structOut; also reads B+0x100. Our raw B had B[0]=0 -> autda(null) PAC fail. FIX
 object -- 320-slot stub vtable, B[0]=signed(&vt[2], asda, blend(B,0xcda1)), func[272] signed 0x82fa->0, plus the
 data fields (name@0x230, sub-object@0x148). Each boot names the next B slot/field. Progress ladder: readiness
 gate PASSED, sel 2 caps SUCCEEDS; now sel 0 needs B-as-object. Building (payload-only, 276d8520).
+
+## 2026-12-17: GPU-3caps2 -- sel 0's B->vt[272] passes; next: [client+0x120] (sel 0 derefs +0x58)
+B-as-object worked: sel 0's B->vt[272] (0x82fa) no longer PAC-faults. Panic moved to a DATA ABORT at 0xaa7aff0
+(lr 0xaa56a5c): sel 0 reads [client+0x120] and calls 0xaa7afec = `ldr x0,[arg+0x58]; ret`; [client+0x120]=0 ->
+null deref. FIX: set [client+0x120] = zeroed 0x80 object (reads +0x58 -> 0). sel 2 remains rc=0. Progress
+ladder: readiness gate -> sel 2 OK -> sel 0 B-vtable OK -> sel 0 [client+0x120]. Each boot one field. Building,
+payload-only 276d8520.
