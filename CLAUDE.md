@@ -6155,3 +6155,18 @@ rsrc 0x31ac0000 nb 2004), iosurf_patch.py, build-cxsw-e19.sh. ALTERNATIVE if AGX
 IOGPU client synthesis (stub types 101-132 like type 5) to see if CA renders CPU-backed (reference says stubs
 alone are insufficient, but worth one boot).
 This is the project's other half; the display side is DONE. On device: cache 276d8520, payload 5eb249a8.
+
+## 2026-12-17: cxconv FLASHED -- CONVERGENCE (display + AGX GPU in ONE cache). Boot in flight (bfplidu70)
+Executed the convergence: ONE cache (cxconv.dmg 3cb3c28f) = cxsw display patches (.01 Patch A+C+D, .03 Patch
+B+F) + cxagx AGX patches (.05, from sc05.iogpu8: IOServiceOpen 0x1940cb3f0->mov w0,#0 + IOGPUDeviceCreate-
+WithOptions selectors 2/0/5, resealed page 3890). Subcaches non-overlapping so one reseal carried all three.
+Kept Patch A (SW compositor + stable WS) AND added AGX so IOGPU newUserClient can SUCCEED (surface allocation
+for app rendering). Driver = IOSurface parse_properties hook (BGRA composite dest) + content-aware scanout
+(copies WS's lit full-screen BGRA surface to the panel at 60fps). make-root-policies PASS; 3-window root-policies
+verify PASS. vroot cb40563d, payload bb2c58ee. All read-backs verified (prior e22 cache 276d8520 confirmed first).
+THEORY: AGX .05 -> IOGPU clients succeed -> apps/CoreAnimation allocate + render content -> WS composites a
+NON-black BGRA frame -> our content-aware scanout finds it (lit>0) and shows it = VISIBLE macOS on the panel.
+WATCH (uefi-debug-log.txt): "renderer: IOGPU newUserClient type=N rc=0x0" (success, not 0xe00002c7!); "wslit:
+id N ... lit M" with M>0; "scanout: WindowServer live surface is id N"; pixel sum non-zero MANY distinct values;
+panel ASCII = login UI. If IOGPU STILL fails (0xe00002c7) -> AGX .05 patch insufficient on this cache -> the deep
+Mali/AGX command-submission work (GPU-MALI-BRINGUP) is required. Display half remains DONE regardless.
