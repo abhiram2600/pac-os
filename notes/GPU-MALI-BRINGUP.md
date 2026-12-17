@@ -26607,3 +26607,28 @@ client is fully constructed. (Types 7/0x20/0x21 use the same shape via different
 0x85a9280, 0x85b0f58.)
 Still TODO for GPU-1: (i) log the EXACT types loginwindow opens (boot) so we synth the right ones, not just 5;
 (ii) find/patch the IOKit MAC open hook so the fully-built client survives open. kdis.py is reusable for both.
+
+## 2026-12-17: GPU-1 data from last boot log + MACF-check investigation status
+From the last stable cxsw boot (notes/uefi-debug-log.txt), our hook logged the EXACT newUserClient types opened:
+AGX types 101,102,103,104,105,107,115,118,119,122,125,127,128,130,132 (all rc=0xe00002c7, our hook does NOT
+synth these), plus type 5 (device) and type 1048581 (0x100005). For type 5 and 0x100005 our hook synthesizes
+an IOGPUDeviceUserClient and returns it, but the kernel then logs (REAL kernel string, confirmed in the log):
+  "IOUC IOGPUDeviceUserClient failed MACF in process pid 114, WindowServer"
+i.e. the IOKit MAC open policy rejects our synthesized client. (Side note: this boot's log also shows
+com.apple.Installer-Progress + AMFI "unable to accelerate context" -- the system is in the installer/setup UI,
+which likewise needs the GPU to draw.)
+MACF string located at fileoff 0xede1b ("IOUC %s failed MACF in process %s\n"). Naive top-level segment map
+puts it at vaddr 0xfffffff0070f1e1b (__PRELINK_TEXT), BUT no adrp+add xref to it exists in either top-level
+executable segment (__TEXT_EXEC or __PRELINK_TEXT) -- the kernelcache is an MH_FILESET with 89 LC_FILESET_ENTRY
+sub-entries, so the IOUserClient2022 code that logs this maps the string at a sub-entry vaddr, not the
+top-level one. Finding the exact mac_iokit_check_open reject site therefore needs sub-entry-aware vaddr
+resolution (parse each LC_FILESET_ENTRY's segments). DEFERRED -- it is NOT on the critical path:
+HYPOTHESIS (preferred, cheaper): the MACF rejection is a SYMPTOM of our incompletely-built client. The real
+type-5 path is factory[this+0x978] -> [raw+0x20] -> init(0xaa5646c) -> [raw+0x28] (register/attach); our synth
+does allocClassWithName + init ONLY, so the client is never attached/registered in the IORegistry and carries
+no provider identity -- exactly what a MAC open check validates. GPU-1a FIRST EXPERIMENT: after init, also
+invoke [raw+0x20] (disc 0x2e4a) and [raw+0x28] (disc 0x3a87) so the client is fully constructed/registered,
+and (optionally) extend synth to the AGX device types too; boot and check whether "failed MACF" disappears and
+WS/loginwindow advance to the device externalMethod protocol (CommandQueueCreate sel 7). Only if it still fails
+do we parse the fileset to patch mac_iokit_check_open. Tools: scratchpad/kdis.py (kernel disasm, works).
+Device unchanged: clean/stable cxsw 276d8520; no build/boot in flight this tick (pure offline RE).
