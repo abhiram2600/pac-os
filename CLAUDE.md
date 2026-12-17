@@ -6452,3 +6452,31 @@ vroot untouched). Booting; waitlog bngv7f62b. WATCH the "pure:" walk: does start
 abstract slot (293? then 305/307/310), or fault at X->func4, or complete? Each boot answers one more. The
 crafted-object framework (proven for 278/301) now covers 274. Goal: IOGPU::start completes with a built device
 config -> client caps populate -> Metal MTLDevice -> PacDevice instantiates (its probe then maps thread-2).
+
+## 2026-12-17: RECONCILIATION -- first pixels = a CPU-backed Metal device (RENDERER-PLAN steps 1-3), NOT the translator
+Re-read notes/RENDERER-PLAN.md and unified it with the GPU-1/2/3 work. The route to FIRST PIXELS is more
+hopeful and more incremental than "build the full Mali translator":
+  RENDERER-PLAN software-first sequence (each sub-step = one boot, "each crash names the next method"):
+   1. REGISTER a Metal device whose init COMPLETES (no AGX hw). Option A: return OUR OWN MTLDevice-conforming
+      object (this is exactly what the plugin principal class should be -- i.e. build PacDevice from a probe
+      into a real device). Option B: satisfy AGX init with DRAM-backed resources.
+   2. SURVIVE compositor activation: answer the MTLDevice methods WSCompositorActivateDefault calls
+      (newCommandQueue, newBuffer/newTexture, newLibrary, ...) with CPU/DRAM-backed STUBS.
+   3. PRESENT: copy WS's composited IOSurface to our framebuffer (reuse our proven CPU scanout -- the same
+      path that showed the colour bars). swaps>0 / pixels change = FIRST (CPU-composited, unaccelerated) DESKTOP.
+   4. ACCELERATE (LATER): back resources/commands with Mali-G715 CSF (the proven kernel->Mali submit path).
+So the FULL Mali translator (thread C / NativeMaliMetal buildout) is STEP 4, deferred -- NOT needed for first
+pixels. My GPU-1 (client opens) + GPU-2/3 (caps) are one mechanism for step 1. The cleaner step-1 mechanism per
+RENDERER-PLAN Option A is to make the PLUGIN PRINCIPAL (PacDevice, currently a nil-answering probe) a real
+CPU-backed MTLDevice -- then steps 2-3 give a composited desktop without any real GPU.
+CAVEAT to verify: loginwindow's own CA content may still need real draw execution (CPU-backed stubs don't run
+GPU commands), so first pixels may be the desktop background/cursor rather than full login UI -- but that is
+real macOS pixels on the panel, the goal's first concrete win, and matches the reference's CPU-composited
+Recovery result. Two compositor modes exist in the tree: SW compositor (cxsw, metal_lovin=0, avoids needing a
+Metal device but loginwindow stays blank) vs Metal compositor (RENDERER-PLAN, metal_lovin=1, needs the
+CPU-backed device). The Metal-compositor + CPU-backed-device path is the one that can present WS's composite.
+NEXT (tick-sized, iterative): pursue step 1 Option A -- make the plugin principal a device whose init
+completes + conforms to MTLDeviceSPI so it appears in MTLCopyAllDevices (no "No suitable Metal devices" abort),
+then walk steps 2-3 boot-by-boot. RENDERER-PLAN.md has the exact addresses (getMetalPluginClassForService,
+AGXG19PDevice/IOGPUMetalDevice init chain, IOGPUResourceCreate->sel 9) and the overlay/reseal pipeline. Device
+idle/stable, baseline 276d8520.
