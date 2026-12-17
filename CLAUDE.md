@@ -5937,3 +5937,14 @@ ON DEVICE: cache 276d8520 (A+B+C+D+F), payload = e16 (GPU synth OFF, display-neu
 in source; restore to true when returning to GPU/Metal work (it does not affect the display path).
 BREAKTHROUGH stands: Patch D put WindowServer into real compositing; the sole remaining display gate is CA's
 compressed composite destination, to be fixed by forcing uncompressed BGRA at IOSurface creation.
+
+## 2026-12-17: cxsw-e17 FLASHED (BuiltIn=false -- avoid compressed scanout). Boot in flight (b0earj57q)
+Higher-confidence lever than the prior property guesses: Apple BUILT-IN panels use display-stream-COMPRESSED
+scanout (AFBC-style); external/virtual displays (like the reference's) use UNCOMPRESSED backing. We set
+BuiltIn=true -> CoreAnimation allocates the compressed composite destination (0x26424741 1bpp) that
+WSCompositeDestinationCreateWithIOSurface aborts on. cxsw-e17 sets BuiltIn=false so CA should allocate plain
+BGRA. Payload f6b333dd (payload-only; cache 276d8520 stays, GPU synth still off from e16).
+WATCH: wsfmt id4 -> 0x42475241 (BGRA)? If yes: no abort, composite loop, PIXELS. If WS regresses (not treated as
+the main display / no composite), revert BuiltIn and go to the IOSurface-creation intercept
+(IOSurfaceRoot::create_surface_internal / IOSurface::init read the props dict -- rewrite format 0x26424741 ->
+BGRA there; IOSurface is kernelcache fileset com.apple.iokit.IOSurface @0xfffffff007b36a30).

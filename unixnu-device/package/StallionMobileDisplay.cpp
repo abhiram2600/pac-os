@@ -4989,7 +4989,16 @@ stallion_create_display_attributes (void *self)
 		 */
 		display->setProperty ("primary", 1ULL, 32);
 		display->setProperty ("external", false);
-		display->setProperty ("BuiltIn", true);
+		/*
+		 * cxsw-e17: NOT built-in. Apple built-in panels use a display-stream-
+		 * COMPRESSED scanout (AFBC-style), which is why CoreAnimation allocates
+		 * a compressed composite destination (0x26424741 '&BGA', 1bpp) that
+		 * WSCompositeDestinationCreateWithIOSurface aborts on and we cannot CPU-
+		 * scan-out. A non-built-in (external-style, like the reference's virtual
+		 * display) uses an UNCOMPRESSED backing store. Claim not-built-in so CA
+		 * allocates plain BGRA. (primary stays 1 -- it is still the only panel.)
+		 */
+		display->setProperty ("BuiltIn", false);
 		/*
 		 * cxsw-e14: discourage CoreAnimation from allocating a GPU-lossless-
 		 * COMPRESSED composite destination (0x26424741 '&BGA'), which
