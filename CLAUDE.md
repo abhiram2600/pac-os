@@ -6207,3 +6207,28 @@ surface WS composites. CONTENT (visible GUI) is the only remaining gate and need
     (payload-only on cxsw); reference warns stubs alone may be insufficient, but untested on Mali+SW-compositor.
 NEXT (route 2, cheap): extend the renderer hook (route1/newUserClient) to synthesize the failing IOGPU client
 types, boot, check if any WS surface becomes lit>0 (content). If not -> route 1 (Mali Metal) is required.
+
+## 2026-12-17: SYNTHESIS -- unify cxsw (display) + cxagx (GPU/compositor) findings; the content gate, precisely
+Re-read the cxagx28-32 arc and unified it with the cxsw breakthrough. The earlier "content needs the GPU"
+framing was INCOMPLETE. Precise picture:
+  * DISPLAY pipeline: SOLVED (cxsw). macOS boots, WindowServer STABLE (Patch D + IOSurface hook cleared the
+    SLXServer exit + WSCompositeDestination abort), our scanout puts any BGRA surface on the panel at 60fps.
+  * cxagx28 established: WindowServer does NOT submit GPU command work at idle login (clientMemoryForType never
+    called). So the GPU/Metal COMMAND backend is NOT what produces the login screen -- it only matters past
+    login (desktop/apps). This is why cxconv (adding AGX) only hurt: it pushed WS to a Metal path it doesn't
+    even need at login.
+  * The login image = WindowServer compositing loginwindow's CoreAnimation LAYERS. On Apple Silicon the DCP/
+    IOMFB composites those layers; we stub IOMFB, so WE must composite them. cxagx29/30: the swap record (slot
+    0xa20, a5) carries CA layer nodes; each node references its CONTENTS SURFACE BY ID (uint32) + a dest rect
+    (undocumented CA kernel layout). lookupSurface + copy_surface both work.
+  * BUT both arcs find the layer/composite surfaces are BLACK (cxsw id4 lit 0; cxagx only a 512 tile). ROOT:
+    loginwindow is not drawing its login UI into its window surface -> nothing non-black to composite. Whether
+    that is because loginwindow's own CA rendering needs IOGPU (fails 0xe00002c7) or it is stuck is the open
+    question.
+THE CONTENT GATE (non-circular): get loginwindow to actually RENDER its window content. Then either compositor
+mode shows it (cxsw SW-composite into id4, or cxagx-style parse-swap-layers-and-blit). NEXT INVESTIGATION
+(cheap, payload-only on the stable cxsw base): instrument which process owns the black full-screen surface and
+whether loginwindow attempts any render / errors -- find why loginwindow draws nothing. If it is IOGPU-blocked,
+that is the one place the GPU matters for login; if stuck, find the wait. The CA-layer-tree parse (cxagx30:
+dump a CA node, find the uint32 surface-id + rect) is the compositor-side step once a layer has content.
+Device: stable cxsw baseline (cache 276d8520, payload 5de7692e, WS stable).
