@@ -5532,3 +5532,16 @@ allocClassWithName fails (try a concrete subclass / ensure IOGraphicsFamily is s
 display-ready/vsync signal. cxsw-e3 change left in (harmless). NEXT: pursue the IODisplay attach and/or the
 compositor first-render readiness -- NOT swapping the framebuffer. Detail: notes/GPU-MALI-BRINGUP.md
 "cxsw-e3 BOOT RESULT". Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
+
+## 2026-12-17: cxsw-e4 FLASHED — BOOT IN FLIGHT (poller bua3pfhg0)
+IODisplay fix: removed prepare(kIODisplay) (it corrupted the prelinked-valid IODisplay::gMetaClass);
+alloc IODisplay directly after loading IOGraphicsFamily, matching the working ForSheng reference. Kernel
+0b9fab3c (23476ee3 pre-authapfs), payload 8fb36d16 flashed to macosroot; cache db988fb5 + vroot 4222b31b
+unchanged. WATCH (uefi-debug-log.txt): "the display object attached to ..." (vs "would not allocate");
+IODisplayConnect appears in the registry; then does WS's compositor start -> swaps begun > 0 / pixels?
+GOTCHA (cost one wasted flash): scratchpad/authapfs_patch.py can be CLEANED between sessions. build-cxagx31.sh
+calls it; if missing, `unixnu kernel` builds a kernel WITHOUT the authapfs patch and (with set -e) the
+payload isn't regenerated -- and `bash build... | tail` MASKS the failure (pipe exit = tail's 0). Always
+run the build WITHOUT a tail pipe (capture EXIT=$?), and verify scratchpad/authapfs_patch.py exists first.
+Its content is in notes (cxagx c. the 20-byte SIG e20316aab256019440e1ff34ff43053900e4, cbz 40e1ff34@sig+8
+-> 0affff17). Patch A (SW compositor) + Patch B (BGRA) stay on device.
