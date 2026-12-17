@@ -5355,3 +5355,20 @@ pixels. NEXT (prioritized, see notes/GPU-MALI-BRINGUP.md cxsw-consolidated):
  3. Confirm the MACF IOGPUDeviceUserClient rejection isn't blocking IOSurface backing.
 Patch A is correct and stays. The whole SW-compositor route (reseal_sw.py, sw-patch-params.json, cxsw.dmg)
 is reusable for the next cache iteration.
+
+## 2026-12-16: PRIMARY DIRECTION CHANGE — adopt REAL IOMobileFramebufferLegacy (not the fake shim)
+Root cause of the cxsw stall found: our display is a FAKE IOMobileFramebufferShim that reimplements the
+IOMFB protocol by hand; WindowServer drives the REAL protocol (swap queue, swap_wait display-readiness,
+notifications) which the shim doesn't fully satisfy -> WS never gets a ready display, never completes a
+swap, idles out + relaunches. The Snapdragon reference (macOS-ForSheng
+platform/sheng/macos26/display/0001-native-gop-display.patch, class NativeGOPDisplay, from
+Droid-VM/macOS-DroidVM@031c35a) instead SUBCLASSES the real IOMobileFramebufferLegacy (calls
+IOMobileFramebufferLegacy::start, so the genuine IOMobileGraphicsFamily swap queue + swap_wait +
+notifications run) and overrides only the DCP hardware hooks: a 16ms timer CPU-copies each swap's main
+IOSurface to the firmware GOP framebuffer. That got them first-frame (black+cursor) with Patch A+B.
+We went the shim route because real Legacy "would not allocate" (needs a DCP; boot log line 388).
+NEXT (primary): study why IOMobileFramebufferLegacy won't allocate on our HW and which hooks ForSheng
+overrides to start it without a DCP; then rework StallionMobileDisplay from fake-shim to real-Legacy-
+subclass + GOP CPU scanout (template = the ForSheng patch + gop_scanout.h/framebuffer_owner.h/gop_layers.h
++ DroidVM upstream). Keep Patch A (SW compositor, cache db988fb5) and Patch B (BGRA) -- still needed.
+Full detail: notes/GPU-MALI-BRINGUP.md "cxsw ARCHITECTURAL PIVOT".
