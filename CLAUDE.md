@@ -6286,3 +6286,14 @@ WATCH in pstore: the GPU-1a log lines (pre-init helper / init rc=0xNN / post-ini
 protocol (CommandQueueCreate sel 7). Offline RE this session pinned: IOGPU::newUserClient dispatch, the type-5
 factory is just metaClass->alloc() (so allocClassWithName is equivalent), the two construction thunks
 (func4->func9 / func5->func10), and the init-arg + success-convention bugs above (helpers kdis.py/kxref*).
+
+## 2026-12-17: BOOT PROCEDURE CORRECTION (important) -- use flashboot.sh, NOT `adb reboot`
+First GPU-1a flash attempt did NOTHING: flash-gpu1a.sh pushed payload to macosroot then did `adb reboot`, which
+just booted STOCK Android (uptime 1 min, bootreason reboot,shell, pstore empty). waitlog.sh restores STOCK boot
+to boot_a after every cycle, so boot_a is stock Android between runs. The patched kernel ships inside the
+PAYLOAD (payload-only changes do NOT need a bootimg rebuild; e19 booted new kernels this way), but macOS only
+launches when the UEFI boot image is on boot_a. CORRECT boot = notes/flashboot.sh: adb reboot bootloader ->
+fastboot flash boot firmware/Mu-stallion.img -> fastboot reboot. (Mu-stallion.img is the fixed UEFI firmware,
+Dec-2 build, reused for all payload-only cxsw boots; only rebuild it for cache/vroot/manifest changes.) Ran
+flashboot.sh properly now; payload b3fcd5c0 verified on macosroot; cache 276d8520 + vroot untouched. GPU-1a
+boot genuinely in flight; waitlog (bz5fy0pvo) polling. Do NOT append `adb reboot` to flash scripts again.
