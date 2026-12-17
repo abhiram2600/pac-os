@@ -25084,3 +25084,21 @@ PROGRESS THIS SESSION (real, cxagx7-27): wrong "dead end" corrected; WS+loginwin
 pipeline proven; synthesized device client ACCEPTED; WS drives the command-queue-creation protocol (sel
 7/16) on it with no crash/teardown. The device command interface is live. The remaining backend (A)+(B) is
 a large multi-week build; next increment = real ring memory in s_new_command_queue. No VISIBLE desktop yet.
+
+## 2026-12-16: s_new_command_queue needs device state we lack -- real queue is hard; honest backend assessment
+Disassembled s_new_command_queue @0xaa56d8c. It reads this+0xf8 (the IOGPU provider, set by start()) and
+device fields +0x244/+0x28c/+0x290/+0x2c0 (command-queue count/limit bookkeeping), validates structInput
+size (0x408/1040), and the queue alloc needs accelerator-backed device state. Our synthesized client is
+alloc+init ONLY (no start(), no device/_impl backing) -> that is why the real handler returns error. Making
+the REAL queue-create succeed requires valid device+accelerator state (which we don't have, no AGX hw); a
+real submission ring would have to be allocated+registered by US, and there is no clientMemoryForType hook
+point on the device client -- so it is not a small patch.
+HONEST OVERALL ASSESSMENT (where the GPU backend stands): the device COMMAND INTERFACE is live (WS opens our
+synthesized IOGPUDeviceUserClient and drives sel 7/16 queue-creation, no crash/teardown). But a real submit
+needs: (A) a real-enough command queue with a DRAM ring WS can map + submit through -- blocked by the real
+queue-create's dependence on accelerator-backed device state, so we must SYNTHESIZE the whole queue+ring+
+registration ourselves (large); (B) intercept submit/doorbell, read the command buffer, translate AGX->Mali
+CSF (large, a GPU-ISA translator); (C) get WS to actually GPU-composite a full frame (it draws CPU tiles
+only at idle login). This is a genuine multi-week GPU-driver build, not a few more tick-sized patches. No
+VISIBLE desktop yet. The command-path progress (synthesized client accepted + driven) is real and is the
+foundation the backend builds on; next increment = synthesize a real-enough queue+ring (deliberate effort).
