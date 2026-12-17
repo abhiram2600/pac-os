@@ -26677,3 +26677,32 @@ TWO PATHS for GPU-2d (both deep):
 NOTE (prior cxconv finding): even with a device, NativeMaliMetal.bundle reportedly "doesn't render" -> GPU-3.
 State: GPU-1 CLEARED (client opens, MACF ok). GPU-2 = get Metal to build an MTLDevice (caps). Device stable,
 baseline cache 276d8520; all work committed.
+
+## 2026-12-17: GPU-3 state mapping -- the IOGPU IS published; caps empty b/c start slots are stubbed (no hw props)
+Read the driver + last boot log together. The real-IOGPU path is FAR more advanced than the synth-client detour
+implied:
+  * The driver walks IOGPU::start via a per-slot "pure stub" framework (stallion_pure_slot<Slot>, gPureAnswer[],
+    up to 512). Current answers: gPureAnswer[299]=1, [300]=1; crafted stub objects for slots 278 & 301
+    (stallion_make_gpu_stub_object: 400-slot vtable, slot39->1, slot5->dtor). Comments: 274/293/305/307/310
+    "remain and will be added as the walk reaches them."
+  * Last boot log: start asks 299,296,278,301, then a cascade (44,46,45,47,48,58,41,42,52,53,54,39,274) all
+    answered by stubs, and then -- crucially -- "poke: WindowServer reads MetalPluginName / MetalPluginClassName
+    / IOClassNameOverride on IOGPU named **accelerator**". So the IOGPU IS PUBLISHED as "accelerator" and WS
+    DISCOVERS it for Metal (reads the plugin-selection properties). IOGPU::start got far enough to publish.
+  * Yet orig newUserClient(type 5) still returns 0xe00002c7 (we fall back to the synth client), and the synth
+    client's caps handlers (sel 2 s_get_config) return not-ready/zero. REASON: the IOGPU's abstract start slots
+    are answered with ZERO/stub values, so the device has no real hardware state -> its device-info/caps are
+    empty -> Metal cannot build a device.
+  * Driver also has StallionAccelerator (IOService posing as IOAccelerator) + AGXAccelerator subclass +
+    StallionAcceleratorClient -- multiple accelerator strategies already coded.
+GPU-3a (refined, the real gate): populate the published IOGPU with REAL structural GPU properties so its caps
+handlers (s_get_name/s_get_config/s_get_device_info = sel 0/1/2) return valid data. Hardware facts (zuma-gpu.dtsi,
+mali@1F000000): reg=<0x1F000000 0x480000>, interrupts JOB/MMU/GPU, compatible "arm,malit6xx", Mali-G715 class
+(Valhall CSF). Apple-style props IOGPUFamily reads (per plan): gpu_gen, gpu_rev, gpu_var, gpu_type,
+gpu-core-count, gpu-num-perf-states, gpu-policies(+info), gpu-region-base, gpu-sysmem-reserve-percent, gpu_iouat,
+gpu_pmem_selector. VALUES for gpu_gen/rev/type/core-count still to derive -- NEXT: disassemble the sel-2 handler
+(s_get_config) to see exactly which properties it reads and what it writes into the 536-byte blob, and/or read
+the AGXG17X personality (the Apple family NativeMaliMetal mirrors) for gpu_gen/rev/type. Then set those props on
+the IOGPU (or its provider nub) in the driver and re-boot; caps should populate.
+Net: GPU-1 done (client opens). GPU-2 = caps, and the caps come from a properly-propertied published IOGPU
+(already published; needs real props), NOT from hand-faking each selector. Device idle/stable, baseline 276d8520.
