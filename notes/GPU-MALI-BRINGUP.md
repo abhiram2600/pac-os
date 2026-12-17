@@ -25904,3 +25904,38 @@ removing the shim would let WS open it. If yes, fixing StallionMobileDisplay (re
 alloc) is far smaller than the NativeLegacyDisplay port. If the metaclass genuinely can't match, the
 NativeLegacyDisplay port is unavoidable. Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5)
 remain correct and necessary regardless.
+
+## cxsw PRECISE frontier (2026-12-16): real Legacy STARTS with full swap queue; only needs to be the FB WS opens
+
+Read the shim design rationale (lines 1989, 3048). The current architecture, now fully understood:
+ - SHIM (IOMobileFramebufferShim): registered but DELIBERATELY NOT STARTED -- its start() runs the IOMFB
+   pipeline which reads an embedded device tree this board lacks (dies at read_edt_string/pipe_is_dispext).
+   So it's registered-only; AppleDisplayManager's PUBLISH notification picks it up (fires on registerService,
+   not start); WS opens it; wait_for_start_complete (slot 0x900) is faked (stallion_shim_started) so the
+   user-client externalMethod gate passes. WS opens the shim ~8x/boot. BUT unstarted => NO real swap queue /
+   swap_wait / notifications => WS can't composite.
+ - REAL LEGACY (built via build(kIOMobileFramebufferLegacy,&ours), start_hardware=slot409 overridden):
+   it STARTS SUCCESSFULLY this boot ("start_hardware -- the firmware already lit the panel") -- the override
+   AVOIDS the DCP/device-tree dependency that stops the shim. So the real Legacy HAS the genuine
+   IOMobileGraphicsFamily swap queue + swap_wait + notifications. Its ONLY gap: WS never opens it
+   (watch_new_user_client on slot 245 never fired; registry showed 0 IOMobileFramebuffer -- read right after
+   async registerService, so possibly an artifact; and AppleDisplayManager points WS at the shim, not it).
+
+SO THE FIX IS NARROW (not a big port, not a big findability rewrite): make the ALREADY-STARTED real Legacy
+be the framebuffer WS opens, instead of the unstarted shim. Options to try:
+ (1) Register the real Legacy so AppleDisplayManager's publish notification picks IT (it watches the
+     IOMobileFramebuffer/Shim class) -- i.e. give the real Legacy the class/properties the display manager
+     matches, and/or register it BEFORE/instead of the shim.
+ (2) Remove the shim entirely and let WS/display-manager pick up the started real Legacy (test findability
+     for real). Risk: WS finds no framebuffer -- but that's informative.
+ (3) Verify the "registry 0" is just the async-registerService artifact (re-count late in boot).
+If WS opens the started real Legacy, it gets the real swap queue -> swap_wait satisfied -> WS composites ->
+swap_begin_gated (slot 411, our CPU scanout) runs -> pixels. This is the single most promising next
+experiment and does NOT require porting NativeLegacyDisplay or the ABI work. The IODisplay/EDID piece
+(stallion_display_attach failing) may still be needed for the compositor, but the swap-queue path is the
+primary unblock. Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
+
+NEXT EXPERIMENT: build a variant that makes the real Legacy the display-manager-visible framebuffer WS
+opens (start by making the display manager's publish notification find the real Legacy, or by removing the
+shim), boot, and check: does watch_new_user_client fire (WS opened the real Legacy)? does swap_begin_gated
+run? swaps begun > 0? This is a payload-only reflash (driver change), ~30min boot.
