@@ -6081,3 +6081,17 @@ CHANGED with MANY distinct values (real desktop); panel ASCII = the login UI (no
 THIS IS THE GOAL -- WS's composited login screen on the Pixel 10a panel. If the panel shows garbage/black, id4
 may be a stale/back buffer (WS double-buffers) -> track the most-recently-composited of the full-screen BGRA
 surfaces, or hook swap/present to learn which buffer is current.
+
+## 2026-12-17: cxsw-e20 RESULT (id4 blank) -> cxsw-e21 content-aware scanout. Boot in flight (bpxa6bls0)
+e20: scanout WORKS -- found id4, "165/790/1415 frames shown" climbing at ~60fps, console disabled. BUT id4 is
+ALL ZEROS (pixel sum 0, 1 distinct value, 0 lit) -- WS's composite dest id4 is BLANK. WS renders elsewhere or
+id4 is a back buffer. WS stable (0 exits).
+cxsw-e21: content-aware scanout. stallion_surface_lit() coarse-samples a surface's non-black pixels. The scanout
+now samples EVERY full-screen BGRA surface in WS's task (INCLUDING our own id1) every ~0.5s, copies the one with
+the MOST lit pixels, logs "wslit: id N lit M" + "scanout: WS live surface is id N". If none lit, copies nothing
+(console stays visible). Handles double-buffering + finds whichever surface WS actually draws into. Payload
+5990328e; cache 276d8520.
+WATCH: "wslit: id N lit M" lines -- which full-screen BGRA surface has lit>0 (that is WS's real frame)? Then
+"scanout: WS live surface is id N", frames shown climbing, pixel sum NON-zero with MANY distinct values, panel
+ASCII = login UI. If ALL wslit=0, WS is not rendering any desktop content (SW compositor producing nothing) ->
+different problem (why WS composites blank). Breakthrough (WS stable) stands regardless.

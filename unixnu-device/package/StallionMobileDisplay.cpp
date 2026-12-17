@@ -7458,6 +7458,43 @@ stallion_log_ws_surface_formats (void)
  */
 static uint32_t gWSCompositeID;
 
+// How many non-black pixels a surface has, from a coarse sample -- used to pick
+// the full-screen surface WindowServer is actually drawing into (the others are
+// blank back buffers). Reads the surface the same way copy_surface does.
+static uint64_t
+stallion_surface_lit (void *surface)
+{
+	const uint64_t width = collection<uint64_t (*)(const void *)> (kSurfaceWidth) (surface);
+	const uint64_t height = collection<uint64_t (*)(const void *)> (kSurfaceHeight) (surface);
+	const uint64_t rowBytes = collection<uint64_t (*)(const void *)> (kSurfaceBytesPerRow) (surface);
+	const uint64_t base = collection<uint64_t (*)(const void *)> (kSurfaceBaseOffset) (surface);
+	IOMemoryDescriptor *memory =
+		collection<IOMemoryDescriptor *(*)(const void *)> (kSurfaceMemory) (surface);
+
+	if (memory == nullptr || width == 0 || height == 0 || rowBytes < width * 4) {
+		return 0;
+	}
+	if (memory->prepare () != kIOReturnSuccess) {
+		return 0;
+	}
+	uint64_t lit = 0;
+	uint32_t buf[256];
+	const unsigned cols = width < 256 ? (unsigned)width : 256;
+
+	for (uint64_t y = 0; y < height; y += 64) {
+		if (memory->readBytes (base + y * rowBytes, buf, cols * 4) != cols * 4) {
+			break;
+		}
+		for (unsigned x = 0; x < cols; x++) {
+			if ((buf[x] & 0x00ffffff) != 0) {
+				lit++;
+			}
+		}
+	}
+	memory->complete ();
+	return lit;
+}
+
 static void
 stallion_scanout_ws_composite (void)
 {
@@ -7483,13 +7520,17 @@ stallion_scanout_ws_composite (void)
 		(const void *)(0xfffffff00aef3e80ULL + (uintptr_t)vm_kernel_slide),
 		ptrauth_key_asia, 0);
 
-	if (gWSCompositeID == 0) {
-		uint64_t bestArea = 0;
+	// Re-select the live surface every ~0.5s: the full-screen BGRA surface in
+	// WindowServer's task (INCLUDING our own displayed surface) with the most
+	// lit pixels. Handles double-buffering and starts blank until WS draws.
+	static unsigned tick = 0;
+	static unsigned logged = 0;
+
+	if (gWSCompositeID == 0 || (tick++ % 30) == 0) {
+		uint64_t bestLit = 0;
+		uint32_t bestId = 0;
 
 		for (uint32_t id = 1; id <= 96; id++) {
-			if (id == gSurfaceID) {
-				continue;
-			}
 			void *const s = lookup (gSurfaceRoot, id, gWSTask);
 
 			if (s == nullptr) {
@@ -7503,24 +7544,38 @@ stallion_scanout_ws_composite (void)
 				const uint32_t f =
 					collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (s);
 
-				if (f == kFormatBGRA && w >= gVideo.v_width && h >= gVideo.v_height &&
-				    w * h > bestArea) {
-					bestArea = w * h;
-					gWSCompositeID = id;
+				if (f == kFormatBGRA && w >= gVideo.v_width && h >= gVideo.v_height) {
+					const uint64_t lit = stallion_surface_lit (s);
+
+					if (logged < 30) {
+						char l[96];
+
+						logged++;
+						snprintf (l, sizeof (l), "wslit: id %u %llux%llu lit %llu",
+						          id, (unsigned long long)w, (unsigned long long)h,
+						          (unsigned long long)lit);
+						stallion_log_text (l);
+					}
+					if (lit > bestLit) {
+						bestLit = lit;
+						bestId = id;
+					}
 				}
 			}
 			((OSObject *)s)->release ();
 		}
-		if (gWSCompositeID != 0) {
+		if (bestLit > 0 && bestId != gWSCompositeID) {
 			char line[96];
 
+			gWSCompositeID = bestId;
 			snprintf (line, sizeof (line),
-			          "scanout: WindowServer composite surface is id %u", gWSCompositeID);
+			          "scanout: WindowServer live surface is id %u (lit %llu)",
+			          bestId, (unsigned long long)bestLit);
 			stallion_log_text (line);
 		}
 	}
 	if (gWSCompositeID == 0) {
-		return;
+		return;      // nothing drawn yet -- leave the console visible
 	}
 	void *const s = lookup (gSurfaceRoot, gWSCompositeID, gWSTask);
 
