@@ -27052,3 +27052,22 @@ CONCRETE NEXT-SESSION PLAN (the real IOGPU device, replacing per-field fabricati
     client-teardown NULL faults, device registers in MTLCopyAllDevices (no "No suitable Metal devices").
 This is the deep but CLEAN build. The fabrication infra (stallion_fabricate_caps etc.) stays as a diagnostic.
 CAPS MILESTONE STANDS. Device clean (stock boot), baseline 276d8520.
+
+## 2026-12-17: refine real-device plan -- IOGPUFamily DERIVES gpu_gen (setProperty), not reads it directly
+Disassembled IOGPUFamily's gpu_gen handler (xref @0xb74b20): it CREATES an OSNumber (0xc3ad84, 32-bit) from an
+input value (w0 at fn entry 0xb74af0) and SETS it via service->setProperty("gpu_gen", num) [vt+0x200 disc
+0xc323], then sets the next property (0x434). So gpu_gen/gpu_rev/gpu_type are DERIVED+published BY IOGPUFamily
+from a lower-level GPU identity (device-id / a hardware config value passed in), NOT read from a gpu_gen
+property we set. Implication for the real-device plan: do not set gpu_gen directly; instead provide the
+low-level GPU identity (device-id/vendor-id + the config IOGPUFamily reads to derive gpu_gen) OR ensure
+IOGPU::start's device-config construction runs with the right inputs. This is the IOGPUFamily device-identity
+derivation chain -- deep internals. The driver currently sets IOAccel*/MetalPluginName on a StallionAccelerator
+stand-in (StallionMobileDisplay.cpp:4234+); the LIVE spliced IOGPU lacks the structural GPU identity, so
+IOGPU::start builds a hollow config.
+HONEST SESSION STATE: caps phase SOLVED (all 6 config selectors pass) remains the milestone. The real-device
+build (feed IOGPUFamily a real GPU identity so it derives gpu_gen + builds real config -> reg2 succeeds ->
+kernel inits client -> device registers) is a deep, multi-session IOGPUFamily/Mali integration, now mapped to:
+the gpu_gen-derivation fn (0xb74af0), the device-config constructor (0xc152410), reg2 (0xaa56514), the
+readiness flag ([client+0x100]), and the property-set site (driver 4234). Next session: find the device-id/
+config input to 0xb74af0's gpu_gen derivation (what GPU identity IOGPUFamily expects) and provide it on the
+live IOGPU. Device clean, baseline 276d8520.
