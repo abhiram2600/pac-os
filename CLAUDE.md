@@ -5418,3 +5418,15 @@ wall. So option B = evaluate/PORT/ENABLE the existing gated driver (it targets s
 board probe to instantiate it (it has no Info.plist/personality; it's a late-linked archive instantiated
 by board code, like NativeAdreno), and disable the StallionMobileDisplay shim so one framebuffer exists.
 Concrete steps + risks in notes/GPU-MALI-BRINGUP.md "cxsw option-B located". Patch A+B stay on device.
+
+## 2026-12-16: option-B is NOT a flag-flip — ABI port needed; decision point recorded
+Checked: our 27.3 IOMobileFramebufferLegacy is 9120 bytes / 483 slots; NativeLegacyDisplay is written for
+25F71 (6904 bytes, different slots/offsets). So enabling XNU_NATIVE_LEGACY_DISPLAY=1 as-is would PANIC --
+it needs a full 25F71->27.3 ABI port of the 87KB driver. That is exactly why the prior session built the
+ABI-correct StallionMobileDisplay vtable-patch (which hits the findability/IODisplay wall) instead.
+NEITHER display path is a quick win. DECISION POINT (do first, next session): re-check whether our started
+real-Legacy (StallionMobileDisplay) instance is ACTUALLY findable LATER in boot (the "registry 0" was read
+immediately after async registerService -- may be a measurement artifact) and whether removing the shim
+lets WS open it. If findable -> fixing StallionMobileDisplay (remove shim + make IODisplay allocate) is far
+smaller than porting NativeLegacyDisplay. If genuinely unmatchable -> the NativeLegacyDisplay 27.3 port is
+unavoidable. Detail: notes/GPU-MALI-BRINGUP.md "cxsw option-B feasibility". Patch A+B stay on device.
