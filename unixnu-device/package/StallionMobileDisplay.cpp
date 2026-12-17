@@ -578,6 +578,73 @@ stallion_make_gpu_stub_object (void)
 	return (uint64_t) x;
 }
 
+/*
+ * Build a small config object whose vtable slot 39 (byte 0x138) is signed with
+ * `disc39` and answers 0; the vptr is signed data-key-A + blend(obj,0xcda1).
+ * Used for the client's A ([client+0x110]) and D ([client+0xd8]) config objects,
+ * whose only method the caps handlers invoke is vt[0x138] (disc 0x34f6).
+ */
+static uint64_t
+stallion_make_cfg_obj (uint16_t disc39)
+{
+	const unsigned N = 64;
+	uint64_t *vt = (uint64_t *) IOMallocZeroData ((N + 2) * sizeof (uint64_t));
+	uint64_t *o = (uint64_t *) IOMallocZeroData (0x40);
+
+	if (vt == nullptr || o == nullptr) {
+		return 0;
+	}
+	for (unsigned i = 0; i < N; i++) {
+		uint64_t *slot = &vt[2 + i];
+
+		*slot = (uint64_t) ptrauth_sign_unauthenticated (
+			ptrauth_strip ((const void *) &stallion_x_other, ptrauth_key_asia),
+			ptrauth_key_asia,
+			ptrauth_blend_discriminator (slot, (i == 39) ? disc39 : 0));
+	}
+	o[0] = (uint64_t) ptrauth_sign_unauthenticated (
+		(const void *) &vt[2], ptrauth_key_asda,
+		ptrauth_blend_discriminator (&o[0], 0xcda1));
+	return (uint64_t) o;
+}
+
+/*
+ * GPU-3 caps: give the synth IOGPUDeviceUserClient the config objects its
+ * selector handlers read, and SET THE READINESS FLAG.
+ * IOGPUDeviceUserClient::externalMethod (@0xaa599d8) reads byte [client+0x100]
+ * and returns 0xe00002d8 (not-ready) unless bit0 is set (reg2's `strb w0,
+ * [client+0x100]` would set it, but reg2 bails on our hollow service). Setting
+ * it makes externalMethod DISPATCH to the real handlers; the handlers read
+ * B=[client+0xf8] (name@+0x230, scalars, sub-object@+0x148 whose +0x28 count=0),
+ * A=[client+0x110] (A->vt[0x138]), D=[client+0xd8]. Fabricate those so
+ * s_get_config (sel 2) fills a structurally-valid 536-byte caps blob instead of
+ * bailing -- better than forcing rc=0 with an empty structOut. Values are
+ * placeholder (name + zeros); each boot shows the next field Metal needs.
+ */
+static void
+stallion_fabricate_caps (void *client)
+{
+	uint8_t *c = (uint8_t *) client;
+	uint8_t *B = (uint8_t *) IOMallocZeroData (0x300);
+	uint8_t *SB = (uint8_t *) IOMallocZeroData (0x40);
+	static const char nm[] = "Mali-G715";
+
+	if (B != nullptr && SB != nullptr) {
+		for (unsigned i = 0; nm[i] != '\0' && i < 48; i++) {
+			B[0x230 + i] = (uint8_t) nm[i];
+		}
+		*(uint64_t *) (B + 0x148) = (uint64_t) SB;   /* sub-object; SB+0x28=0 -> count 0 */
+	}
+	*(uint64_t *) (c + 0xf8)  = (uint64_t) B;
+	*(uint64_t *) (c + 0x110) = stallion_make_cfg_obj (0x34f6);
+	*(uint64_t *) (c + 0xd8)  = stallion_make_cfg_obj (0x34f6);
+	*(uint64_t *) (c + 0x118) = 0;
+	*(uint64_t *) (c + 0xe8)  = 0;
+	c[0x100] = 1;
+	__asm__ volatile ("dsb sy" ::: "memory");
+	stallion_log_text ("route1: fabricated caps B/A/D + readiness[0x100]=1");
+}
+
 uint64_t gOriginal[512];
 
 static IOTimerEventSource *gVBL;
@@ -15027,6 +15094,7 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 					stallion_log_text ((r2 != 0)
 						? "route1: RETURNING synth+registered client (reg1+reg2 ok)"
 						: "route1: RETURNING synth client (reg1 ok, reg2 FAILED)");
+					stallion_fabricate_caps (raw);
 				} else {
 					raw->release ();
 				}

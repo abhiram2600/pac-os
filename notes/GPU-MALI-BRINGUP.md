@@ -26859,3 +26859,18 @@ object A class vtable @0x7e406f0). NEXT: RE A's constructor fully (what fields o
 device to be "ready" -- the readiness flag/field the newUserClient factory + caps gate check) and what X->vt[62]
 /vt[72] must supply; back them with real Mali values. Payload 4a95df4c gets start to complete cleanly; baseline
 stays 276d8520 (functionally equivalent hollow device). Device idle/stable.
+
+## 2026-12-17: *** READINESS FLAG FOUND *** [client+0x100] bit0; fabricate caps + set it (GPU-3caps)
+IOGPUDeviceUserClient::externalMethod @0xaa599d8: `ldrb w9,[client+0x100]; tbz w9,#0 -> return 0xe00002d8`.
+So EVERY selector returns not-ready unless [client+0x100] bit0 is SET. reg2 (@0xaa56514) ends with
+`strb w0,[client+0x100]` -- it is what sets readiness -- but reg2 bails on our hollow service, leaving it 0.
+That is THE reason all caps returned 0xe00002d8 (not a missing config per se -- the gate fires before the
+handler body).
+FIX (GPU-3caps, payload-only): stallion_fabricate_caps(client) -- set c[0x100]=1 (readiness) AND install the
+config objects the handlers read: B@[+0xf8] (name "Mali-G715"@+0x230, sub-object@+0x148 with +0x28=0 -> count
+0), A@[+0x110] and D@[+0xd8] = stallion_make_cfg_obj(0x34f6) (vt[0x138]->0). Now externalMethod DISPATCHES to
+s_get_config, which fills a structurally-valid 536-byte blob from B/A (vs the old force-rc with empty
+structOut). Wired into the synth path after the client is returned. Values are placeholder (name + zeros); each
+boot shows the next field Metal needs (RENDERER-PLAN "each crash names the next"). WATCH: caps s2 rc now 0 with
+NONZERO structOut? does Metal advance to sel 7 / bare instance / MTLDevice? any crash in s_get_config (null
+field) names the next fab field. Building. Baseline 276d8520.
