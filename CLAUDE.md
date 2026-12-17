@@ -5583,3 +5583,19 @@ the likely reason WS's compositor has no usable display. NEXT: investigate the A
 the probable compositor blocker. Experiments so far: e3 framebuffer-selection=NO, e4 IODisplay-abstract=YES
 but moot, e5 concrete-display-attaches but WS uses the shim -> pairing next. Detail: notes "cxsw-e5 BOOT
 RESULT". Patch A+B on device (db988fb5) stay.
+
+## 2026-12-17: CORRECTION — "paired 0" is a non-representative kernel self-probe; pairing thread dropped
+Prior RE (StallionMobileDisplay.cpp ~5716-5790) already established that get_displays_and_mapping_set /
+"paired 0" come from the KERNEL's own harness ask, which is NOT the real path -- that call serves a USER
+CLIENT (WindowServer). So "paired 0" from our probe does not reflect WS; chasing it re-treads a dead end.
+Dropped. HONEST display-arc status: WS opens the IOMobileFramebuffer shim + AppleDisplayManagerUserClient,
+runs its services loop, never composites (swaps begun 0), SIGTERM'd ~60s, relaunch loop. This session mapped
+(by elimination): framebuffer-selection NO (e3), IODisplay abstract->AppleBacklightDisplay attaches but WS
+uses the shim so IODisplay moot (e4/e5), AED paired-0 is a self-probe artifact. The real blocker -- what WS's
+compositor waits on before its first render, and/or who SIGTERMs WS -- is NOT visible from kernel-side logs
+(WS is userspace); it's a frontier the reference port is also stuck on for real HW. NEXT CANDIDATES (each
+substantial, no cheap win): (1) targeted kernel psignal/proc_signal hook to log who SIGTERMs WindowServer
+(careful re: address-fragile bsd/osfmk edits -- minimal, name-gated); (2) disassemble SkyLight's
+CGXRunOneServicesPass / compositor-init (slide 0xed50000) for the first-render gate; (3) accept hard
+reference-shared frontier. Patch A (past the Metal crash) stands as the advance. Detail: notes "cxsw pairing
+CORRECTION". Patch A+B on device (db988fb5) stay.
