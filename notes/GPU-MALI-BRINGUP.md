@@ -27139,3 +27139,24 @@ Approach: implement IOGPU::start's abstract slots (274/293/305/307/310) so their
 (core count 7, GPU_ID, from the working CSF driver), letting the kernel build real A/B/config -> reg2 succeeds.
 Iterate boot-by-boot (the proven "each crash names the next" ladder) reading A's field needs. Caps milestone +
 fabrication infra remain as scaffold/diagnostic. Device clean, baseline 276d8520.
+
+## 2026-12-17: ForSheng reconciliation (standing instruction) -- the Metal device needs the FULL translator
+Read macOS-ForSheng/docs/history/status-before-panic-qr.md (lines ~1896-1920), the reference for our EXACT wall:
+ * Same abort: "No suitable Metal devices present after 30s" -> WSSystemCanCompositeWithMetal ->
+   WSCompositorActivateDefault -> WSInitialize.
+ * Their plugin NativeAdrenoMetalPlugin (loaded via IOGPUMetalDevice) DOES create a device that registers with
+   Metal -- BUT "底层仍依赖NativeBridge、Turnip和GPU用户客户端。单独复制显示驱动不能补齐该链路" = it still depends on
+   NativeBridge + Turnip (Mesa) + the GPU user client; copying the display driver alone cannot complete the
+   chain. So a FUNCTIONAL Metal device REQUIRES THE FULL TRANSLATOR (metal2vulkan+Turnip for Adreno; for us:
+   Metal->SPIR-V->NIR->Valhall via Mesa PanVK + a CSF kernel backend).
+ * They also pursued the SW COMPOSITOR path (activate_compositor_sw), which LIFTS the WS-side Metal wait -- this
+   is exactly our cxsw baseline (Patch A). But even there clients (loginwindow) still need Metal to render their
+   content, and ForSheng hadn't reached first-swap/render on the SW path either.
+RECONCILED STRATEGIC TRUTH (both ports agree): getting macOS CONTENT on screen via the GPU requires building the
+Metal->Mali translator (Mesa PanVK + CSF backend) -- the deep multi-session port. Our GPU-1/2/3 work was NOT
+wasted: it solved/mapped the IOGPU user-client ABI (the "GPU user client" the translator depends on) -- readiness
+flag, config selectors, device-config graph -- which the translator-backed device needs. The real-device build
+(real IOGPU config) + the translator together make a functional device.
+=> The singular remaining core = the Metal->Mali translator (Mesa PanVK). Everything else (boot, display, WS SW
+compositor, IOGPU client ABI, Mali CSF firmware/submit, real hardware params) is done or mapped. This matches
+GPU-PHASE-PLAN exactly. Caps milestone stands; device clean, baseline 276d8520.
