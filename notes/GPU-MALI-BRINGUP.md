@@ -25669,3 +25669,34 @@ PRIORITIZED NEXT LEADS (next session):
  3. MACF on IOGPUDeviceUserClient: likely tolerated (SW compositor uses CPU IOSurface+vImage per
     ForSheng:2319), but confirm it isn't blocking IOSurface backing the compositor needs.
 Reusable: scratchpad/reseal_sw.py, sw-patch-params.json, cxsw.dmg (db988fb5), dsc/ (writable cache).
+
+## cxsw ARCHITECTURAL PIVOT (2026-12-16): the reference uses REAL IOMobileFramebufferLegacy, we use a fake shim
+
+Found the root reason our SW-compositor boot stalls. The Snapdragon reference's display driver
+(macOS-ForSheng: platform/sheng/macos26/display/0001-native-gop-display.patch, class NativeGOPDisplay,
+adapted from Droid-VM/macOS-DroidVM@031c35a) is architecturally DIFFERENT from ours:
+ - NativeGOPDisplay **subclasses the REAL IOMobileFramebufferLegacy** and calls
+   `IOMobileFramebufferLegacy::start(provider)` -- so the ORIGINAL IOMobileGraphicsFamily family runs the
+   real swap queue, user client, notifications, and **swap_wait (WindowServer's display-readiness check)**.
+   It overrides only the HARDWARE hooks: a 16 ms timer takes queued swaps (swap_begin_gated) and CPU-copies
+   the swap's main IOSurface into the **GOP framebuffer** (boot_args Video / PE_Video), then completes the
+   swap. No DCP, no GPU needed. They track `fWaitFailures` = swap_wait calls that failed = WS readiness.
+ - OUR port: StallionMobileDisplay builds a FAKE `IOMobileFramebufferShim` that reimplements the protocol
+   by hand, because the real `IOMobileFramebufferLegacy` "would not allocate" on our HW (needs a DCP) --
+   our boot log line 388: "display: IOMobileFramebufferLegacy would not allocate". WS drives the real IOMFB
+   protocol (swap queue, swap_wait, notifications) that our shim does NOT fully implement -> WS never gets a
+   ready display / never completes a swap -> no composite -> SIGTERM/relaunch loop.
+
+So Patch A+B (SW compositor + BGRA) are necessary but NOT sufficient with our fake shim. ForSheng got
+first-frame (black+cursor) because their REAL-Legacy subclass gives WS the genuine swap queue + swap_wait +
+notifications, and CPU-scans-out to GOP.
+
+PRIMARY NEW DIRECTION: adopt the reference architecture -- subclass the REAL IOMobileFramebufferLegacy
+(override the DCP-dependent hardware hooks so it starts without a DCP), let the real IOMobileGraphicsFamily
+swap queue run, and CPU-copy each swap's main IOSurface to the firmware GOP framebuffer (IOBootFramebuffer,
+already present: boot log "IOBootFramebuffer started on the firmware's framebuffer"). Template files:
+ForSheng 0001-native-gop-display.patch (+ gop_scanout.h, framebuffer_owner.h, gop_layers.h) and the DroidVM
+upstream. This is a substantial driver rework but is the reference-PROVEN path to pixels and explains why
+the shim stalls. Keep Patch A (SW compositor) -- it's still needed so WS doesn't require Metal. Patch B
+(BGRA) still relevant for the dest surface. Next: study why IOMobileFramebufferLegacy "would not allocate"
+on our HW and which hooks ForSheng overrides to make it start.
