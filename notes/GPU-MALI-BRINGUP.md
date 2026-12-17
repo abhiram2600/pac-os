@@ -26583,3 +26583,27 @@ NEXT CONCRETE (offline, this/next session): (1) locate mac_iokit_check_open / th
 is_io_service_open_extended in the kernelcache to know exactly what to patch for GPU-1b; (2) add logging of the
 EXACT newUserClient types loginwindow (not just WS) opens, so GPU-1a handles the right type numbers. Then one
 boot to confirm GPU-1 (client open succeeds + survives MACF + loginwindow advances to sel 7).
+
+## 2026-12-17: GPU-1 offline RE -- IOGPU::newUserClient dispatch + type-5 device path (confirmed by disasm)
+Disassembled IOGPU::newUserClient @0xfffffff00aa88414 (kernel.macho, __TEXT_EXEC vmaddr 0xfffffff008b40000 ->
+fileoff 0x1b3e000; helper scratchpad/kdis.py). Dispatch (confirms cxagx21 offline note):
+  w8 = type & 0xffff; if w8 > 0x1f -> check 0x21 then 0x20 else UNSUPPORTED; else cmp 5 (device), cmp 7, else
+  UNSUPPORTED (-> 0xaa886e8, returns 0xe00002c7). So types 0x50-0x84 (80-132) that WS/loginwindow open ALL
+  fall through to unsupported -- there is NO code path for them. Only 5/7/0x20/0x21 exist.
+Type-5 DEVICE path @0xaa88524 (exact sequence to replicate for a real device client):
+  1. factory = [this+0x978]; blraa factory (ptrauth disc 0xa5af), x0=this -> raw client obj. If null -> fail
+     (0xaa886e0). THIS is where ours fails live: the IOGPU service lacks the backing-accelerator state the
+     factory reads, so it returns null. (Our synth sidesteps it with allocClassWithName instead.)
+  2. [rawclient+0x20] blraa (disc 0x2e4a), x0=rawclient  -- a setup/retain method, BEFORE init.
+  3. bl 0xfffffff00aa5646c  (x0=rawclient, x1=0, x2=properties, x3=type>>16) = IOGPUDeviceUserClient::init
+     -- this is the exact init addr our driver already calls (StallionNewUserClientFn synth, L14826).
+  4. [rawclient+0x28] blraa (disc 0x3a87), x0=rawclient -- post-init method (attach/registerService?);
+     result w22 checked (tbnz w22,#0 -> fail 0xaa8860c).
+GAP in our current synth (L14818-14842): we do allocClassWithName("IOGPUDeviceUserClient") + init(0xaa5646c)
+only -- we SKIP step 2 ([+0x20]) and step 4 ([+0x28]). That likely leaves the client half-initialized, which
+plausibly contributes to the downstream MAC/registration rejection. GPU-1a refinement: after init, also call
+[+0x20] (disc 0x2e4a) before and [+0x28] (disc 0x3a87) after, mirroring the real path, so the synthesized
+client is fully constructed. (Types 7/0x20/0x21 use the same shape via different global factories @0x85a6c40,
+0x85a9280, 0x85b0f58.)
+Still TODO for GPU-1: (i) log the EXACT types loginwindow opens (boot) so we synth the right ones, not just 5;
+(ii) find/patch the IOKit MAC open hook so the fully-built client survives open. kdis.py is reusable for both.
