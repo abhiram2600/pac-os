@@ -5234,3 +5234,30 @@ Build/flash recipe for payload-only iter: edit StallionMobileDisplay.cpp; `cd Un
 authapfs_patch.py kernel.macho; `unixnu payload ...`(see notes/rebuild.sh args); flash payload->macosroot
 only (cache dc904b96 + vroot ddfce461 already on device); flashboot.sh; waitlog.sh. Pre-flight read-back
 macosroot before writing; verify after. Profile systemos_image_sha256 stays dc904b96.
+
+## 2026-12-16: cxagx31 FLASHED — BOOT IN FLIGHT (poller bjyvj6vku)
+CORRECTION to the cxagx8-17 notes above: the device actually holds cache **afaa8325** +
+vroot **decab522** (profile systemos_image_sha256 = afaa8325); the "dc904b96" in the cxagx8/17
+sections is stale (that branch was superseded / device reverted). Pre-flight read-back this boot
+CONFIRMED afaa8325 + decab522 on device, and my build reproduced vroot decab522 (cache unchanged).
+
+OFFLINE RE finding (the real breakthrough): **our present hook was on the WRONG slot.** Our package
+installs two shim hooks — "slot_a20" (byte 0xa30, discr 0xfe6f) and "shim_swap_submit" (byte 0x8f0,
+discr 0x7dea). Disassembly of the shim vtable (@0x81c1cc8) + IOMobileFramebufferUserClient::swap_submit:
+ - byte 0xa30/0xfe6f = IOMobileFramebufferShim::swap_cancel(uint)  ← our "slot_a20" (ERROR path only)
+ - byte 0x8f0/0x7dea = IOMobileFramebufferShim::swap_submit(IOMFBSwapRec*,IOUserClient*,uint*) ← our hook
+UserClient::swap_submit validates record==0x830B then TAIL-CALLS discr 0x7dea = swap_submit (the present
+path). 0xfe6f/swap_cancel is only the size-mismatch branch. So the real per-frame present is
+stallion_shim_swap_submit, NOT slot_a20; "slot_a20's a5 = swap record" was wrong (it's swap_cancel(uint)).
+
+**IOMFBSwapRec layout** (from Apple's IOMobileFramebufferLegacy::swap_submit @0xac29dc4):
+ +0xd8 u32 swapID; +0xdc u32[4] per-layer IOSurface global id; +0xec rect[4] src; +0x14c rect[4] dst;
+ +0x18c u32 enabled mask. Apple resolves each id via IOSurfaceRoot::lookupSurface(root,id,task)@0xaef3e80
+ (our stub), root @ fb+0x2100. So WS's per-frame composited surface ids are at record+0xdc — no CA walk.
+
+cxagx31 = rewrote stallion_shim_swap_submit: dump swapID+mask+per-layer{id,dst} on first 3 frames;
+lookupSurface each non-zero id (gSurfaceRoot+gWSTask); present largest BGRA/RGhA via copy_surface
+(new helper stallion_present_swap_layers). slot_a20 untouched. Payload-only reflash: kernel.macho
+e115edb1, payload 1ce001e9. WATCH log for "panel: FRAME (n) ... mask=.. layer0 surf=.." — the real
+login-frame surface ids — and whether presenting the full-screen layer shows WS's login content on the
+panel (vs the 512 placeholder tile). Build: scratchpad/build-cxagx31.sh; flash: scratchpad/flash-cxagx31.sh.

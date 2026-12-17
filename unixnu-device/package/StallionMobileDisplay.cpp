@@ -218,6 +218,7 @@ uint32_t stallion_shim_displayed_surface (void *self, void *task,
                                           uint32_t *which, uint32_t pipe);
 uint32_t stallion_shim_swap_submit (void *self, void *record,
                                     void *client, uint32_t *which);
+static void stallion_present_swap_layers (void *record, unsigned frame);
 void *stallion_connection_capabilities (void *self);
 uint32_t stallion_capabilities_watch (void *manager, void *out);
 /*
@@ -6545,42 +6546,56 @@ stallion_shim_swap_submit (void *self, void *record, void *client,
 	(void)self;
 	(void)client;
 
-	if (said < 2) {
-		char line[240];
-
-		said++;
-		if (record != nullptr) {
-			const uint32_t *const words = (const uint32_t *)record;
+	/*
+	 * cxagx31: THE authoritative path. Offline RE of Apple's own
+	 * `IOMobileFramebufferLegacy::swap_submit(IOMFBSwapRec*, ...)`
+	 * (0xfffffff00ac29dc4) decoded the IOMFBSwapRec layout our hook receives:
+	 *
+	 *   record+0xd8   u32   swapID
+	 *   record+0xdc   u32[4] per-layer IOSurface global id  <- x26 in Apple's loop
+	 *   record+0xec   rect[4] (16B each) per-layer src rect
+	 *   record+0x14c  rect[4] (16B each) per-layer dst rect
+	 *   record+0x18c  u32   enabled mask
+	 *
+	 * Apple resolves each id via IOSurfaceRoot::lookupSurface(root, id, task)
+	 * @ 0xfffffff00aef3e80 -- the SAME stub we already use -- and stores the
+	 * IOSurface* into the swap request. So the surface ids WindowServer wants
+	 * composited THIS frame are sitting at record+0xdc. No CA tree walk, no
+	 * brute-force id scan: read the layer list straight from the record,
+	 * resolve each, and present the largest presentable one. Dump the table
+	 * on the first frames so the real ids/rects are visible in the log.
+	 */
+	said++;
+	if (record != nullptr) {
+		if (said <= 3) {
+			char line[200];
+			const uint32_t *const ids = (const uint32_t *)
+				((const uint8_t *)record + 0xdc);
+			const int32_t *const dst = (const int32_t *)
+				((const uint8_t *)record + 0x14c);
+			const uint32_t mask = *(const uint32_t *)
+				((const uint8_t *)record + 0x18c);
+			const uint32_t swapid = *(const uint32_t *)
+				((const uint8_t *)record + 0xd8);
 
 			snprintf (line, sizeof (line),
-			          "panel: A FRAME WAS SUBMITTED TO US (%u) record=%p "
-			          "client=%p -- dumping 64 words:",
-			          said, record, client);
+			          "panel: FRAME (%u) record=%p swapID=%u mask=0x%x",
+			          said, record, swapid, mask);
 			stallion_log_text (line);
-			/*
-			 * Dump the IOMFBSwapRec wide (64 u32 = 256 B) so the layer
-			 * IOSurface ids/offsets are visible -- words[0..5] came back
-			 * all-zero, so the surface reference is further in. This tells
-			 * the present path which surface WindowServer actually wants
-			 * shown, so it can scan THAT out instead of our test bars.
-			 */
-			for (unsigned base = 0; base < 64; base += 8) {
+			for (unsigned L = 0; L < 4; L++) {
 				snprintf (line, sizeof (line),
-				          "panel:   [%02u] %08x %08x %08x %08x "
-				          "%08x %08x %08x %08x",
-				          base, words[base + 0], words[base + 1],
-				          words[base + 2], words[base + 3],
-				          words[base + 4], words[base + 5],
-				          words[base + 6], words[base + 7]);
+				          "panel:   layer%u surf=%u dst=(%d,%d %dx%d)",
+				          L, ids[L],
+				          dst[L * 4 + 0], dst[L * 4 + 1],
+				          dst[L * 4 + 2], dst[L * 4 + 3]);
 				stallion_log_text (line);
 			}
-		} else {
-			snprintf (line, sizeof (line),
-			          "panel: a frame was submitted with no record (%u)",
-			          said);
-			stallion_log_text (line);
 		}
+		stallion_present_swap_layers (record, said);
+	} else if (said <= 3) {
+		stallion_log_text ("panel: a frame was submitted with no record");
 	}
+
 	if (which != nullptr) {
 		*which = 0;
 	}
@@ -7077,6 +7092,72 @@ stallion_consider_surface (void *s, void **best, uint64_t *bestArea,
 		return true;
 	}
 	return false;
+}
+
+/*
+ * cxagx31: present WindowServer's actual composited layers, read straight from
+ * the IOMFBSwapRec our swap_submit hook receives. `record+0xdc` is the per-layer
+ * IOSurface id array (4 entries) and `record+0x18c` the enabled mask, per the
+ * offline RE of Apple's IOMobileFramebufferLegacy::swap_submit. Resolve each
+ * non-zero id through IOSurfaceRoot::lookupSurface(root, id, gWSTask) -- exactly
+ * how Apple's loop resolves them -- keep the largest presentable (BGRA/RGhA)
+ * surface, and scan it out. This is the first time the present path knows which
+ * surfaces WS wants shown THIS frame, instead of guessing.
+ */
+static void
+stallion_present_swap_layers (void *record, unsigned frame)
+{
+	const void *vtref = (gSurface != nullptr) ?
+		ptrauth_strip (*(void *const *)gSurface, ptrauth_key_asia) : nullptr;
+
+	if (vtref == nullptr || gWSTask == nullptr) {
+		return;
+	}
+	if (gSurfaceRoot == nullptr) {
+		OSDictionary *m = IOService::serviceMatching ("IOSurfaceRoot");
+
+		gSurfaceRoot = m != nullptr ?
+			IOService::copyMatchingService (m) : nullptr;
+		OSSafeReleaseNULL (m);
+	}
+	if (gSurfaceRoot == nullptr) {
+		return;
+	}
+
+	typedef void *(*Lookup) (void *, uint32_t, task_t);
+	Lookup lookup = (Lookup)ptrauth_sign_unauthenticated (
+		(const void *)(0xfffffff00aef3e80ULL + (uintptr_t)vm_kernel_slide),
+		ptrauth_key_asia, 0);
+
+	const uint32_t *const ids = (const uint32_t *)
+		((const uint8_t *)record + 0xdc);
+	void *best = nullptr;
+	uint64_t bestArea = 0;
+
+	for (unsigned L = 0; L < 4; L++) {
+		const uint32_t id = ids[L];
+
+		if (id == 0 || id == gSurfaceID) {
+			continue;
+		}
+		void *const s = lookup (gSurfaceRoot, id, gWSTask);
+
+		if (s == nullptr) {
+			continue;
+		}
+		if (ptrauth_strip (*(void *const *)s, ptrauth_key_asia) != vtref) {
+			continue;               /* not an IOSurface */
+		}
+		char tag[20];
+
+		snprintf (tag, sizeof (tag), "L%u.id%u", L, id);
+		stallion_consider_surface (s, &best, &bestArea,
+		                           frame <= 3 ? tag : nullptr);
+	}
+
+	if (best != nullptr && bestArea >= (uint64_t)128 * 128) {
+		stallion_copy_surface (best);
+	}
 }
 
 uint32_t

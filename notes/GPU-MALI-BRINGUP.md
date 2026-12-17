@@ -25190,3 +25190,52 @@ drives queue-creation; confirmed WS doesn't GPU-submit at idle login; display-co
 the login route but its CA/swap layer layout is opaque to probes. Remaining = deep RE of the swap-consumer
 (compositor) OR the full AGX->Mali GPU driver (desktop) -- both multi-week. No visible desktop yet. Next:
 disassemble IOMobileFramebuffer's real swap handler to decode the CA layer surface+rect extraction.
+
+## cxagx31 (2026-12-16): the present hook was on the WRONG slot; IOMFBSwapRec layout decoded (offline RE)
+
+Offline RE of the kernelcache (no boot) corrected a long-standing error and
+handed us the exact swap-record layout.
+
+**The slot mix-up.** Our package installs two hooks on the IOMobileFramebufferShim
+vtable: "slot_a20" at byte 0xa30 (discriminator 0xfe6f) and "shim_swap_submit"
+at byte 0x8f0 (discriminator 0x7dea). Disassembling the shim vtable's real
+methods (shim vtable @ 0xfffffff0081c1cc8, AppleMobileDispT605X-DCP):
+ - byte 0xa30 / 0xfe6f = `IOMobileFramebufferShim::swap_cancel(unsigned)`  <- our "slot_a20"
+ - byte 0x8f0 / 0x7dea = `IOMobileFramebufferShim::swap_submit(IOMFBSwapRec*, IOUserClient*, unsigned*)` <- our "shim_swap_submit"
+
+`IOMobileFramebufferUserClient::swap_submit(IOMFBSwapRec*, uint)` (@0xfffffff00ac193xx)
+validates the record is 0x830 bytes, then **tail-calls the provider with
+discriminator 0x7dea** (the braa) -- i.e. swap_submit. The 0xfe6f/swap_cancel
+call in that same function is the ERROR branch ("CLCDTransaction size mismatch").
+So selector 52's real present path is **swap_submit (0x7dea) = our
+stallion_shim_swap_submit**, NOT slot_a20. The earlier "slot_a20's 5th arg is
+the page-aligned swap record" conclusion was wrong: slot_a20 is swap_cancel(uint),
+a 1-arg method; the "a5" it logged was a stale register, and its brute-force
+id-scan present was coincidental.
+
+**IOMFBSwapRec layout** (decoded from Apple's `IOMobileFramebufferLegacy::swap_submit`
+@ 0xfffffff00ac29dc4; record = x22; the per-layer loop sets up base pointers at
+0xac2a2c0-0xac2a2f8 and runs x27=0..3):
+ - +0xd8   u32     swapID
+ - +0xdc   u32[4]  per-layer IOSurface **global id**  (x26 base, stride 4)
+ - +0xec   rect[4] per-layer src rect (16B each; x28 base, stride 0x10)
+ - +0x14c  rect[4] per-layer dst rect (16B each; x25 base, stride 0x10)  (ends at 0x18c)
+ - +0x18c  u32     enabled mask
+Apple resolves each id with `IOSurfaceRoot::lookupSurface(root, id, task)` @
+0xfffffff00aef3e80 (the SAME stub we already call), root cached at
+framebuffer+0x2100, and stores the IOSurface* into the swap request at req+0xd08.
+
+**So the surfaces WindowServer wants composited each frame are sitting at
+record+0xdc** -- no CoreAnimation tree walk, no brute-force id scan needed.
+
+**Change (cxagx31).** Rewrote `stallion_shim_swap_submit` to: dump swapID +
+mask + per-layer {surf id, dst rect} on the first 3 frames; then for each
+non-zero layer id, lookupSurface(gSurfaceRoot, id, gWSTask), keep the largest
+presentable (BGRA/RGhA) surface (stallion_consider_surface), and scan it out
+(stallion_copy_surface) -- via a new helper stallion_present_swap_layers().
+slot_a20 (swap_cancel) left untouched. This is the first time the present path
+reads WS's authoritative per-frame layer list. Payload-only reflash (cache
+dc904b96 + vroot ddfce461 unchanged). THE TEST: does the log show
+"panel: FRAME (n) ... mask=.. layer0 surf=.." with real surface ids at login,
+and does presenting the full-screen layer put WS's actual login content on the
+panel (vs the 512 placeholder tile)?
