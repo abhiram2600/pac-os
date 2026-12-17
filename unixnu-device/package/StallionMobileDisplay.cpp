@@ -8306,8 +8306,16 @@ stallion_display_attached (void *context, wait_result_t)
 	 */
 	const OSReturn loaded = OSKextLoadKextWithIdentifier ("com.apple.iokit.IOGraphicsFamily");
 
-	prepare (kIODisplay);
-
+	/*
+	 * cxsw-e4: do NOT prepare(kIODisplay). IOGraphicsFamily is PRELINKED, so
+	 * IODisplay::gMetaClass is already valid; prepare_at rewrites that
+	 * metaclass's vtable with a hardcoded address and CORRUPTS the valid one,
+	 * which is why allocClassWithName returned null "even after prepare". The
+	 * working reference (ForSheng NativeLegacyDisplay::attachDisplayObject)
+	 * does NOT prepare -- it just loads IOGraphicsFamily and allocs by name.
+	 * (loaded is logged below; a non-zero "already started" return is fine --
+	 * the metaclass is valid either way, so alloc unconditionally.)
+	 */
 	OSObject *object = OSMetaClass::allocClassWithName ("IODisplay");
 	IOService *child = OSDynamicCast (IOService, object);
 	bool attached = false;
@@ -8324,7 +8332,7 @@ stallion_display_attached (void *context, wait_result_t)
 	const char *refused = nullptr;
 
 	if (object == nullptr) {
-		refused = "IODisplay would not allocate, even after prepare";
+		refused = "IODisplay would not allocate (no prepare; metaclass should be prelinked-valid)";
 	} else if (child == nullptr) {
 		refused = "IODisplay is not an IOService";
 	} else if (edid == nullptr) {

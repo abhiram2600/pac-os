@@ -26168,3 +26168,20 @@ NEXT: stop trying to swap the framebuffer. Focus on what WS's compositor waits o
 its first render: (a) get an IODisplay to attach (the allocClassWithName failure -- try a concrete subclass
 or ensure IOGraphicsFamily is started), and/or (b) find the readiness/vsync the compositor gates its first
 render_update on. Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
+
+## cxsw-e4 (2026-12-17): IODisplay fix -- remove prepare(kIODisplay) (it corrupts the prelinked-valid metaclass)
+
+Reframe: E3 refuted (manager matches the shim by design), so WS opening the shim is correct; the blocker
+is WS's compositor never starting after opening the shim. WS "drives a display, not a framebuffer" and our
+IODisplay attach FAILS (allocClassWithName("IODisplay") -> null). Found the cause by comparing to the
+WORKING reference ForSheng NativeLegacyDisplay::attachDisplayObject (line 1188): it uses the SAME
+allocClassWithName("IODisplay") and it WORKS -- but it does NOT call prepare() first. IOGraphicsFamily is
+PRELINKED, so IODisplay::gMetaClass is already valid; our prepare(kIODisplay) rewrites that metaclass's
+vtable with a hardcoded metaVtable address and CORRUPTS the valid one -> alloc returns null. (The metaclass
+ADDRESS is correct, verified earlier; prepare was corrupting it, not fixing it.)
+FIX (cxsw-e4, stallion_display_attach): removed prepare(kIODisplay); alloc IODisplay directly after loading
+IOGraphicsFamily (matching ForSheng). If IODisplay now allocates + attaches with the synthesized EDID, WS's
+compositor gets the display child it wants and may start rendering.
+Driver-only -> payload-only reflash (cache db988fb5 + vroot 4222b31b unchanged). TEST: "the display object
+attached to ..." (not "would not allocate"); IODisplayConnect in the registry; then does WS composite ->
+swaps begun > 0 / pixels? Scripts: build-cxagx31.sh, flash-cxsw-e3.sh (update payload hash). Patch A+B stay.
