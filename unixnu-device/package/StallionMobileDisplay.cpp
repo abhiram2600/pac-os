@@ -14906,6 +14906,33 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 		return 0;                                  /* success; skip orig */
 	}
 
+	/*
+	 * GPU-3caps: sel 2 (s_get_config) and sel 0 (s_get_name) return real-ish
+	 * caps through orig from our fabricated B/A. The deeper info selectors
+	 * 5/9/256/258 walk multi-level device-object graphs we have not fabricated
+	 * and fault in orig. Intercept them: zero the structOutput and return
+	 * success, so Metal gets a benign (empty) answer and advances toward device
+	 * registration. If Metal later rejects empty content for one of these, that
+	 * selector gets real fabrication then.
+	 */
+	if ((selector == 5 || selector == 9 || selector == 256 ||
+	     selector == 258) && args != nullptr) {
+		void *soPtr = *(void *const *)((const char *)args + 0x58);
+		uint32_t soSize = *(const volatile uint32_t *)((const char *)args + 0x60);
+
+		if (soPtr != nullptr && ((uint64_t)soPtr >> 48) == 0xffff) {
+			for (uint32_t i = 0; i < soSize; i++) {
+				((volatile uint8_t *)soPtr)[i] = 0;
+			}
+		}
+		char sl[80];
+		snprintf (sl, sizeof (sl),
+		          "route1: GPU-3caps intercept sel%u -> 0 (structOut %p sz %u)",
+		          selector, soPtr, soSize);
+		stallion_log_text (sl);
+		return 0;
+	}
+
 	int rc = orig (self, selector, args, dispatch, target, ref);
 
 	if (watch) {

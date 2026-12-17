@@ -26912,3 +26912,13 @@ D as a struct (D+8 = cfg obj) cleared the sel-5 data abort (took the cbnz skip).
 0xfd11); my cfg obj only signed func39 -> PAC fail. FIX: stallion_make_cfg_obj now also signs func[41] with
 0xfd11 (harmless for A which doesn't call it). Ladder: readiness->sel2->sel0->sel5(D-struct)->sel5 D+8 vt41.
 Building payload-only 276d8520.
+
+## 2026-12-17: GPU-3caps6 -- sel 5 graph deepens; INTERCEPT 5/9/256/258 (zero structOut) to reach registration
+func[41] cleared; sel 5 advanced to 0xaa77aa4: it walks [[client+0x120]+0x30]+0x48 -- a multi-level device
+object graph. Rather than fabricate each level for the deeper INFO selectors, INTERCEPT 5/9/256/258 in the
+externalMethod hook (skip orig, zero the structOutput, return 0). sel 2 (s_get_config) and sel 0 (s_get_name)
+still go through orig with our fabricated B/A (real-ish values: sel0 structOut[0]=0x35). Goal: get Metal past
+ALL config selectors to device creation/registration; if it rejects a zeroed one, fabricate that one properly.
+Ladder: readiness->sel2 ok(orig)->sel0 ok(orig)->sel5/9/256/258 intercepted. WATCH: does WS now reach sel 7
+(CommandQueueCreate), a metal probe, "bare instance", or MTLCopyAllDevices (no "No suitable Metal devices")?
+Building payload-only 276d8520.
