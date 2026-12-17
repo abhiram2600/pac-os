@@ -26804,3 +26804,25 @@ PIVOT (thread-1): do NOT keep stubbing IOGPU::start. Two real options:
       the bulk; the Metal->plugin ABI is what (B) would reveal.
 HONEST: the login screen via GPU needs (C). (B) is the cheap enabler that specs (C). Stub-walking start (A) is
 abandoned as non-convergent. Device idle/stable (reverted to {278,301} baseline builds next). Baseline 276d8520.
+
+## 2026-12-17: caps fabrication is NON-VIABLE -- the config objects form an interdependent IOGPU device model
+Traced the fabrication cost precisely. fn0xaa5d100 = `ldr w0,[x0+0x28]` (per-core count = subobj+0x28, so
+count=0 is easy). BUT the config selectors read an interdependent WEB of device objects on the client, not a
+flat struct:
+  * B=[client+0xf8]: name@+0x230 (64B), scalars @+0x238/+0x240/+0x250/+0x274/+0x27c, sub-object @+0x148.
+  * A=[client+0x110]: A->vt[0x138] (disc 0x34f6) -- a live vtable method.
+  * D=[client+0xd8]: sel 5 reads [client+0xe8], D+8; if [D+8]==0 it CALLS 0xaa8a180(B, [D]) and stores the
+    result back at [D+8] -- i.e. D references B and lazily builds another object via a kernel fn.
+So fabricating caps = reconstructing the whole IOGPU device-object graph (B + its sub-object + A with a live
+method + D that cross-references B and lazily allocates), and each would need correct vtables/discs/fields; get
+any wrong -> PAC fault or Metal rejects the device; and the values would still be fake (0 features/limits),
+which Metal/PacDevice would then choke on at real resource ops. This is effectively reimplementing the IOGPU
+device model -- the known-hard core, NOT a shortcut. NO fabrication quick-win exists; confirmed by tracing.
+THEREFORE the real path is unchanged and singular: make IOGPU::start build the REAL device-object graph from
+the WORKING Mali CSF driver (firmware alive, GLB_VERSION 0x2080000) by implementing IOGPU's abstract hardware
+slots (274/293/305/307/310) to return REAL Mali-backed sub-objects -- so start populates B/A/D/context for real
+-> the client copies real caps -> IOGPUMetalDevice/PacDevice init completes -> device registers -> then build
+out PacMetal.m's nil methods (CPU/DRAM-backed; RENDERER-PLAN step 2) -> present (step 3). This is a sustained
+multi-iteration implementation of the Mali-specific IOGPU device, backed by the CSF driver that already runs.
+Did NOT start a fragile fabrication; device/code left clean on baseline 276d8520. The frontier and the two
+source locations (driver IOGPU hardware-slot impl + plugin/PacMetal.m methods) are precisely documented.
