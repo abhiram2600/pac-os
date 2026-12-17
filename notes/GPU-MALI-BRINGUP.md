@@ -25172,3 +25172,21 @@ candidate dest rect) + consider_surface; present the largest (>=128x128). kernel
 afaa8325 UNCHANGED. poller (next). WATCH: "CAsurf ..." lines -> which CA-node offset holds the surface id,
 what the surrounding fields (rect) look like, and whether a layer surface lands on the panel. This pins the
 CA layer-node surface-id field (and rect) empirically -> then composite all layers at their rects = login UI.
+
+## 2026-12-16: cxagx30 RESULT -- CA nodes don't hold the surface id as a plain uint32 (first 0x200) either
+No panic. NO "CAsurf" hits: testing each uint32 field (2..64) of the CA layer nodes via lookupSurface found
+no surface id. Combined with cxagx22/29 (no direct IOSurface ptr), the swap's layer surfaces are NOT
+reachable by the probe approaches tried (direct ptr / CA-node ptr / CA-node plain-int id, first 0x200). The
+CoreAnimation/DCP swap representation is opaque to probing -- the surface ref is deeper, encoded, or via
+another indirection.
+PROBE APPROACH EXHAUSTED for the compositor. The authoritative next step is OFFLINE RE: disassemble the REAL
+IOMobileFramebuffer / DCP swap-submit handler (the kernel method our slot 0xa20 shim replaced -- i.e. what
+Apple's code does with the a5 swap record) to see exactly how it walks the CA layer structure and extracts
+each layer's surface + src/dst rect. That decodes the layout authoritatively (vs guessing), then we replicate
+it to composite. This is substantial but concrete RE (Apple's code is disassemblable).
+HONEST SESSION STATE (cxagx7-30, ~24 boots + deep RE): corrected the wrong dead-end; WS+loginwindow stable;
+display scanout of WS surfaces proven (lookupSurface+copy_surface); synthesized device client ACCEPTED + WS
+drives queue-creation; confirmed WS doesn't GPU-submit at idle login; display-compositor path identified as
+the login route but its CA/swap layer layout is opaque to probes. Remaining = deep RE of the swap-consumer
+(compositor) OR the full AGX->Mali GPU driver (desktop) -- both multi-week. No visible desktop yet. Next:
+disassemble IOMobileFramebuffer's real swap handler to decode the CA layer surface+rect extraction.
