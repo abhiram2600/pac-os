@@ -14818,24 +14818,30 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 	static const bool gSynthesizeGpuDevice = true;
 	if (gSynthesizeGpuDevice && r != 0 && (type & 0xffff) == 5 && clientOut != nullptr) {
 		/*
-		 * cxagx33 / GPU-1a: replicate IOGPU::newUserClient's REAL type-5
+		 * cxagx33 / GPU-1c: replicate IOGPU::newUserClient's REAL type-5
 		 * construction sequence exactly, on an alloc'd IOGPUDeviceUserClient.
 		 * The real path @0xaa88524 is:
 		 *   raw = this->vtable[303]()      ; factory == metaClass->alloc()
 		 *   raw->vt[func4]  (byte +0x20, disc 0x2e4a)   ; pre-init helper
 		 *   ret = init(raw, 0, task, type>>16)  (direct bl 0xaa5646c)
 		 *   raw->vt[func5]  (byte +0x28, disc 0x3a87)   ; post-init helper
-		 *   if (ret & 1) FAIL              ; success == bit0 CLEAR
-		 * Two bugs fixed vs the old synth: (1) it passed an OSDictionary* in
-		 * x1 where the real path passes 0; (2) it treated a NONZERO init
-		 * return as success (`if (ucinit(...))`), but the real path FAILS on
-		 * bit0 set -- so we were returning a client whose init had FAILED,
-		 * which is almost certainly why the kernel's IOKit MAC open hook then
-		 * rejected it ("IOUC IOGPUDeviceUserClient failed MACF ...").
-		 * The factory is just metaClass->alloc(), so allocClassWithName gives
-		 * the identical object; and because the real kernel calls func4 BEFORE
-		 * init on a freshly-alloc'd object, calling it here is safe by
-		 * construction. Per-step logging localizes any panic.
+		 *   if (ret & 1) {                 ; init SUCCESS == bit0 SET
+		 *       if (raw->vt@0x6a0(service) && raw->vt@0x5f0(service))
+		 *           *clientOut = raw; return 0;   ; the two reg calls
+		 *   }
+		 * GPU-1a boot proved: init returns 0x1 (bit0 SET == success) and the
+		 * func4/func5 thunks are safe to call (no panic). The old synth's
+		 * init-success test (`if (ucinit(...))`, nonzero==success) was thus
+		 * actually CORRECT; the REAL missing piece is the TWO service-
+		 * registration calls the success path makes after init (vt+0x6a0 and
+		 * vt+0x5f0, each passed the IOGPU service), which attach/register the
+		 * client -- without them it has no provider identity, the likely cause
+		 * of the IOKit MAC open rejection ("failed MACF"). The old synth also
+		 * passed an OSDictionary* where the real init takes 0 in x1 (fixed).
+		 * factory == metaClass->alloc(), so allocClassWithName gives the
+		 * identical object; func4 is called BEFORE init on a bare object in the
+		 * real path, so calling it here is safe. Per-step logging localizes a
+		 * panic.
 		 */
 		OSObject *raw =
 			OSMetaClass::allocClassWithName ("IOGPUDeviceUserClient");
@@ -14874,15 +14880,51 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 
 			char il[96];
 			snprintf (il, sizeof (il),
-			          "route1: GPU-1a init rc=0x%llx (success=bit0 clear)",
+			          "route1: GPU-1c init rc=0x%llx (success=bit0 SET)",
 			          (unsigned long long)irc);
 			stallion_log_text (il);
 
-			if ((irc & 1) == 0) {
-				*clientOut = raw;
-				r = 0;
-				stallion_log_text ("route1: RETURNING synthesized "
-				                   "IOGPUDeviceUserClient for type 5");
+			/*
+			 * GPU-1c: init SUCCESS is bit0 SET (the real path at 0xaa885ac
+			 * is `tbnz w22,#0 -> success/registration`). On success the real
+			 * path then calls TWO service-registration methods -- both take
+			 * (client, service) and must return NONZERO -- before handing the
+			 * client back; our old synth skipped them, which is almost
+			 * certainly why the IOKit MAC open hook rejected the client:
+			 *   reg1 = client->method@(vt+0x6a0)(service)  (slot 214, 0x9be9)
+			 *   reg2 = client->method@(vt+0x5f0)(service)  (slot 192, 0x3c68)
+			 * `self` is the IOGPU service (newUserClient's `this`).
+			 */
+			if ((irc & 1) != 0) {
+				typedef uint64_t (*RegFn) (void *, void *);
+				RegFn reg1 = (RegFn)ptrauth_auth_function (
+					(const void *)rvt[214], ptrauth_key_asia,
+					ptrauth_blend_discriminator (&rvt[214],
+					                             kIOGPUClientDiv[214]));
+				RegFn reg2 = (RegFn)ptrauth_auth_function (
+					(const void *)rvt[192], ptrauth_key_asia,
+					ptrauth_blend_discriminator (&rvt[192],
+					                             kIOGPUClientDiv[192]));
+
+				stallion_log_text ("route1: GPU-1c reg1 (vt+0x6a0, service)");
+				uint64_t r1 = reg1 (raw, self);
+				stallion_log_text ("route1: GPU-1c reg2 (vt+0x5f0, service)");
+				uint64_t r2 = (r1 != 0) ? reg2 (raw, self) : 0;
+
+				char rl[96];
+				snprintf (rl, sizeof (rl),
+				          "route1: GPU-1c reg1=0x%llx reg2=0x%llx",
+				          (unsigned long long)r1, (unsigned long long)r2);
+				stallion_log_text (rl);
+
+				if (r1 != 0 && r2 != 0) {
+					*clientOut = raw;
+					r = 0;
+					stallion_log_text ("route1: RETURNING synthesized+"
+					                   "registered IOGPUDeviceUserClient");
+				} else {
+					raw->release ();
+				}
 			} else {
 				raw->release ();
 			}

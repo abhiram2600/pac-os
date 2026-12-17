@@ -6297,3 +6297,21 @@ fastboot flash boot firmware/Mu-stallion.img -> fastboot reboot. (Mu-stallion.im
 Dec-2 build, reused for all payload-only cxsw boots; only rebuild it for cache/vroot/manifest changes.) Ran
 flashboot.sh properly now; payload b3fcd5c0 verified on macosroot; cache 276d8520 + vroot untouched. GPU-1a
 boot genuinely in flight; waitlog (bz5fy0pvo) polling. Do NOT append `adb reboot` to flash scripts again.
+
+## 2026-12-17: cxagx33 / GPU-1a RESULT + GPU-1c BUILT/FLASHED/BOOTING -- add the two service-registration calls
+GPU-1a boot (payload b3fcd5c0) result: clean, no panic, WS+loginwindow stable to 465s, scanout alive (panel
+pixels change), NO regression. The construction thunks (vt+0x20 / vt+0x28) are SAFE to call. init @0xaa5646c
+returns 0x1. CRITICAL CORRECTION: disassembling the caller proved init SUCCESS == bit0 SET (the real path
+`tbnz w22,#0 -> 0xaa8860c` is the SUCCESS/registration branch, not failure). So init=0x1 is SUCCESS, and the
+old synth's `if(ucinit(...))` (nonzero==success) was actually correct; my GPU-1a inversion ((rc&1)==0) was the
+bug. The REAL missing piece: after init, the success path calls TWO service-registration methods, each
+(client, service) and each must return NONZERO, before returning the client:
+  reg1 = client->vt@0x6a0(service)  slot 214 disc 0x9be9
+  reg2 = client->vt@0x5f0(service)  slot 192 disc 0x3c68
+(then *clientOut=client, rc=0). Our synth skipped these -> client had no provider/registration -> the IOKit MAC
+open hook rejected it ("failed MACF"). GPU-1c adds both calls (service = `self`, newUserClient's IOGPU service),
+keeps func4/func5, fixes the success test to (irc&1)!=0, per-step logged. Build: kernel 6a48d734, payload
+42704d12. Flashed payload-only (cache 276d8520 + vroot untouched, pre-flight verified) via flashboot.sh (NOT
+adb reboot). Booting; waitlog bhyvor029 polling. WATCH: "reg1=0x.. reg2=0x.." values, whether "RETURNING
+synthesized+registered" prints, whether "failed MACF" is GONE, and whether WS advances to externalMethod
+sel 7 (CommandQueueCreate). Vtable method addrs decoded offline via chained-fixup low32 (helpers kdis.py).
