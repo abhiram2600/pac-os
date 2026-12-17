@@ -5445,3 +5445,19 @@ manager tracks, and/or remove the shim), NOT the big NativeLegacyDisplay 27.3 AB
 check watch_new_user_client fires, swap_begin_gated (slot 411 = our CPU scanout) runs, swaps begun > 0.
 IODisplay/EDID (stallion_display_attach) may still be needed for the compositor but the swap queue is the
 primary unblock. Detail: notes/GPU-MALI-BRINGUP.md "cxsw PRECISE frontier". Patch A+B stay on device.
+
+## 2026-12-16: CONCRETE NEXT EXPERIMENT — delegate the shim's swaps into the real Legacy's wired queue
+Pinned the exact missing wire. The real Legacy (gFramebufferService) ALREADY has the full machinery our
+code wired: 16ms gVBL timer -> stallion_swap_begin_gated (4461) -> drains the swap queue (kCurrentSwap
+=0x2000) -> CPU scanout -> complete. start_hardware (slot 409) starts it with no DCP. What's missing:
+nothing ENQUEUES WS's swaps into that queue -- the shim (what WS opens; display-manager-tracked; provider =
+the real Legacy) intercepts WS's swap_submit in stallion_shim_swap_submit (cxagx31) instead of delegating,
+and WS's swap_wait hits the shim not the real Legacy, so the real VBL/scanout never runs for WS frames and
+swap_wait (readiness) is never satisfied.
+EXPERIMENT (driver-only, payload-only reflash, ~30min boot): make the shim a THIN FORWARDER for the swap
+path -> shim swap_submit calls gFramebufferService's IOMobileFramebufferLegacy::swap_submit (@0xac29dc4,
+enqueues an IOMFBSwapIORequest); shim swap_wait/swap_start/completion delegate to the real Legacy -> our
+VBL -> swap_begin_gated drains + CPU scanout -> completeCurrentSwap -> swap_wait satisfied -> first frame.
+This is the single most promising code change (WS already submits swaps to the shim; just route them into
+the real Legacy's already-wired VBL+scanout queue). Detail: notes/GPU-MALI-BRINGUP.md "cxsw ACTIONABLE plan".
+Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
