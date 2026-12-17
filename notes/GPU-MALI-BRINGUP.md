@@ -26964,3 +26964,13 @@ RENDERER-PLAN's loop resolves it by fabricating each orig's needs. NEXT TICK opt
 fabricate its object graph so orig's setup runs, re-boot; (B) trace what creates x19 and populates its
 collections to learn which selector's setup / which caps field drives them. The caps phase itself is SOLVED;
 this is device-object init. Device clean, baseline 276d8520, device-creation payload 5e889dc4.
+
+## 2026-12-17: CORRECTION -- not a device wall; O120 was UNDERSIZED (0x100), +0x110 read past buffer
+Traced the caller: 0xaa59828 `ldr x0,[x19+0x120]` (x19=CLIENT) -> x0=O120 -> bl 0xaa789c0. So x19 inside
+0xaa789c0 is O120 (our object at [client+0x120]), NOT a device-internal object -- my earlier "device wall"
+read was WRONG. 0xaa789c0 reads [O120+0x110] and [O120+0x88] as collection ptrs and `cbz x0, skip`s each when
+0. O120 was only 0x100 bytes, so [O120+0x110] read PAST the buffer -> garbage (nonzero) -> entered the loop ->
+bl 0xaa52628 -> [garbage+0x20] -> data abort. FIX: size O120 to 0x200 so +0x110/+0x88 are in-bounds and ZERO ->
+both cbz skips taken -> no fault. (Lesson: size all fabricated objects to cover the largest field any handler
+reads.) This is a client-side bug, fully in our control -- not the device-internal wall. Building payload-only
+276d8520.

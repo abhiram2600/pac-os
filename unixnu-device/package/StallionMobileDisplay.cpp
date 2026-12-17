@@ -693,7 +693,14 @@ stallion_fabricate_caps (void *client)
 	{
 		const unsigned ON = 128;
 		uint64_t *Ovt = (uint64_t *) IOMallocZeroData ((ON + 2) * sizeof (uint64_t));
-		uint8_t *O = (uint8_t *) IOMallocZeroData (0x100);
+		/*
+		 * O120 must be >= 0x118 bytes: device creation (0xaa789c0, called from
+		 * 0xaa59830 with x0=[client+0x120]) reads O120+0x110 and O120+0x88 as
+		 * collection pointers and `cbz x0, skip`s each when 0. At 0x100 bytes,
+		 * O120+0x110 read PAST the buffer -> garbage -> loop -> fault. Size it
+		 * to 0x200 so those fields are in-bounds and zero -> both loops skip.
+		 */
+		uint8_t *O = (uint8_t *) IOMallocZeroData (0x200);
 
 		if (Ovt != nullptr && O != nullptr) {
 			for (unsigned i = 0; i < ON; i++) {
