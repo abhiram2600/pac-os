@@ -5501,3 +5501,17 @@ candidate first frame. (Couldn't offline-confirm the notification is first-publi
 symbols aren't in our a2s -- but the publish-timing correlation is strong.) Detail: notes/GPU-MALI-BRINGUP.md
 "cxsw DECISIVE correction". Next session: implement the deferred-registration ordering change + boot.
 Patch A+B on device (db988fb5) stay.
+
+## 2026-12-16: cxsw-e3 FLASHED — BOOT IN FLIGHT (poller bs4ougo4o)
+Implemented + flashed the first-publish fix: deferred the real Legacy's first registerService out of
+stallion_mobile_display_publish and now register it in stallion_display_sample AFTER AppleDisplayManager
+is up (before the shim), so the manager's first-publish notification catches the REAL Legacy (started,
+real swap queue/swap_wait) instead of the unstarted shim. Driver-only: payload 13bec680 flashed to macosroot;
+cache db988fb5 + vroot 4222b31b unchanged (pre-flight verified). flashboot done. WATCH (uefi-debug-log.txt):
+ - "cxsw-e3: real Legacy published after the manager" (our log fires).
+ - "the manager holds 1 shims; [0] <ptr>" -- is the ptr the REAL Legacy (gFramebufferService) or the shim?
+ - does WS open the real Legacy? (watch_new_user_client on slot 245 fires / "opens ..." shows the Legacy).
+ - does WS composite? swaps begun > 0 / "swap_begin_gated" / "A FRAME WAS SUBMITTED" / pixels on panel.
+If WS still opens the shim or still doesn't composite, the next lever is the IODisplay (WS wants an
+IODisplay child) and/or forcing the manager to prefer the real Legacy / dropping the shim entirely.
+Patch A (SW compositor) + Patch B (BGRA) stay on device.
