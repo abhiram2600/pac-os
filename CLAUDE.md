@@ -6053,3 +6053,19 @@ WATCH: "iosurf: rewrote AFBC composite destination to linear BGRA" (now fires fo
 bpp 4; NO SIGABRT / no WS pid churn; swaps begun > 0; pixel sum CHANGED many values; LOGIN DESKTOP ON PANEL.
 RISK: if WS specifically needs 0x26424741 (not just as the dest), it may misbehave; if so, narrow the rewrite to
 only the full-screen (1080x2424) surface. If a new abort appears, symbolicate.
+
+## 2026-12-17: *** BREAKTHROUGH -- cxsw-e19c CLEARED THE ABORT; WindowServer is STABLE ***
+The IOSurface parse_properties hook fired ("iosurf: rewrote AFBC composite destination to linear BGRA") and
+id4 (WS's full-screen composite destination) is now 0x42475241 BGRA row 4320 bpp 4. RESULT: the SIGABRT is
+GONE, the WindowServer RELAUNCH LOOP STOPPED -- WS (pid 115) + loginwindow stay up continuously 150s..465s,
+ZERO exits, no pid churn. WS now runs a composite loop (panel pixel-sum alternates every frame). This is the
+furthest the project has ever reached: WS stable and compositing.
+REMAINING (one step to pixels): WS composites into id4 (BGRA, in RAM) but our scanout never copies it to the
+GOP framebuffer -- "swaps begun 0 shown 0", no copy_surface, only slot 0x8d8 (swap_start) seen, no 0xa20
+(submit). So the panel still shows console + the green diagnostic block (gShown==0), NOT WS's frame. WS does
+not drive our swap/present path.
+FIX (cxsw-e20, payload-only): our VBL timer should DIRECTLY scan out WS's composite destination. Find the
+full-screen 1080x2424 BGRA surface in WS's task that is NOT our own id (gSurfaceID) -- that is id4, which WS
+composites into -- cache it, and copy_surface() it to the panel every tick (copy_surface also disables the
+console). That puts WS's composited login UI on the panel without needing WS to submit a swap.
+ON DEVICE: cache 276d8520 (A+B+C+D+F), payload b101ee60 (IOSurface hook live, id4->BGRA). Driver has the hook.

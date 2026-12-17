@@ -26520,3 +26520,11 @@ IOSurfacePixelFormat=0x42475241, BytesPerElement=4, ElementW/H=1, BytesPerRow=W*
 real parse_properties (@0xfffffff00aedb03c + slide). Hooked by repointing IOSurface::init's bl @0xaedae38 to the
 hook (static kernel patch via scratchpad/iosurf_patch.py; build order kernel->authapfs->iosurf_patch->payload).
 Payload 3565cae7, kernel d3bcaa25; cache 276d8520 stays. Expect wsfmt id4 -> BGRA, no abort, desktop on panel.
+
+## *** 2026-12-17 BREAKTHROUGH: cxsw-e19c cleared the WSCompositeDestination abort ***
+IOSurface parse_properties hook rewrote WS's composite dest 0x26424741 -> BGRA 0x42475241 (row 4320 bpp 4).
+SIGABRT gone; WindowServer + loginwindow STABLE (pid 115, no churn, no exits, 150-465s); composite loop runs
+(panel pixel-sum changes each frame). Furthest ever. Remaining: WS composites into id4 (RAM) but our scanout
+(copy_surface) never runs (swaps begun 0, shown 0) -> panel still shows console+green block, not WS's frame. WS
+doesn't drive our swap path. NEXT (e20): VBL timer directly copies WS's full-screen BGRA composite surface (id4,
+!= our gSurfaceID) to the GOP framebuffer every tick. On device: cache 276d8520, payload b101ee60.
