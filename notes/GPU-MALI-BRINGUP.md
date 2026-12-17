@@ -26541,3 +26541,45 @@ AGXMetalG17X.bundle + NativeMaliMetal.bundle) and SIGABRT (code 0x6) because the
 render; IOGPU still fails (0xe00002c7). So enabling the Metal path without a working backend destabilizes WS.
 Path to app content = make NativeMaliMetal.bundle actually render on Mali (command submission/memory/sync -- the
 core GPU work here), OR make IOGPU succeed CPU-backed under the SW compositor. Stable baseline is cxsw 276d8520.
+
+## 2026-12-17: STAGED PLAN -- Mali CSF Metal backend (user chose the GPU route; execute incrementally)
+Goal: loginwindow/CoreAnimation get a WORKING Metal device on the Tensor G4 Mali (CSF) so they render their
+CALayer content into IOSurfaces; our SW compositor + 60fps scanout (already working) then shows it. Build in
+verifiable stages, one boot per hypothesis (each boot ~20-35 min, recovered by waitlog.sh). Baseline: stable
+cxsw 276d8520 (display done, WS+loginwindow stable). Assets: NativeMaliMetal.bundle + AGXMetalG17X.bundle in
+the cache (.05 subcache); our proven standalone Mali CSF full-screen submit path (render target); newUserClient
+override + externalMethod hook already in the driver (stallion_hook_iogpu_newuserclient ~L14764, synth
+IOGPUDeviceUserClient ~L14818).
+
+Known walls (from cxagx21 + offline RE):
+ * IOGPU::newUserClient @0xfffffff00aa88414 only handles types 5 / 7 / 0x20 / 0x21; WS/loginwindow open AGX
+   IOAccelerator types (80-132) because AGXAccelerator was spliced onto IOGPU -> type-space mismatch -> all
+   unsupported (0xe00002c7). Type 5 (device) also fails: this+0x978 factory needs a real backing accelerator.
+ * When we synthesize an IOGPUDeviceUserClient, the kernel IOKit MAC policy (mac_iokit_check_open path in
+   is_io_service_open_extended) rejects it at open ("failed MACF", paraphrased). amfi_get_out_of_my_way=1 does
+   NOT cover the sandbox/MACF iokit open hook.
+
+STAGES:
+ [GPU-1] CLIENT OPEN SUCCEEDS + PASSES MACF. (a) In our newUserClient hook, handle the exact types loginwindow
+   opens (log them first; expect the AGX device/queue/resource type numbers), returning a synthesized client;
+   (b) get past the IOKit MAC open hook -- patch mac_iokit_check_open (kernelcache; payload-only) to permit our
+   IOGPU service's opens, OR make the synthesized client's class/registry identity satisfy the existing policy.
+   VERIFY: log shows newUserClient rc=0 client!=0 for loginwindow, no MACF rejection, and loginwindow advances
+   to the device externalMethod protocol (config sel 2/0, then CommandQueueCreate sel 7).
+ [GPU-2] DEVICE externalMethod protocol. Answer the sDeviceMethods selectors loginwindow/Metal call on the
+   device client: config/caps (sel 2/0), CommandQueueCreate (sel 7) -> return a queue client/id, resource/
+   shmem create (sel 14), map memory (clientMemoryForType). VERIFY: loginwindow creates a command queue and a
+   render target IOSurface without error.
+ [GPU-3] COMMAND SUBMIT -> Mali CSF. Intercept submit (sel 29) on the queue; translate the submitted Metal/AGX
+   command buffer into our proven Mali CSF command stream (MCU firmware, shared region, AS0, cores); signal
+   completion/fence back so Metal thinks the submit finished. VERIFY: loginwindow's layer IOSurface changes
+   from black to drawn content (sample it with stallion_surface_lit).
+ [GPU-4] COMPOSITE + SHOW. WS SW-composites loginwindow's now-drawn layers; our scanout copies the composite to
+   the panel. VERIFY: login UI pixels on the panel.
+NOTE scale: GPU-3 (Metal->Mali CSF command translation) is the deep core and likely spans multiple sessions;
+GPU-1/2 are the near-term, individually-verifiable boots. Start at GPU-1.
+
+NEXT CONCRETE (offline, this/next session): (1) locate mac_iokit_check_open / the open-policy call in
+is_io_service_open_extended in the kernelcache to know exactly what to patch for GPU-1b; (2) add logging of the
+EXACT newUserClient types loginwindow (not just WS) opens, so GPU-1a handles the right type numbers. Then one
+boot to confirm GPU-1 (client open succeeds + survives MACF + loginwindow advances to sel 7).
