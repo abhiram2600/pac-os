@@ -204,6 +204,9 @@ uint32_t stallion_slot_910 (void *self, uint64_t a1, uint64_t a2,
                             uint64_t a3, uint64_t a4);
 uint32_t stallion_slot_928 (void *self);
 uint32_t stallion_slot_9d8 (void *self, uint64_t type, void *request, void *args);
+// cxsw-e12: log every IOSurface format in WindowServer's task, to catch the
+// composite destination WSCompositeDestinationCreateWithIOSurface aborts on.
+void stallion_log_ws_surface_formats (void);
 uint32_t stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
                             uint64_t a4, uint64_t a5);
 uint32_t stallion_slot_a28 (void *self);
@@ -811,6 +814,10 @@ stallion_display_sample (void)
 	          (unsigned long long)gDropped, (unsigned long long)gStalled,
 	          (unsigned long long)gSeenSwapDone);
 	stallion_log_text (line);
+
+	// cxsw-e12: dump WindowServer's surface formats to find the one
+	// WSCompositeDestinationCreateWithIOSurface rejects.
+	stallion_log_ws_surface_formats ();
 
 	/*
 	 * A coarse ASCII thumbnail of the panel, so the log shows WHAT is on
@@ -7224,6 +7231,61 @@ stallion_present_swap_layers (void *record, unsigned frame)
 
 	if (best != nullptr && bestArea >= (uint64_t)128 * 128) {
 		stallion_copy_surface (best);
+	}
+}
+
+/*
+ * cxsw-e12: WindowServer now reaches WSCompositeDestinationCreateWithIOSurface
+ * (Patch D let it past the SLXServer exit) and abort()s there on an
+ * "Unimplemented pixel format" -- a composite destination surface whose format
+ * SkyLight does not recognise. That %i is os_log (not in our pstore), so log it
+ * from the kernel: scan WindowServer's task (gWSTask, captured when WS asked for
+ * a surface) for every IOSurface and print its geometry and pixel format. The
+ * format that is NOT BGRA/RGhA/10-bit is the one the abort is about. Bounded to
+ * a handful of samples; lookupSurface returns null for unused ids and leaks a
+ * ref on a hit (fine for a probe -- the board resets each boot).
+ */
+void
+stallion_log_ws_surface_formats (void)
+{
+	static unsigned scans;
+	const void *vtref = (gSurface != nullptr) ?
+		ptrauth_strip (*(void *const *)gSurface, ptrauth_key_asia) : nullptr;
+
+	if (vtref == nullptr || gWSTask == nullptr || scans >= 10) {
+		return;
+	}
+	scans++;
+	if (gSurfaceRoot == nullptr) {
+		OSDictionary *m = IOService::serviceMatching ("IOSurfaceRoot");
+
+		gSurfaceRoot = m != nullptr ? IOService::copyMatchingService (m) : nullptr;
+		OSSafeReleaseNULL (m);
+	}
+	if (gSurfaceRoot == nullptr) {
+		return;
+	}
+	typedef void *(*Lookup) (void *, uint32_t, task_t);
+	Lookup lookup = (Lookup)ptrauth_sign_unauthenticated (
+		(const void *)(0xfffffff00aef3e80ULL + (uintptr_t)vm_kernel_slide),
+		ptrauth_key_asia, 0);
+
+	for (uint32_t id = 1; id <= 96; id++) {
+		void *const s = lookup (gSurfaceRoot, id, gWSTask);
+
+		if (s == nullptr ||
+		    ptrauth_strip (*(void *const *)s, ptrauth_key_asia) != vtref) {
+			continue;
+		}
+		const uint64_t w = collection<uint64_t (*)(const void *)> (kSurfaceWidth) (s);
+		const uint64_t h = collection<uint64_t (*)(const void *)> (kSurfaceHeight) (s);
+		const uint32_t f =
+			collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (s);
+		char sl[96];
+
+		snprintf (sl, sizeof (sl), "wsfmt: id %u %llux%llu fmt 0x%x", id,
+		          (unsigned long long)w, (unsigned long long)h, f);
+		stallion_log_text (sl);
 	}
 }
 

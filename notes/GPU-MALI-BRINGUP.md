@@ -26463,3 +26463,9 @@ an unimplemented format. Our WS surface (id1) is BGRA (recognized), so WS uses a
 Next: instrument driver to log all WS-task IOSurface formats; or make the dest format recognized (maybe
 payload-only); or Patch E route-unknown-to-correct-bpp once the value is known. On device: cache f747eb7c
 (A+B+C+D), vroot 60646e16, payload 08206df0.
+
+## cxsw-e12 (2026-12-17): instrument WS surface formats (payload-only)
+Added stallion_log_ws_surface_formats() to the 15s poller: scans gWSTask surfaces (ids 1..96 via lookupSurface
+@0xaef3e80) and logs "wsfmt: id N WxH fmt 0xF" (<=10 samples). Finds the composite-destination format
+WSCompositeDestinationCreateWithIOSurface aborts on (os_log %i not in pstore). Payload 217db733; cache f747eb7c
+stays. Next: real fix once the format+bpp are known.

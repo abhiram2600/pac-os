@@ -5821,3 +5821,13 @@ composite destination derives from (our color element / framebuffer_pixel_format
 publish) and make it a recognized one -- possibly a PAYLOAD-ONLY driver fix if the format comes from our mode;
 OR (3) Patch E = make WSCompositeDestinationCreateWithIOSurface route unknown formats to the matching bpp path
 (only once the real format + its bpp are known). Breakthrough stands: Patch D got WS into real compositing.
+
+## 2026-12-17: cxsw-e12 FLASHED (payload-only) -- instrument WS surface formats. Boot in flight (btlqe77vt)
+To learn WHICH pixel format WSCompositeDestinationCreateWithIOSurface aborts on (the %i is os_log, not in
+pstore), added stallion_log_ws_surface_formats(): the 15s poller now scans WindowServer's task (gWSTask) for
+every IOSurface (ids 1..96 via lookupSurface) and logs "wsfmt: id N WxH fmt 0xF" -- bounded to 10 samples.
+The format that is NOT BGRA(0x42475241)/RGhA(0x52476841)/0x20/10-bit is the one the abort is about; that tells
+us whether to add it to the SkyLight switch (with correct bpp) or fix what our driver advertises. Payload-only:
+cache f747eb7c (A+B+C+D) + vroot stay; payload 217db733 (driver = e10 + e12 scan). flashboot, waitlog btlqe77vt.
+WATCH: "wsfmt: ..." lines -- find WS's composite destination surface (likely full-screen 1080x2424) and its
+fmt. Then design the real fix (Patch E route-unknown-to-that-bpp, or driver mode/format fix).
