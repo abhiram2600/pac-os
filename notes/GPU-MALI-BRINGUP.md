@@ -27030,3 +27030,25 @@ IOGPU::start-with-Mali device. ALL ROADS CONVERGE on building the real IOGPU dev
 from the working Mali CSF driver) -- the deep, multi-session Mali-device implementation the project is
 committed to. The fabrication infra (stallion_fabricate_caps, object web, intercepts, readiness) remains as a
 proven scaffold/diagnostic. Device clean (stock boot), baseline 276d8520.
+
+## 2026-12-17: real-device path VALIDATED -- GPU structural property keys confirmed in kernel; next = GPU node
+Confirmed the GPU structural property keys IOGPUFamily reads are present in kernel.macho: gpu-core-count,
+gpu_gen, gpu_rev, gpu_var, gpu_type, gpu-num-perf-states, GPUConfigurationVariable, device-id, vendor-id,
+num-cores. This validates GPU-PHASE-PLAN's "What a GPU node has to say" and the real-device path: give the
+IOGPU a provider carrying these properties so IOGPU::start builds a REAL device-config object (A/B) from them
+(no stub X methods) -> reg2 succeeds -> the kernel fully inits the client -> real caps -> device registers.
+CONCRETE NEXT-SESSION PLAN (the real IOGPU device, replacing per-field fabrication):
+ 1. Determine the property VALUES: gpu-core-count from the Mali-G715/Tensor-G4 kbase (zumapro-kernel
+    mali_kbase/csf); gpu_gen/gpu_rev/gpu_var/gpu_type from the IOGPU personality our splice uses + what makes
+    IOGPUFamily pick NativeMaliMetal (WS already reads MetalPluginName->NativeMaliMetal, so the plugin
+    selection works; the config just needs plausible non-garbage values).
+ 2. Give the live IOGPU a provider nub carrying those properties (the driver builds/splices the IOGPU today
+    via build_using + gpuTable; add a properties dict / nub it reads). Model it on how disp0's ADT node is
+    exported (unixnu,adt-name="disp0" in unixnu-device/dts/stallion.dts) -- add an analogous GPU node, or set
+    the properties directly on the built IOGPU/its provider.
+ 3. Re-walk IOGPU::start: with real properties, slot 274's X methods (vt[62]/vt[72]) should return real data so
+    the A-constructor (0xc152410) builds a real config -> no hollow A -> reg2's service lookup finds a real B.
+ 4. Verify: orig newUserClient(type 5) now SUCCEEDS (no synth needed), caps selectors return real values, no
+    client-teardown NULL faults, device registers in MTLCopyAllDevices (no "No suitable Metal devices").
+This is the deep but CLEAN build. The fabrication infra (stallion_fabricate_caps etc.) stays as a diagnostic.
+CAPS MILESTONE STANDS. Device clean (stock boot), baseline 276d8520.
