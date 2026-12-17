@@ -6261,3 +6261,12 @@ IMPLICATION / FORK (needs a human decision):
       undocumented CSF Mali; may span many sessions with no guarantee of convergence.
 Display half is DONE and the device is clean/stable on the cxsw baseline (cache 276d8520). Surfacing the fork
 to the user rather than silently committing many multi-boot cycles to one path.
+
+## 2026-12-17: DECISION -- pursue the full-OS login screen via a Mali CSF Metal backend (user's call)
+User chose path (B): keep the full-OS login target and build the Tensor G4 Mali (CSF) GPU/Metal backend from
+scratch, accepting it is deep, open-ended, multi-session work. Recovery pivot is OFF the table. So the active
+goal is unchanged -- macOS login screen on the panel -- and the work is GPU bring-up.
+FIRST GATE (unchanged, concrete): every IOGPU newUserClient returns 0xe00002c7 (kIOReturnUnsupported); client=0
+(notes 24875, 25263, 26534). WS/CoreAnimation/loginwindow therefore cannot open a GPU user client -> cannot
+render CALayer content -> composite stays black. Step 1 = make IOGPU newUserClient SUCCEED and hand back a user
+client the Metal plugin (NativeMaliMetal.bundle) can drive. Device clean/stable on cxsw baseline 276d8520.
