@@ -5736,3 +5736,33 @@ WATCH (uefi-debug-log.txt): does WindowServer STAY UP (one stable pid, no 111->2
 color surface / login UI on the panel. If it still exits every ~60s, +0x21bc was not the readiness gate:
 next, hook swap_wait_gated to force success, and/or disassemble the SkyLight exit guard globals
 ([0x1eb1b6518] vs [0x1eb1b75e4]) to find the exact readiness flag.
+
+## 2026-12-17: cxsw-e10 RESULT -- loop persists; root cause = neutered swap path (empty swaps). STRATEGIC PIVOT
+e10 RESULT: setting self+0x21bc did NOT break the relaunch loop -- WS still cycles (pid 193->gone->343, ~60s)
+with 2 frames, swaps begun 0, same pixel sum. So swap_wait/0x21bc was not the gate (WS never calls a swap_wait
+selector in the log anyway).
+SYMBOLICATED the exit: the SkyLight init function WS main calls (SkyLight+0xc6ea4) is **SLXServer** (SkyLight
+X Server) -- strings "SLXServer: Cannot find our executable's path for re-spawn", "SLXServer: Cannot re-spawn
+as daemon", "Unable to adjust server thread priority." The exit(0) guard (SkyLight+0xc82cc) is SLXServer's
+readiness/acquire check: it waits ~60s for the server to reach a ready state; the condition
+([0x1eb1b6518]==[0x1eb1b75e4] + a closure check) never holds, so it exit(0)s and loginwindow relaunches it --
+the deterministic relaunch loop (same stable SkyLight offsets every boot). This is WHY no desktop: WS dies
+before compositing one.
+CONVERGED ROOT CAUSE: the compositor never actually runs, because our driver NEUTERED the family's swap path
+(slots 0x8d8 swap_start, 0xa20 submit, 0x8e0, 0x910, ... replaced with stallion_shim_accept / hand-rolled
+stubs, because Apple's originals once hung). swap_start (0x8d8) returns a fake swap id WITHOUT a real
+IOMFBSwapIORequest, so CoreAnimation has no record to attach layer surfaces to -> it submits EMPTY swaps
+(FRAME mask=0x0, all layers surf=0) -> no real frame composites -> SLXServer readiness fails -> ~60s exit loop.
+ForSheng does NOT neuter any of this: it uses the family's REAL swap lifecycle (swap_start allocates the record,
+verify_swap/queue, the 16ms VBL swap_begin drains it, program_hardware copies, swap_complete) and implements
+only the board hooks. That continuous loop is what keeps WS alive and compositing.
+STRATEGIC PIVOT (next): stop symptom-patching. Move to the ForSheng architecture -- un-neuter the swap path so
+the family allocates a real swap record CA can populate. Concretely: (1) determine whether Apple's swap_start
+(slot 0x8d8) / the swap closure (selector-4 helper slots 0x898/0x8d8/0x8e0/0xa20) still hang now that the
+metaclasses are prepared, the mode is published, and 0x910 is patched -- i.e. try REMOVING the neutering of
+the swap slots one at a time and let Apple's run; (2) if Apple's swap_start works, CA will fill a real record,
+and our program_hardware (largest-layer copy, already written) shows the real composited surface. This is the
+reference-proven path and addresses the empty-swap root cause, not a symptom.
+Driver on device = e10 (bc769b58); committed tree reverted e9's compressed-accept. Cache A+B+C 0ce4b048 stays.
+No new flash this tick -- the pivot needs careful design (un-neutering risks re-introducing the original hang,
+so it must be done slot-by-slot with a boot each). Begin next tick.

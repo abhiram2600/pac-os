@@ -26433,3 +26433,13 @@ completed swap id) == requested id. Our slot-0xa20 submit shows a frame but neve
 never advanced -> swap_wait not-ready -> WS exits.
 Fix: slot 0xa20 sets self+0x21bc = swap id after show. Payload bc769b58. If WS still loops: hook swap_wait_gated
 to force success; decode the SkyLight exit-guard globals [0x1eb1b6518]/[0x1eb1b75e4].
+
+## cxsw-e10 RESULT + pivot (2026-12-17)
++0x21bc write did not break the WS relaunch loop (still pid churn, 2 frames). WS never calls a swap_wait
+selector. Symbolicated the exit: SkyLight+0xc6ea4 = SLXServer (strings "SLXServer: Cannot ... re-spawn as
+daemon", "Unable to adjust server thread priority"); exit guard SkyLight+0xc82cc exits(0) when a readiness
+condition ([0x1eb1b6518]==[0x1eb1b75e4] + closure check) fails after ~60s. Deterministic (stable offsets).
+Root cause: neutered swap path. swap_start (slot 0x8d8) returns a fake id with no real IOMFBSwapIORequest, so
+CA submits EMPTY swaps (mask=0) -> no composite -> SLXServer readiness fails -> exit loop. ForSheng uses the
+family's real swap lifecycle. PIVOT: un-neuter the swap slots (try letting Apple's swap_start run now that
+metaclasses/mode/0x910 are fixed), slot-by-slot with a boot each, so CA gets a real record to attach layers to.
