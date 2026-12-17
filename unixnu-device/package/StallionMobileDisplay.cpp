@@ -553,6 +553,17 @@ stallion_make_gpu_stub_object (void)
 			 */
 			fn = (const void *) &stallion_x_other;
 			disc = 0xb392;
+		} else if (i == 72) {
+			/*
+			 * GPU-3 walk cont.: A's constructor (0xc152410 @0xc15256c) calls
+			 * X->vt[0x240] (index 72, disc 0xf358)(X, X, D, A, ...) to populate
+			 * A. Sign index 72 with 0xf358, answer 0; next fault names the next
+			 * slot. (Stubbing builds a hollow A -- acceptable to advance start
+			 * to registration per RENDERER-PLAN; real ops handled later via
+			 * PacMetal.m overrides.)
+			 */
+			fn = (const void *) &stallion_x_other;
+			disc = 0xf358;
 		}
 		*slot = (uint64_t) ptrauth_sign_unauthenticated (
 			ptrauth_strip ((const void *) fn, ptrauth_key_asia),
