@@ -25569,3 +25569,31 @@ display updates (the registerNotificationPort @1478 + the frame-info/vblank path
 must call a completion/vblank up to WS after swap_start, (c) how the Snapdragon display driver pumped it.
 Patch A (metal_lovin=0) stays correct. Once the pump fires, Patch B (BGRA) becomes relevant (render_update
 -> dest surface format), and cxagx31's swap_submit present path shows the result.
+
+## cxsw full diagnosis (2026-12-16): display fully up + SW compositor active, yet WS renders no swap
+
+Confirmed this boot (log): display is ON ("power asked: system 1, windowserver 1" -> "mobile display:
+on", line 718-9); one mode published, timing 1080x2424@60; WS reads IOMFBDisplayRefresh; WS ran display
+setup selectors (57 colour-remap, 8 size, 28, 15, 22, 29, 25, 12; "SET THE DISPLAY DEVICE TO 0"); our own
+vbl paint timer runs ("mobile display: 1/2 frames shown"). So: display attached + powered + timed, SW
+compositor selected+activated (Patch A), our scanout timer alive. STILL `A FRAME WAS SUBMITTED`=0 and
+`swaps begun 0` -- WindowServer's compositor produces NO swap, then the services-loop timer shuts it down
+(clean exit 0x0), relaunch loop.
+
+So the remaining gap is specifically: **WindowServer's render loop never produces a composited frame**,
+despite having a powered display and an active SW compositor. Two leading hypotheses:
+ (1) UI clients (loginwindow etc.) cannot render their CALayer content without a GPU/Metal, so they
+     produce no layers -> the compositor has nothing to composite -> no swap. (Snapdragon's first frame
+     was black + mouse CURSOR -- a WS-drawn element that forces a composite even with no client content;
+     maybe our WS skips the swap when the scene is empty / no cursor.)
+ (2) WS's per-display render loop (SLCADisplay::render_update via UpdateDisplays / display-timer) is never
+     triggered to START -- a "display ready / first composite" kick is missing. Patch B (BGRA) is applied
+     but UNVERIFIED/unexercised because render_update may not be running (no swap, no RGhA crash).
+
+NEXT INVESTIGATION (pick one): (a) determine if render_update is being CALLED at all -- it isn't
+loggable from the sealed cache, so either RE what triggers the first render_update (the display-timer
+start / a CADisplay "ready" transition) and ensure our shim provides it, or (b) check whether WS needs a
+hardware/SW CURSOR plane to force the first composite, or (c) reconsider whether the UI clients need GPU
+to produce any layer at all (if so, the SW-compositor route only yields a blank frame at best, and the
+real need is still some GPU/Metal for client rendering). Patch A stays. This boot is PROGRESS (past the
+Metal-abort crash into a powered-display + active-SW-compositor state) but not yet pixels.
