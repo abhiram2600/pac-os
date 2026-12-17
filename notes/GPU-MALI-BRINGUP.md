@@ -26348,3 +26348,20 @@ Generalized reseal_sw.py to multiple changed pages/blocks (rebuild-fork-from-fin
 0ce4b048; make-root-policies PASS (712192 blocks); vroot 76e8e57c; profile systemos_image_sha256->0ce4b048.
 FULL reflash (cache+vroot+payload). THE TEST: does WS get past WSCompositeDestinationCreateWithIOSurface
 (no SIGABRT at +0x1d0), composite into the RGhA surface, swap -> our scanout -> FIRST FRAME on the panel?
+
+## cxsw-e6 BOOT RESULT (2026-12-17): Patch C removed the RGhA abort -- WS ADVANCES but still no swap
+
+e6 (cache 0ce4b048 = Patch A+B+C, vroot 76e8e57c, payload b10a31b4) booted. Patch C WORKED: NO SIGABRT at
+WSCompositeDestinationCreateWithIOSurface this boot (e5 had 0x6 there). WS exit is clean 0x0 (SIGTERM
+shutdown path: CGXRunOneServicesPass -> __perform_server_shutdown_block, slide 0xbff4000). AND WS now does
+MORE IOMobileFramebufferUserClient selectors than before: 88, 83, 57, 8, 28, 15, 22, 29, 33, 74, 72, 73,
+25, 12 (72/73/74 repeated -- new). So WS advanced PAST the format gate into more display/swap setup.
+BUT still: swaps begun 0, pixels unchanged (0x105c47196 = our test pattern), no "A FRAME WAS SUBMITTED"
+(our shim_swap_submit never fired for WS), no composite. So WS gets further but does not SWAP.
+Monotonic progress this arc: Patch A (past Metal crash) -> e5 display attach (WS reaches render_update) ->
+Patch C (past the RGhA format abort) -> WS now does more swap-setup selectors but doesn't submit a swap.
+NEXT GATE: why WS doesn't swap after WSCompositeDestinationCreateWithIOSurface succeeds. Investigate: what
+IOMobileFramebuffer selectors 72/73/74 are (swap_start/wait/submit family?) and whether our shim handles
+them; and disassemble render_update AFTER the WSCompositeDestinationCreateWithIOSurface call to find the
+next step/silent gate. (Capture is noisy -- WS relaunches; this caught an instance that advanced in setup.)
+Patch A+B+C on device (cache 0ce4b048). Keep going.
