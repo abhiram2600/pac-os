@@ -25759,3 +25759,42 @@ Legacy::start's default start_hardware reaches for a DCP -> returns 0 -> start b
 IOMFBSwapIORequest private offsets (kCurrentSwap, kSwapQueueFirst, kSwapMainSurface≈+2752 on 25F71) for
 27.3, and whether a real Legacy instance gets created/started for us to override (vs the shim) -- the
 rework must ensure the real Legacy is the framebuffer WS opens. Patch A+B stay on device (cache db988fb5).
+
+## cxsw CORRECTION (2026-12-16): the real-Legacy path is ALREADY BUILT; the wall is findability + IODisplay
+
+My "architectural pivot" was rediscovering work a PRIOR session already did. StallionMobileDisplay ALREADY
+builds a real IOMobileFramebufferLegacy via build(kIOMobileFramebufferLegacy,&ours) with a copied vtable,
+overriding slot 409=start_hardware (ours[2+409]=byte 0xcd8, matches my derivation), 410=stop_hardware,
+411=swap_begin_gated, + display hooks (289 set_display_device, 312/313 colour remap, 419 power, 417
+verify_swap, 472-474 layer maps). stallion_start_hardware does the ForSheng thing (getConsoleInfo GOP +
+createDisplayAttributes + begin_scanout + return true).
+
+cxsw boot GROUND TRUTH (lines 709-734): the real-Legacy path RUNS and SUCCEEDS at start_hardware
+("mobile display: start_hardware -- the firmware already lit the panel") -> built, initialised, attached,
+started, registered. So the start_hardware override WORKS; the real Legacy starts WITHOUT a DCP. BUT:
+  - "registry holds 0 services matching IOMobileFramebuffer" and "0 IOMobileFramebufferLegacy" (even after
+    registerService) -- the allocClassWithName+vtable-patch instance does NOT register in IOKit's class
+    matching, so IOServiceMatching("IOMobileFramebuffer") can't find it.
+  - "no display object -- IODisplay would not allocate, even after prepare (IOGraphicsFamily answered 0)"
+    -- stallion_display_attach's EDID/IODisplay attach FAILS.
+  - "display: IODisplayConnect is not in the registry".
+So WS opens the findable SHIM instead (which lacks the full swap protocol) -> no composite. The real Legacy
+is built+started but invisible to WS.
+
+THE REAL WALL (corrected): our real-Legacy instance is a frankenstein (OSMetaClass::allocClassWithName +
+copied/patched vtable) that START()s fine but does NOT participate in IOKit class matching (registry 0) and
+cannot get an IODisplay child. ForSheng avoids this by COMPILING a proper IOMobileFramebufferLegacy
+SUBCLASS kext (OSDefineMetaClassAndStructors -> real metaclass -> matches + registers), plus
+NativeLegacyDisplay.cpp (synthesize EDID -> load IOGraphicsFamily -> attach IODisplay). Our comments note
+this is "the shared driver this board never compiles".
+
+REAL OPTIONS (next):
+ (A) Make the vtable-patched Legacy instance FINDABLE: figure out why serviceMatching("IOMobileFramebuffer")
+     returns 0 for it (metaclass/inheritance not registered via allocClassWithName) and fix the registration,
+     and get IODisplay to allocate (IOGraphicsFamily returned 0 -- why?). Then WS opens the real Legacy.
+ (B) Compile StallionMobileDisplay (or a sub-driver) as a PROPER IOMobileFramebufferLegacy subclass kext
+     with OSDefineMetaClassAndStructors + IOKitPersonalities, like ForSheng NativeGOPDisplay -- so it
+     registers correctly as the class and can attach IODisplay. Bigger build change but the proven path.
+Either way: Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) remain the SkyLight side; the
+display side is this findability/IODisplay problem. The shim should likely be REMOVED once the real Legacy
+is findable (two framebuffers confuse matching).
