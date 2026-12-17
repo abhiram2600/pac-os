@@ -27014,3 +27014,19 @@ config object reg2 looks up (OR make IOGPU::start build it), so reg2 runs to com
 the client properly (no per-field client fabrication). That is the single highest-leverage move, and it
 converges with the real-IOGPU-device path. Alternatively identify reg2's singleton gate (@0x85b4ff8 +0x600)
 first. Caps milestone stands; device clean (stock boot), baseline 276d8520, payload dea32e03.
+
+## 2026-12-17: registerNotificationPort is complex client-setup; per-field fabrication confirmed a dead end
+Traced the NULL-lock to registerNotificationPort (string xref @0xb9119fc, fn ~0xb911a00). It is a complex
+client-setup routine: checks [client+0x11c] flag, logs via 0xb91f55c, locks via sub-calls (0xb91fb8c, lock
+0xb98fe30), accesses [client+0x58]/+0xec/+0x11c -- NOT a single lockable field but a whole notification/lock
+substructure the real init builds. So fixing it would mean fabricating yet another init substructure on the
+client -- confirming the per-field client fabrication is a dead end for producing a FUNCTIONAL client.
+VALUE DELIVERED by the fabrication exploration (this long arc): (1) proved the IOGPU externalMethod ABI end to
+end; (2) found + used the readiness flag [client+0x100]; (3) got ALL 6 config selectors to pass (caps
+milestone); (4) drove device creation deep; (5) empirically established that a functional IOGPUDeviceUserClient
+cannot be hand-fabricated field-by-field -- it must be initialized by the kernel's real paths, which needs reg2
+to succeed, which needs a real device-config object on the IOGPU service, which needs the real
+IOGPU::start-with-Mali device. ALL ROADS CONVERGE on building the real IOGPU device (real config object graph
+from the working Mali CSF driver) -- the deep, multi-session Mali-device implementation the project is
+committed to. The fabrication infra (stallion_fabricate_caps, object web, intercepts, readiness) remains as a
+proven scaffold/diagnostic. Device clean (stock boot), baseline 276d8520.
