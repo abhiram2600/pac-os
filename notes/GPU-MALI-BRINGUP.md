@@ -25597,3 +25597,23 @@ hardware/SW CURSOR plane to force the first composite, or (c) reconsider whether
 to produce any layer at all (if so, the SW-compositor route only yields a blank frame at best, and the
 real need is still some GPU/Metal for client rendering). Patch A stays. This boot is PROGRESS (past the
 Metal-abort crash into a powered-display + active-SW-compositor state) but not yet pixels.
+
+## cxsw lead (2026-12-16): the DISPLAY/CURSOR system — strong correlation with the Snapdragon failure
+
+Snapdragon port (ForSheng status-before-panic-qr.md:1296,1801): WS's graphics failure / SkyLight exit
+stack localizes to **"Cannot open the HID and display/cursor system"** (HID + display/CURSOR init), and
+their first composited frame was a black screen + mouse **CURSOR**. On hardware they saw exit-code +
+restart (our exact symptom). This strongly suggests our WS restart loop is the same display/cursor-init
+failure: WS cannot bring up the cursor/display system, so the compositor never produces its first frame.
+
+Evidence in our log: WS reads **IOMFBRGBSupportsCursorOnSCLregionKey** on our IOMobileFramebufferShim
+(line 1630-1) -- the hardware-cursor-on-display capability. Our shim does NOT handle the display mouse
+cursor at all (its only "cursor" code is the GPU ring insert/extract cursors -- unrelated). So WS likely
+gets no/!supported for the cursor plane and cannot complete display/cursor init.
+
+NEXT STEP: use the sheng reference (our board symlinks kits/sheng -> ~/Documents/pac/macOS-ForSheng) --
+find how its IOMobileFramebuffer/display driver answers the cursor capability + sets up the display/cursor
+system so WS's compositor starts. Then make our shim answer IOMFBRGBSupportsCursorOnSCLregionKey (and any
+related cursor/display-ready properties/selectors) the way WS needs, so WS can "open the HID and display/
+cursor system" -> compositor produces the first frame -> swap -> cxagx31 presents it. Patch A (SW
+compositor) + Patch B (BGRA) remain in place on device (cache db988fb5). This is the current frontier.
