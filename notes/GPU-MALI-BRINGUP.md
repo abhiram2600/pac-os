@@ -26528,3 +26528,9 @@ SIGABRT gone; WindowServer + loginwindow STABLE (pid 115, no churn, no exits, 15
 (copy_surface) never runs (swaps begun 0, shown 0) -> panel still shows console+green block, not WS's frame. WS
 doesn't drive our swap path. NEXT (e20): VBL timer directly copies WS's full-screen BGRA composite surface (id4,
 != our gSurfaceID) to the GOP framebuffer every tick. On device: cache 276d8520, payload b101ee60.
+
+## *** 2026-12-17: display SOLVED; black composite is the GPU gate (IOGPU clients fail) ***
+With the display pipeline working (WS stable, 60fps scanout of any BGRA surface), the composite is still BLACK
+because every IOGPU newUserClient (types 101-119/105/107/1048581) returns 0xe00002c7 -- WS/CoreAnimation/apps
+can't get GPU render contexts, so nothing renders. Visible macOS UI now depends on this Mali GPU bringup:
+making IOGPU render clients succeed so apps draw content. The display will show it immediately (scanout is live).

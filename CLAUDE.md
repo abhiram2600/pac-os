@@ -6111,3 +6111,23 @@ Payload 5eb249a8; cache 276d8520.
 WATCH: "wslit: id N WxH lit M" for ANY surface with lit>0. If one has content -> show it (proves rendering),
 then position/composite properly. If ALL lit 0 -> no app renders anything (CG/CA SW rendering not producing
 pixels) -> investigate loginwindow rendering / the SW CoreGraphics path.
+
+## 2026-12-17: *** DISPLAY GATE SOLVED; remaining gate for VISIBLE UI = the GPU (IOGPU clients fail) ***
+cxsw-e22: every BGRA surface in WindowServer's task is lit 0 (all black) -- WS composites a blank frame. ROOT
+CAUSE, from the log: a storm of "renderer: IOGPU newUserClient type=N rc=0xe00002c7 client=0" -- EVERY IOGPU
+user client (types 101-119, 105, 107, 1048581, ...) FAILS with kIOReturnUnsupported. WindowServer / CoreAnimation
+/ loginwindow cannot get GPU rendering contexts (command queues, etc.), so no app renders any content -> the
+composite is black. (Only type 5 is synthesized; all real render clients fail.)
+==> THE TWO PROJECT HALVES CONVERGE:
+  * DISPLAY: **SOLVED**. macOS boots; WindowServer is STABLE (Patch D cleared the SLXServer exit, the IOSurface
+    parse_properties hook cleared the WSCompositeDestination 0x26424741 abort); WS runs a 60fps composite loop;
+    our driver scans out any BGRA surface WS produces to the panel at 60fps (cxsw-e20 proved copy at 60fps). The
+    whole display pipeline works end to end. Nothing more is needed on the display side to show a frame.
+  * CONTENT: needs the **GPU**. Apps/CA render via IOGPU; those clients fail (0xe00002c7) -> black. Visible macOS
+    UI (login screen, desktop) requires working IOGPU render clients = the Mali (Tensor G4) GPU bringup, which is
+    the OTHER half of this project (notes/GPU-MALI-BRINGUP.md). The display will show it the instant apps render.
+NEXT THREAD: the Mali GPU bringup so IOGPU newUserClient succeeds and apps render content. The scanout
+(stallion_scanout_ws_composite, content-aware) stays -- it will display WS's composite the moment it is non-black.
+ON DEVICE: cache 276d8520 (A+B+C+D+F), payload 5eb249a8 (IOSurface hook + 60fps content-aware scanout). WS stable.
+This is the furthest the project has ever reached: a fully working display pipeline with a stable WindowServer;
+only GPU-backed app rendering remains between here and a visible macOS desktop.
