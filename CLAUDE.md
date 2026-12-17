@@ -5405,3 +5405,16 @@ swap queue/swap_wait/notifications) and sees a real IODisplay (EDID); start_hard
 Legacy with no DCP) + swap_begin_gated (CPU scanout to the GOP framebuffer) carry over as C++ overrides.
 This is a build-infrastructure change (compiled kext, not just hook patches). Patch A+B stay on device.
 Detail: notes/GPU-MALI-BRINGUP.md "cxsw root-cause consolidation".
+
+## 2026-12-16: OPTION B is a GATED existing driver, not new code (NATIVE_LEGACY_DISPLAY)
+drivers/GopFramebuffer/NativeLegacyDisplay.cpp is a COMPLETE real IOMobileFramebufferLegacy subclass
+(OSDeclareDefaultStructors real metaclass, synthesizes EDID, attaches IODisplay, overrides
+start/newUserClient/completeCurrentSwap/start_hardware) -- exactly the option-B fix. It is GATED OFF:
+build-xnu-4k-baseline.sh links libNativeLegacyDisplay.late.a only when NATIVE_LEGACY_DISPLAY=1 (and the
+GOP presenter under NATIVE_MOBILE_DISPLAY=1); our board sets neither, so it is absent from the kernelcache
+and dormant, and the active StallionMobileDisplay vtable-patch path hits the IOKit findability/IODisplay
+wall. So option B = evaluate/PORT/ENABLE the existing gated driver (it targets sheng/25F71; likely needs
+27.3 ABI porting -- probably why the prior session built the vtable-patch workaround instead), wire a
+board probe to instantiate it (it has no Info.plist/personality; it's a late-linked archive instantiated
+by board code, like NativeAdreno), and disable the StallionMobileDisplay shim so one framebuffer exists.
+Concrete steps + risks in notes/GPU-MALI-BRINGUP.md "cxsw option-B located". Patch A+B stay on device.
