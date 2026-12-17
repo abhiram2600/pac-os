@@ -25476,3 +25476,26 @@ hashes.bin. (2) profile systemos_image_sha256 = db988fb5... (3) unixnu kernel + 
 (712192 blks), vroot -> sda@18727163, payload -> macosroot; all read-backs; flashboot + waitlog. Expect:
 WS uses SW compositor (Patch A), dest surface BGRA (Patch B) -> real swap -> cxagx31 presents -> first
 pixels. Build from pristine (no AGX overlay). reseal_sw.py is the reusable tool for future cache patches.
+
+## cxagx33b (2026-12-16): patched cache VALIDATED by make-root-policies (712192 blocks C-verified)
+
+make-root-policies over cxsw.dmg for the SystemOS window: **"PASS: real RSA signature and all 712192
+original blocks verified by C"**, image db988fb5. This is the definitive validation of the reseal --
+if any APFS data-hash were wrong the C-verify would fail. New SystemOS vroot:
+tree/build/verified-root-SystemOS/hashes.bin sha256 = **4222b31b47717d6244dd11c2acb77cd6613f9ad845ab96dc8eeb4889253ea622**
+(owner key reused, consistent with OS/App). Profile systemos_image_sha256 updated afaa8325 -> db988fb5.
+
+Windows (for reference): OS=141-22106-021.dmg:84581E99-85BE-4957-AC53-2947E887B3E4;
+SystemOS=cxsw.dmg:6678E466-2F88-4C56-9408-DC7361BAA0BA; App=141-22233-021.dmg:F2AEA010-C8EB-4AF8-92A9-4B90781CD668.
+
+REMAINING BUILD (full, not payload-only — cache+vroot+manifest changed):
+ 1. unixnu kernel -> kernel.macho (root_policies.prepare now validates SystemOS against db988fb5 -> OK),
+    then authapfs_patch.py (MUST re-apply after kernel).
+ 2. unixnu payload -> payload.img (uses the patched kernel; embeds cxagx31 driver).
+ 3. unixnu bootimg -> Mu-stallion.img (embeds the NEW SystemOS manifest.header.bin + kernel + kargs).
+    CAUTION: ensure bootimg does NOT re-run the kernel prelink and clobber the authapfs patch -- pass
+    the authapfs-patched --kernel and --skip-prelink/--skip-preflight if needed (verify bootimg.py).
+ 4. FULL reflash (flash-cxagx8 pattern): cxsw.dmg -> sda@17974011 (712192 blks, expect db988fb5),
+    SystemOS vroot hashes.bin -> sda@18727163 (5564 blks, expect 4222b31b), payload -> macosroot,
+    then flashboot (Mu-stallion.img). Pre-flight read-backs; verify all. waitlog.
+Tooling: scratchpad/reseal_sw.py (reusable), sw-patch-params.json, cxsw.dmg (db988fb5).
