@@ -26010,3 +26010,34 @@ unconfirmed theories and each test is a ~30-min boot. The one verified advance t
       machinery + real swap_wait -- this remains the structural fix, but needs the display-manager
       registration change, not a swap_submit delegate.
 The delegation-in-swap_submit idea is withdrawn. Patch A+B stay on device (db988fb5).
+
+## cxsw E3 precise (2026-12-16): display manager tracks ONLY the shim; real Legacy registered too early / not in registry
+
+Extracted from the existing cxsw log (no boot needed):
+ - AppleDisplayManager starts at line 956 ("started and registered").
+ - The REAL Legacy registerService()'d at line 720 -- BEFORE the manager started.
+ - The SHIM registerService()'d at line 1034 -- AFTER the manager started.
+ - Line 1052: "AppleDisplayManager: service matched shim: 0, fFbTotalCount=1" and line 1084-1090: "the
+   manager holds 1 shims... our shim is 0xfffffff927890000, the manager holds 0xfffffff927890000" -- the
+   manager tracks EXACTLY ONE framebuffer = our SHIM. The real Legacy is NOT tracked.
+ - Earlier: "registry holds 0 services matching IOMobileFramebuffer" for the real Legacy (frankenstein
+   allocClassWithName instance not in the IOMFB matching set).
+So WS opens the shim because AppleDisplayManager's publish notification matched only the shim. Two
+reasons the real Legacy wasn't matched: (a) it registered before the manager's notification existed, and
+(b) it isn't in the IOMobileFramebuffer registry (metaclass/matching not established by allocClassWithName).
+IOService::addMatchingNotification does fire for pre-existing matches, so (a) alone wouldn't explain it --
+(b) (not in the IOMFB matching set) is the real reason the manager can't see the real Legacy.
+
+CONCRETE E3 EXPERIMENT (next): make AppleDisplayManager track the REAL Legacy (which has the started swap
+queue/swap_wait machinery) instead of / in addition to the shim. Approaches to try:
+ - Ensure the real Legacy actually enters the IOMobileFramebuffer matching set (why does registerService
+   on our allocClassWithName("IOMobileFramebufferLegacy") instance not register it as IOMobileFramebuffer?
+   Check its getMetaClass()->getClassName() and whether it's attached under a provider IOKit will match on;
+   a service must be attached+started in the IORegistry tree to match).
+ - OR register the real Legacy AFTER the manager starts, the same way the shim is (the shim's post-manager
+   registration is what got it matched).
+ - If WS then opens the real Legacy, it drives the real swap_wait/queue -> our VBL/swap_begin_gated scanout
+   -> potentially first frame. The shim may then be removable.
+This is the single most promising structural experiment. It is a driver change + payload reflash + boot.
+Patch A+B on device (db988fb5) stay. (Note: this is still a hard frontier the reference port is also
+stuck on for hardware; treat as a hypothesis to test, not a certain fix.)
