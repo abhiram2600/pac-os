@@ -25047,3 +25047,21 @@ structOutput + return 0. Also dumps sel 16 args (added to watch). kernel+payload
 UNCHANGED. poller (next). WATCH: "route1: faked sel16 ..." + does WS now reach sel 29 (s_submit_command_
 buffers)? "emargs s29 ..." = WS submits a command buffer to us -> the Mali-translation input (first time
 WS hands us GPU work). If WS deletes again or calls more setup selectors, map+fake those next.
+
+## 2026-12-16: cxagx27 RESULT -- queue+notifqueue created (no teardown), but WS does NOT submit at idle login
+No panic. Both fakes fired ("faked sel7", "faked sel16"); sel 8 (delete) is GONE -- faking sel 16 stopped
+the teardown. BUT WS calls NO further IOGPU selectors (no sel 29 submit); it proceeds to IOMobileFramebuffer
+sel 25/12/79, power, HID, clamshell, then its idle loop. So WS set up the command queue on our client and
+then simply does not submit command buffers. Two blockers (both real, both bigger):
+ 1. The faked queue has NO shared RING memory. Real submission writes command buffers into the queue's
+    shared memory (mapped via the client's clientMemoryForType / IOConnectMapMemory) + a doorbell; our fake
+    returns only a 16B handle, no backing. WS can't actually submit through a ring that isn't there.
+ 2. At the idle LOGIN screen, WS composites only small CPU-drawn tiles (cxagx20) -- the full-screen GPU
+    composite that would submit isn't happening (WS idle/auth-gated at login).
+PROGRESS (real): WS now ACCEPTS our synthesized device client and drives the command-queue-creation protocol
+(sel 7 new_command_queue + sel 16 create_notificationqueue) on it, no crash, no teardown. That is the device
+command interface live. REMAINING (large, multi-week): implement the queue's shared ring memory
+(clientMemoryForType -> DRAM) so WS can submit, intercept the submit/doorbell, read the command buffer,
+translate AGX->Mali CSF -- AND get WS to actually GPU-composite (may need login to progress past idle).
+NEXT investigation: hook the client's clientMemoryForType (does WS try to map queue memory? which type/size)
+to see the ring WS expects -> provide DRAM for it. This is the submission-ring backend.
