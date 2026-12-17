@@ -14701,7 +14701,8 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 	 * the args struct (a live kernel object) + the existing orig call.
 	 */
 	const bool watch = (selector == 7 || selector == 29 || selector == 16 ||
-	                    selector == 8 || selector == 9);
+	                    selector == 8 || selector == 9 || selector == 2 ||
+	                    selector == 0);
 	static uint32_t dumpedMask = 0;
 
 	if (watch && args != nullptr && (dumpedMask & (1u << (selector & 31))) == 0) {
@@ -14756,6 +14757,42 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 
 		snprintf (rl, sizeof (rl), "emrc s%u orig=0x%x", selector, (unsigned)rc);
 		stallion_log_text (rl);
+	}
+
+	/*
+	 * GPU-2: the caps/config query (sel 2, sel 0) is where WS stops -- it reads
+	 * the device's capabilities and, on our reg2-less client, deems the GPU
+	 * unusable. Dump orig's scalarOutput + structOutput so we learn the caps
+	 * ABI (what fields WS reads, what values it wants) and can synthesize a
+	 * valid answer next. args layout (cxagx25): structOutput ptr @+0x58, size
+	 * @+0x60; scalarOutput ptr @+0x48, count @+0x50.
+	 */
+	if ((selector == 2 || selector == 0) && args != nullptr) {
+		void *soPtr = *(void *const *)((const char *)args + 0x58);
+		uint32_t soSize = *(const volatile uint32_t *)((const char *)args + 0x60);
+		void *scoPtr = *(void *const *)((const char *)args + 0x48);
+		uint32_t scoCnt = *(const volatile uint32_t *)((const char *)args + 0x50);
+		char cl[200];
+
+		snprintf (cl, sizeof (cl),
+		          "caps s%u rc=0x%x structOut=%p sz=%u scalarOut=%p cnt=%u",
+		          selector, (unsigned)rc, soPtr, soSize, scoPtr, scoCnt);
+		stallion_log_text (cl);
+		if (soPtr != nullptr && ((uint64_t)soPtr >> 48) == 0xffff && soSize >= 4) {
+			const volatile uint32_t *w = (const volatile uint32_t *)soPtr;
+			unsigned nw = (soSize < 64 ? soSize : 64) / 4;
+
+			for (unsigned o = 0; o < nw; o += 8) {
+				snprintf (cl, sizeof (cl),
+				          "capsout s%u +%02x %08x %08x %08x %08x %08x %08x %08x %08x",
+				          selector, o * 4,
+				          o + 0 < nw ? w[o + 0] : 0, o + 1 < nw ? w[o + 1] : 0,
+				          o + 2 < nw ? w[o + 2] : 0, o + 3 < nw ? w[o + 3] : 0,
+				          o + 4 < nw ? w[o + 4] : 0, o + 5 < nw ? w[o + 5] : 0,
+				          o + 6 < nw ? w[o + 6] : 0, o + 7 < nw ? w[o + 7] : 0);
+				stallion_log_text (cl);
+			}
+		}
 	}
 	return rc;
 }

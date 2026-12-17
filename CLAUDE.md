@@ -6352,3 +6352,15 @@ SYNTHETIC valid caps so WS proceeds to sel 7, then synthesize sel 7/14/29 simila
 protocol" road); real GPU work still needed at submit (sel 29 -> Mali CSF). NEXT: instrument selector 2 (dump
 its IOExternalMethodArguments -- scalar/struct in/out sizes + orig's rc) to learn the caps ABI, deciding A vs B.
 Device clean/stable (waitlog restored stock boot; Android idle). Baseline cache 276d8520.
+
+## 2026-12-17: cxagx33 / GPU-2a BOOTING -- instrument selector 2 (caps query) to learn the ABI
+GPU-2 step 1. Realization: a fully-real IOGPUDeviceUserClient would drive Apple AGX hardware, which this phone
+does NOT have (it is Mali). So making the real device/reg2 work is the WRONG target; the correct road is to
+SYNTHESIZE the externalMethod protocol ourselves and route submit (sel 29) -> Mali CSF. First we must learn
+what sel 2 (config/caps) returns and what WS wants. Added sel 2 + sel 0 to the externalMethod `watch` set
+(emargs input dump) and a post-orig dump of the caps structOutput (ptr @args+0x58, size @+0x60) + scalarOutput
+(@+0x48/+0x50) + orig rc. Build: kernel 0e8ddb33, payload c19eb057. Payload-only flash via flashboot.sh (cache
+276d8520 + vroot untouched); booting; waitlog bl4ejhgts polling. WATCH: "emargs s2 ...", "caps s2 rc=0x..
+structOut=.. sz=..", "capsout s2 +.. <words>" -- this gives the caps ABI so we can INTERCEPT sel 2 and return
+synthetic valid caps that make WS advance to sel 7 (CommandQueueCreate, already faked id=1) and then sel 29
+(submit) which we dump. Hook already intercepts sel 7/16 (fake queue id) and dumps sel 7/29 args.
