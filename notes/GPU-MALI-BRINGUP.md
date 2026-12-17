@@ -26135,3 +26135,36 @@ manager now track the real Legacy ("the manager holds 1 shims; [0] <real Legacy 
 real Legacy (watch_new_user_client slot 245 fires)? does WS then composite -> swaps begun > 0 / swap_begin_
 gated runs / pixels? Scripts: build-cxagx31.sh (kernel+authapfs+payload), flash-cxsw-e3.sh (payload-only).
 Patch A (SW compositor) + Patch B (BGRA) on device stay.
+
+## cxsw-e3 BOOT RESULT (2026-12-17): fix fired but INSUFFICIENT -- manager matches the SHIM by design
+
+cxsw-e3 (payload 13bec680) booted. The fix fired: "cxsw-e3: real Legacy published after the manager"
+(deferral worked -- line 722 now shows 0 IOMobileFramebufferLegacy early, was 1 before). BUT the outcome
+is UNCHANGED:
+ - Line 1086: "our SHIM is 0xfffffffa726d0000, the manager holds 0xfffffffa726d0000" -- the manager still
+   tracks the SHIM, not the real Legacy.
+ - fFbTotalCount stays 1 (line 1078) even though the real Legacy registered (1030) BEFORE the shim (1036),
+   both after the manager -- so the real Legacy's registration did NOT increment the manager's framebuffer
+   count. Only the shim did.
+ - WS still opens IOMobileFramebufferShim (not the Legacy); watch_new_user_client (slot 245 on the real
+   Legacy) never fired; swaps begun 0; only the watchdogd empty FRAME probe. No composite. Same as cxsw.
+
+KEY REFRAME (negative result corrects E3): AppleDisplayManager matches the SHIM class specifically
+(IOMobileFramebufferShim is Apple's own wrapper abstraction; "AED: match_display_to_shim"), NOT
+IOMobileFramebufferLegacy. Registering the real Legacy after the manager does NOT make the manager track
+it -- the manager architecturally wants the shim. So E3's premise ("make WS open the real Legacy") is
+wrong: the shim IS what WS/manager are meant to open; the real Legacy belongs BEHIND it as the shim's
+provider (which it already is: shim->attach(gFramebufferService)).
+
+So the real problem is NOT which framebuffer WS opens -- it's that WS, after opening the shim, never
+starts compositing (never calls swap_submit; swaps begun 0). The shim fakes wait_for_start_complete so the
+user-client gate passes, but WS's COMPOSITOR still doesn't begin. What WS's compositor needs before it
+renders the first frame (and which the shim/real-Legacy doesn't yet provide) is the open question --
+leading candidates remain: an IODisplay child (WS "drives a display, not a framebuffer"; our IODisplay
+alloc fails) and/or a display-ready/vsync signal the compositor waits on. The cxsw-e3 change is left in
+(harmless; deferred real-Legacy registration is defensible) but marked insufficient.
+
+NEXT: stop trying to swap the framebuffer. Focus on what WS's compositor waits on post-open-shim before
+its first render: (a) get an IODisplay to attach (the allocClassWithName failure -- try a concrete subclass
+or ensure IOGraphicsFamily is started), and/or (b) find the readiness/vsync the compositor gates its first
+render_update on. Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
