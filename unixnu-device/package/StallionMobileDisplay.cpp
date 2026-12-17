@@ -7544,10 +7544,14 @@ stallion_scanout_ws_composite (void)
 				const uint32_t f =
 					collection<uint32_t (*)(const void *)> (kSurfacePixelFormat) (s);
 
-				if (f == kFormatBGRA && w >= gVideo.v_width && h >= gVideo.v_height) {
+				// cxsw-e22: sample ANY BGRA surface (not only full-screen) --
+				// WindowServer's full-screen composite came back blank, so look
+				// for rendered content anywhere (a login panel, a window) and
+				// show the most-lit one to prove app rendering works.
+				if (f == kFormatBGRA && w >= 64 && h >= 64) {
 					const uint64_t lit = stallion_surface_lit (s);
 
-					if (logged < 30) {
+					if (logged < 40) {
 						char l[96];
 
 						logged++;

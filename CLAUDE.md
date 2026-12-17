@@ -6095,3 +6095,19 @@ WATCH: "wslit: id N lit M" lines -- which full-screen BGRA surface has lit>0 (th
 "scanout: WS live surface is id N", frames shown climbing, pixel sum NON-zero with MANY distinct values, panel
 ASCII = login UI. If ALL wslit=0, WS is not rendering any desktop content (SW compositor producing nothing) ->
 different problem (why WS composites blank). Breakthrough (WS stable) stands regardless.
+
+## 2026-12-17: cxsw-e21 RESULT -- display path WORKS but WS composites BLACK. cxsw-e22 diagnostic. Boot bugjbxi60
+e21: content-aware scanout confirmed id4 (WS composite dest, BGRA) and id1 (ours) are BOTH lit 0 (all black).
+Only "wslit: id 1 ... lit 0" logged (30-line cap consumed before id4 existed), nothing copied, console stays.
+So: DISPLAY PATH FULLY WORKS (we scan out any BGRA surface at 60fps, e20 proved) but WindowServer composites a
+BLANK/BLACK frame -- no loginwindow/app content rendered into the composite. WS stable (0 exits, pid 113);
+iosurf rewrite fired; wsfmt confirms id1-4 all BGRA.
+MILESTONE: the entire display gate is SOLVED (abort cleared, WS stable, 60fps scanout of WS's surface). The new,
+separate gate is "why is WS's composite black" -- app-level rendering (loginwindow) producing no content, likely
+because CoreGraphics/CoreAnimation SW rendering isn't drawing (GPU-less) or loginwindow is waiting.
+cxsw-e22: broadened the scan to ANY BGRA surface >=64x64 (not just full-screen), sample lit, log all + copy the
+most-lit. Finds rendered content ANYWHERE in WS's task (a login panel, a window, cursor) to prove app rendering.
+Payload 5eb249a8; cache 276d8520.
+WATCH: "wslit: id N WxH lit M" for ANY surface with lit>0. If one has content -> show it (proves rendering),
+then position/composite properly. If ALL lit 0 -> no app renders anything (CG/CA SW rendering not producing
+pixels) -> investigate loginwindow rendering / the SW CoreGraphics path.
