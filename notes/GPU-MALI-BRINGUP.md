@@ -26534,3 +26534,10 @@ With the display pipeline working (WS stable, 60fps scanout of any BGRA surface)
 because every IOGPU newUserClient (types 101-119/105/107/1048581) returns 0xe00002c7 -- WS/CoreAnimation/apps
 can't get GPU render contexts, so nothing renders. Visible macOS UI now depends on this Mali GPU bringup:
 making IOGPU render clients succeed so apps draw content. The display will show it immediately (scanout is live).
+
+## 2026-12-17: cxconv (AGX+display) regressed -- content needs the Mali Metal backend
+Adding the AGX .05 patches to the stable cxsw cache made WS take the Metal path (reads MetalPluginName, loads
+AGXMetalG17X.bundle + NativeMaliMetal.bundle) and SIGABRT (code 0x6) because the Mali Metal backend doesn't
+render; IOGPU still fails (0xe00002c7). So enabling the Metal path without a working backend destabilizes WS.
+Path to app content = make NativeMaliMetal.bundle actually render on Mali (command submission/memory/sync -- the
+core GPU work here), OR make IOGPU succeed CPU-backed under the SW compositor. Stable baseline is cxsw 276d8520.

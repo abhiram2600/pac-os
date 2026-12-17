@@ -6170,3 +6170,23 @@ WATCH (uefi-debug-log.txt): "renderer: IOGPU newUserClient type=N rc=0x0" (succe
 id N ... lit M" with M>0; "scanout: WindowServer live surface is id N"; pixel sum non-zero MANY distinct values;
 panel ASCII = login UI. If IOGPU STILL fails (0xe00002c7) -> AGX .05 patch insufficient on this cache -> the deep
 Mali/AGX command-submission work (GPU-MALI-BRINGUP) is required. Display half remains DONE regardless.
+
+## 2026-12-17: cxconv RESULT -- AGX pushes WS into the (non-working) Metal path -> SIGABRT. Content = Mali Metal.
+cxconv (cxsw display + AGX .05) REGRESSED: IOGPU newUserClient STILL fails (0xe00002c7, types 101-125), AND WS
+now SIGABRTs (code 0x6, pc 0x19a265bb0, x0=0x12 x16=0x209) TWICE (pid 118->191), panel back to the static 512
+tile. Cause from the log: with AGX present WS reads "MetalPluginName"/"MetalPluginClassName" on the IOGPU
+accelerator and loads /System/Library/Extensions/AGXMetalG17X.bundle + NativeMaliMetal.bundle -- i.e. it takes
+the Metal RENDER path -- then aborts because the Mali Metal backend does not render. So the AGX .05 patch
+enables the Metal path WITHOUT a working backend -> WS aborts. It is strictly worse than cxsw (which, with NO
+Metal device, forces the SW compositor and WS stays STABLE, just black).
+CONCLUSION (clear now): there are only two routes to app content, both needing real GPU work:
+  1. Metal route: make NativeMaliMetal.bundle actually RENDER on the Mali (Tensor G4) -- the real GPU backend
+     (command submission, memory, sync). This is the GPU-MALI-BRINGUP core work. AGX .05 alone just gets WS to
+     try and abort.
+  2. SW route: keep cxsw (stable), and make IOGPU newUserClient succeed with CPU-backed surfaces so the SW
+     compositor + apps render without the GPU (reference says IOGPU stubs alone are insufficient).
+BEST STABLE BASELINE = cxsw cache 276d8520 (A+B+C+D+F, WS stable) -- rebuildable (cxswf.dmg in scratchpad;
+re-run make-root-policies for its vroot + a cxsw payload). Device is currently at cxconv (3cb3c28f, WS
+aborting) -- harmless, will be reflashed when the GPU thread resumes.
+DISPLAY HALF REMAINS DONE. Visible macOS GUI now squarely depends on the Mali Metal GPU backend
+(NativeMaliMetal.bundle rendering) -- the subject of notes/GPU-MALI-BRINGUP.md. No display-side work remains.
