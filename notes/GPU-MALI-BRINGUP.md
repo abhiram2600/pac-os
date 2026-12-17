@@ -26922,3 +26922,13 @@ ALL config selectors to device creation/registration; if it rejects a zeroed one
 Ladder: readiness->sel2 ok(orig)->sel0 ok(orig)->sel5/9/256/258 intercepted. WATCH: does WS now reach sel 7
 (CommandQueueCreate), a metal probe, "bare instance", or MTLCopyAllDevices (no "No suitable Metal devices")?
 Building payload-only 276d8520.
+
+## 2026-12-17: *** ALL CONFIG SELECTORS PASS *** GPU-3caps7 -> device creation; O120 must be a vtable-object
+Milestone: with sel 2/0 via orig + sel 5/9/256/258 intercepted (zeroed), Metal got PAST ALL config selectors
+into DEVICE CREATION. New panic at 0xaa59984 (PAC DA-key auth x16), lr 0xc175ad8 (IOGPUMetalDevice/resource
+code): a fn @0xaa59960 reads O120=[client+0x120], treats it as a vtable-object (`ldr x16,[O120]; autda 0xcda1`)
+and calls O120->vt[0x160] (func[44], disc 0xd693). O120 was a raw buffer -> autda(null) PAC fail. FIX: build
+O120 as a vtable-object (128-slot vtable, func[44] disc 0xd693, signed vptr, 0x100 buffer so +0x58 struct field
+still readable by sel 0). Object web so far: B(vtable-obj 272/313), A(cfg 39/41), D(struct,D+8=cfg), O120
+(vtable-obj 44). Ladder: readiness->all 6 config selectors PASS->device creation @0xc175xxx. WATCH: sel 7,
+metal probe, bare instance, MTLCopyAllDevices / "No suitable Metal devices" gone. Building payload-only 276d8520.

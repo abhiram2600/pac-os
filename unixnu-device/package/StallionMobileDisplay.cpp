@@ -684,11 +684,32 @@ stallion_fabricate_caps (void *client)
 	*(uint64_t *) (c + 0x118) = 0;
 	*(uint64_t *) (c + 0xe8)  = 0;
 	/*
-	 * sel 0 also reads [client+0x120] and calls 0xaa7afec = `ldr x0,[arg+0x58]`
-	 * on it -> a data abort when [client+0x120] is null. Give it a zeroed
-	 * object (reads +0x58 -> 0).
+	 * O120=[client+0x120] is BOTH a struct and a vtable-object: sel 0 reads
+	 * [O120+0x58] (via 0xaa7afec), and device-creation (0xaa59960) reads [O120]
+	 * as a vtable and calls O120->vt[0x160] (func[44], disc 0xd693). So build it
+	 * as a vtable-object (128-slot stub vtable; func[44] disc 0xd693) with a
+	 * 0x100 buffer for its struct fields.
 	 */
-	*(uint64_t *) (c + 0x120) = (uint64_t) IOMallocZeroData (0x80);
+	{
+		const unsigned ON = 128;
+		uint64_t *Ovt = (uint64_t *) IOMallocZeroData ((ON + 2) * sizeof (uint64_t));
+		uint8_t *O = (uint8_t *) IOMallocZeroData (0x100);
+
+		if (Ovt != nullptr && O != nullptr) {
+			for (unsigned i = 0; i < ON; i++) {
+				uint64_t *slot = &Ovt[2 + i];
+				uint16_t disc = (i == 44) ? 0xd693 : 0;
+
+				*slot = (uint64_t) ptrauth_sign_unauthenticated (
+					ptrauth_strip ((const void *) &stallion_x_other, ptrauth_key_asia),
+					ptrauth_key_asia, ptrauth_blend_discriminator (slot, disc));
+			}
+			*(uint64_t *) O = (uint64_t) ptrauth_sign_unauthenticated (
+				(const void *) &Ovt[2], ptrauth_key_asda,
+				ptrauth_blend_discriminator ((void *) O, 0xcda1));
+		}
+		*(uint64_t *) (c + 0x120) = (uint64_t) O;
+	}
 	c[0x100] = 1;
 	__asm__ volatile ("dsb sy" ::: "memory");
 	stallion_log_text ("route1: fabricated caps B(obj)/A/D + readiness[0x100]=1");
