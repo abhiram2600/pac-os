@@ -6027,3 +6027,16 @@ WATCH (uefi-debug-log.txt): "iosurf: rewrote AFBC composite destination to linea
 pixel sum CHANGED with many values; and -- THE GOAL -- the login desktop on the panel (copy_surface handles BGRA).
 If a NEW abort/format appears, wsfmt + backtrace name it. If the hook does NOT fire (no "iosurf: rewrote" line),
 the call-site patch did not take (recheck iosurf_patch address) or parse_properties has another caller.
+
+## 2026-12-17: cxsw-e19 RESULT (hook didn't fire) -> cxsw-e19b diagnostic. Boot in flight (bve5o10fe)
+e19: NO "iosurf: rewrote" line and id4 still 0x26424741. Verified the patch IS live: kernel.macho d3bcaa25,
+call-site fo 0x3ed6e38 = 5dfc4d94 = bl -> hook @0xc259fac; payload embedded it. So the hook is in the booted
+kernel but either (a) IOSurface::init->parse_properties is NOT on id4's creation path, or (b) id4's dict uses
+different compression markers than the two I checked (IOSurfaceBufferTileFormat/IOSurfacePlaneCompressionType).
+cxsw-e19b: added UNCONDITIONAL diagnostic in the hook (first 16 calls) -- logs each surface's IOSurfacePixelFormat
+and which markers its dict carries (tileFmt/tileMode/compType/planeComp). Also widened the AFBC gate to any of
+those 4 markers. build-cxsw-e19.sh now runs kernel->authapfs->iosurf_patch.py->payload (iosurf_patch re-finds the
+hook addr dynamically). Payload 9c031175; cache 276d8520 stays.
+WATCH: "iosurf-hook: call N fmt 0x.. tileFmt=.. ..." lines. If present with id4's 0x26424741 -> the hook runs,
+read which marker is set, gate on it (then the rewrite fires). If NO iosurf-hook lines at all -> parse_properties
+is not id4's path; find id4's real creation (create_surface_internal direct, or IOSurfaceClient) and hook there.

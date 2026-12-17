@@ -792,9 +792,29 @@ stallion_iosurface_parse_hook (void *self, OSDictionary *dict)
 		(const void *)(0xfffffff00aedb03cULL + (uintptr_t)vm_kernel_slide),
 		ptrauth_key_asia, 0);
 
+	// cxsw-e19b: diagnostic -- confirm the hook runs and show each surface's
+	// format + which compression markers its dict actually carries.
+	static unsigned seen = 0;
+	if (dict != nullptr && seen < 16) {
+		OSNumber *f = OSDynamicCast (OSNumber, dict->getObject ("IOSurfacePixelFormat"));
+		char line[180];
+
+		seen++;
+		snprintf (line, sizeof (line),
+		          "iosurf-hook: call %u fmt 0x%llx tileFmt=%d tileMode=%d compType=%d planeComp=%d",
+		          seen, f != nullptr ? (unsigned long long)f->unsigned64BitValue () : 0ull,
+		          dict->getObject ("IOSurfaceBufferTileFormat") != nullptr,
+		          dict->getObject ("IOSurfaceBufferTileMode") != nullptr,
+		          dict->getObject ("IOSurfacePlaneCompressionType") != nullptr,
+		          dict->getObject ("IOSurfacePlaneCompressionFootprint") != nullptr);
+		stallion_log_text (line);
+	}
+
 	if (dict == nullptr ||
 	    (dict->getObject ("IOSurfaceBufferTileFormat") == nullptr &&
-	     dict->getObject ("IOSurfacePlaneCompressionType") == nullptr)) {
+	     dict->getObject ("IOSurfaceBufferTileMode") == nullptr &&
+	     dict->getObject ("IOSurfacePlaneCompressionType") == nullptr &&
+	     dict->getObject ("IOSurfacePlaneCompressionFootprint") == nullptr)) {
 		return real (self, dict);
 	}
 
