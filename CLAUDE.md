@@ -5372,3 +5372,21 @@ overrides to start it without a DCP; then rework StallionMobileDisplay from fake
 subclass + GOP CPU scanout (template = the ForSheng patch + gop_scanout.h/framebuffer_owner.h/gop_layers.h
 + DroidVM upstream). Keep Patch A (SW compositor, cache db988fb5) and Patch B (BGRA) -- still needed.
 Full detail: notes/GPU-MALI-BRINGUP.md "cxsw ARCHITECTURAL PIVOT".
+
+## 2026-12-16: CORRECTION to the direction — real-Legacy path is ALREADY BUILT; wall = findability + IODisplay
+The "adopt real IOMobileFramebufferLegacy" direction below was rediscovering work a prior session already
+did. StallionMobileDisplay ALREADY builds a real Legacy (build(kIOMobileFramebufferLegacy,&ours), copied
+vtable, overrides start_hardware=slot409/stop=410/swap_begin_gated=411 + display hooks). In the cxsw boot
+it RUNS and start_hardware SUCCEEDS ("start_hardware -- the firmware already lit the panel") -- the real
+Legacy starts WITHOUT a DCP. The actual wall (boot lines 709-734):
+  - registry holds 0 services matching IOMobileFramebuffer / 0 IOMobileFramebufferLegacy (the
+    allocClassWithName + patched-vtable instance does NOT participate in IOKit class matching -> WS's
+    IOServiceMatching can't find it, so WS opens the findable SHIM instead, which lacks the full swap
+    protocol -> no composite).
+  - "no display object -- IODisplay would not allocate (IOGraphicsFamily answered 0)"; "IODisplayConnect
+    is not in the registry".
+REAL NEXT (pick one): (A) make the vtable-patched Legacy FINDABLE as IOMobileFramebuffer (fix the
+metaclass/matching registration that allocClassWithName skips) + get IODisplay to allocate; or (B) compile
+a PROPER IOMobileFramebufferLegacy subclass kext (OSDefineMetaClassAndStructors + IOKitPersonalities) like
+ForSheng NativeGOPDisplay + NativeLegacyDisplay (EDID->IOGraphicsFamily->IODisplay). Remove the shim once
+the real Legacy is findable. Full detail: notes/GPU-MALI-BRINGUP.md "cxsw CORRECTION". Patch A+B stay.
