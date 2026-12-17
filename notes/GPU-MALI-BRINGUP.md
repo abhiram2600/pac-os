@@ -26254,3 +26254,32 @@ NEXT: investigate the AED display<->shim PAIRING (why "paired 0"): what match_di
 (connection name vs shim) and why it fails to pair our 1 display to the shim. This -- not IODisplay -- is
 the likely blocker to WS compositing. (e4/e5 changes are harmless; leave them. Three experiments e3/e4/e5
 have narrowed: framebuffer-selection NO, IODisplay-abstract YES-but-moot, pairing = next.) Patch A+B stay (db988fb5).
+
+## cxsw pairing trace (2026-12-17): pairing RUNS, both names "disp0", yet paired 0 -- criterion is more than the name
+
+Traced the AED display<->shim pairing from the e5 log + driver source:
+ - "AED: match_display_to_shim starting" fires (x3 per WS instance).
+ - The connection's getMonitorName (stallion_manager_name) returns "disp0" ("the connection was asked for
+   its name", line 988).
+ - The shim's name (stallion_shim_name, slot 0x888) returns "disp0" ("the shim answered the pairing with
+   disp0", line 1097).
+ - The shim's +0x1028 gate (is_disp_matched_to_shim, stallion_shim_gate) passes (pairing proceeds).
+BUT get_displays_and_mapping_set still reports "displays 1, PAIRED 0, count 0". So BOTH names are equal
+("disp0") and the gate passes, yet the pair count stays 0. => Apple's disp_matches_shim checks MORE than
+name equality (likely the display's EDID/identity/mode vs the shim, or it updates a mapping the probe reads
+differently). Need to disassemble Apple's AED pairing routine to find the rest of the criterion; it is a
+static/local in AppleDisplayManager/IOAVFamily (no clean symbol -- locate via the "match_display_to_shim"
+/ "disp_matches_shim" os_log strings and xrefs).
+
+UNCERTAINTY (be honest): it is NOT proven that AED "paired 0" is WS's COMPOSITOR blocker. WS opens the
+IOMobileFramebuffer shim DIRECTLY (IOServiceFirstMatch on IOMobileFramebuffer) and also opens
+AppleDisplayManagerUserClient (selector 14). AED pairing may gate WS's display topology, or may be a
+parallel symptom. Before more boots, worth confirming which.
+
+HONEST STATUS of the display arc: Patch A (past the Metal crash) is the one solid advance. Since then,
+experiments e3/e4/e5 + this pairing trace have deeply mapped WS/AED/IOMFB requirements by elimination but
+produced no composite. This is extremely deep source-less RE (WS+AED+IOMobileFramebuffer+IOGraphics) on a
+frontier the reference port is also stuck on for real hardware; per-step progress is small and each test is
+a ~30min boot. NEXT (analysis, no boot): disassemble Apple's disp_matches_shim (via its log strings) to
+find why paired stays 0 despite name match; AND/OR instrument to confirm whether WS's compositor actually
+waits on AED pairing vs something else. Patch A+B on device (db988fb5) stay.
