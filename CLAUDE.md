@@ -6330,3 +6330,25 @@ untouched) via flashboot.sh; booting; waitlog bylir9cup polling. WATCH: "RETURNI
 FAILED)", whether "failed MACF" is GONE, whether WS now calls IOGPU externalMethod (sel 7 CommandQueueCreate /
 others) on our client, and any panic (localized by the externalMethod selector log). Vtable methods decoded
 offline (kdis.py); reg2 addr 0xaa56514, reg1 addr 0xc0f40fc.
+
+## 2026-12-17: *** GPU-1 CLEARED (MACF solved) *** cxagx33/GPU-1d RESULT -- client opens, WS drives externalMethod
+MILESTONE. GPU-1d boot (payload 5eb8f2de): "RETURNING synth client (reg1 ok, reg2 FAILED)" and NO "failed MACF"
+anywhere -- reg1 (the IOService registration/attach, vt+0x6a0) SATISFIES the kernel IOKit MAC open hook. The
+type-5 IOGPUDeviceUserClient now OPENS successfully for WindowServer. And WS proceeds to call our client's
+externalMethod: "renderer: IOGPU externalMethod selector 2" (x3, one per WS open). No panic; WS+loginwindow
+stable to 465s; no Metal abort.
+=> GPU-1 (client open + MACF) is DONE. The chain to reach it: synth IOGPUDeviceUserClient via allocClassWithName,
+call vt+0x20 (func4), init(raw,0,task,type>>16) [returns 0x1 = success, bit0 SET], vt+0x28 (func5), then
+reg1=client->vt@0x6a0(service) [must !=0, succeeds], and RETURN the client (reg2 not required for MACF).
+NEW GATE = GPU-2: WS calls externalMethod SELECTOR 2 (device config/caps query) but STOPS -- never reaches
+sel 7 (CommandQueueCreate). Cause: reg2 (vt+0x5f0) failed, so the device's caps fields ([client+0xf8],
+[client+0x100]) are unpopulated; selector 2's handler (orig, which we call) returns an invalid/empty caps
+answer, so WS deems the device unusable and does not create command queues. (System is in the Installer/setup
+UI, "Installer Progre" -- also GPU-gated, same as loginwindow.)
+GPU-2 PLAN (two options): (A) make reg2 succeed -- provide the IOGPUFamily singleton state (@0x85b4ff8 method
++0x600) + the service property/interface (import branch-island 0xaa99ac4 keyed by OSSymbol @0x85afe70) it reads
+into client+0xf8; deep, ~ real device bringup. (B) HOOK selector 2 in our externalMethod wrapper to return
+SYNTHETIC valid caps so WS proceeds to sel 7, then synthesize sel 7/14/29 similarly (the "synthesize the
+protocol" road); real GPU work still needed at submit (sel 29 -> Mali CSF). NEXT: instrument selector 2 (dump
+its IOExternalMethodArguments -- scalar/struct in/out sizes + orig's rc) to learn the caps ABI, deciding A vs B.
+Device clean/stable (waitlog restored stock boot; Android idle). Baseline cache 276d8520.
