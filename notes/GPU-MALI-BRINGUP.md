@@ -25740,3 +25740,22 @@ already does for the shim):
 This replaces the fake-shim present path; cxagx31's swap_submit present becomes unnecessary once the real
 family swap queue + our swap_begin_gated scanout runs. Reference: ForSheng 0001-native-gop-display.patch,
 gop_scanout.h, gop_layers.h, framebuffer_owner.h; DroidVM upstream macOS-DroidVM@031c35a.
+
+## cxsw rework ABI (2026-12-16): real Legacy hook vtable slots resolved for 27.3
+
+IOMobileFramebufferLegacy vtable @ 0xfffffff0086232b8 (com.apple.iokit.IOMobileGraphicsFamily). Hook slots
+for the real-Legacy-subclass rework (byte offset into vtable / PAC diversity / method vaddr):
+  start_hardware    vtable+0xcd8  div 0x700f  -> 0xfffffff00ac2bdf8   (KEY: override -> return 1 so
+                                                 IOMobileFramebufferLegacy::start allocates WITHOUT a DCP;
+                                                 our impl: createDisplayAttributes + 16ms VBL timer ->
+                                                 swap_begin_gated + hotPlug_notify(1))
+  swap_begin_gated  vtable+0xce8  div 0x7713  -> 0xfffffff00ac2cbb8   (override: CPU-copy queued swap's
+                                                 main IOSurface -> gScanout, complete swap)
+  hotPlug_notify    vtable+0xc00  div 0x786c  -> 0xfffffff00ac2e954   (call with 1 to mark display active)
+Legacy::start's default start_hardware reaches for a DCP -> returns 0 -> start bails (= our boot's
+"IOMobileFramebufferLegacy would not allocate"). Overriding slot 0xcd8 to return success is THE fix.
+(clean_queue_gated slot: resolve next, same method.) Our driver already splices/overrides vtables
+(the shim path used the same technique), so the mechanism is in hand. Still to re-derive: the
+IOMFBSwapIORequest private offsets (kCurrentSwap, kSwapQueueFirst, kSwapMainSurface≈+2752 on 25F71) for
+27.3, and whether a real Legacy instance gets created/started for us to override (vs the shim) -- the
+rework must ensure the real Legacy is the framebuffer WS opens. Patch A+B stay on device (cache db988fb5).
