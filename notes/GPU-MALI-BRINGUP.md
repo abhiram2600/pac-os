@@ -26119,3 +26119,19 @@ the reason would differ). But the timing correlation (early real-Legacy publish 
 publish tracked) strongly indicates first-publish.
 This corrects the frontier: the fix is a publish-ORDERING change (defer real-Legacy registerService past
 the manager + drop the shim), far smaller than an ABI port or a findability rewrite. Patch A+B stay (db988fb5).
+
+## cxsw-e3 (2026-12-16): IMPLEMENTED -- defer real-Legacy publish past the display manager (first-publish fix)
+
+Implemented the corrected E3 fix (3 edits in StallionMobileDisplay.cpp):
+ 1. Added `static bool gRealLegacyPublished;` guard.
+ 2. stallion_mobile_display_publish: DEFERRED the real Legacy's first `service->registerService()` (was
+    publishing before AppleDisplayManager existed -> manager's first-publish never caught it).
+ 3. stallion_display_sample: just before building the shim (after the manager is up + its notification
+    armed), `gFramebufferService->registerService()` once ("cxsw-e3: real Legacy published after the
+    manager"). The real Legacy registers BEFORE the shim, so the manager's first-publish should catch the
+    real Legacy (started, with the real swap queue/swap_wait) first. Shim still builds (fallback/compare).
+Driver-only change -> payload-only reflash (cache db988fb5 + vroot 4222b31b unchanged). THE TEST: does the
+manager now track the real Legacy ("the manager holds 1 shims; [0] <real Legacy ptr>")? does WS open the
+real Legacy (watch_new_user_client slot 245 fires)? does WS then composite -> swaps begun > 0 / swap_begin_
+gated runs / pixels? Scripts: build-cxagx31.sh (kernel+authapfs+payload), flash-cxsw-e3.sh (payload-only).
+Patch A (SW compositor) + Patch B (BGRA) on device stay.

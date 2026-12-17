@@ -715,6 +715,14 @@ static IOService *gManagerNub;
 /* Our framebuffer, which is what a shim wraps. */
 static IOService *gFramebufferService;
 
+/*
+ * cxsw-e3: the real Legacy's first registerService is DEFERRED until after
+ * AppleDisplayManager exists, so the manager's first-publish notification
+ * catches THIS started, swap-queue-bearing framebuffer instead of the unstarted
+ * shim. This flag makes the late registration happen exactly once.
+ */
+static bool gRealLegacyPublished;
+
 /* The nub's own provider, which is the platform. */
 static IOService *platformFor (IOService *nub)
 {
@@ -1714,6 +1722,27 @@ stallion_display_sample (void)
 						 * stores the shim at its `+0xb0`, so neither
 						 * field has to be written by hand.
 						 */
+						/*
+						 * cxsw-e3: publish the REAL Legacy now -- the
+						 * display manager exists and its first-publish
+						 * notification is armed, so registering this
+						 * started, swap-queue-bearing framebuffer here
+						 * makes the manager track IT (not the unstarted
+						 * shim). It registers before the shim below, so
+						 * the manager catches the real Legacy first. If
+						 * WS then opens the real Legacy, it drives the
+						 * real swap_wait/queue -> our VBL/swap_begin_gated
+						 * scanout. watch_new_user_client (slot 245 on the
+						 * real Legacy) will log the open if it happens.
+						 */
+						if (gFramebufferService != nullptr &&
+						    !gRealLegacyPublished) {
+							gRealLegacyPublished = true;
+							gFramebufferService->registerService ();
+							stallion_log_text ("cxsw-e3: real Legacy "
+							                   "published after the manager");
+						}
+
 						uint64_t *shim_table = nullptr;
 						IOService *shim = build_using (kIOMobileFramebufferShim,
 						                               kIOServiceConstructor,
@@ -15375,8 +15404,17 @@ stallion_mobile_display_publish (IOService *platform)
 	}
 	gDisplay = service;
 	gFramebufferService = service;
-	service->registerService ();
-	stallion_log_text ("mobile display: registered");
+	/*
+	 * cxsw-e3: DEFER the first registerService. AppleDisplayManager tracks
+	 * framebuffers with a first-publish notification, which only fires for
+	 * services published AFTER the manager starts. The manager is built later
+	 * (in stallion_display_sample); publishing here (before it) is why the
+	 * manager caught the late shim and NEVER this real Legacy -- so WS opened
+	 * the unstarted shim (no swap queue). Register this started, swap-queue-
+	 * bearing framebuffer late (in stallion_display_sample, after the manager)
+	 * so the manager's first-publish catches IT.
+	 */
+	stallion_log_text ("mobile display: built + started; first registerService deferred to after the display manager");
 
 	/*
 	 * And a display, which is the thing this driver has never had.
