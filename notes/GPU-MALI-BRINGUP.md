@@ -26974,3 +26974,23 @@ bl 0xaa52628 -> [garbage+0x20] -> data abort. FIX: size O120 to 0x200 so +0x110/
 both cbz skips taken -> no fault. (Lesson: size all fabricated objects to cover the largest field any handler
 reads.) This is a client-side bug, fully in our control -- not the device-internal wall. Building payload-only
 276d8520.
+
+## 2026-12-17: device-creation boundary -- client TEARDOWN faults releasing fabricated (non-OSObject) objects
+O120 bump (0x200) cleared the collection fault. New casa (atomic lock) data abort at 0xb98fe6c -- a GENERIC
+lock primitive (0xb98fe30, 3682 callers) on a garbage [x20+8]. Traced the surrounding function 0xaa59800: it
+is the client's TEARDOWN -- iterate O120 collections (0xaa789c0), then A=[client+0x110]->vt[0x28] (destructor,
+disc 0x3a87), release [client+0x108], and `strb wzr,[client+0x100]` (CLEAR the readiness flag). So the client
+is being torn down, and the atomic-lock fault is release()/lock running on our FABRICATED objects, which are
+raw IOMallocZeroData buffers with fake vtables -- NOT real OSObjects (no valid refcount/lock at the expected
+offset) -> the atomic faults. This is a FUNDAMENTAL LIMIT of raw-buffer fabrication: the kernel treats B/A/D/
+O120 as OSObjects (retain/release/lock) and they are not.
+Two possible readings: device creation SUCCEEDED and the client closes normally (teardown), OR it FAILED
+(zero/placeholder caps rejected) and unwinds -- cannot tell without a Metal/userspace-side log (PacDevice's own
+logs don't reliably reach pstore). Either way, teardown of fake objects faults.
+HONEST POSITION: the client-caps fabrication SOLVED the caps phase (all 6 config selectors pass) and drove
+device creation deep, but has reached its limit -- the kernel manages our fabricated objects as OSObjects
+(retain/release/lock) and they are not real OSObjects. To go further: (a) make the fabricated config objects
+REAL OSObjects (allocate via OSObject/allocClassWithName so refcount+lock are valid), and/or (b) provide REAL
+caps VALUES so device creation succeeds cleanly, and/or (c) the real IOGPU::start-with-Mali device so the
+kernel owns the real objects. The caps milestone stands. Device clean (stock boot), baseline 276d8520,
+device-creation payload dea32e03.
