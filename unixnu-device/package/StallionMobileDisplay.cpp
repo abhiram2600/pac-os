@@ -14700,9 +14700,17 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 	 * args head (one-time per selector) + log orig's rc. SAFE: bounded read of
 	 * the args struct (a live kernel object) + the existing orig call.
 	 */
+	/*
+	 * GPU-2c: the device-config/caps selectors Metal probes while creating the
+	 * MTLDevice (seen in GPU-2b: 0,2,5,9,256,258). orig returns 0xe00002d8 for
+	 * all of them on our client, and Metal's device creation aborts (signal 6)
+	 * after the sequence. Treat the whole set uniformly: dump args+output and
+	 * force rc=0, to push Metal past device creation and learn each ABI.
+	 */
+	const bool isCfg = (selector == 0 || selector == 2 || selector == 5 ||
+	                    selector == 9 || selector == 256 || selector == 258);
 	const bool watch = (selector == 7 || selector == 29 || selector == 16 ||
-	                    selector == 8 || selector == 9 || selector == 2 ||
-	                    selector == 0);
+	                    selector == 8 || isCfg);
 	static uint32_t dumpedMask = 0;
 
 	if (watch && args != nullptr && (dumpedMask & (1u << (selector & 31))) == 0) {
@@ -14767,7 +14775,7 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 	 * valid answer next. args layout (cxagx25): structOutput ptr @+0x58, size
 	 * @+0x60; scalarOutput ptr @+0x48, count @+0x50.
 	 */
-	if ((selector == 2 || selector == 0) && args != nullptr) {
+	if (isCfg && args != nullptr) {
 		void *soPtr = *(void *const *)((const char *)args + 0x58);
 		uint32_t soSize = *(const volatile uint32_t *)((const char *)args + 0x60);
 		void *scoPtr = *(void *const *)((const char *)args + 0x48);
@@ -14805,7 +14813,7 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 		 */
 		if (rc != 0) {
 			rc = 0;
-			stallion_log_text ("route1: GPU-2b forced sel caps rc=0 (probe)");
+			stallion_log_text ("route1: GPU-2c forced cfg sel rc=0 (probe)");
 		}
 	}
 	return rc;

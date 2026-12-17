@@ -26640,3 +26640,14 @@ orig's sel-2 handler returns rc=**0xe00002d8** on our reg2-less client and leave
 ALL ZERO -> WS sees not-ready + empty caps -> stops before sel 7. The 536-byte caps blob is the device
 capability/identity Metal reads (it also selects the Metal plugin: AGXMetalG17X vs NativeMaliMetal). GPU-2b
 probe: force sel-2 rc=0 (leave structOut zero) to learn whether WS gates on rc alone or validates caps content.
+
+## 2026-12-17: GPU-2b RESULT -- forcing sel-2 rc=0 unblocked Metal init substantially
+Forcing sel 2 (+0) rc=0 pushed WS/Metal far forward: Metal now EVALUATES the plugins
+(NativeMaliMetal.bundle ->2, AGXMetalG17X ->0) and the metal probe opened Metal.framework + IOGPU.framework,
+confirmed IOGPUMetalCommandQueue, created an MTLCommandQueueDescriptor + "a bare instance", then the probe
+child DIED ON SIGNAL 6 (SIGABRT) during MTLDevice creation. The abort follows the device-config selector
+sequence 2,0,5,258,256,9 -- Metal probes all six; we forced only 2+0, and 9 (and 5/256/258) still return
+0xe00002d8. So device creation aborts on the unforced config selectors / empty caps. GPU-2c: force the whole
+set {0,2,5,9,256,258} to rc=0 and dump each one's args+output to push past the abort and learn each ABI. No
+sel 7 (CommandQueueCreate) reached yet by probe or WS. (The "metal:" lines are a stallion ask_metal child
+probe; it's a proxy for whether MTLCreateSystemDefaultDevice succeeds.)
