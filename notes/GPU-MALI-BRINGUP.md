@@ -25798,3 +25798,40 @@ REAL OPTIONS (next):
 Either way: Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) remain the SkyLight side; the
 display side is this findability/IODisplay problem. The shim should likely be REMOVED once the real Legacy
 is findable (two framebuffers confuse matching).
+
+## cxsw root-cause consolidation (2026-12-16): the allocClassWithName approach has a fundamental IOKit limit
+
+Read stallion_display_attach (line 8346) + the IODisplay path (8282). Precise IODisplay failure:
+OSKextLoadKextWithIdentifier("com.apple.iokit.IOGraphicsFamily") returns 0 (= success, kext loaded),
+prepare(kIODisplay) runs, but OSMetaClass::allocClassWithName("IODisplay") returns NULL -> "IODisplay
+would not allocate, even after prepare". So IODisplay's metaclass is NOT registered/available even after
+loading IOGraphicsFamily + our prepare(). (Hand-building IODisplay from a copied vtable panics -- IOKit
+calls its virtuals expecting constructor-set state; comment at 8260.)
+
+BOTH display-side failures share ONE root cause:
+ 1. The framebuffer (built via allocClassWithName("IOMobileFramebufferLegacy") + patched vtable) START()s
+    but is NOT found by IOServiceMatching("IOMobileFramebuffer") (registry 0) -- it doesn't participate in
+    IOKit class matching.
+ 2. IODisplay can't be allocated via allocClassWithName even after prepare() -- its metaclass isn't
+    registered the way IOKit needs.
+Both are because OSMetaClass::allocClassWithName + a hand-copied/patched vtable + this driver's prepare()
+do NOT fully integrate a class into IOKit's metaclass/matching system. A class that IOKit itself must
+name, match, and call virtuals on needs a REAL metaclass (OSDefineMetaClassAndStructors runs its static
+registrar at kext load). Our driver fakes instances; it cannot synthesize the metaclass registration /
+matching participation that IOKit requires.
+
+CONCLUSION -> OPTION B is the real path: compile a PROPER kext with real IOMobileFramebufferLegacy and
+IODisplay subclasses (OSDefineMetaClassAndStructors + IOKitPersonalities), as ForSheng does
+(NativeGOPDisplay + NativeLegacyDisplay in drivers/GopFramebuffer/, "the shared driver this board never
+compiles"). That gives: a real metaclass -> IOServiceMatching finds the framebuffer -> WS opens the REAL
+Legacy (full swap queue + swap_wait + notifications) instead of the shim; and a real IODisplay child with
+synthesized EDID -> WS's compositor sees a display. start_hardware (already proven to start the Legacy
+without a DCP) + swap_begin_gated (CPU scanout) carry over as C++ overrides. This is a BUILD-INFRASTRUCTURE
+change (add a compiled IOKit kext to the stallion build, not just hook patches) -- the biggest structural
+step, but it dissolves both walls at once. Patch A (SW compositor) + Patch B (BGRA) remain on device and
+are still needed on the SkyLight side.
+
+STATUS SUMMARY after this long arc: Patch A got WindowServer past the Metal-abort crash (real advance).
+The display side is blocked by IOKit class-system integration that the allocClassWithName/vtable-patch
+technique fundamentally can't satisfy; the proven fix is a compiled IOMobileFramebufferLegacy+IODisplay
+subclass kext (option B). That is the next major effort.
