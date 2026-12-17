@@ -5766,3 +5766,30 @@ reference-proven path and addresses the empty-swap root cause, not a symptom.
 Driver on device = e10 (bc769b58); committed tree reverted e9's compressed-accept. Cache A+B+C 0ce4b048 stays.
 No new flash this tick -- the pivot needs careful design (un-neutering risks re-introducing the original hang,
 so it must be done slot-by-slot with a boot each). Begin next tick.
+
+## 2026-12-17: cxsw-e11 FLASHED (Patch D: NOP the SLXServer exit) -- FULL reflash. Boot in flight (bkwcydy0a)
+Root cause this session: WindowServer's clean exit(0) loop (~60s, pid churn) is an SLXServer (SkyLight X
+Server) readiness guard. The actual crash backtrace (slide 0xc894000) goes: WS main -> SLXServer init
+(SkyLight+0xc6ea4, strings "SLXServer: Cannot re-spawn as daemon") -> a timed wait loop (SkyLight+0xc6270,
+float time accumulation vs ~60s, polling an event pump that references "CGXGetNextHIDEventItem") -> a guard
+function (SkyLight unslid 0x1827772cc) that, when a readiness condition fails, does `mov w0,#0; bl <exit>`
+(exit(0)). The ONLY path to that exit is the `tbz w0,#0,0x182777314` at SkyLight+0xc82f8 (0x1827772f8).
+Also reconfirmed: the "swap" slots (0x8d8/0xa20) and 512x512 "frames" are WATCHDOGD probing the framebuffer,
+NOT WindowServer compositing -- WS exits before compositing, so prior swap/notify fixes (e7-e10) were moot.
+Reference (macOS-ForSheng docs) CONFIRMS this is a SHARED, unsolved frontier: their WindowServer also churns
+(start/exit counts 3/2) and crashes (EL0 alignment); they reached "First frame" only transiently; their
+strategy (which we match) keeps the no-Metal SW-composition path. Ours differs: clean exit(0), not a crash.
+cxsw-e11 = Patch D: NOP the tbz at SkyLight 0x1827772f8 (file off 0x23772f8 in subcache .01;
+e0000036 -> 1f2003d5), so the guard returns instead of exit(0)ing. TEST: does WindowServer then STAY UP past
+60s (no pid churn) and proceed to composite? The check()'s side effects are preserved (only its result is
+ignored). CACHE change -> FULL reflash done + verified:
+  cache cxswd.dmg = f747eb7c (Patch A+B+C+D; sda@17974011, 712192 blocks)
+  vroot hashes.bin = 60646e16 (sda@18727163, 5564 blocks)
+  payload = 08206df0 (macosroot; driver = e10, root-policies rebuilt for f747eb7c, profile bumped)
+  prior e6 cache 0ce4b048 confirmed on device before overwrite. make-root-policies PASS (712192 blocks).
+Backups: scratchpad/SystemOS-policy-e6bak, hashes.bin.e6bak; profile systemos_image_sha256 0ce4b048->f747eb7c.
+WATCH (uefi-debug-log.txt): WindowServer pid STABLE (no 111->217->286 churn), no "exit: code 0x0"; then
+Display on / First swap / a real composite loop / login UI on the panel. If WS still exits (elsewhere) or
+hangs, Patch D wasn't sufficient -> inspect the next exit site / the SLXServer readiness condition
+([0x1eb1b6518] vs [0x1eb1b75e4], check 0x1828f2e44) more deeply, or whether a HID/event input is the missing
+precondition (the wait loop polls CGXGetNextHIDEventItem).

@@ -26443,3 +26443,13 @@ Root cause: neutered swap path. swap_start (slot 0x8d8) returns a fake id with n
 CA submits EMPTY swaps (mask=0) -> no composite -> SLXServer readiness fails -> exit loop. ForSheng uses the
 family's real swap lifecycle. PIVOT: un-neuter the swap slots (try letting Apple's swap_start run now that
 metaclasses/mode/0x910 are fixed), slot-by-slot with a boot each, so CA gets a real record to attach layers to.
+
+## cxsw-e11 (2026-12-17): Patch D -- NOP the SLXServer exit guard
+WS clean-exit loop traced to SLXServer (SkyLight X Server) readiness guard. Backtrace (slide 0xc894000):
+WS main -> SLXServer init (SkyLight+0xc6ea4, "SLXServer: Cannot re-spawn as daemon") -> ~60s timed wait loop
+(SkyLight+0xc6270, polls CGXGetNextHIDEventItem event pump) -> guard (SkyLight 0x1827772cc) that exit(0)s when
+readiness fails, via tbz at 0x1827772f8. The 512x512 "frames" are watchdogd probing the FB, not WS compositing
+(so e7-e10 swap/notify fixes were moot). ForSheng docs confirm shared frontier (WS churn/crash, transient
+"First frame", no-Metal SW path kept).
+Patch D: NOP tbz at SkyLight 0x1827772f8 (sc01 fileoff 0x23772f8, e0000036->1f2003d5). Full reflash: cache
+f747eb7c (A+B+C+D), vroot 60646e16, payload 08206df0. Tests if WS stays up past 60s.
