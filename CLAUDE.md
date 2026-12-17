@@ -5709,3 +5709,30 @@ and the panel ASCII -- is it the login desktop or noise?
 If garbage: next is to stop CA compressing (the compositor is using the GPU even in "SW" mode) -- revisit
 Patch A/C and WSCompositeDestinationCreateWithIOSurface so CA's dest is linear BGRA; or implement a real swap
 record so CA attaches a linear scanout surface (ForSheng uses the family's real swap path, which we neutered).
+
+## 2026-12-17: THE GATE = WindowServer relaunch loop (~60s exit); cxsw-e10 FLASHED (swap readiness). Boot: bdqtqs3ef
+e9 REFUTED its own guess: the full-screen id6 1080x2424 fmt 0x26424741 ('&BGA') copied at "row 1088" = ~1 byte
+per pixel -> it is a 1bpp MASK, not a compressed color desktop (copy_surface correctly rejects it: 1088 <
+1080*4). So there is NO full-screen color surface anywhere -- only two 512x512 BGRA UI tiles + the mask.
+Reverted e9's kFormatCompBGRA accept.
+THE REAL GATE (found via watchexit=WindowServer): WindowServer is in a RELAUNCH LOOP. Each instance lives ~60s
+then exit(0) cleanly, loginwindow respawns it: pid 111 (120-185s) -> gone -> 217 (240s) -> 286 ... The register
+dump at the exit: x16=0x1 (SYS_exit), x0=0x0 (status 0). Slide 0xc894000. The exit is called from a SkyLight
+guard: at SkyLight+0xc831c region, `mov w0,#0; bl 0x188076770` (exit(0)), inside a function (SkyLight unslid
+0x1827772cc) that exits when two globals compare equal and a closure-check returns false. The fixed ~60s
+cadence = WindowServer's launch/readiness watchdog: it never reaches "running" within 60s, so it exits and is
+relaunched -- which is why only ever ~2 frames and no desktop (WS dies before compositing one).
+WHY the display never reports ready (reference-backed, ForSheng): "CoreAnimation asks swap_wait whether its
+last swaps are done (IOMFBDisplay::can_update_); after three swaps WindowServer found the display unready for
+good." swap_wait_gated (kernel 0xac27bfc) returns not-done until the last-completed swap id at SELF+0x21bc
+reaches the requested id. Our hand-rolled submit (slot 0xa20) shows a frame but NEVER ran the family's swap
+completion, so +0x21bc was never advanced -> swap_wait always said not-ready -> WS's watchdog exits.
+cxsw-e10 FIX: in slot 0xa20, after showing the frame, set at<uint32_t>(self, 0x21bc) = swap id (a1), marking
+the swap complete so swap_wait succeeds and the display reports ready -- WS should then stay up past 60s and
+keep compositing. (Swap-done notify delivery from e8b retained.) Built payload bc769b58, flashed + verified,
+flashboot, waitlog bdqtqs3ef. Cache A+B+C 0ce4b048 unchanged.
+WATCH (uefi-debug-log.txt): does WindowServer STAY UP (one stable pid, no 111->217->286 churn, no repeated
+"exit: code 0x0")? If it stays up, it should start a real composite loop -> steady frames / a full-screen
+color surface / login UI on the panel. If it still exits every ~60s, +0x21bc was not the readiness gate:
+next, hook swap_wait_gated to force success, and/or disassemble the SkyLight exit guard globals
+([0x1eb1b6518] vs [0x1eb1b75e4]) to find the exact readiness flag.

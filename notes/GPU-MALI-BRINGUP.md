@@ -26421,3 +26421,15 @@ layers to (ForSheng uses the family's real swap path; we replaced it).
 e9: accept 0x26424741 (kFormatCompBGRA) in consider_surface + copy as BGRA. Tests whether id6 is CPU-readable
 (desktop) or GPU-compressed (garbage). Payload d05a8121. If garbage: force CA linear (Patch A/C,
 WSCompositeDestinationCreateWithIOSurface) or implement a real swap record.
+
+## cxsw-e10 (2026-12-17): WindowServer ~60s relaunch loop = the gate; swap readiness fix
+e9 refuted: id6 1080x2424 '0x26424741' row 1088 = 1bpp mask, not a color desktop. No full-screen color surface
+exists (only 2x 512 BGRA tiles + mask). Reverted e9.
+watchexit=WindowServer revealed WS relaunch loop: pid 111->217->286, each ~60s then exit(0) (x16=1 SYS_exit,
+x0=0). Slide 0xc894000. Exit from SkyLight guard (SkyLight unslid ~0x1827772cc -> bl 0x188076770 exit, w0=0).
+Fixed 60s = WS launch/readiness watchdog; it never reaches running -> exits -> relaunch, so no desktop ever.
+Readiness (ForSheng): swap_wait/can_update_. swap_wait_gated @0xac27bfc succeeds only when self+0x21bc (last
+completed swap id) == requested id. Our slot-0xa20 submit shows a frame but never completes the swap, so +0x21bc
+never advanced -> swap_wait not-ready -> WS exits.
+Fix: slot 0xa20 sets self+0x21bc = swap id after show. Payload bc769b58. If WS still loops: hook swap_wait_gated
+to force success; decode the SkyLight exit-guard globals [0x1eb1b6518]/[0x1eb1b75e4].
