@@ -5899,3 +5899,17 @@ then Patch E (route 0x26424741 -> BGRA path in WSCompositeDest, + handle it in c
 and would both pass the abort AND display the frame. If it is ~1 bpp / exotic (truly GPU-compressed), Patch E
 would miscompute -> must instead stop CA compressing (deeper CA RE) or extract QuartzCore.
 WATCH: "wsfmt: id 4 1080x2424 fmt 0x26424741 row R bpp B" -- R/B value decides Patch E vs CA-RE.
+
+## 2026-12-17: GROUND TRUTH -- id4 is 1bpp (compressed); cxsw-e16 FLASHED (GPU-less test). Boot (bieyqrg5y)
+e15 CONFIRMED: wsfmt shows id4 = 1080x2424 fmt 0x26424741 **row 1088 bpp 1** -- 1 byte/pixel = genuinely
+GPU-lossless-COMPRESSED (not a readable mislabeled BGRA). So Patch E (route 0x26424741 -> 4-byte BGRA path) is
+RULED OUT: wrong stride, and the compressed data is not CPU-readable anyway. The ONLY path is to stop CA
+allocating a compressed composite destination -- make it uncompressed BGRA.
+HYPOTHESIS (reference-aligned): the reference port runs GPU-LESS and WindowServer composites into uncompressed
+BGRA; WE synthesize a type-5 IOGPUDeviceUserClient (route1/cxagx24), so CoreAnimation sees a usable GPU and
+chooses a compressed GPU backing store. cxsw-e16 = gate that synthesis OFF (gSynthesizeGpuDevice=false) so CA
+goes GPU-less. Payload 39f213e2 (payload-only; cache 276d8520 stays).
+WATCH: (WIN) WS's id4 becomes 0x42475241 BGRA -> no SIGABRT -> composite loop -> PIXELS. (REGRESS) WS fails
+earlier / no compositing -> the type-5 device was load-bearing; flip gSynthesizeGpuDevice back on and instead
+pursue: hook IOSurfaceRoot create to force the 1080x2424 0x26424741 surface to BGRA at allocation, OR find CA's
+compression-enable decision (extract QuartzCore/CoreAnimation subcache). Either way e16 is informative.

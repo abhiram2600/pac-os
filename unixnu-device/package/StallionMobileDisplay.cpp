@@ -14515,7 +14515,18 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 	 * Registration is minimal (init only) for this first attempt; if
 	 * IOServiceOpen rejects an unattached client, iterate with attach/start.
 	 */
-	if (r != 0 && (type & 0xffff) == 5 && clientOut != nullptr) {
+	/*
+	 * cxsw-e16: gate the type-5 GPU-device synthesis. The reference port runs
+	 * GPU-LESS and WindowServer composites into UNCOMPRESSED BGRA; we synthesize
+	 * a type-5 IOGPUDeviceUserClient, so CoreAnimation sees a GPU and allocates a
+	 * COMPRESSED composite destination (0x26424741, 1bpp) that
+	 * WSCompositeDestinationCreateWithIOSurface rejects -> SIGABRT. Turn the
+	 * synthesis OFF to see whether CA then falls back to uncompressed BGRA like
+	 * the reference. If WindowServer instead regresses (no compositing), flip
+	 * this back on -- the GPU device was load-bearing for the handshake.
+	 */
+	static const bool gSynthesizeGpuDevice = false;
+	if (gSynthesizeGpuDevice && r != 0 && (type & 0xffff) == 5 && clientOut != nullptr) {
 		OSObject *raw =
 			OSMetaClass::allocClassWithName ("IOGPUDeviceUserClient");
 
