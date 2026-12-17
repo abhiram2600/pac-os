@@ -5480,3 +5480,24 @@ compositor-start is a hard frontier the reference port (ForSheng) is ALSO stuck 
 (QEMU/RAMFB reached first-frame; hardware shows the same WS restart loop). Further progress needs
 deliberate boot-experiments. Detail: notes/GPU-MALI-BRINGUP.md "cxsw CORRECTION to the delegation plan".
 Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
+
+## 2026-12-16: DECISIVE correction — real Legacy IS findable; fix is a PUBLISH-TIMING/ORDERING change
+The existing cxsw log's periodic registry sampler (every 15s) CORRECTS the earlier "real Legacy not in
+registry" error (that was the async read right after registerService). Truth: at 0s there is 1
+IOMobileFramebufferLegacy / 1 IOMobileFramebuffer; from 60s on there are 2 IOMobileFramebuffer (= the real
+Legacy + the shim) + 1 IOMobileFramebufferLegacy + 1 Shim. So the real Legacy IS findable the whole boot.
+Why does AppleDisplayManager track the SHIM not the real Legacy? TIMING: the real Legacy registerService'd
+(log 720) BEFORE AppleDisplayManager started (956); the shim registered (1034) AFTER. A first-publish
+notification (which display managers use) only fires for services published AFTER it is installed -- so the
+manager caught the late shim, never the early real Legacy. (That is literally why the shim exists: a thing
+published after the manager. But the shim is unstarted => no real swap queue => WS can't composite.)
+TRACTABLE FIX (the corrected E3, far smaller than an ABI port or findability rewrite): make the REAL
+Legacy be the framebuffer published AFTER the manager starts, so the manager tracks IT (it has the started
+swap queue/swap_wait), and drop/neutralise the shim. Concretely: in stallion_mobile_display_publish,
+build+init+attach+start the real Legacy but DEFER its FIRST registerService() until after AppleDisplayManager
+is up (re-registering does NOT re-fire first-publish; it must be the first registerService after the
+manager). Then WS opens the real Legacy -> real swap_wait/queue -> our VBL/swap_begin_gated scanout ->
+candidate first frame. (Couldn't offline-confirm the notification is first-publish -- AppleDisplayManager
+symbols aren't in our a2s -- but the publish-timing correlation is strong.) Detail: notes/GPU-MALI-BRINGUP.md
+"cxsw DECISIVE correction". Next session: implement the deferred-registration ordering change + boot.
+Patch A+B on device (db988fb5) stay.
