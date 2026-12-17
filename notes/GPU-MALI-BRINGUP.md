@@ -26486,3 +26486,11 @@ not the .03 format fns we patched. Our display advertises DefaultColorSpaceIsSRG
 drive the wide-gamut/compressed path). NEXT: (1) payload-only -- set DefaultColorSpaceIsSRGB=true + sRGB
 chromaticity to steer CA to BGRA; (2) extract QuartzCore/CA, find the compressed IOSurfaceCreate; (3) Patch E
 accept 0x26424741 to advance. On device: cache 276d8520 (A+B+C+D+F), vroot 19f50d12, payload 9deaaadf.
+
+## cxsw-e16 RESULT (2026-12-17): GPU-less didn't help; next = IOSurface intercept
+GPU-less confirmed (synthesis off, IOGPU type5 -> unsupported) but id4 still 0x26424741 1bpp. So GPU presence
+is not the compression lever. All property/GPU levers ruled out (B, F, e14, e16). 0x26424741='&BGA'=compressed
+BGRA; CA allocates it as the composite destination deterministically; WSCompositeDest+0x1cc aborts. GPU-less CA
+can't compress, so the surface is unusable regardless -- must prevent the compressed allocation. NEXT (payload-
+only): hook IOSurfaceRootUserClient create; when pixel format==0x26424741, rewrite to BGRA 0x42475241 (bpe 4,
+row width*4) before alloc, gated to that format only. On device: cache 276d8520, payload e16 (GPU synth off).

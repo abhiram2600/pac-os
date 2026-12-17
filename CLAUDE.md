@@ -5913,3 +5913,27 @@ WATCH: (WIN) WS's id4 becomes 0x42475241 BGRA -> no SIGABRT -> composite loop ->
 earlier / no compositing -> the type-5 device was load-bearing; flip gSynthesizeGpuDevice back on and instead
 pursue: hook IOSurfaceRoot create to force the 1080x2424 0x26424741 surface to BGRA at allocation, OR find CA's
 compression-enable decision (extract QuartzCore/CoreAnimation subcache). Either way e16 is informative.
+
+## 2026-12-17: cxsw-e16 RESULT -- GPU-less did NOT change it; compression is intrinsic. NEXT = IOSurface intercept
+e16 CONFIRMED GPU-less (no "RETURNING synthesized"; IOGPU type=5 -> 0xe00002c7) but id4 is STILL 1080x2424
+0x26424741 (1bpp). So GPU presence is NOT the compression lever. maxPeakBpp/maxAverageBpp/GPBandwidth are NOT
+set by our driver (come from DT/defaults) -- not a cheap lever.
+RULED OUT (all left id4 = 0x26424741): Patch B (framebuffer_pixel_format .03 0x5de1048), Patch F (format-decision
+fn .03 0x18e1e1054), e14 (DefaultColorSpaceIsSRGB=true + PCCCabalEnable=false), e16 (GPU-less).
+0x26424741 = '&BGA' = lossless-COMPRESSED BGRA (naming: BGRA->&BGA, same transform as the recognized 'w40a'
+0x77343061 -> '&w4a' 0x26773461). CoreAnimation deterministically allocates a compressed-BGRA composite
+DESTINATION for this 1080x2424 display, and WSCompositeDestinationCreateWithIOSurface+0x1cc aborts because it
+does not implement '&BGA'. GPU-less, CA cannot actually compress (no GPU), so the 1bpp surface is unusable by
+our CPU scanout regardless -- the compressed allocation MUST be prevented. Note: this is a NEW gate PAST the
+reference's (theirs aborted on RGhA half-float, fixed by framebuffer_pixel_format->BGRA; ours is compression --
+we are beyond their documented point).
+NEXT EXPERIMENT (payload-only, no cache reflash; design carefully): hook IOSurfaceRootUserClient's create-surface
+path; when a surface is created with pixel format 0x26424741 (compressed BGRA), REWRITE the creation properties
+to plain BGRA 0x42475241 (BytesPerElement=4, BytesPerRow=width*4) BEFORE allocation. Then WS's composite dest is
+uncompressed BGRA -> WSCompositeDest accepts it -> our copy_surface reads it -> desktop on panel. Risk: IOSurfaceRoot
+is shared; gate the rewrite to ONLY format==0x26424741 (and maybe only full-screen) so other surfaces are untouched.
+Needs: IOSurfaceRootUserClient vtable + create selector + the properties-dict key layout ("IOSurfacePixelFormat").
+ON DEVICE: cache 276d8520 (A+B+C+D+F), payload = e16 (GPU synth OFF, display-neutral). gSynthesizeGpuDevice=false
+in source; restore to true when returning to GPU/Metal work (it does not affect the display path).
+BREAKTHROUGH stands: Patch D put WindowServer into real compositing; the sole remaining display gate is CA's
+compressed composite destination, to be fixed by forcing uncompressed BGRA at IOSurface creation.
