@@ -14793,6 +14793,20 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 				stallion_log_text (cl);
 			}
 		}
+
+		/*
+		 * GPU-2b: orig's caps handler returns 0xe00002d8 (not-ready) on our
+		 * reg2-less client and leaves structOutput all-zero, so WS stops before
+		 * creating a command queue. Force rc=0 (success) to probe whether WS
+		 * validates the caps CONTENT or just the return code -- if it now
+		 * advances to sel 7 (CommandQueueCreate, already faked) we know rc
+		 * alone gates it; if it stops/faults we must synthesize real caps
+		 * fields in the 536-byte blob (GPU-2c). structOutput left as-is for now.
+		 */
+		if (rc != 0) {
+			rc = 0;
+			stallion_log_text ("route1: GPU-2b forced sel caps rc=0 (probe)");
+		}
 	}
 	return rc;
 }

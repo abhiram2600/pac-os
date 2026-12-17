@@ -26632,3 +26632,11 @@ and (optionally) extend synth to the AGX device types too; boot and check whethe
 WS/loginwindow advance to the device externalMethod protocol (CommandQueueCreate sel 7). Only if it still fails
 do we parse the fileset to patch mac_iokit_check_open. Tools: scratchpad/kdis.py (kernel disasm, works).
 Device unchanged: clean/stable cxsw 276d8520; no build/boot in flight this tick (pure offline RE).
+
+## 2026-12-17: GPU-2a RESULT -- selector-2 caps ABI captured
+WS externalMethod sel 2 (device config/caps) args (emargs s2): sel=2; structOutput ptr @args+0x58 =
+0xfffffff8xxxxxxxx size 0x218 (536 bytes); scalarOutput @+0x48 cnt 0; two struct-input ptrs @+0x20/+0x28.
+orig's sel-2 handler returns rc=**0xe00002d8** on our reg2-less client and leaves the 536-byte structOut
+ALL ZERO -> WS sees not-ready + empty caps -> stops before sel 7. The 536-byte caps blob is the device
+capability/identity Metal reads (it also selects the Metal plugin: AGXMetalG17X vs NativeMaliMetal). GPU-2b
+probe: force sel-2 rc=0 (leave structOut zero) to learn whether WS gates on rc alone or validates caps content.
