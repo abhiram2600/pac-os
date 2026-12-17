@@ -5610,3 +5610,33 @@ b10a31b4 -- FULL reflash all read-backs verified. WATCH (uefi-debug-log.txt): NO
 WSCompositeDestinationCreateWithIOSurface; swaps begun > 0 / "A FRAME WAS SUBMITTED" / our scanout running;
 PIXELS on the panel (first frame = likely black + cursor per Snapdragon). If a NEW abort appears, symbolicate
 it (slide from the SkyLight load addr) -- it's the next gate. Patch A+B+C all on device now.
+
+## 2026-12-17: cxsw-e7 FLASHED (payload-only) -- THE VSYNC PUMP. Boot in flight (waitlog bnamzcfr3)
+CORRECTION + BREAKTHROUGH from re-reading the cxsw-e6 boot log (notes/uefi-debug-log.txt, 01:36):
+prior CLAUDE.md under-reported. The enrol fix (AppleDCPDPTXRemotePortUFP -> AppleARMIODevice +
+AppleDisplayManager) WORKED: AppleDisplayManager now "found AppleDCPDPTXRemotePortUFP" (disp0,t605x /
+dispmgr / ... / gpu), WS opened it, got a UserClient, called selector 14, and FRAMES REACHED THE PANEL --
+pixel sum CHANGED (0x105c47196 -> 0x8643f216), "shown 1" then "shown 2", with recognizable 2D (login-ish)
+structure in the ASCII dump. First real pixels from macOS. BUT only ~2 frames in 450s, sporadic.
+ROOT CAUSE, pinned precisely: "swaps begun 0" = gSubmitted (stallion_verify_swap) never ran -> WindowServer
+NEVER submits a swap. Selector histogram proves it: WS calls 72/73/74/88/83/57/8/28/15/22/33/79/12 etc. but
+NEVER the swap-submit selector (4/52). WS finishes the whole display handshake and then waits -- for a
+notification it registered via selector 72 and never receives. OUR BUG: stallion_notify_tag_mask accepted
+ONLY type 3 (swap-info) and returned kIOReturnBadArgument for every other type, including the vblank type WS
+waits on before its first swap. The earlier code comment predicted this exactly ("a compositor that registers
+for vblank/swap-complete and never hears one may wait forever -- the answer is to deliver the notification").
+REFERENCE (kernelcache + DroidVM/ForSheng): add_notification_gated (0xac2e120) accepts any type 0..0xb;
+swap_notify_dispatch_gated (0xac2e678) is the vblank sender -- walks the request list at fb+0x2078 and calls
+IOUserClient::sendAsyncResult64WithOptions on request+0x18 with a 6-word payload (3x uint64 split lo/hi),
+result 0, count 6, options 1. And the SW-compositor path needs NO GPU (the IOGPU newUserClient 0xe00002c7
+failures are survivable; CoreAnimation draws into a root IOSurface in software).
+cxsw-e7 FIX (driver, payload-only -- cache A+B+C 0ce4b048 + vroot stay): stallion_notify_tag_mask now accepts
+all types 0..0xb, stores each request in gNotifyReq[type], and logs the type (ground truth we lacked). The
+16ms frame clock (stallion_swap_begin_gated) now delivers the 6-word vblank payload (mach_absolute_time,
+mach_continuous_time, gVblCount) to every registered non-swap-info request -- our timer standing in for the
+hardware vblank the family's dispatcher would have had. Built payload a7161e3f, flashed to macosroot + verified,
+flashboot done, waitlog bnamzcfr3 polling.
+WATCH (uefi-debug-log.txt): "notify registration type N mask M" lines (which types WS registered); then
+"the first swap was submitted" / swaps begun > 0 / verify_swap running -> WS composing a real swap loop ->
+steady frames on the panel (not just 2 in 450s). If swaps still 0, the log's registered-type list says which
+exact type is the vblank one and we narrow delivery to it (and/or add swap_wait success).

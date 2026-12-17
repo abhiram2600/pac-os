@@ -240,6 +240,7 @@ boolean_t PE_parse_boot_argn (const char *arg_string, void *arg_ptr, int max_len
 int proc_selfpid (void);
 void proc_name (int pid, char *buf, int size);
 uint64_t mach_absolute_time (void);
+uint64_t mach_continuous_time (void);
 }
 
 // Declared the way the kernel declares it, which is not as C.
@@ -707,6 +708,11 @@ static IOMemoryMap *gScanoutMap;
 static uint8_t *gHalfToByte;
 static uint16_t *gRow;
 static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
+// cxsw-e7: the vblank pump's state. One registered notify request per
+// IOMFB_NotificationType, and the running vblank count the frame clock sends.
+static void *gNotifyReq[12];
+static uint64_t gVblCount;
+static void stallion_deliver_vbl (void *request);
 // Apple's own AppleDisplayManager personality, kept for the sampler to test,
 // and the dispmgr nub it selects, kept so matching can be asked for again.
 static OSDictionary *gManagerPersonality;
@@ -4547,6 +4553,23 @@ stallion_swap_begin_gated (void *self)
 		          gShown, gDropped, gStalled, gLastLit);
 		stallion_log_text (line);
 	}
+	/*
+	 * cxsw-e7: every frame clock tick is a vblank. Deliver it to every
+	 * client that registered for a notification other than swap-info --
+	 * swap-info (type 3) is event-driven off a completed swap, below, and
+	 * firing it on a bare tick would lie about a frame that did not finish.
+	 * The vblank type is the one WindowServer waits on before its first
+	 * swap; the log line above records which types it registered.
+	 */
+	gVblCount++;
+	for (unsigned type = 0; type <= 0xb; type++) {
+		if (type == 3) {   // swap-info (kSwapInfoNotification): event-driven below
+			continue;
+		}
+		if (gNotifyReq[type] != nullptr) {
+			stallion_deliver_vbl (gNotifyReq[type]);
+		}
+	}
 	return gVBL->setTimeoutMS (16);
 }
 
@@ -4632,21 +4655,75 @@ static constexpr size_t kNotifyAsyncReference = 0x18;
 static constexpr size_t kNotifyMask = 0x78;
 static constexpr size_t kNotifyLastTime = 0x80;
 static constexpr uint64_t kSwapInfoDispatch = 0xfffffff00ac2e8a0ULL;
-static constexpr uint32_t kSwapInfoNotification = 3;
+
+/*
+ * cxsw-e7: the vsync/vblank pump.
+ *
+ * The gate the earlier boots predicted in words at selector 72 above:
+ * "a compositor that registers for vblank or swap-complete and never hears
+ * one may wait for it forever ... the answer then will be to deliver the
+ * notification, not to refuse the registration." The log proved it exactly:
+ * WindowServer finishes the whole display handshake and then never calls the
+ * swap-submit selector at all (`swaps begun 0`, verify_swap never entered),
+ * because it is waiting on a notification it registered for and never gets.
+ *
+ * `add_notification_gated` (0xac2e120) accepts any type 0..0xb; types 3/4/5
+ * have their own dispatch slots. `swap_notify_dispatch_gated` (0xac2e678) is
+ * the vblank sender: it walks the request list at framebuffer+0x2078 and, for
+ * each, calls IOUserClient::sendAsyncResult64WithOptions on request+0x18 with
+ * a six-word payload (three uint64 split low/high) -- result 0, count 6,
+ * options 1 (can-drop).
+ *
+ * Our handler replaces the family's registration, so the family's own lists
+ * stay empty and its dispatchers find nothing to call. So we keep each
+ * registered request ourselves, by type, and deliver the six-word vblank
+ * payload to them directly from the frame clock -- the same shape the family
+ * sender uses, driven by our timer instead of real hardware vblank.
+ */
 
 struct StallionSwapInfo {
 	uint32_t swapID;
 	uint64_t words[5];
 };
 
+static void
+stallion_deliver_vbl (void *request)
+{
+	if (request == nullptr) {
+		return;
+	}
+	const uint64_t t = mach_absolute_time ();
+	const uint64_t ct = mach_continuous_time ();
+	const uint64_t n = gVblCount;
+	io_user_reference_t args[6] = {
+		(io_user_reference_t)(uint32_t)t,  (io_user_reference_t)(uint32_t)(t >> 32),
+		(io_user_reference_t)(uint32_t)ct, (io_user_reference_t)(uint32_t)(ct >> 32),
+		(io_user_reference_t)(uint32_t)n,  (io_user_reference_t)(uint32_t)(n >> 32),
+	};
+	stallion_send_async_result (
+		(io_user_reference_t *)((uint8_t *)request + kNotifyAsyncReference),
+		kIOReturnSuccess, args, 6, kIOUserNotifyOptionCanDrop);
+}
+
 IOReturn
 stallion_notify_tag_mask (void *, uint32_t type, void *request, unsigned int mask)
 {
-	if (type != kSwapInfoNotification || request == nullptr) {
+	static uint8_t seen[12];
+
+	if (type > 0xb || request == nullptr) {
 		return kIOReturnBadArgument;
 	}
-	stallion_note ("a client asked for swap notifications", &gSeenNotifyMask);
+	if (seen[type] == 0) {
+		char line[120];
+
+		seen[type] = 1;
+		snprintf (line, sizeof (line),
+		          "mobile display: notify registration type %u mask %#x", type, mask);
+		stallion_log_text (line);
+	}
+	stallion_note ("a client asked for notifications", &gSeenNotifyMask);
 	at<uint32_t> (request, kNotifyMask) = mask;
+	gNotifyReq[type] = request;
 	return kIOReturnSuccess;
 }
 

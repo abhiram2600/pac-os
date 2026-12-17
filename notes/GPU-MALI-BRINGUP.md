@@ -26365,3 +26365,26 @@ IOMobileFramebuffer selectors 72/73/74 are (swap_start/wait/submit family?) and 
 them; and disassemble render_update AFTER the WSCompositeDestinationCreateWithIOSurface call to find the
 next step/silent gate. (Capture is noisy -- WS relaunches; this caught an instance that advanced in setup.)
 Patch A+B+C on device (cache 0ce4b048). Keep going.
+
+## cxsw-e7 (2026-12-17): the vsync/vblank pump -- why WindowServer never submits a swap
+Re-read of the cxsw-e6 boot (notes/uefi-debug-log.txt): the enrol fix connected AppleDisplayManager and
+FRAMES REACHED THE PANEL (pixel sum changed, login-ish 2D structure), but only ~2 in 450s. Pinned the stall:
+- "swaps begun 0" = stallion_verify_swap never entered -> WS never submits a swap.
+- selector histogram: WS calls 72/73/74/88/83/57/8/28/15/22/33/79/12 but NEVER the swap selector (4/52).
+  WS completes the whole display handshake then waits on a notification it registered (selector 72) and never
+  gets.
+- Our stallion_notify_tag_mask accepted ONLY type 3 (swap-info), rejecting every other IOMFB_NotificationType
+  with kIOReturnBadArgument -- including the vblank type WS waits on for its first swap.
+Kernelcache RE (IOMobileGraphicsFamily fileset):
+- add_notification_gated @0xac2e120: cmp type,#0xb; b.gt err  => valid types 0..0xb; types 3/4/5 have distinct
+  dispatch slots (PAC discriminators 0x795c / 0x4214 / 0x6eb7).
+- swap_notify_dispatch_gated @0xac2e678 (sig ...Eyyy, 3x uint64): loads request-list head at provider+0x2078;
+  per request calls IOMobileFramebufferUserClient::sendAsyncResult64WithOptions(request+0x18, result=0,
+  payload=sp[6 words], count=6, options=1). Payload = 3 uint64 each split (lo32,hi32) into two 64-bit slots.
+  This is the vblank sender. note_vbl_ISR @0xac2e5a4 is only a timing-delta calc (no dispatch).
+- swap_info_notify_dispatch_gated @0xac2e8a0 = the type-3 (swap-info) dispatch (slot 429 per request).
+Fix (driver): accept all types 0..0xb, keep gNotifyReq[type]=request, and from the 16ms frame clock
+(stallion_swap_begin_gated) deliver the 6-word vblank payload (mach_absolute_time, mach_continuous_time,
+gVblCount) to every registered non-type-3 request via stallion_send_async_result -- the family's sender shape,
+driven by our timer. Our handler replaces the family's registration so the family lists stay empty; we deliver
+directly to the stored request. payload a7161e3f, payload-only flash (cache A+B+C 0ce4b048 unchanged).
