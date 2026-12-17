@@ -5336,3 +5336,22 @@ cursor; Recovery/login window is a later userspace matter). Watch waitlog b9ef18
 for "panel: FRAME (n) ... mask!=0 layer0 surf=<nonzero>", "swaps begun", "shown", and any new abort.
 If it DID NOT help: check whether metal_lovin path changed and whether framebuffer_pixel_format returned
 BGRA (the dest surface format in the swap record). reseal_sw.py + sw-patch-params.json are reusable.
+
+## 2026-12-16: cxsw BOOTED — Patch A works (past Metal crash), WS still won't composite
+On device: cache db988fb5 (Patch A SkyLight .01 SW-compositor + Patch B QuartzCore .03 framebuffer_pixel_
+format->BGRA), vroot 4222b31b, payload 1310bbc2. Result: WindowServer NO LONGER crashes on the Metal
+check (exit 0x5 -> clean 0x0); metal_lovin=0 -> activate_compositor_sw (CPU software compositor selected
++ activated). Display powered+timed+attached. BUT swaps begun 0 / A FRAME WAS SUBMITTED 0 -- WS never
+composites a frame; it runs ~60s then is SIGTERM'd (not a self-timeout: perform_server_shutdown is called
+from the SIGTERM handler) and relaunches in a loop (pids 119->188->261). WS probes the GPU (IOGPU type 5)
+and our synth IOGPUDeviceUserClient is MACF-rejected 4x (likely tolerated; SW compositor uses CPU
+IOSurface+vImage).
+This is PROGRESS (past the Metal-abort crash to a powered-display + active-SW-compositor state) but not
+pixels. NEXT (prioritized, see notes/GPU-MALI-BRINGUP.md cxsw-consolidated):
+ 1. Make the shim answer the display/CURSOR capability (IOMFBRGBSupportsCursorOnSCLregionKey) so WS can
+    "open the HID and display/cursor system" (ForSheng's exact failure; their first frame = black+cursor).
+    Use the sheng display driver reference (kits/sheng).
+ 2. Find the SIGTERM sender (launchd?) + whether WS needs a display/surface "ready" handshake.
+ 3. Confirm the MACF IOGPUDeviceUserClient rejection isn't blocking IOSurface backing.
+Patch A is correct and stays. The whole SW-compositor route (reseal_sw.py, sw-patch-params.json, cxsw.dmg)
+is reusable for the next cache iteration.

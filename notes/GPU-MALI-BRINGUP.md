@@ -25641,3 +25641,31 @@ satisfy it. Leads still open: display/cursor init (IOMFBRGBSupportsCursorOnSCLre
 compositor's IOSurface/vImage path not pumping render_update. Patch A+B remain on device (cache db988fb5).
 This session got WS past the Metal-abort crash to a powered-display + active-SW-compositor state that still
 idles out; the shutdown-timer guard is the next thing to decode.
+
+## cxsw consolidated (2026-12-16): WS exit is SIGTERM-driven; compositor-start is the real wall
+
+CORRECTION to the "self-timeout" framing: _perform_server_shutdown is called from
+___update_SIGTERM_handling_block_invoke (xref), so WS's clean exit (0x0) is **SIGTERM-driven** -- an
+external signal, handled via run_timer_pass -> perform_server_shutdown -> exit. Sender not in pstore
+(likely launchd health/session mgmt; our watchmatch/watchexit are only tracers, not killers). WS runs
+~60s per instance (119->188->261, ~75-105s apart) and NEVER composites in that window, so the SIGTERM
+ends each attempt but is NOT the compositor blocker -- the blocker is that WS produces no frame in 60s.
+
+Complete picture of the cxsw boot (Patch A + B on device, cache db988fb5):
+ - Patch A works: no Metal abort, no crash (was SIGTRAP). metal_lovin=0 -> activate_compositor_sw.
+ - Display powered + timed (60Hz) + attached; WS ran display selectors (57/8/28/15/22/29/25/12).
+ - WS probes GPU (opens IOGPU type 5 + 0x100005); our synth IOGPUDeviceUserClient is MACF-rejected 4x.
+ - WS does IOSurfaceRootUserClient selector-20 ops, then SIGTERM -> orderly exit -> relaunch loop.
+ - `swaps begun 0`, `A FRAME WAS SUBMITTED 0`: no composited frame ever. Patch B (BGRA) unexercised.
+
+PRIORITIZED NEXT LEADS (next session):
+ 1. DISPLAY/CURSOR init (most tractable, shim-side, strong reference correlation): ForSheng localizes the
+    same restart loop to "Cannot open the HID and display/cursor system"; their first frame = black +
+    CURSOR. WS reads IOMFBRGBSupportsCursorOnSCLregionKey on our shim (which handles no display cursor).
+    Make the shim answer the cursor/display-ready capability (use the sheng display driver reference,
+    kits/sheng) so WS can open the display/cursor system -> compositor's first frame.
+ 2. SIGTERM sender + WS "ready" handshake: find why launchd SIGTERMs WS (does WS need to signal a
+    display/surface "ready" to avoid it?); stopping the churn may let WS stabilize and composite.
+ 3. MACF on IOGPUDeviceUserClient: likely tolerated (SW compositor uses CPU IOSurface+vImage per
+    ForSheng:2319), but confirm it isn't blocking IOSurface backing the compositor needs.
+Reusable: scratchpad/reseal_sw.py, sw-patch-params.json, cxsw.dmg (db988fb5), dsc/ (writable cache).
