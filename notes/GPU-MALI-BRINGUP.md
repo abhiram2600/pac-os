@@ -25976,3 +25976,37 @@ This is the single concrete code change most likely to produce a first frame: WS
 submits swaps to the shim; routing those into the real Legacy's already-wired VBL+scanout queue is the
 missing wire. NEXT SESSION: implement the shim->real-Legacy swap delegation, build (payload-only), flash,
 boot; watch swaps begun > 0, swap_begin_gated runs, pixels on panel.
+
+## cxsw CORRECTION to the delegation plan (2026-12-16): WS never calls swap_submit -- blocker is UPSTREAM
+
+Self-correction before implementing: the "make the shim delegate swap_submit to the real Legacy" plan is
+MOOT. The cxsw boot shows `A FRAME WAS SUBMITTED` = 0 and `swaps begun 0` -- WindowServer NEVER calls the
+shim's swap_submit (the only FRAME line was watchdogd's empty diagnostic probe). So delegating inside
+stallion_shim_swap_submit changes nothing: WS never reaches it. The real blocker is UPSTREAM of swap
+submission -- WS never starts compositing / never produces a frame to submit, then is SIGTERM'd + relaunched.
+
+Re-grounded blocker: WS comes up, does display setup (selectors 57/8/28/15/22/29/25/12, "set display device
+0"), probes the GPU (IOGPUDeviceUserClient MACF-rejected), does IOSurface ops, and then -- WITHOUT ever
+compositing a frame -- is SIGTERM'd (perform_server_shutdown from the SIGTERM handler) and relaunched in a
+loop. So the question is: WHY does WS's compositor never start rendering (and/or why is WS SIGTERM'd ~60s)?
+Candidates, still unconfirmed, needing experiments (not more analysis):
+ - WS's render loop is gated on a display-READINESS signal the shim doesn't fully provide (swap_wait /
+   a display-ready state / the IOMFB "started" state). The shim is deliberately unstarted; stallion_shim_
+   started fakes wait_for_start_complete, but WS may need more.
+ - WS is SIGTERM'd by launchd for failing to check in "ready" within a timeout (can't, because the display
+   isn't fully up) -> never gets the ~stable time to composite.
+ - Client-side: loginwindow/UI can't render layers without a GPU, so there's nothing to composite (but
+   Snapdragon got black+cursor with no GPU, so WS itself should still composite *something*).
+
+HONEST STATUS: this is a genuinely hard frontier that the reference port (ForSheng) is ALSO stuck on for
+real hardware (QEMU/RAMFB got first-frame; hardware shows the same restart loop). I have multiple
+unconfirmed theories and each test is a ~30-min boot. The one verified advance this whole arc is Patch A
+(WS past the Metal-abort crash). Distinguishing the remaining theories needs deliberate experiments:
+ (E1) Determine what SIGTERMs WS and whether stopping it lets WS stabilize+composite (e.g. check launchd /
+      a checkin; try keeping WS alive longer).
+ (E2) Instrument WS's render path: find what readiness state WS's CGXRunOneServicesPass / the compositor
+      waits on before the first render_update, and whether the shim/real-Legacy provides it.
+ (E3) Try making WS open the REAL Legacy (display-manager tracks it) so WS talks to the started swap
+      machinery + real swap_wait -- this remains the structural fix, but needs the display-manager
+      registration change, not a swap_submit delegate.
+The delegation-in-swap_submit idea is withdrawn. Patch A+B stay on device (db988fb5).
