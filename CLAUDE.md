@@ -6364,3 +6364,36 @@ what sel 2 (config/caps) returns and what WS wants. Added sel 2 + sel 0 to the e
 structOut=.. sz=..", "capsout s2 +.. <words>" -- this gives the caps ABI so we can INTERCEPT sel 2 and return
 synthetic valid caps that make WS advance to sel 7 (CommandQueueCreate, already faked id=1) and then sel 29
 (submit) which we dump. Hook already intercepts sel 7/16 (fake queue id) and dumps sel 7/29 args.
+
+## 2026-12-17: *** COURSE-CORRECTION: GPU-2 empirical findings reconcile with GPU-PHASE-PLAN -- need a GPU NODE ***
+Cross-checked the GPU-1/GPU-2 boot results against the existing plan (notes/GPU-PHASE-PLAN.md). They AGREE and
+pin the root cause:
+  * The plan documents the SAME selector ABI I captured empirically: sel 0 = 64B out (s_get_name), sel 1 = 64B,
+    sel 2 = 536B out (s_get_config, "asked first"), sel 3 = 16B, sel 4 = 8B, handlers s_get_device_info etc.
+    (dispatch table @0x85a8220, 24B/entry, up to 0x3b). My captures: sel0=64, sel2=536, sel5=32, sel9=88,
+    sel256=152, sel258=456. MATCH.
+  * ROOT CAUSE (now unified): our config selectors return 0xe00002d8 (not-ready) and reg2 fails because the
+    IOGPU ACCELERATOR NEVER STARTED. IOGPU::start refuses because THERE IS NO GPU HARDWARE NODE in the device
+    tree -- the board exports only intc + disp0. (dts has gpu@fb600000 but that is only a RESERVED-MEMORY
+    region for GPU page tables/firmware, NOT an ADT hardware node like disp0's `unixnu,adt-name="disp0"`.)
+  * So hand-synthesizing the client (GPU-1) + forcing caps (GPU-2) was a useful EXPLORATION that confirmed the
+    ABI and the wall, but the CORRECT path (per the plan, and the reference port) is: publish a REAL IOGPU
+    accelerator on a real GPU node and let Apple's own IOGPUDeviceUserClient answer Metal with REAL caps
+    computed from the node. Then sel 2 etc. return valid data and Metal builds an MTLDevice.
+CORRECTED ROADMAP (supersedes the synth-caps path for GPU-2+):
+  GPU-3a: add an ADT GPU hardware node for mali@1F000000 to unixnu-device/dts/stallion.dts (like disp0),
+    carrying the STRUCTURAL properties IOGPUFamily needs: gpu_gen, gpu_rev, gpu_var, gpu_type, gpu-core-count,
+    gpu-num-perf-states, gpu-policies(+ -info), gpu-region-base, gpu-sysmem-reserve-percent, gpu_iouat,
+    gpu_pmem_selector, reg=<0x1F000000 0x480000>, interrupts (JOB/MMU/GPU), interrupt-parent, compatible
+    (arm,malit6xx). Export it as a hardware node; attach IOGPU to its nub (not the platform).
+  GPU-3b: fill IOGPU's 10 abstract vtable slots (274, 278, 293, 296, 299, 300, 301, 305, 307, 310) -- "where
+    this board's hardware goes" -- walking IOGPU::start one slot per boot (slot 299 wants a bool low-bit set;
+    296 is a notification; 278 returns an object, caller nil-safe). Then start completes -> accelerator
+    published -> IOGPUDeviceUserClient serves Metal.
+  GPU-4: NativeMaliMetal.bundle (our Mali Metal plugin, shipped in notes/addon-gpu.bin via --gpu-addon; sources
+    per GPU-PHASE-PLAN = Metal->SPIR-V->NIR->Valhall via Mesa PanVK + panthor CSF kernel iface) must actually
+    render; the deep renderer work. mali_csffw.bin (CSF firmware) also in addon-gpu.bin.
+KEEP the synth-client code (gated, type-5, only when orig fails) as a fallback/observer for now; the GPU-3 real
+-IOGPU path will supersede it. Device idle/stable on cxsw baseline 276d8520; all committed. NEXT TICK: GPU-3a
+(add the mali ADT GPU node) -- read GPU-PHASE-PLAN.md "What a GPU node has to say" + the zumapro-kernel mali
+dtsi (zuma-gpu.dtsi) for exact property values.
