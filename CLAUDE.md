@@ -6480,3 +6480,28 @@ completes + conforms to MTLDeviceSPI so it appears in MTLCopyAllDevices (no "No 
 then walk steps 2-3 boot-by-boot. RENDERER-PLAN.md has the exact addresses (getMetalPluginClassForService,
 AGXG19PDevice/IOGPUMetalDevice init chain, IOGPUResourceCreate->sel 9) and the overlay/reseal pipeline. Device
 idle/stable, baseline 276d8520.
+
+## 2026-12-17: KEY -- PacMetal.m IS the plugin source; PacDevice subclasses IOGPUMetalDevice (caps are a hard dep)
+Found the plugin SOURCE: pac-os/unixnu-device/plugin/PacMetal.m (1342 lines; built into addon-gpu.bin via
+unixnu-device/scripts/make-addon.py). So building the device out is TRACTABLE (edit source, rebuild addon,
+flash, iterate) -- not a binary-only swizzle.
+How PacMetal.m works: PacBootstrap dynamically builds the principal class "PacDevice" as a SUBCLASS of Apple's
+real IOGPUMetalDevice (class_addMethod over the realized device class), overriding only: conformsToProtocol:
+(claims MTLDevice+MTLDeviceSPI), forwardInvocation: (logs), newCommandQueueWithDescriptor:,
+newSamplerState:, newDefaultLibrary, newLibraryWithData:error:, newRenderPipelineState:error:,
+newComputePipelineState:error:. ALL the pac_new_* overrides currently RETURN nil (probe stubs).
+CRITICAL consequence: PacDevice init = IOGPUMetalDevice's init = opens the IOGPU connection and asks external
+method 2 (caps). So the caps gate (GPU-2/3) is a HARD PREREQUISITE for PacDevice to instantiate -- GPU-2b's
+SIGABRT with zero caps confirms it. The first-pixels path therefore needs BOTH:
+  (i) VALID IOGPU caps so IOGPUMetalDevice/PacDevice init completes and the device registers in
+      MTLCopyAllDevices (caps come from IOGPU::start building config object B from the WORKING Mali -- i.e.
+      implement IOGPU's abstract hardware slots 274/293/305/307/310 with real Mali-backed objects, NOT stubs);
+  (ii) build out PacMetal.m's nil-returning methods into CPU/DRAM-backed objects (RENDERER-PLAN step 2):
+      newCommandQueueWithDescriptor -> a real queue object, newBuffer/newTexture -> DRAM-backed, newLibrary/
+      pipeline -> minimal, so WSCompositorActivateDefault survives; then present WS's composited IOSurface
+      (step 3, reuse CPU scanout).
+So the remaining GPU work is now located in actual source: PacMetal.m (device methods) + the driver's IOGPU
+hardware-slot implementation (caps). Both back onto the Mali CSF driver that already runs. This is the core,
+multi-iteration build. NEXT: either implement the IOGPU hardware slots for real (caps) or restructure PacDevice
+to not require caps-gated IOGPUMetalDevice init; then walk the compositor methods boot-by-boot. Device
+idle/stable, baseline 276d8520.
