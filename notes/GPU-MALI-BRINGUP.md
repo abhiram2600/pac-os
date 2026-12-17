@@ -26932,3 +26932,22 @@ O120 as a vtable-object (128-slot vtable, func[44] disc 0xd693, signed vptr, 0x1
 still readable by sel 0). Object web so far: B(vtable-obj 272/313), A(cfg 39/41), D(struct,D+8=cfg), O120
 (vtable-obj 44). Ladder: readiness->all 6 config selectors PASS->device creation @0xc175xxx. WATCH: sel 7,
 metal probe, bare instance, MTLCopyAllDevices / "No suitable Metal devices" gone. Building payload-only 276d8520.
+
+## 2026-12-17: device-creation wall analysis -- 0xaa789c8 is a virtual method on a device-internal object
+0xaa789c8 has NO direct bl caller (bl-xref scan empty) -> it is a VIRTUAL method, invoked on object x19 during
+Metal's device creation (right after sel 9, the last config selector). It iterates two OSArray-like collections
+at [x19+0x110] and [x19+0x88] (getCount via obj+0x20/+0x28, loop if count>=2). The fault is reading the
+collection POINTER [x19+0x110] itself (garbage), not its count. Since [client+0x110]=A is a VALID pointer
+(would not fault), x19 is NOT our client -- it is a device-internal object (IOGPUMetalDevice-side) whose
+collections the kernel device-init did not build. So: the CLIENT-caps fabrication (readiness + B/A/D/O120 +
+intercepts) successfully cleared the entire client config-selector gate, but the DEVICE OBJECT is created by
+the kernel and its internal collections need real device state we have not provided.
+STRATEGIC POSITION (honest): the fabrication path solved the caps phase (major, RENDERER-PLAN's "one remaining
+wall") and reached device creation. The device-object init now needs either (a) REAL caps VALUES in sel 2's
+536-byte blob that make the kernel build x19's collections (requires RE'ing the caps->device-init mapping: which
+caps field drives [x19+0x110]/[x19+0x88]), or (b) the real IOGPU::start-with-Mali device so the kernel populates
+the device object from real hardware -- the two approaches converge at "device-object init needs real state".
+This is deep IOGPUMetalDevice-init RE. The full fabrication infra + object web are in place (stallion_fabricate_caps).
+NEXT: trace Metal's device-creation path (what creates x19; which caps field feeds its +0x110/+0x88 collections)
+OR pivot to populating sel 2's caps blob with real non-zero values and observe which make the collections build.
+Device clean (stock boot); baseline 276d8520; device-creation payload 5e889dc4.
