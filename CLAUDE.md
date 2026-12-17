@@ -5852,3 +5852,29 @@ WATCH (uefi-debug-log.txt): WindowServer STAYS UP (no SIGABRT code 0x6, no pid c
 the goal -- actual desktop pixels on the panel (our copy_surface handles BGRA). If a NEW abort/format appears,
 wsfmt + the backtrace name it. If WS still makes 0x26424741, the decision fn is elsewhere (patch 0x18e1e1048's
 callers / find the true framebuffer_pixel_format allocation point).
+
+## 2026-12-17: cxsw-e13 RESULT -- Patch F ineffective; format decision is deeper (CA backing-store). Checkpoint.
+Patch F (force .03 fn 0x18e1e1054 -> BGRA) did NOT change the outcome: WS STILL aborts (SIGABRT code 0x6),
+still creates id4 = 1080x2424 fmt 0x26424741 (compressed BGRA), pid churn 120->192->344. So 0x18e1e1054 is NOT
+the function that decides WS's composite-destination format. STRONG CONFIRMATION we are on the reference's exact
+path: our abort is WSCompositeDestinationCreateWithIOSurface **+0x1cc**, byte-identical to ForSheng's documented
+offset (status-before-panic-qr.md:1937). Their fix was framebuffer_pixel_format->BGRA, but that was a QEMU
+AppleParavirtGPU experiment (NOT a committed patch in the tree, not directly portable to our IOMobileFramebuffer).
+TRACE: WSCompositeDest (0x1826ef810) is called from SkyLight+0x422fb8 with the destination surface = x1=x26,
+which comes from a vtable getter (blraa [x24+0x10]) on a CoreAnimation/display object -- i.e. the compressed
+surface is created UPSTREAM in CA's backing-store allocation, vtable-dispatched across subcaches we have not
+extracted (QuartzCore/CoreAnimation/IOSurface). That is why Patch B (0x5de1048) and Patch F (0x18e1e1054), both
+format-returning fns in .03, missed -- neither feeds id4's allocation.
+Our display DOES advertise: SupportsPQEOTF=false, DefaultColorSpaceIsSRGB=**false** (suspicious -- implies
+non-sRGB/wide-gamut), a P3-ish chromaticity, IOMFBMaxCompressedSizeInBytes=0. WS also reads PCCCabalEnable,
+IOMFBRGBMultiPlaneSupportKey, bandwidth keys from the shim/DT (compression-adjacent; source not in our driver).
+ON DEVICE: cache 276d8520 (A+B+C+D+F), vroot 19f50d12, payload 9deaaadf. Driver = e10+e12 (wsfmt scan).
+NEXT EXPERIMENTS (ranked; stop guess-reflashing -- design first):
+ (1) PAYLOAD-ONLY first (cheap): flip DefaultColorSpaceIsSRGB->true + sRGB chromaticity + SupportsPQEOTF stays
+     false, to steer CA off the wide-gamut/half-float/compressed backing store toward plain BGRA. If WS's id4
+     becomes 0x42475241, the abort is gone -- no cache reflash needed. Try THIS before any cache patch.
+ (2) If (1) fails: extract QuartzCore/CoreAnimation subcache, find the backing-store IOSurfaceCreate with the
+     compressed format, trace what gates compression (a display cap / a GPU-present check), and force uncompressed.
+ (3) LAST resort: Patch E -- accept 0x26424741 in the WSCompositeDest switch to get PAST the abort and observe
+     the next gate (expensive; likely no visible frame since we cannot decompress, but keeps WS up to iterate).
+BREAKTHROUGH stands: Patch D put WS into real compositing at the reference's exact abort point -- furthest yet.

@@ -26477,3 +26477,12 @@ which WSCompositeDestinationCreateWithIOSurface rejects -> SIGABRT. Reference-pr
 0x18e1e1054 (.03): picks RGhA/10-bit/compressed-'&' variants by HDR/EDR flags, returns w0=w19. Patch F overwrites
 its entry with movz/movk/ret -> always BGRA (0x42475241). Full reflash: cache 276d8520 (A+B+C+D+F), vroot
 19f50d12, payload 9deaaadf. If WS still gets 0x26424741, the decision point is elsewhere.
+
+## cxsw-e13 RESULT (2026-12-17): Patch F ineffective; format decision is upstream in CA
+Patch F (.03 0x18e1e1054 -> BGRA) did nothing: WS still aborts at WSCompositeDestinationCreateWithIOSurface+0x1cc
+(exactly ForSheng's offset) on id4 = 1080x2424 0x26424741 (compressed BGRA). The dest surface is fetched via a
+vtable getter (blraa [x24+0x10]) in SkyLight+0x422fb8 -> created upstream in CoreAnimation backing-store alloc,
+not the .03 format fns we patched. Our display advertises DefaultColorSpaceIsSRGB=false + P3 chromaticity (may
+drive the wide-gamut/compressed path). NEXT: (1) payload-only -- set DefaultColorSpaceIsSRGB=true + sRGB
+chromaticity to steer CA to BGRA; (2) extract QuartzCore/CA, find the compressed IOSurfaceCreate; (3) Patch E
+accept 0x26424741 to advance. On device: cache 276d8520 (A+B+C+D+F), vroot 19f50d12, payload 9deaaadf.
