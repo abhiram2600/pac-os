@@ -25835,3 +25835,43 @@ STATUS SUMMARY after this long arc: Patch A got WindowServer past the Metal-abor
 The display side is blocked by IOKit class-system integration that the allocClassWithName/vtable-patch
 technique fundamentally can't satisfy; the proven fix is a compiled IOMobileFramebufferLegacy+IODisplay
 subclass kext (option B). That is the next major effort.
+
+## cxsw option-B located (2026-12-16): the proper subclass driver exists but is GATED OFF (NATIVE_LEGACY_DISPLAY)
+
+Traced option B to a concrete switch. UniXNU/drivers/GopFramebuffer/NativeLegacyDisplay.cpp (87KB) is a
+COMPLETE proper subclass: `class NativeLegacyDisplay : public IOMobileFramebufferLegacy` with
+OSDeclareDefaultStructors (real metaclass), overriding start/newUserClient/completeCurrentSwap/
+setPowerState/getRefreshAttributes, synthesizing a 256-byte EDID (line 1132: EDID 1.4, this panel's
+geometry), reporting always-plugged in start_hardware, and attaching an IODisplay. This is exactly what
+dissolves both walls (real metaclass -> IOServiceMatching finds it; EDID -> IODisplay for WS).
+
+It is GATED OFF. build-xnu-4k-baseline.sh links it only under `if [ "$NATIVE_LEGACY_DISPLAY" = 1 ]`
+(archive build/native-legacy-display/libNativeLegacyDisplay.late.a, -force_load), and the GOP presenter
+variant under `$NATIVE_MOBILE_DISPLAY=1` (libGopFramebuffer.late.a). Our board sets NEITHER, so
+NativeLegacyDisplay is not built/linked -> absent from the kernelcache (0 symbols) -> dormant. The ACTIVE
+display is StallionMobileDisplay (kits/stallion, the vtable-patch Legacy + shim) which hits the IOKit
+findability/IODisplay wall. build-arm-driver.py:43 maps NativeLegacyDisplay/NativeGOPPresenter ->
+drivers/GopFramebuffer. check-native-legacy-display.py etc. qualify the archive.
+
+So OPTION B = evaluate + ENABLE the existing gated driver, not write one. CONCRETE NEXT:
+ 1. Find where NATIVE_LEGACY_DISPLAY / NATIVE_MOBILE_DISPLAY are (or should be) set (board.toml kernel
+    args? an env in the build? a [components] runtime entry?), and why they're off for stallion.
+ 2. Understand how NativeLegacyDisplay matches a provider (it has NO Info.plist/IOKitPersonalities in
+    drivers/GopFramebuffer; it's a late-linked archive like our hooks -- so something must INSTANTIATE it,
+    likely board probe code calling it directly, as the Adreno comment notes "No personality is installed:
+    the board probe calls ... directly"). Find/!write the stallion board-probe that creates+starts it.
+ 3. Resolve the conflict with StallionMobileDisplay: enabling NativeLegacyDisplay likely means DISABLING
+    the StallionMobileDisplay shim/vtable-Legacy display path so only one framebuffer exists.
+ 4. Re-derive any 25F71->27.3 ABI offsets NativeLegacyDisplay hardcodes (NativeLegacyRequest.h,
+    OriginalMobileFramebufferABI.h) for our kernelcache.
+RISK: NativeLegacyDisplay was written for sheng/25F71; it may need real porting to stallion/27.3 (which is
+likely WHY the prior session built the StallionMobileDisplay vtable-patch workaround instead). Evaluate
+feasibility before committing. Patch A (SW compositor) + Patch B (BGRA) on device (db988fb5) stay.
+
+## STATUS after the full cxsw arc
+Patch A got WindowServer past the Metal-abort crash (real, verified advance). The display side is blocked
+by IOKit class-system integration the StallionMobileDisplay vtable-patch can't satisfy (framebuffer not
+found by IOServiceMatching; no IODisplay). The proper fix (option B) is a real IOMobileFramebufferLegacy +
+IODisplay subclass -- which ALREADY EXISTS as drivers/GopFramebuffer/NativeLegacyDisplay.cpp but is gated
+off (NATIVE_LEGACY_DISPLAY) and written for sheng/25F71. Next major effort: evaluate/port/enable it for
+stallion/27.3 and wire the board probe to instantiate it, replacing the shim.
