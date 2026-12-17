@@ -25274,3 +25274,42 @@ path work (the type 101-132 clients, currently kIOReturnUnsupported) that Metal
 builds a device and WS builds a compositor. This is the deep AGX/Metal work
 CLAUDE.md already identifies ("WindowServer NEVER LOADS THE METAL PLUGIN";
 "new_compositor nulls at its first cbz"). No shortcut via IOMFB swaps exists.
+
+## cxagx32 (2026-12-16): SW-compositor route located in OUR cache; PATCH A fully derived (offline RE)
+
+Our 26C5035r dyld shared cache is the mounted cryptex
+(/Volumes/FizzSeedUpdate26C5035r.arm64eSystemCryptex/System/Library/dyld/). Disassembled SkyLight
+there (symlink the subcaches into a writable dir so ipsw can write its a2s; the small base cache is
+copied real; reuse scratchpad/dsc.a2s). All five SW-compositor symbols present (confirms the Snapdragon
+route applies to us).
+
+**The abort decoded.** `___WSSystemCanCompositeWithMetal_block_invoke` @ **0x1828dfd58** (SkyLight,
+cache vaddr) is the dispatch_once block behind WSSystemCanCompositeWithMetal:
+  - MTLCopyAllDevicesWithObserver; if a device is present/arrives, signal a semaphore.
+  - else os_log "Metal device initially absent.", then dispatch_semaphore_wait with a ~30s timeout
+    (dispatch_time const 0x6_fc23_ac00 ns).
+  - 0x1828dfe68  `cbnz x21, 0x1828dfeb4`  -- if wait TIMED OUT -> abort path.
+  - 0x1828dfe6c  `mov w8,#1` ; 0x1828dfe74 `strb w8,[metal_lovin]` -- device-present path sets the
+    global `__ZZ29WSSystemCanCompositeWithMetalE11metal_lovin` @ 0x1eb1b7638 to 1, then clean retab.
+  - abort path 0x1828dfeb4: asprintf "No suitable Metal devices present after %llu seconds." ->
+    _SLSLogBreak -> os_log_error -> **_abort** (this is WindowServer's SIGABRT). metal_lovin stays 0.
+The outer WSSystemCanCompositeWithMetal returns metal_lovin; 0 => SkyLight uses the CPU compositor.
+
+**PATCH A (force "no Metal", never abort, clean return -- exactly the Snapdragon "return no-device,
+let dispatch_once complete naturally" approach):**
+  @ 0x1828dfe68 : `75 02 00 b5` (cbnz x21,+0x4c)  ->  `1f 20 03 d5` (nop)   # never take abort path
+  @ 0x1828dfe6c : `28 00 80 52` (mov w8,#1)        ->  `08 00 80 52` (mov w8,#0)  # metal_lovin=0
+Result: on timeout it no longer aborts; both paths fall through to strb metal_lovin=0 + clean retab.
+WSSystemCanCompositeWithMetal returns false -> CompositorSW. (PAC untouched: pacibsp/retab intact.)
+
+**PATCH B (still to locate in OUR cache):** the stock `framebuffer_pixel_format` allocation decision
+must choose BGRA (0x42475241); otherwise the dest surface is RGhA (0x52476841) and
+WSCompositeDestinationCreateWithIOSurface+0x1cc hits the "Unimplemented pixel format" abort (per
+Snapdragon). Need to disassemble WSCompositeDestinationCreateWithIOSurface + the framebuffer format
+allocator in SkyLight and derive the BGRA-select patch.
+
+**Then:** these are CACHE edits (SkyLight) -> cache overlay + APFS reseal + rebuild vroot (make-root-
+policies) + payload -> FULL reflash (not payload-only). cxagx31's swap_submit present (already on
+device) consumes the resulting real frames. Expected first result (matching Snapdragon): WS reaches
+render_update / IOMFB swap queue, submits a real swap with BGRA layers, our hook presents -> first
+pixels (their baseline: black + mouse cursor; Recovery/login window is a later userspace matter).

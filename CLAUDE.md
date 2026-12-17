@@ -5272,3 +5272,27 @@ ROOT CAUSE (both routes converge): every IOGPU newUserClient type Metal needs (1
 accelerator, but no GPU client → no Metal device → no CompositorMetal → WS composites nothing → no swap.
 The display/swap path cannot bypass this. FRONTIER = GPU route: make the type 101-132 user clients
 work so Metal builds a device and WS builds a compositor (the deep AGX/Metal work). No IOMFB shortcut exists.
+
+## 2026-12-16: DIRECTION — the SOFTWARE-COMPOSITOR route (from the Snapdragon port, PROVEN)
+The Snapdragon port (macOS-ForSheng) cracked our exact blocker. SkyLight 25F71 retains a CPU
+**software compositor** (`CompositorSW` / `activate_compositor_sw`) that needs NO Metal device.
+Our WS abort (no compositor) is the stock `WSSystemCanCompositeWithMetal` once-block: it waits 30s,
+builds "No suitable Metal devices present after %llu seconds", then abort()s (SIGABRT). Two SkyLight
+(dyld-shared-cache) patches get stock WindowServer to FIRST FRAME (they reached it on QEMU *and* on
+real hardware — ForSheng status.md:133 "BOOT [##########] - First frame"):
+  PATCH A: in the Metal-capability once-block, after PACIBSP, pair AUTIBSP/RET so dispatch_once
+           completes NATURALLY with the "no device" result (do NOT just flip the compositor-select
+           bit — that still hits the shared-capability check via set_ca_window_shadows_enabled).
+           Result: WS enters SLCADisplay::render_update / UpdateDisplays / display timer.
+  PATCH B: at the stock `framebuffer_pixel_format` allocation decision, select **BGRA** (0x42475241)
+           BEFORE allocation. Without it, the surface is **RGhA (0x52476841)** and
+           WSCompositeDestinationCreateWithIOSurface+0x1cc aborts ("Unimplemented pixel format").
+           With BGRA, IOSurfaceGetPixelFormat returns BGRA and the SW compositor renders.
+Their SW compositor drives the **IOMobileFramebuffer swap queue + GOP copy** — i.e. it calls
+swap_submit, which WE hook. So cxagx31's swap_submit present path (already on device) will consume
+these REAL frames: SW compositor → real IOMFBSwapRec (surface ids @ +0xdc) → our present → pixels.
+First frame on their side = 800x600 black + mouse cursor (no Recovery window yet; later blockers are
+userspace keychain/securityd XPC). NOTE: ForSheng is on 25F71; we are 26C5035r — re-derive all SkyLight
+offsets for OUR cache. This is a CACHE change (SkyLight is in the dyld shared cache) -> full reflash
+(cache overlay + reseal + vroot + payload), not payload-only. NEXT: locate WSSystemCanCompositeWithMetal
++ the Metal once-block + framebuffer_pixel_format in our SkyLight; derive patches A/B; build + full reflash.
