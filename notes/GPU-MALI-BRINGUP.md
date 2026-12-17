@@ -26826,3 +26826,15 @@ out PacMetal.m's nil methods (CPU/DRAM-backed; RENDERER-PLAN step 2) -> present 
 multi-iteration implementation of the Mali-specific IOGPU device, backed by the CSF driver that already runs.
 Did NOT start a fragile fabrication; device/code left clean on baseline 276d8520. The frontier and the two
 source locations (driver IOGPU hardware-slot impl + plugin/PacMetal.m methods) are precisely documented.
+
+## 2026-12-17: CORRECTION -- the IOGPU::start walk is VIABLE (not a dead-end); resume slot 274
+Disassembled 0xaa99b74 (=0xc152410, the fn start calls after slot 274): it is a CONSTRUCTOR for config object A.
+It calls X->vt[0x1f0] (index 62, disc 0xb392) EXACTLY ONCE to get a value (x24), then ALLOCATES A itself
+(operator new 0x170=368 bytes, class vtable @0x7e406f0) and initializes it. So X (slot 274's object) is NOT a
+deep consumer -- it just needs vt[4] (0x2e4a) and vt[62] (0xb392) callable. My earlier "stub-walk dead-ends"
+was WRONG (premature). This is the same proven incremental pattern as slots 278/301: each PAC fault names the
+next vtable slot start calls on X; sign it, answer 0, reboot, read the next. RESUMED: re-added 274 to
+kObjectSlots and taught stallion_make_gpu_stub_object to sign index 62 (disc 0xb392) in addition to index 4
+(0x2e4a), 5 (0x3a87 dtor), 39 (0xcaaf ->1). Building. WATCH: does start now build A and advance to the next
+abstract slot (293? 305/307/310) or the next X-method, or complete? Each boot answers one more. Baseline
+276d8520 (payload-only).

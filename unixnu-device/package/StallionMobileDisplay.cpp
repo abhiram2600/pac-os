@@ -542,6 +542,17 @@ stallion_make_gpu_stub_object (void)
 			 */
 			fn = (const void *) &stallion_x_other;
 			disc = 0x2e4a;
+		} else if (i == 62) {
+			/*
+			 * GPU-3 walk cont.: after slot 274 returns X, start calls
+			 * 0xaa99b74 (=0xc152410) which builds config object A and calls
+			 * X->vt[0x1f0] (index 62, disc 0xb392) ONCE for a value, then
+			 * allocates A itself. NOT a deep consumer -- X just needs vt[62]
+			 * callable. Sign index 62 with 0xb392, answer 0; next PAC fault
+			 * (if any) names the next slot start calls on X.
+			 */
+			fn = (const void *) &stallion_x_other;
+			disc = 0xb392;
 		}
 		*slot = (uint64_t) ptrauth_sign_unauthenticated (
 			ptrauth_strip ((const void *) fn, ptrauth_key_asia),
@@ -15663,7 +15674,7 @@ stallion_mobile_display_publish (IOService *platform)
 	 * too. 274/293/305/307/310 remain and will be added as the walk reaches them.
 	 */
 	{
-		static const unsigned kObjectSlots[] = { 278, 301 };
+		static const unsigned kObjectSlots[] = { 278, 301, 274 };
 
 		for (unsigned i = 0; i < sizeof (kObjectSlots) / sizeof (kObjectSlots[0]); i++) {
 			uint64_t obj = stallion_make_gpu_stub_object ();
