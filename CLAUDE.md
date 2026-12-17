@@ -5793,3 +5793,31 @@ Display on / First swap / a real composite loop / login UI on the panel. If WS s
 hangs, Patch D wasn't sufficient -> inspect the next exit site / the SLXServer readiness condition
 ([0x1eb1b6518] vs [0x1eb1b75e4], check 0x1828f2e44) more deeply, or whether a HID/event input is the missing
 precondition (the wait loop polls CGXGetNextHIDEventItem).
+
+## 2026-12-17: cxsw-e11 RESULT -- PATCH D WORKED (BREAKTHROUGH). WS advances to a NEW abort (pixel-format)
+Patch D (NOP the SLXServer exit tbz) CHANGED the failure -- monotonic progress. WindowServer no longer
+exit(0)s via the SLXServer readiness guard. Instead it now runs FURTHER and ABORTS: "exit: code 0x6" =
+SIGABRT (x16=0x148 = __pthread_kill), where before it was clean exit(0) (x16=1). It STILL relaunch-loops
+(pid 227->308) but the death is now a deliberate abort deeper in, not the clean give-up.
+Symbolicated (this boot slide 0x1b2ec000): the abort is inside **WSCompositeDestinationCreateWithIOSurface**
+(innermost SkyLight frame 0x1826ef9e0 = that function; same function Patch C touched at 0x1826ef8c8). That
+function is a PIXEL-FORMAT SWITCH: it recognizes RGBA(0x52474241), RGhA(0x52476841, via Patch C), 0x20,
+BGRA(0x42475241), and a few 10-bit codes (0x62363461/0x6c313072/0x5231306b); ANY other format falls to
+0x1826ef94c which builds "Unimplemented pixel format of %i used in WSCompositeDestinationCreateWithIOSurface"
+(os_log) then abort()s (bl 0x18806c270 at 0x1826ef9dc). So WS's composite DESTINATION surface has a pixel
+format SkyLight does not implement -> abort. The %i value is os_log (NOT captured in pstore), so the exact
+format is still unknown from the log.
+NOTE the only unrecognized format we SEE is 0x26424741 ('&BGA', the 1080x2424 surface that copy_surface logged
+as "row 1088" ~1 byte/pixel) -- but that is watchdogd's probe surface, and a 1bpp destination makes no sense,
+so DO NOT blindly force it to the 4-byte BGRA path (would miscompute stride). Our own surface for WS (id 1,
+stallion_surface_id) is BGRA 0x42475241 = recognized, so WS is using a DIFFERENT destination surface we do not
+yet observe. Also seen: "AppleDisplayManager: getPlatformExtDisplayLimits failed. AED will not be functional"
+(AED path, already known non-blocking for the compositor).
+ON DEVICE: cache f747eb7c (A+B+C+D), vroot 60646e16, payload 08206df0. Driver = e10.
+NEXT (needs the real format value -- do NOT guess-reflash): (1) instrument our driver to log the pixel format
+of EVERY IOSurface in WindowServer's task (extend the lookupSurface scan to run outside watchdogd's swap, or
+hook surface creation), so the next boot prints WS's destination format; OR (2) determine what format WS's SW
+composite destination derives from (our color element / framebuffer_pixel_format Patch B vs the mode we
+publish) and make it a recognized one -- possibly a PAYLOAD-ONLY driver fix if the format comes from our mode;
+OR (3) Patch E = make WSCompositeDestinationCreateWithIOSurface route unknown formats to the matching bpp path
+(only once the real format + its bpp are known). Breakthrough stands: Patch D got WS into real compositing.

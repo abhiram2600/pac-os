@@ -26453,3 +26453,13 @@ readiness fails, via tbz at 0x1827772f8. The 512x512 "frames" are watchdogd prob
 "First frame", no-Metal SW path kept).
 Patch D: NOP tbz at SkyLight 0x1827772f8 (sc01 fileoff 0x23772f8, e0000036->1f2003d5). Full reflash: cache
 f747eb7c (A+B+C+D), vroot 60646e16, payload 08206df0. Tests if WS stays up past 60s.
+
+## cxsw-e11 RESULT (2026-12-17): Patch D worked -- WS advances to a pixel-format abort
+Patch D (NOP SLXServer exit tbz) changed WS's death from clean exit(0) to SIGABRT (code 0x6, x16=0x148), deeper
+in. Symbolicated (slide 0x1b2ec000): abort in WSCompositeDestinationCreateWithIOSurface (0x1826ef9e0), the
+pixel-format switch -- unrecognized format -> "Unimplemented pixel format of %i used in %s" (os_log) -> abort
+(0x1826ef9dc). %i not in pstore. Recognized: RGBA/RGhA(PatchC)/0x20/BGRA/10-bit. WS's composite destination has
+an unimplemented format. Our WS surface (id1) is BGRA (recognized), so WS uses another dest we don't observe.
+Next: instrument driver to log all WS-task IOSurface formats; or make the dest format recognized (maybe
+payload-only); or Patch E route-unknown-to-correct-bpp once the value is known. On device: cache f747eb7c
+(A+B+C+D), vroot 60646e16, payload 08206df0.
