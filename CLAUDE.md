@@ -6190,3 +6190,20 @@ re-run make-root-policies for its vroot + a cxsw payload). Device is currently a
 aborting) -- harmless, will be reflashed when the GPU thread resumes.
 DISPLAY HALF REMAINS DONE. Visible macOS GUI now squarely depends on the Mali Metal GPU backend
 (NativeMaliMetal.bundle rendering) -- the subject of notes/GPU-MALI-BRINGUP.md. No display-side work remains.
+
+## 2026-12-17: reverted device to the STABLE cxsw baseline (276d8520). Boot confirming (bznocvh2q)
+After the cxconv regression (AGX -> WS Metal-path SIGABRT), restored the best stable state: cache 276d8520
+(A+B+C+D+F, SW compositor, stable WS -- NO AGX, so WS does NOT take the broken Metal path), vroot 19f50d12
+(reproduced byte-exact), payload 5de7692e (IOSurface BGRA hook + content-aware 60fps scanout). make-root-policies
+PASS; all read-backs verified (prior cxconv 3cb3c28f confirmed first). Profile systemos_image_sha256 back to
+276d8520. This is the clean, best-demonstrable state AND the correct base for the SW-compositor content route.
+STATE OF THE PROJECT (clean): DISPLAY SOLVED -- macOS boots, WindowServer STABLE, 60fps scanout of any BGRA
+surface WS composites. CONTENT (visible GUI) is the only remaining gate and needs GPU rendering:
+  ROUTE 1 (Metal): complete NativeMaliMetal.bundle so it provides a WORKING Metal device on Mali (command
+    submission/memory/sync -- GPU-MALI-BRINGUP core). Then rebuild cxconv-style (AGX cache) + fix the Metal
+    abort; WS renders -> scanout shows it. The AGX cache + NativeMaliMetal is staged (sc05.iogpu8).
+  ROUTE 2 (SW/CPU): on THIS cxsw base, make IOGPU newUserClient succeed CPU-backed (synthesize the render
+    client types 101-125 like type 5) so CoreAnimation/apps render without the GPU. Cheapest to try next
+    (payload-only on cxsw); reference warns stubs alone may be insufficient, but untested on Mali+SW-compositor.
+NEXT (route 2, cheap): extend the renderer hook (route1/newUserClient) to synthesize the failing IOGPU client
+types, boot, check if any WS surface becomes lit>0 (content). If not -> route 1 (Mali Metal) is required.
