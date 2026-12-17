@@ -5261,3 +5261,14 @@ lookupSurface each non-zero id (gSurfaceRoot+gWSTask); present largest BGRA/RGhA
 e115edb1, payload 1ce001e9. WATCH log for "panel: FRAME (n) ... mask=.. layer0 surf=.." — the real
 login-frame surface ids — and whether presenting the full-screen layer shows WS's login content on the
 panel (vs the 512 placeholder tile). Build: scratchpad/build-cxagx31.sh; flash: scratchpad/flash-cxagx31.sh.
+
+## 2026-12-16: cxagx31 BOOTED — swap route proven but gated on GPU (swaps begun 0)
+WS+loginwindow stable to 465s. Our swap_submit hook (0x7dea) fired exactly ONCE with an EMPTY
+record (watchdogd's probe: swapID 0, mask 0, all layers surf=0, record ...014 unaligned). `swaps begun 0`
+all boot — **WindowServer submits NO real frame at login.** cxagx31 is confirmed correct as a mechanism
+(right slot, IOMFBSwapRec +0xdc/+0x18c parse clean) but there is nothing of WS's to present.
+ROOT CAUSE (both routes converge): every IOGPU newUserClient type Metal needs (101,105,115,118,119,122,
+125,127,128,130,132) returns rc=0xe00002c7 = kIOReturnUnsupported. AGX splice is in place + WS opens the
+accelerator, but no GPU client → no Metal device → no CompositorMetal → WS composites nothing → no swap.
+The display/swap path cannot bypass this. FRONTIER = GPU route: make the type 101-132 user clients
+work so Metal builds a device and WS builds a compositor (the deep AGX/Metal work). No IOMFB shortcut exists.

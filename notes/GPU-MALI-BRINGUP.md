@@ -25239,3 +25239,38 @@ dc904b96 + vroot ddfce461 unchanged). THE TEST: does the log show
 "panel: FRAME (n) ... mask=.. layer0 surf=.." with real surface ids at login,
 and does presenting the full-screen layer put WS's actual login content on the
 panel (vs the 512 placeholder tile)?
+
+## cxagx31 BOOT RESULT (2026-12-16): mechanism proven, but WS submits no real frame
+
+Booted on cache afaa8325 + vroot decab522 + payload 1ce001e9 (kernel e115edb1).
+WindowServer + loginwindow come up and stay up to 465s, no crash (one WS exit
+code 0x5 at 300s then a stable restart as pid 263). THE RESULT on the swap path:
+
+ - **Exactly ONE** `panel: FRAME` line fired, and it is EMPTY:
+     panel: FRAME (1) record=0xfffffff6b2a3e014 swapID=0 mask=0x0
+     panel:   layer0..3 surf=0 dst=(0,0 0x0)
+   record ends ...014 (unaligned) = watchdogd's diagnostic swap probe, NOT a
+   WindowServer composite. swapID 0 / mask 0 / all surf 0 = a dummy/empty swap.
+ - `swaps begun 0` for the ENTIRE boot (0s..465s). WindowServer never submits a
+   real swap at the login screen.
+
+So cxagx31 is CONFIRMED CORRECT as a mechanism: our swap_submit hook (0x7dea) is
+the right slot, it fires, the IOMFBSwapRec parse (+0xdc ids, +0x18c mask) reads
+cleanly. But there is no real frame to present -- WS composites nothing.
+
+**Why: the GPU/Metal stack is the upstream blocker (both routes converge here).**
+This boot logged every IOGPU newUserClient call: types 101,105,115,118,119,122,
+125,127,128,130,132 all return **rc=0xe00002c7 = kIOReturnUnsupported**, client=0.
+The AGX splice is in place (IOGPU chain: IOGPU -> AGXAccelerator -> IOAccelerator
+-> IOService; IOGPUDevice and IOAccelerator chains intact) and WS opens the
+accelerator, but every GPU user-client type Metal needs is refused. No Metal
+device -> no CompositorMetal -> WS composites no frame -> no swap submitted ->
+nothing for the swap path to show. The display/swap route CANNOT bypass this:
+there is no WS frame until WS has a working compositor.
+
+**Net:** the swap-present route is finished and correct; it is gated entirely on
+the GPU route. The frontier returns to: make enough of the IOGPU user-client
+path work (the type 101-132 clients, currently kIOReturnUnsupported) that Metal
+builds a device and WS builds a compositor. This is the deep AGX/Metal work
+CLAUDE.md already identifies ("WindowServer NEVER LOADS THE METAL PLUGIN";
+"new_compositor nulls at its first cbz"). No shortcut via IOMFB swaps exists.
