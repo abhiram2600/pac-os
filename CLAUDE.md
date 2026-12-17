@@ -5684,3 +5684,28 @@ WATCH (uefi-debug-log.txt): "present: delivering swap-done" (confirms it fires t
 If still stalled after delivery fires, the next levers: (a) the mask at request+0x78 may be 0 (no timestamp word
 delivered) -- set a sane mask; (b) CA may also wait on type 9 / type 1 notifications -- deliver those too;
 (c) swap_wait (CA polls whether prior swaps are done) may need to return success.
+
+## 2026-12-17: cxsw-e8b RESULT + cxsw-e9 FLASHED (show the full-screen surface). Boot in flight (bcd8mbbm7)
+e8b RESULT: the swap-done delivery NOW FIRES ("present: delivering swap-done to CoreAnimation" x2), but the
+cadence is UNCHANGED -- still 2 frames in 450s, swaps begun 0, pixel sum 0x8643f216 (identical to e6/e7/e8).
+So delivering swap-done alone does not drive CA's render loop. TWO deeper findings this boot:
+1. The pixel sum is the SAME every boot -> the panel shows the SAME 512x512 BGRA tile (WS's UI tile), copied
+   once, static; most of the panel is the verbose-boot CONSOLE TEXT, not a composited desktop.
+2. WS DOES allocate a FULL-SCREEN surface -- iosurf id6 1080x2424 -- but its format is 0x26424741 = '&BGA'
+   (the 0x26 high byte marks an Apple GPU-COMPRESSED BGRA; id7 earlier was 0x26773461 '&w4a', a mask). Our
+   surface scan (stallion_consider_surface) only accepted BGRA/RGhA, so id6 was rejected and only the 512x512
+   tiles were ever shown. AND the swap record we receive decodes EMPTY: "FRAME (1) mask=0x0" with all four
+   layers surf=0 -- CA composited a full frame into id6 but the swap does not reference it (likely because our
+   neutered swap-slot stubs never give CA a real IOMFBSwapIORequest to attach its layer surfaces to).
+So the real desktop exists (id6) but in a compressed format the CPU scan rejected.
+cxsw-e9 TEST: accept fmt 0x26424741 (kFormatCompBGRA) in consider_surface AND copy it as BGRA in copy_surface.
+If id6's pixels are linear -> the real macOS desktop appears full-screen on the panel. If GPU-compressed ->
+garbage, which still answers whether the frame is CPU-recoverable and tells us the next move is to force CA to
+composite LINEAR (or decompress). Built payload d05a8121, flashed + verified, flashboot, waitlog bcd8mbbm7.
+Cache A+B+C 0ce4b048 unchanged.
+WATCH (uefi-debug-log.txt): "iosurf[id6] ... fmt 0x26424741" now chosen as best; "mobile display: surface
+1080x2424 ... format 0x26424741"; pixels sum CHANGED with MANY distinct values (a real desktop) vs garbage;
+and the panel ASCII -- is it the login desktop or noise?
+If garbage: next is to stop CA compressing (the compositor is using the GPU even in "SW" mode) -- revisit
+Patch A/C and WSCompositeDestinationCreateWithIOSurface so CA's dest is linear BGRA; or implement a real swap
+record so CA attaches a linear scanout surface (ForSheng uses the family's real swap path, which we neutered).

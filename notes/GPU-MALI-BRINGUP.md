@@ -26410,3 +26410,14 @@ delivery were skipped. Fix: deliver do_swap_info_notify to gNotifyReq[3] at the 
 a1 = swap id) for every submit. Payload f69544cb.
 Next if still stalled: mask at request+0x78 may be 0 (set a sane mask so the timestamp word is sent); deliver to
 types 9/1 as well; make swap_wait return success.
+
+## cxsw-e9 (2026-12-17): the full-screen frame is compressed ('&BGA'); try to show it
+e8b: swap-done delivery fires but cadence unchanged (2 frames/450s). Panel shows the SAME 512x512 BGRA tile
+every boot + console text, not a desktop. WS allocates a full-screen id6 1080x2424 fmt 0x26424741 ('&BGA',
+Apple GPU-compressed BGRA; id7 0x26773461 '&w4a' a mask). consider_surface rejected non-BGRA/RGhA so id6 was
+never shown. The swap record decodes EMPTY (FRAME mask=0x0, layers surf=0) -- CA composited into id6 but the
+swap doesn't reference it, likely because our neutered swap stubs give CA no real IOMFBSwapIORequest to attach
+layers to (ForSheng uses the family's real swap path; we replaced it).
+e9: accept 0x26424741 (kFormatCompBGRA) in consider_surface + copy as BGRA. Tests whether id6 is CPU-readable
+(desktop) or GPU-compressed (garbage). Payload d05a8121. If garbage: force CA linear (Patch A/C,
+WSCompositeDestinationCreateWithIOSurface) or implement a real swap record.

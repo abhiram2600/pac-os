@@ -4131,6 +4131,14 @@ static constexpr uint64_t kUpdateSwapInfoState = 0xfffffff00ac26990ULL;
 
 static constexpr uint32_t kFormatBGRA = 0x42475241;   // 'BGRA', eight bits a channel
 static constexpr uint32_t kFormatRGhA = 0x52476841;   // 'RGhA', half floats
+// cxsw-e9: WindowServer's full-screen composited surface is 1080x2424 fmt
+// 0x26424741 ('&BGA') -- the 0x26 high byte marks an Apple GPU-compressed BGRA.
+// The CPU scan rejected it, so only the 512x512 UI tiles were ever shown and the
+// real desktop (in this surface) never reached the panel. Treat it as BGRA and
+// copy it: if its pixels are actually linear, the desktop appears; if truly
+// GPU-compressed it draws garbage, which itself answers whether the frame is
+// CPU-recoverable at all.
+static constexpr uint32_t kFormatCompBGRA = 0x26424741;   // '&BGA', compressed BGRA
 
 // A half float's value in [0, 1] as a byte, in integer arithmetic: the kernel
 // has no floating point to spare.
@@ -4242,7 +4250,8 @@ stallion_copy_surface (void *surface)
 
 	const uint64_t pixelBytes = format == kFormatRGhA ? 8 : 4;
 	if (memory == nullptr || gScanout == nullptr || rowBytes < width * pixelBytes ||
-	    (format != kFormatBGRA && format != kFormatRGhA)) {
+	    (format != kFormatBGRA && format != kFormatRGhA &&
+	     format != kFormatCompBGRA)) {
 		return;
 	}
 
@@ -4267,7 +4276,7 @@ stallion_copy_surface (void *surface)
 	for (uint64_t y = 0; y < copyHeight; y++) {
 		uint8_t *where = gScanout + y * gVideo.v_rowBytes;
 
-		if (format == kFormatBGRA) {
+		if (format == kFormatBGRA || format == kFormatCompBGRA) {
 			memory->readBytes (base + y * rowBytes, where, copyWidth * 4);
 			continue;
 		}
@@ -7153,7 +7162,8 @@ stallion_consider_surface (void *s, void **best, uint64_t *bestArea,
 	 * area alone picked a decoy; require a format copy_surface can draw.
 	 */
 	if (w >= 64 && w <= 8192 && h >= 64 && h <= 8192 &&
-	    (fmt == kFormatBGRA || fmt == kFormatRGhA) && w * h > *bestArea) {
+	    (fmt == kFormatBGRA || fmt == kFormatRGhA || fmt == kFormatCompBGRA) &&
+	    w * h > *bestArea) {
 		*bestArea = w * h;
 		*best = s;
 		return true;
