@@ -27089,3 +27089,15 @@ A-ctor 0xc152410 (X->vt[62]/vt[72]), gpu_gen derivation 0xb74af0, reg2 0xaa56514
 SESSION BOUNDARY: deep static RE in this context has converged; the real-device build benefits from a fresh,
 focused session (and likely reading the Mali kbase CSF device-query paths for the real values). Caps phase
 SOLVED remains the milestone. Fabrication infra stays as a proven diagnostic. Device clean, baseline 276d8520.
+
+## 2026-12-17: REAL Mali GPU identity captured -- GPU_ID = 0xb8a21030 (for the real-device build)
+Mined prior on-device logs (notes/log-cacheinject-*.txt): the real Tensor G4 Mali GPU_ID register =
+**0xb8a21030** (status 0, mcu 0 at read time). Also the GLB/firmware header at low RAM 0x90000000:
+41524150 30323033 000106b0 00000008 00000003 004c4c50 (ASCII fragments "PARA"/"PLL" -> firmware interface
+header). These are REAL hardware values, exactly the low-level GPU identity IOGPUFamily's gpu_gen derivation
+(0xb74af0) consumes. So the real-device build can feed device-id/GPU identity = 0xb8a21030 (and vendor-id) to
+the live IOGPU so IOGPUFamily derives gpu_gen/type and builds real config. (Mali GPU_ID 0xb8a21030: Valhall
+CSF G715-class; the kbase decodes product/arch/version from this -- zumapro-kernel mali_kbase for the bitfield
+split if an exact gpu_gen mapping is needed.) Shader core count not in captured logs; a plausible value
+(1..N) likely suffices for registration, or read SHADER_PRESENT next boot. This is a concrete input for the
+next-session abstract-slot / IOGPU-identity build. Caps milestone stands; device clean, baseline 276d8520.
