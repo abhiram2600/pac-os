@@ -25163,3 +25163,12 @@ STATE: both routes to a VISIBLE login image are now fully characterized as deep,
      contents-surface field, and rect-like fields (bounds) nearby; then composite.
 Everything up to the compositor is proven; the compositor is deep CA-tree RE (or the full GPU backend). No
 visible desktop yet. The synthesized device-client/command-queue work (cxagx23-28) is parked but valid.
+
+## 2026-12-16: cxagx30 FLASHED (payload-only) -- find layer surface IDs in CA nodes via lookupSurface test
+Compositor path: in slot_a20, for each swap layer entry's CA node (ptr_g), TEST each uint32 field (value
+2..64) as a surface id via lookupSurface(v, gWSTask); if it resolves to a real IOSurface (vtref), that field
+is the layer's contents-surface id. Log "CAsurf Lk.i node+off id=v ctx <4 words>" (the ctx = nearby fields =
+candidate dest rect) + consider_surface; present the largest (>=128x128). kernel+payload 4e12ab61, cache
+afaa8325 UNCHANGED. poller (next). WATCH: "CAsurf ..." lines -> which CA-node offset holds the surface id,
+what the surrounding fields (rect) look like, and whether a layer surface lands on the panel. This pins the
+CA layer-node surface-id field (and rect) empirically -> then composite all layers at their rects = login UI.

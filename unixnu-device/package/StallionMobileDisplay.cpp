@@ -7208,18 +7208,24 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 	}
 
 	/*
-	 * cxagx29: PIVOT to the display compositor. WS submits this swap with layer
-	 * entries (a5+0x18/0x20, 0x28B, ptr_g@+0x20 -> a CA layer node). Hunt WS's
-	 * actual layer IOSurfaces: for each entry, follow ptr_g (strip PAC) into the
-	 * CA node and scan ITS fields (page-capped) for a pointer whose stripped [0]
-	 * == vtref (a real IOSurface); consider_surface logs geometry + tracks the
-	 * largest. Present the largest full-screen BGRA/RGhA one = WS's composited
-	 * layer (the login image). All reads guarded (strip, canonical, in-page).
+	 * cxagx30: find WS's layer surfaces by ID. CA nodes reference the surface by
+	 * ID, not pointer (cxagx29). Since lookupSurface(id, WS-task) works, TEST
+	 * each uint32 field of each CA layer node as a candidate surface id: if it
+	 * resolves to a real IOSurface, that field IS the contents-surface id. Log
+	 * it + the 0x20 bytes around it (candidate dest rect), and track the largest
+	 * for present. This identifies the surface field (and nearby rect) without
+	 * decoding CA's layout. gSurfaceRoot + gWSTask were set by the cxagx18 block.
 	 */
-	if (!shown && vtref != nullptr && a5 != 0 && (a5 & 0xfff) == 0) {
+	if (!shown && vtref != nullptr && gWSTask != nullptr &&
+	    gSurfaceRoot != nullptr && a5 != 0 && (a5 & 0xfff) == 0) {
+		typedef void *(*Lookup) (void *, uint32_t, task_t);
+		Lookup lookup = (Lookup)ptrauth_sign_unauthenticated (
+			(const void *)(0xfffffff00aef3e80ULL + (uintptr_t)vm_kernel_slide),
+			ptrauth_key_asia, 0);
 		const unsigned arroff[] = { 0x18, 0x20 };
 		void *caBest = nullptr;
 		uint64_t caBestArea = 0;
+		static unsigned caSaid = 0;
 
 		for (unsigned k = 0; k < 2; k++) {
 			const uint64_t arr = (uint64_t)ptrauth_strip (
@@ -7240,32 +7246,40 @@ stallion_slot_a20 (void *self, uint64_t a1, uint64_t a2, uint64_t a3,
 				if ((g >> 48) != 0xffff || (g & 0x7) != 0) {
 					continue;
 				}
-				/* scan the CA node g's fields for an IOSurface pointer */
 				unsigned cap = (unsigned)(0x1000 - (g & 0xfff));
 				if (cap > 0x200) {
 					cap = 0x200;
 				}
-				for (unsigned o = 0; o + 8 <= cap; o += 8) {
-					const uint64_t p = (uint64_t)ptrauth_strip (
-						*(void *const *)(g + o), ptrauth_key_asia);
+				for (unsigned o = 0; o + 4 <= cap; o += 4) {
+					const uint32_t v = *(const volatile uint32_t *)(g + o);
 
-					if ((p >> 48) != 0xffff || (p & 0x7) != 0) {
-						continue;
+					if (v < 2 || v > 64) {
+						continue;       /* candidate surface id (skip our id 1) */
 					}
-					if (ptrauth_strip (*(void *const *)p, ptrauth_key_asia) !=
+					void *const s = lookup (gSurfaceRoot, v, gWSTask);
+
+					if (s == nullptr ||
+					    ptrauth_strip (*(void *const *)s, ptrauth_key_asia) !=
 					    vtref) {
 						continue;
 					}
-					char tag[20];
+					if (caSaid < 24) {
+						const volatile uint32_t *w =
+							(const volatile uint32_t *)(g + (o & ~0xf));
+						char cl[160];
 
-					snprintf (tag, sizeof (tag), "L%u.%u+%x", k, i, o);
-					stallion_consider_surface ((void *)p, &caBest, &caBestArea,
-					                           said <= 1 ? tag : nullptr);
+						caSaid++;
+						snprintf (cl, sizeof (cl),
+						          "CAsurf L%u.%u node+%x id=%u ctx %08x %08x %08x %08x",
+						          k, i, o, v, w[0], w[1], w[2], w[3]);
+						stallion_log_text (cl);
+					}
+					stallion_consider_surface (s, &caBest, &caBestArea,
+					                           caSaid < 24 ? "ca" : nullptr);
 				}
 			}
 		}
-		if (caBest != nullptr &&
-		    caBestArea * 4 >= (uint64_t)gVideo.v_width * gVideo.v_height) {
+		if (caBest != nullptr && caBestArea >= (uint64_t)128 * 128) {
 			stallion_copy_surface (caBest);
 			shown = true;
 		}
