@@ -5569,3 +5569,17 @@ class allocated: X", then attaches with the EDID. Payload 18a58992 flashed (cach
 IODisplayConnect appears; WS composites (swaps begun > 0). Caveat: WS also wants IODisplayConnect (needs an
 IOFramebuffer bridge; our Legacy casts "IOFramebuffer no") + probes AppleCLCD (not found), so an allocated
 display may still not yield IODisplayConnect. Patch A+B stay.
+
+## 2026-12-17: cxsw-e5 RESULT — concrete display attaches, but WS drives IOMobileFramebuffer; "paired 0" is the lead
+e5 narrowly succeeded: concrete IODisplay subclass AppleBacklightDisplay allocates + attaches (fixing the
+abstract-IODisplay null). But no composite (swaps begun 0). REFRAME: the "IODisplayConnect not in registry"
+line is OUR probe, not a WS error; WS actually watches IOMobileFramebuffer (IOServiceFirstMatch), opens the
+SHIM, reads display-scale/rotation -- WS drives the IOMobileFramebuffer shim DIRECTLY, not an IODisplay. So
+the e4/e5 IODisplay chase is likely MOOT for the compositor (IODisplay matters for CoreDisplay/EDID/color).
+LOAD-BEARING SIGNAL: AED get_displays_and_mapping_set reports "displays 1, PAIRED 0, count 0" -- the display
+is present but NOT PAIRED to a connection (AED: match_display_to_shim runs, pairs 0). An unpaired display is
+the likely reason WS's compositor has no usable display. NEXT: investigate the AED display<->shim pairing
+(why match_display_to_shim pairs 0 -- what it compares, connection name vs shim) -- this, not IODisplay, is
+the probable compositor blocker. Experiments so far: e3 framebuffer-selection=NO, e4 IODisplay-abstract=YES
+but moot, e5 concrete-display-attaches but WS uses the shim -> pairing next. Detail: notes "cxsw-e5 BOOT
+RESULT". Patch A+B on device (db988fb5) stay.
