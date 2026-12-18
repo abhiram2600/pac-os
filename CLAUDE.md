@@ -7,9 +7,13 @@ PacPrincipalDevice). The on-device frontier was stuck at the ZERO-CAPS device-cr
 PacDevice calls IOGPUMetalDevice's caps-opening init). Our PanVK plugin's initWithAcceleratorPort: does [super init]
 instead and returns the real native_bridge_metal_open (PanVK) device -> BYPASSES that wall. Convergence delivery:
 fold NativeMaliMetal.bundle into addon-gpu.bin (make-addon.py) + trust-append cdhash + payload + reflash (baseline
-276d8520; driver UNCHANGED -- it already advertises NativeMaliMetal/PacPrincipalDevice). NEXT = THE FLASH (first
-device feedback on the PanVK path). Build recipe: unixnu-device/mesa-darwin/build-panfrost-metal-plugin.sh +
-build-panvk-macos27.sh. See notes/GPU-MALI-BRINGUP.md cont15.
+276d8520; driver UNCHANGED -- it already advertises NativeMaliMetal/PacPrincipalDevice). NEXT = THE FLASH. Delivery artifacts BUILT (cont16): addon-gpu-panvk.bin (24.4MB, bundle folded into
+GPUBundles/+addons/) + stallion-gpu-panvk.trustcache (2 cdhashes appended) via stage-panvk-addon.sh. FLASH BLOCKED
+on reconstructing the kernel patchers (scratchpad-cleaned, not in git): authapfs_patch.py (0x47f9c68, root-mount)
++ iosurf_patch.py (IOSurface parse_properties hook @0xfffffff00aedae38, cxsw display). The committed driver source
+is the cxsw+GPU UNION, so `unixnu kernel`->authapfs_patch->iosurf_patch->`unixnu payload` gives a converged
+bootable kernel. NEXT: reconstruct both patchers from CLAUDE.md 761-892 + 6090-6098, build kernel+payload, flash.
+See notes/GPU-MALI-BRINGUP.md cont16.
 
 GPU PORT STATE (2026-12-17): PanVK (Mesa panfrost CSF) is the renderer path. ENTIRE PanVK stack now COMPILES
 on macOS (lib libpanfrost_lib.a built 289KB; kmod pan_kmod.c+panthor_kmod.c clean; vulkan driver files clean;

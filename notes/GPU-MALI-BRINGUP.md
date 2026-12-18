@@ -27889,3 +27889,34 @@ isolation). The true frontier:
      Watch pstore for: plugin load, "mali-abi:" selector logs, native_bridge_metal problems, device creation.
 Device clean/idle (Android, baseline 276d8520); host-side only this tick. KERNEL already has the panthor
 selectors (cont7, kernel.macho cc8742d6) -- but confirm the flashed baseline kernel matches / rebuild+flash if not.
+
+## 2026-12-17 (cont 16): PanVK delivery artifacts BUILT; flash blocked on reconstructing the kernel patchers
+Built the host-side flash-delivery artifacts for the PanVK bundle (recipe: unixnu-device/mesa-darwin/
+stage-panvk-addon.sh):
+  * addon-gpu-panvk.bin (24.4 MB): make-addon.py --from notes/addon-gpu.bin, folding the signed
+    NativeMaliMetal.bundle (PanVK, principal PacPrincipalDevice) into BOTH GPUBundles/NativeMaliMetal.bundle/ and
+    addons/NativeMaliMetal.bundle/ (the union-mount source). Replaces the old 90KB PacMetal probe; adds
+    libvulkan_freedreno.dylib (19.7MB stripped) + gpu-build.json. (Baseline addon had the probe in both paths +
+    bootshim/apfs_boot_util, libexecshim/{init_exclavekit,watchdogd}, firmware/mali_csffw.bin -- all carried over.)
+  * stallion-gpu-panvk.trustcache: trust-append-module.py appended the 2 new cdhashes (exe/bundle
+    11d4f062e5764543a83d688c016abf89d98e6d41, dylib ea34b2a19085111e2554efbcc19662a63f35b0f7); 4->5 modules,
+    both verified present. (Baseline binaries watchdogd etc. already trusted.)
+  Artifacts in scratchpad (regenerate via stage-panvk-addon.sh); not committed (24MB binary).
+### *** FLASH BLOCKER (next-tick work): the kernel-patch toolchain is GONE ***
+  The flash needs a REBUILT kernel (the baseline 276d8520 kernel is cxsw-display-only and PREDATES the GPU
+  StallionAccelerator service + panthor selectors cont6/7; the current committed StallionMobileDisplay.cpp is the
+  UNION -- cxsw display hooks + StallionAccelerator + caps + panthor selectors -- 51 cxsw/iosurf/accelerator/
+  panthor matches). But `unixnu kernel` output needs two post-build binary patchers that lived in scratchpad and
+  are now CLEANED (not in git, not recoverable):
+    1. authapfs_patch.py -- APFS auth-node patch so the kernel accepts our modified root (0x47f9c68; logic in
+       CLAUDE.md 761-892 COMPARE-PATCH). WITHOUT it the kernel won't mount root -> no boot.
+    2. iosurf_patch.py -- repoints IOSurface::init's `bl parse_properties` (@0xfffffff00aedae38, target @0xaedb03c)
+       to the committed _stallion_iosurface_parse_hook (dynamic symbol lookup; prelink layout shifts per build).
+       This is the cxsw display breakthrough (AFBC->linear BGRA); WITHOUT it the stable display regresses.
+  BUILD ORDER (CLAUDE.md 6094): ./unixnu kernel -> authapfs_patch.py -> iosurf_patch.py -> ./unixnu payload
+  (--trust-cache stallion-gpu-panvk.trustcache --gpu-addon addon-gpu-panvk.bin --data-ramdisk data-seed-role.img).
+### NEXT tick: RECONSTRUCT authapfs_patch.py + iosurf_patch.py from the CLAUDE.md addresses/logic (careful: exact
+  addresses, patch bytes, dynamic iosurf symbol lookup), verify against a kernel build, THEN kernel->payload->
+  flash (payload->macosroot + Mu-stallion.img->boot via flashboot.sh; cache 276d8520 + vroot stay) -> boot +
+  waitlog -> first device feedback on the PanVK path.
+Device clean/idle (Android, 276d8520); host-side only this tick.
