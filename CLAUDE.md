@@ -54,7 +54,14 @@ dylib in under that name = zero-code reuse. Full Adreno .mm is coupled to Turnip
 libvulkan_freedreno.dylib, VULKAN_INCLUDE=mesa-check/include, bridge=our arm64e .a, --no-replay, skip smoke;
 published mode returns the real device), else (B) fresh minimal principal .mm + NativeBridgeMetalFrontend.mm.
 NEXT: write the script, compile+link the arm64e bundle, sign/trust/stage, flash+boot for first feedback.
-See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont13. Caps milestone stands.
+*** NativeMaliMetal.bundle BUILT + SIGNED (arm64e) -- all 3 plugin components DONE ***: the panfrost Metal
+plugin (principal NativeMaliMetalDevice loads our PanVK ICD via native_bridge_metal_open). Built by reusing
+ForSheng's Adreno plugin sources with a targeted .mm rename (unixnu-device/mesa-darwin/plugin/NativeMaliMetalPlugin.mm
++ build-panfrost-metal-plugin.sh); matches our driver's MetalPluginName/paths so NO driver change. Bundle:
+Contents/MacOS/{NativeMaliMetal, libvulkan_freedreno.dylib=our arm64e ICD, weak imports self-bound}, signed 4K.
+NEXT: trust CDHash (make-owner-trust-bundle.py) + stage into Data (add-gpu-plugin-data.py -> /private/var/ngpu/
+addons/ + .publish) + flash Data+kernel + boot -> FIRST FEEDBACK (DEV_QUERY/VM_* selectors fire). See
+notes/GPU-MALI-BRINGUP.md 2026-12-17 cont14. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).

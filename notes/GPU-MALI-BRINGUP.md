@@ -27814,3 +27814,38 @@ NativeBridgeMetalFrontend.mm + AdrenoPM4.o + our bridge .a, -target arm64e-apple
 -I kits/AdrenoPM4 -I scratchpad/mesa-check/include -I build/turnip-smoke, frameworks Foundation/Metal/IOSurface
 + PrivateFrameworks IOGPU/IOKit), with our panfrost dylib dropped in as libvulkan_freedreno.dylib. If the .mm
 compiles -> wrap as build-panfrost-metal-plugin.py + sign/trust/stage; else fall to option B (minimal principal).
+
+## 2026-12-17 (cont 14): *** NativeMaliMetal.bundle BUILT + SIGNED -- all 3 plugin components done ***
+The panfrost Metal plugin bundle is assembled. Option A (reuse ForSheng's Adreno plugin) VALIDATED:
+  * glslc: `brew install shaderc` (2026.5) -> gen-turnip-smoke-shaders.py produces build/turnip-smoke/
+    NativeTurnipShaders.h (generic GLSL->SPIR-V).
+  * The plugin exe compiles+links for arm64e-macos27 (14MB) from ForSheng's NativeAdrenoMetalPlugin.mm +
+    NativeBridgeMetalFrontend.mm + AdrenoPM4.o + our arm64e bridge .a (frameworks Foundation/Metal/IOSurface +
+    PrivateFrameworks IOGPU/IOKit, -Wl,-undefined,dynamic_lookup). So the Adreno plugin is fully reusable.
+  * NAMING: all load-bearing names (bundle-path strstr "/NativeAdrenoMetal.bundle/", class
+    NativeAdrenoMetalDevice, "NativeAdrenoMetal.publish") live ONLY in the .mm (no header refs). So a targeted
+    sed NativeAdrenoMetal->NativeMaliMetal on JUST the .mm (saved as unixnu-device/mesa-darwin/plugin/
+    NativeMaliMetalPlugin.mm, 848 lines) gives a clean NativeMaliMetal.bundle, compiled against ForSheng's
+    ORIGINAL headers via -I drivers/AdrenoMetal (headers keep NativeAdreno* names; the .mm's includes like
+    NativeAdrenoUserTest.h are NOT "NativeAdrenoMetal" so untouched). This matches our driver's EXISTING
+    expectations (MetalPluginName="NativeMaliMetal", /private/var/ngpu/addons/NativeMaliMetal.bundle) -> ZERO
+    driver changes.
+  * BUNDLE (arm64e, signed, verify OK): Contents/MacOS/{NativeMaliMetal exe, libvulkan_freedreno.dylib = our
+    arm64e PanVK ICD w/ 8221 weak flat-namespace imports self-bound via macho-self-bind-weak-imports.py},
+    Contents/Resources/gpu-build.json, Contents/Info.plist (NSPrincipalClass=NativeMaliMetalDevice). dylib signed
+    org.blu-sharky.turnip 4K, bundle signed org.pac-os.NativeMaliMetal 4K.
+  Reproducible: unixnu-device/mesa-darwin/build-panfrost-metal-plugin.sh (+ plugin/NativeMaliMetalPlugin.mm).
+### Plugin track: ALL 3 heavy components DONE
+  [x] libvulkan_panfrost.dylib (arm64e ICD -> Mali IOKit client)  [x] libadreno_metal_bridge.a (arm64e translator)
+  [x] NativeMaliMetal.bundle (signed; principal NativeMaliMetalDevice loads the ICD via native_bridge_metal_open)
+### NEXT tick: get it on-device (first feedback)
+  1. Trust the bundle CDHash: make-owner-trust-bundle.py (so AMFI accepts the ad-hoc-signed bundle). Capture the
+     bundle + dylib CDHashes (codesign -dvvv).
+  2. Stage into the Data image: add-gpu-plugin-data.py puts NativeMaliMetal.bundle at /private/var/ngpu/addons/
+     (our driver's path) + the NativeMaliMetal.publish sibling (published mode = return the real device).
+  3. Flash Data (+ kernel: the cont6 DEV_QUERY/VM_* driver already built, kernel.macho cc8742d6 -- confirm it's
+     the one on the flashed boot). flashboot.sh; waitlog.sh.
+  4. First feedback: plugin loads -> native_bridge_metal_open(libvulkan_freedreno.dylib) -> vkCreateInstance ->
+     pan_kmod_dev_create -> OUR DEV_QUERY/VM_* selectors fire on StallionAcceleratorClient. Watch pstore for
+     "mali-abi:" logs + whether Metal device creation proceeds.
+Device clean/idle (Android); baseline 276d8520; host-side only this tick (bundle in scratchpad).
