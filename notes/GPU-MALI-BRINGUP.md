@@ -28150,3 +28150,32 @@ Disasm of the panic function (0xb98fe30 prologue -> 0xb98fe6c fault):
   The PanVK renderer (plugin + dylib + bridge, all built+delivered) is downstream of this -- it loads only after
   device creation completes. Device safe (Android, 276d8520 intact). Fabrication left ENABLED (gets furthest:
   caps milestone + into device creation).
+
+## 2026-12-17 (cont 23): frontier consolidated -- the real-device build (slot stubs -> real Mali config) is the gate
+Reconnected the cxpanvk-1 result with the fully-mapped real-device build. The driver has TWO IOGPU paths:
+  1. SYNTH client (route1): build_using an IOGPUDeviceUserClient + reg1/reg2 + stallion_fabricate_caps. cxpanvk-1
+     used this -> caps milestone passes but device creation CAS-locks a bad fabricated object -> teardown panic.
+     This is a DIAGNOSTIC SCAFFOLD, confirmed insufficient (non-real objects).
+  2. ORIG newUserClient (the REAL fix): IOGPU::start walks abstract slots (gPureAnswer[]/kObjectSlots L16185:
+     278,301,274 get crafted stub objects via stallion_make_gpu_stub_object; 293/305/307/310 remain). If these
+     slots return REAL Mali data, the kernel builds a real config A/B (A-ctor 0xc152410 consumes slot-274 X's
+     vt[62]()@A+0x30 and vt[72]), orig newUserClient(type 5) SUCCEEDS, reg2 (0xaa56514, OSSymbol 0x85afe70)
+     succeeds, the kernel returns a REAL fully-inited client -> real caps, no NULL-lock/teardown, device
+     registers. THEN WS creates a real Metal device and loads our PanVK plugin (PacPrincipalDevice ->
+     native_bridge_metal_open) as the renderer.
+### THE REMAINING KERNEL WORK (deep, boot-by-boot ladder, fully mapped):
+  make stallion_make_gpu_stub_object's slot-274 object X return REAL values through vt[62](0xb392)/vt[72](0xf358)
+  -- GPU_ID 0xb8a21030, SHADER_PRESENT 0x1110055 (7 cores), 1 tiler, GLB_VERSION 0x2080000 -- so the A-ctor
+  builds real config; then add slots 293/305/307/310 as the walk reaches them; iterate each boot ("each crash
+  names the next field A needs"). All sites mapped (A-ctor 0xc152410, gpu_gen deriv 0xb74af0 [derives from a
+  low-level device-id input, NOT a set property], reg2 0xaa56514, caps dispatch 0x85a8220, readiness
+  [client+0x100]). Real hardware values all captured. The PanVK renderer (plugin+dylib+bridge, built+flashed) is
+  downstream and ready.
+### SESSION ARC (this cron session): reconstructed the lost flash pipeline (authapfs_patch.py committed) -> first
+  on-device PanVK flash -> fixed the empty-addon/firmware bug (boot reached WindowServer) -> restored the caps
+  milestone (past the WS caps SIGSEGV) -> reached Metal device creation -> diagnosed the teardown NULL-lock
+  (fabrication insufficient) -> reconnected with the real-device build as the gate. That is major forward motion:
+  the on-device boot now gets all the way to Metal device creation, and the remaining work is precisely the
+  real-device slot-stub ladder (deep, best run as a focused boot-by-boot session).
+Device clean/idle (Android, 276d8520 intact). NEXT: implement slot-274 real data (first rung) -> build+flash+boot
+-> read which A field is needed next -> iterate.

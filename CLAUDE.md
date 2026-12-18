@@ -1,18 +1,19 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cxpanvk-1 RESULT: caps milestone RESTORED (past WS caps SIGSEGV) -> known teardown NULL-lock panic
-(2026-12-17 cont22) *** Re-enabling fabrication worked: caps s0 rc=0, the cont20 WS SIGSEGV (0x1b3550718) is
-GONE, boot reached Metal DEVICE CREATION. But a kernel data abort at 0xb98fe6c = CASAL X2,X21,[X9] (atomic
-lock on a NULL/bad fabricated-object field, x0-2=0) -- EXACTLY the device-creation teardown NULL-lock the
-L15516 comment predicted. CONFIRMED: client-side fabrication passes caps but is INSUFFICIENT for device
-creation (NULL fields in B/A/D/O120). FRONTIER = a REAL IOGPU device so device-creation completes: (a) make
-reg2 (service registration, vt+0x5f0 disc 0x3c68) SUCCEED so the kernel drives client init + real config, or
-(b) implement IOGPU::start abstract HW slots (274/293/305/307/310) with Mali-backed objects. Next diagnostic:
-disasm 0xb98fe6c's function (kernel IOGPU or ours?) + identify which object the CAS locks. PanVK renderer is
-BUILT+delivered, waiting behind device creation. Flash pipeline proven (authapfs_patch + atomic out/ build +
-dd sda35 + flashboot; large files built+consumed in ONE Bash call). Device safe, 276d8520 intact, fabrication
-ENABLED in source. See notes/GPU-MALI-BRINGUP.md cont22.
+*** FRONTIER = the real-device build (2026-12-17 cont23) *** On-device boot now reaches Metal DEVICE
+CREATION (this session: flash pipeline reconstructed -> first PanVK flash -> firmware bug fixed, boot to
+WindowServer -> caps milestone restored, past WS caps SIGSEGV -> device creation -> teardown NULL-lock, which
+PROVED client-side fabrication is insufficient). THE GATE: make the LIVE IOGPU build a REAL config so orig
+newUserClient(type 5) succeeds (no synth/fabricate/teardown). HOW: stallion_make_gpu_stub_object's IOGPU::start
+abstract-slot objects (L16185: 278/301/274 done; 293/305/307/310 remain) must return REAL Mali data via
+vt[62](0xb392)/vt[72](0xf358) -- GPU_ID 0xb8a21030, SHADER_PRESENT 0x1110055 (7 cores) -- so the A-ctor
+(0xc152410) builds real config -> reg2 (0xaa56514) succeeds -> real client -> real caps -> WS makes a real
+Metal device and loads our PanVK plugin (PacPrincipalDevice->native_bridge_metal_open, BUILT+flashed+waiting).
+Deep boot-by-boot ladder (each crash names the next A field); all sites + hardware values mapped. Flash
+pipeline PROVEN (authapfs_patch.py + atomic out/ addon/payload + dd sda35 + flashboot; large files built+
+consumed in ONE Bash call). Device safe, 276d8520 intact, fabrication ENABLED (scaffold). See
+notes/GPU-MALI-BRINGUP.md cont23.
 
 *** CONVERGENCE (2026-12-17 cont15): the PanVK plugin bypasses the on-device caps wall. *** The full PanVK
 stack is BUILT (arm64e libvulkan_panfrost.dylib + metal2vulkan bridge + signed NativeMaliMetal.bundle, principal
