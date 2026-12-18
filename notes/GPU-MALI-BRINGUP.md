@@ -28179,3 +28179,32 @@ Reconnected the cxpanvk-1 result with the fully-mapped real-device build. The dr
   real-device slot-stub ladder (deep, best run as a focused boot-by-boot session).
 Device clean/idle (Android, 276d8520 intact). NEXT: implement slot-274 real data (first rung) -> build+flash+boot
 -> read which A field is needed next -> iterate.
+
+## 2026-12-18 (cont 24): reg2 (0xaa56514) DISASSEMBLED -- its two exact failure conditions mapped
+Static RE of reg2 (the client-registration call that fails on our hollow service), from kernel.macho:
+  0xaa56530  ADRP x8,0x85b4000 ; LDR x8,[x8,#0xff8]      -> x8 = *(0x85b4ff8) = the IOGPUFamily GPU SINGLETON
+  0xaa56538  ADD x9,x8,#0x600  ; LDR x8,[x8,#0x600]       -> load singleton->[0x600]
+  0xaa56544  MOVK(PAC disc)    ; 0xaa56548 BLRAA x9        -> authenticated CALL singleton->method@+0x600
+  0xaa5654c  CBZ <result>, fail                           -> *** FAIL #1: if singleton or its +0x600 method -> 0
+  0xaa56550  ADRP x8,0x85af000 ; ADD x8,#0xe70 ; LDR x1,[x8] -> x1 = OSSymbol @0x85afe70 (runtime-init; chained
+             fixup, string not statically resolvable)
+  0xaa5655c  MOV x0,x20(service) ; BL 0xaa99ac4            -> service->getProperty(OSSymbol)  (x19 = result)
+  0xaa56568  CBZ x0, fail                                  -> *** FAIL #2: if the service lacks that property
+  (then LDR x16,[x19]; authenticated call on the property object; ...)
+=> reg2 needs BOTH: (1) the IOGPUFamily GPU SINGLETON (*0x85b4ff8) set up with a working +0x600 method, and
+   (2) a specific property (named by OSSymbol @0x85afe70) on our StallionAccelerator service. (1) is the hard one:
+   the singleton is IOGPUFamily's global GPU runtime object, populated only when a real GPU driver fully
+   registers with IOGPUFamily -- our splice makes the IOGPU object exist but does NOT populate this singleton.
+   So reg2 fails at FAIL #1 (singleton), BEFORE the property even matters. This is exactly the notes' earlier
+   "reg2 needs real IOGPUFamily runtime state (a GPU singleton @0x85b4ff8 method +0x600)" -- now pinned to the
+   two precise CBZ gates.
+### IMPLICATION for the real-device build: making reg2 succeed requires IOGPUFamily's GPU singleton to be real,
+  which means a real GPU driver registration -- i.e. the full IOGPU::start -> real config -> IOGPUFamily
+  registers the device as its singleton. So the two sub-paths converge: implement IOGPU::start's abstract slots
+  (274 etc.) with real Mali data so IOGPU::start builds a real config AND registers with IOGPUFamily (populating
+  *0x85b4ff8), after which reg2's singleton call + property lookup pass. This is the deep boot-by-boot ladder.
+  NEXT sub-steps: (a) RE where IOGPUFamily SETS *0x85b4ff8 (the singleton) -- what in IOGPU::start/registration
+  populates it, and what real config it needs; (b) resolve the OSSymbol @0x85afe70 property name at runtime
+  (next boot: log it, or getProperty-dump) so the service can carry it. All on the real-device ladder.
+Device clean/idle (Android, 276d8520 intact). This tick: static RE only (no boot); reg2's failure conditions
+now precisely mapped -- a concrete sharpening of the real-device frontier.
