@@ -28011,3 +28011,35 @@ Built + flashed the first on-device delivery of the full PanVK Metal plugin stac
 Flash artifacts (regenerable): scratchpad addon-gpu-panvk.bin + stallion-gpu-panvk.trustcache +
 build-panvk-macos27 dylib + panfrost-plugin bundle; recipe in build-panfrost-metal-plugin.sh + stage-panvk-addon.sh
 + authapfs_patch.py. BOOT IN FLIGHT -- next self-check: if waitlog still running, let it pass.
+
+## 2026-12-17 (cont 19): FIRST PanVK BOOT feedback (Mali inits fully!) -> empty-addon bug found+fixed -> reflashed
+FIRST on-device PanVK boot (payload b85.../045...) recovered via pstore (notes/uefi-debug-log.txt):
+  * *** HUGE POSITIVE: the Mali hardware FULLY INITIALIZES at boot in the converged kernel *** -- GPU_ID
+    0xb8a21030, MMU_FEATURES 0x2830 (48 VA/40 PA), reset, L2 slice-hash, coherency 0x1f, AS0 page tables
+    (transtab 0xfb600000, transcfg 0x42000006), all 7 cores powered (asked 0x1110055 ready 0x1110055), L2 cache
+    on, PLL/clocks up, "GPU is clocked and ticking", MCU_CONTROL 0x2, "mcu 0x1 before the doorbell". The whole
+    stallion_mali bring-up runs at boot.
+  * CRASH: right after the MCU doorbell, an MMU fault (0x7cd002c0) then a NULL-deref kernel data abort
+    (pc 0xfffffff00c2823e4, esr 0x96000004 L0 translation fault, far 0x0, x8=0; `LDR X8,[X8,#0xe80]; LDR W24,[X8]`)
+    -> boot panic-looped before WindowServer. The PanVK plugin path was NEVER reached (crash is pre-WS).
+  * ROOT CAUSE: "disk: the loader carried a 0 KiB addon" + "gpu: there is no firmware to run". The gpu-addon
+    embedded in the flashed payload was EMPTY (24-byte NGPUADD2 header). The MCU was started with NO firmware
+    (mali_csffw.bin absent) -> fault -> NULL deref. *** The 24.4MB addon-gpu-panvk.bin gets TRUNCATED to 24 bytes
+    in the session scratchpad BETWEEN Bash tool calls (something cleans large scratchpad-root files; the cont16
+    24.4MB build did not persist either). This is why the first flash shipped an empty addon. ***
+### FIX (this tick): build addon + payload ATOMICALLY in ONE tool call, addon written to UniXNU/out (which
+  PERSISTS, unlike scratchpad root). Verified: addon 24405368 B; payload gpu_addon_sha256 aa973af4... ==
+  sha256(addon) -> FULL addon (firmware + PanVK bundle, both GPUBundles/ and addons/) embedded. Payload fits
+  192MiB (kernel 145.8MB + addon 24.4MB + data-seed 24.7MB + trust 0.45MB = 195.3MB < 201.3MB; earlier
+  "overflow" worry was an MB/MiB confusion). Kernel still authapfs-patched (0x17ffff0a). Reflashed:
+  payload.img sha b85d2338... dd'd to sda35/macosroot, READ-BACK VERIFIED; flashboot.sh; waitlog polling. Boot
+  in flight -- firmware now present, so the MCU bring-up should proceed (as in prior "GPU drew" boots) and the
+  boot should reach WindowServer -> the PanVK plugin path (first real plugin-load feedback).
+### INFRASTRUCTURE NOTE (important): scratchpad-root large files DO NOT persist between Bash tool calls. Build
+  large artifacts (addon, payload) into UniXNU/out, and build+consume them in the SAME tool call. The bundle +
+  dylib under scratchpad/panfrost-plugin/ DID persist this tick (subdir?), but do not rely on it -- regenerate
+  via build-panfrost-metal-plugin.sh / build-panvk-macos27.sh / stage-panvk-addon.sh as needed.
+### WHEN THE LOG RETURNS: does the MCU boot cleanly now (firmware present)? Does boot reach WindowServer? Then
+  MetalPluginName NativeMaliMetal -> PacPrincipalDevice -> native_bridge_metal_open(PanVK) -> mali-abi selectors.
+  If it STILL panics at the MCU, the crash is independent of firmware (a bug in the MCU-start/fault path) --
+  disasm 0xc2823e4's function. Device was safe (Android) between flashes; baseline 276d8520 cache+vroot intact.
