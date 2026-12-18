@@ -1,7 +1,27 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29m: PRESENTATION PATH RECOVERED. Dec-12 opens-tracer logs prove WindowServer presents by opening IOMobileFramebufferShim (type 0) DIRECTLY (+ IOSurfaceRoot, IOHIDSystem, IOPMrootDomain, AppleDisplayManager). Currently WS opens NOTHING for presentation (0 "open:" lines; only watchdogd opens the FB). THE gate: get WS to open+drive our IOMobileFramebufferShim. ***
+*** cont29n: BIG CORRECTION -- the match/poke/open/call TRACERS ARE OFF in the current build (0/0/0/0 vs Dec-12 56/300/23/87; only who: works). WS DOES open+query our shim (it calls our surface/colour/panel/frame-info handlers = proof it opened an IOMobileFramebufferUserClient); I was BLIND to the "open:" line. Real gate (same as cont29b): WS opens the shim, sets up, but never submits the FIRST swap -> swaps begun 0 -> bars. cont29d-m ADM detour was misdirected by tracer blindness. ***
+Decisive: in the current cont29j boot WS reaches display init -- our handlers log "surface: windowserver asked
+which surface is displayed" -> we make IOSurface id 1 1080x2424 + hand a port; "WINDOWSERVER ASKED US FOR THE
+COLOUR REMAP MODE / HOW BIG THE PANEL IS / PANEL PHYSICAL AREA"; supported_frame_info answers BGRA count 1;
+add_notification types 3/9/1 (swap-done). You only call those selectors through an OPENED user client, so WS
+OPENED the shim. Then WS loops (our scanout scan logs "wslit: id 1 1080x2424 lit 0" = WS surface still blank)
+and never submits a swap. swaps begun 0, panel = our bars.
+WHY I was misled: match/poke/open/call tracers (patches 0034/0036/0037/0038/0040, gated on watchmatch) print
+NOTHING in current builds though watchmatch=WindowServer IS in kernel_args and the strings ARE compiled in
+(verified in kernel.macho). who: (watchexit) works (80 lines). So something stopped the watchmatch tracers
+firing between the Dec-12 build and now -- NOT ring-buffer (who: survives). Dec-12 they fired and showed WS
+walk IODeviceTree->disp0, register IOServiceFirstMatch for IOMobileFramebuffer, read shim props (dfr/AppleTV/
+external/primary), OPEN the shim, and "call selector 88 on IOMobileFramebufferUserClient".
+NEXT: (1) RE-ENABLE the watchmatch tracers (find why they fire 0 now -- diff the current patch series/boot-arg
+parsing vs the Dec-12 build; the strings are compiled so it is a runtime gate, maybe proc_selfname / a cap / an
+early-return). With them on we see WS full flow after it opens the shim. (2) The real target: why WS never
+submits the FIRST swap after opening+querying the shim -- likely it waits for the surface/display to be marked
+LIT/ON/SCANOUT (our "lit 0") or for selector-88-style scanout-enable. ForSheng: CoreAnimation waits for a
+powerstate/hotplug signal before it swaps. Re-check our hotplug(1)+powerstate_notify actually reach THIS WS
+instance. cont29d-k fixes KEPT (stable) but were not the blocker. Safe fallback b45af15.
+*** (prior) cont29m: PRESENTATION PATH RECOVERED. Dec-12 opens-tracer logs prove WindowServer presents by opening IOMobileFramebufferShim (type 0) DIRECTLY (+ IOSurfaceRoot, IOHIDSystem, IOPMrootDomain, AppleDisplayManager). Currently WS opens NOTHING for presentation (0 "open:" lines; only watchdogd opens the FB). THE gate: get WS to open+drive our IOMobileFramebufferShim. ***
 Verified the opens tracer (patch 0036, string present in kernel) WORKS -- the Dec-12 logs (notes/log-*-1212.txt,
 watchmatch=WindowServer) each have ~24 "open: WindowServer opens <class> (type N)" lines incl. IOMobileFramebufferShim
 (type 0), IOSurfaceRoot, IOHIDSystem, IOPMrootDomain, AppleDisplayManager. So PRESENTATION = WS opens the SHIM
