@@ -1,6 +1,14 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
+*** PanVK PAYLOAD FLASHED (2026-12-17 cont18b) -- FIRST ON-DEVICE PanVK BOOT IN FLIGHT *** payload.img
+(045d8166, authapfs-patched converged kernel + PanVK addon/trust, fbmetal=2) dd'd to sda35/macosroot (read-back
+verified); cache 276d8520+vroot untouched; boot flashed; waitlog.sh polling (PID 92174). iosurf skipped this boot
+(read the LOG, not pixels). When notes/uefi-debug-log.txt returns, look for: boot->WindowServer, MetalPluginName
+NativeMaliMetal->PacPrincipalDevice load (trust 11d4f062), initWithAcceleratorPort->native_bridge_metal_open(PanVK)
+->vkCreateInstance->pan_kmod_dev_create->"mali-abi:" DEV_QUERY/VM_* selectors, then a real Metal device or the
+first failure (= next gap). NEXT self-check: if waitlog running, DO NOTHING. See notes/GPU-MALI-BRINGUP.md cont18b.
+
 *** CONVERGENCE (2026-12-17 cont15): the PanVK plugin bypasses the on-device caps wall. *** The full PanVK
 stack is BUILT (arm64e libvulkan_panfrost.dylib + metal2vulkan bridge + signed NativeMaliMetal.bundle, principal
 PacPrincipalDevice). The on-device frontier was stuck at the ZERO-CAPS device-creation wall (L6573: PacMetal.m's

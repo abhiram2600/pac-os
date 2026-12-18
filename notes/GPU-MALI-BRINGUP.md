@@ -27980,3 +27980,34 @@ Recovered the "lost" flash tooling and verified it against the current kernel:
   pan_kmod_dev_create -> "mali-abi:" DEV_QUERY/VM_* selector logs -> a real Metal device (or the first failure
   point, which names the next gap).
 Device clean/idle (Android, 276d8520); host-side only so far this tick.
+
+## 2026-12-17 (cont 18b): *** PanVK PAYLOAD FLASHED -- FIRST ON-DEVICE PanVK BOOT IN FLIGHT ***
+Built + flashed the first on-device delivery of the full PanVK Metal plugin stack (payload-only):
+  * Kernel: existing converged `unixnu kernel` output (current source: cxsw display + GPU StallionAccelerator +
+    cont6/7 panthor selectors), authapfs-patched in place (unixnu-device/scripts/authapfs_patch.py; CBZ@0x47f9c68
+    -> B, verified). iosurf SKIPPED this boot (display may regress; we read the LOG for PanVK device load).
+  * Payload: `unixnu payload --unique-chip-id 439d490ae03e2bee --trust-cache <stallion-gpu-panvk.trustcache>
+    --gpu-addon <addon-gpu-panvk.bin> --data-ramdisk out/.../data-seed-role.img` -> payload.img 192MiB,
+    sha 045d816684b31d3e902e24b7ec627c84f22f01ae1bfa4a42df005558ea4d4a81. kernel args include fbmetal=2,
+    gpu-addon=1, gpu-mcu=1, fbshim=1.
+  * FLASH (payload-only; device Android+Magisk-root): pushed payload-panvk.img to /data/local/tmp (push sha
+    matched), `su dd` -> /dev/block/sda35 (= by-name/macosroot, 64GiB, previously held a payload), synced,
+    READ-BACK first 192MiB sha = 045d8166... == source (VERIFIED). Cache 276d8520 + vroot NOT touched.
+    flashboot.sh flashed boot (Mu-stallion.img) + rebooted.
+  * waitlog.sh poller running (bg, PID 92174): restores stock if it lands in fastboot, reads
+    /sys/fs/pstore/pmsg-ramoops-0 (+ console) into notes/uefi-debug-log.txt when Android returns. Boot ~20-35 min.
+### WHAT TO LOOK FOR when the log returns (notes/uefi-debug-log.txt):
+  1. Boot reaches launchd / WindowServer (authapfs patch accepted the modified cache's SystemOS).
+  2. Plugin discovery: MetalPluginName "NativeMaliMetal" -> gpu_bundle_find_trusted (our trustcache) ->
+     /Library/GPUBundles/NativeMaliMetal.bundle -> principalClass PacPrincipalDevice (our PanVK plugin loads;
+     cdhash 11d4f062 trusted). Watch for LV/code-sig rejects (check_signature error) -- if the trust worked,
+     none.
+  3. initWithAcceleratorPort: -> [super init] (NOT caps-gated) -> native_bridge_metal_open(libvulkan_freedreno.dylib
+     = our PanVK ICD) -> vkCreateInstance -> pan_kmod_dev_create -> IOServiceOpen("StallionAccelerator") +
+     "mali-abi:" DEV_QUERY / VM_CREATE / VM_GET_STATE selector logs (cont6/7).
+  4. Outcome: a real Metal device (no "No suitable Metal devices" abort), OR the FIRST failure point -- which
+     names the next gap (native_bridge problem, a missing panthor selector = cont7 BO_CREATE/VM_BIND/GROUP_SUBMIT,
+     or a device-creation error). Either way = the first real feedback on the PanVK path.
+Flash artifacts (regenerable): scratchpad addon-gpu-panvk.bin + stallion-gpu-panvk.trustcache +
+build-panvk-macos27 dylib + panfrost-plugin bundle; recipe in build-panfrost-metal-plugin.sh + stage-panvk-addon.sh
++ authapfs_patch.py. BOOT IN FLIGHT -- next self-check: if waitlog still running, let it pass.
