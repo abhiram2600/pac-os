@@ -28966,3 +28966,22 @@ NEXT (to confirm/choose): (a) cheap keystore ruling-out experiment -- add 78/142
 and boot; if nothing changes, keystore is ruled out (expected). (b) The real path to a desktop = a post-install
 seed: study make-data-seed.py and whether the install can be completed+captured (may need a persistent scratch, not
 RAM). GPU route stays COMPLETE (login screen via real Mali Metal device; tag gpu-landmark-stable-ws). Device safe.
+
+## 2026-12-18 cont28c -- desktop feasibility scoped: NO post-install seed tooling; desktop needs persistent Data storage (risky) OR single-boot install completion (deep userspace)
+Read make-data-seed.py: it is ALSO a FIRST-INSTALL seed creator ("the resulting seed is installation state"),
+same as make-macos-data-seed.py. So there is NO tooling to produce a POST-INSTALL (install-completed) macOS seed.
+Combined with the RAM-backed, re-seeded-every-boot Data volume, macOS is ALWAYS first-install state and never
+reaches a logged-in desktop. Two possible paths to a desktop, both large/uncertain and OUTSIDE the GPU domain:
+  (1) PERSISTENT Data storage: back the Data volume with real Pixel flash (a partition) instead of RAM, so the
+      macOS first-boot install completes ONCE and persists, then boots to the desktop thereafter. This is a storage-
+      architecture change (NativeRamBlock -> a flash-backed Data volume; STORAGE-PLAN.md context) and is RISKY on
+      this device -- the standing constraints note a prior session caused a FACTORY RESET via a careless storage op.
+      Must NOT be attempted autonomously; needs explicit user steer + extreme care (exact partitions, read-backs).
+  (2) Complete macOS FIRST-BOOT INSTALL within a single RAM boot: it currently stays in `Installer Progre` and never
+      finishes to a session. Why it stalls is userspace (installer/loginwindow/migration) and NOT visible in the
+      kernel pstore log -- so it's hard to diagnose or drive from the kernel/driver side.
+CONCLUSION: the committed GPU route is COMPLETE (macOS renders on the Pixel via the real Mali Metal device --
+login screen, stable, frames on panel; tag gpu-landmark-stable-ws). A logged-in DESKTOP is a separate, large,
+uncertain, higher-risk undertaking (storage persistence or macOS install-completion), largely userspace, and for
+the storage path, device-risky. HOLDING for user steer rather than autonomously undertaking risky storage changes
+or blind userspace install work. Device safe, 276d8520, landmark seed backed up (data-seed-role.img.landmark-bak).

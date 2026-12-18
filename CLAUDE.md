@@ -1,7 +1,17 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont28b: CORRECTION -- keystore is NOT the blocker (0xe00002c7=kAksUnsupported, selectors 78/142 just unhandled/tolerated); real desktop blocker = first-install seed never completes on RAM volume ***
+*** cont28c: DESKTOP needs persistent Data storage (RISKY) or single-boot install completion (deep userspace) -- no post-install seed tooling; HOLDING for user steer. GPU route COMPLETE ***
+make-data-seed.py is ALSO a first-install seed creator (no post-install tooling exists). With the RAM-backed
+re-seeded-every-boot Data volume, macOS is always first-install and never reaches a logged-in desktop. Desktop
+paths, both large/uncertain/out-of-GPU-domain: (1) PERSISTENT Data storage (flash-backed Data volume so install
+completes+persists) -- a storage-architecture change, RISKY on-device (prior session caused a FACTORY RESET via a
+careless storage op) -> must NOT attempt autonomously, needs user steer + extreme care; (2) complete macOS
+first-boot install in one RAM boot (stuck at Installer Progress) -- userspace, not visible in the kernel log.
+HOLDING for user steer rather than risky storage work or blind userspace grinding. GPU route COMPLETE (login
+screen via real Mali Metal device; tag gpu-landmark-stable-ws; keystore NOT the blocker -- cont28b). Device safe,
+276d8520; landmark seed backed up (data-seed-role.img.landmark-bak).
+*** (prior) cont28b: keystore is NOT the blocker (kAksUnsupported); real desktop blocker = first-install never completes on RAM ***
 Read the keystore component source (NativeKeyStoreEvents.cpp, ours): externalMethod returns kAksUnsupported
 (0xe00002c7) for any unhandled selector; "-536870201" = 0xe00002c7 (I mis-decoded it as 0xe0000807 before --
 WRONG). Selectors 78/142 are simply UNIMPLEMENTED (unsupported), not a keybag/crypto failure; handshake/lockstate/
