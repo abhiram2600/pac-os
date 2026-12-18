@@ -1,29 +1,32 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29b: CLEAN boot -- panel shows our COLOUR-BAR paint (static). Display pipe PROVEN. NEW advance PAST the landmark: AppleDisplayManager now PAIRS a display. Last gap = WindowServer submits 0 swaps. ***
+*** cont29c: CLEAN boot = our COLOUR-BAR paint (static). Display pipe PROVEN. BLOCKER PINNED: the shim answers the manager's getPlatformExtDisplayLimits (slot 0xf28) "no" -> "AED will not be functional" -> paired 0 -> swaps begun 0. ***
 User on the clean (no -v/vc-text) boot: "horizontal bars of colours" (blue/green/red/cyan/magenta/yellow/white/gray)
-= stallion_paint_surface()'s one-time 8-bar diagnostic paint of the scanout surface (cpp ~L4809). Its whole point:
-if the bars appear, pixels reached the panel through our stride + BGRA format correctly => DISPLAY PIPE + SCANOUT
-100% PROVEN. They are STATIC because WindowServer never overwrites them (0 swaps).
-LOG (notes/uefi-debug-log.txt, the same committed build b45af15 the phone is on) shows a GENUINE ADVANCE past
-gpu-landmark-stable-ws: the names[] enrolment (AppleDCPDPTXRemotePortUFP + AppleDisplayManager +
-IOAVDisplayConnectionManager + IOMobileFramebufferShim) WORKED -> AppleDisplayManager "Hello world!!"/Probing/
-Starting/started+registered; pairing gate answered 1; "Matching shim found!"; an IOAVDisplayConnection for disp0 @
-1080x2424 (pixel rate 157075200) is created + profiled ("Profiled display 0 ... disp0"). This is FURTHER than the
-landmark (which only ever had our own paints).
-REMAINING GAP (in-GPU-domain, kernel-log-observable -- NOT the risky storage path): WindowServer(pid 189->183) +
-loginwindow up and STABLE the whole boot, BUT `swaps begun 0` AND `registry holds 0 AppleDisplayManagerUserClient`
-for the entire run -> WS never opens a display client and submits NO frames. The connection we built reports
-`Auto Connect: false` and `Pipe IDs: [0]: 0x0` -> WS sees a display that is not "actively connected" and renders
-nothing, so our static colour bars remain on the panel.
-NEXT (GPU/display, safe, observable): make the IOAVDisplayConnection present as ACTIVELY CONNECTED -- auto-connect
-true / a valid NON-ZERO pipe id / a connected state -- so WindowServer opens a user client and submits swaps; our
-swap_begin_gated then CPU-copies its composite into gScanout and the login UI replaces the colour bars. Entry:
-the shim's connection/pipe answers + getDisplayAddress/connection-state gates (cpp "the shim answered the pairing",
-IOAVDisplayConnection details path). Needs rebuild+flash+boot cycles; phone currently IN macOS (showing bars),
-poller running -- do not reboot out from under the user mid-view without reason. Device safe. This REFRAMES the
-old "needs risky persistent storage" head below: there is a concrete GPU-domain step left before that question.
+= stallion_paint_surface()'s one-time 8-bar diagnostic paint (cpp ~L4809). Appearing at all PROVES the scanout +
+stride + BGRA pipe end-to-end; STATIC because nothing overwrites them. VBL loop presents them ~40x/s (log: 8 distinct
+values, "shown" climbing 12063->13245, sum 0x16b88871d0 unchanged, swaps begun 0).
+CORRECTION to my earlier cont29b (overstated): the logs on the phone's build (b45af15) do NOT pair the display.
+Both current captures show `paired 0` for the whole boot, `the manager holds 1 shims`, `the gate answered 1`, but
+NO "Matching shim found!" and NO IOAVDisplayConnection profiled (that line came from an older, now-overwritten log).
+So pairing NEVER completes. WindowServer DOES grab the Metal GPU (IOGPU type=1048581 rc=0x0, selectors run), and in
+the whole boot WS makes only two registry requests -- IOHIDSystem and AppleDisplayManager -- it NEVER asks for
+IOMobileFramebuffer (the only framebuffer opener is watchdogd, type 0). So WS gets its display THROUGH the manager;
+the manager has none to give -> `swaps begun 0` -> bars. One gate, downstream of the manager.
+ROOT CAUSE PINNED (cpp ~L2630-2700): AppleDisplayManager::shim_service_match asks the shim four questions --
+0xfa8 is_j575d, 0xf60 is_dw_supported, 0xf30 is_external, 0xf28 getPlatformExtDisplayLimits. Our shim deliberately
+answers all four "no" (stallion_shim_no=0) to AVOID A DEADLOCK: is_j575d(0xfa8) derefs a DCP endpoint at this+0x8410
+that a real started framebuffer has and ours does not. But answering getPlatformExtDisplayLimits(0xf28)=0 makes
+shim_service_match print "getPlatformExtDisplayLimits failed. AED will not be functional", clear +0xa6, and fall
+out -> the manager declares itself non-functional and never pairs. Cost of the anti-deadlock stub = no desktop.
+NEXT (the fix, GPU/display domain, safe, log-observable -- NOT risky storage): make slot 0xf28
+getPlatformExtDisplayLimits return SUCCESS with valid limits (maxWidth 1080, maxHeight 2424, pixelRate 157075200 --
+same values our stallion_connection_capabilities already gives, cpp L7134) instead of "no", WITHOUT re-introducing
+the is_j575d/is_external deadlock (is_external's two branches both reach getPlatformExtDisplayLimits -- see the
+L2630 comment). REQUIRES disasm of getPlatformExtDisplayLimits' out-struct + shim_service_match's use of it, in
+kernelcache.decompressed (out/ipsw/26C5035r/kernelcache.decompressed -- the prelinked AppleDisplayManager with
+symbols; the built kernel.macho is stripped, nm empty). Then rebuild+flash+boot+poll. Phone currently ON ANDROID,
+reachable; poller stopped. Expect: paired>0 -> WS opens the manager/framebuffer -> swaps begun > 0 -> login over bars.
 *** (prior) cont28c: DESKTOP needs persistent Data storage (RISKY) or single-boot install completion (deep userspace) -- no post-install seed tooling; HOLDING for user steer. GPU route COMPLETE ***
 make-data-seed.py is ALSO a first-install seed creator (no post-install tooling exists). With the RAM-backed
 re-seeded-every-boot Data volume, macOS is always first-install and never reaches a logged-in desktop. Desktop
