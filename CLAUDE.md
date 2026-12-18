@@ -1,7 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** FRONTIER = climb the IOGPU::start registration ladder; the slot-274 A gate is CRACKED (X->vt[72] return) (2026-12-18 cont26c) ***
+*** FRONTIER = climbing the IOGPU::start pure-slot ladder; past the A gate, now feeding slots 293/305/307/310 (2026-12-18 cont26d) ***
+cont26d: cont26c's fix (X->vt[72] returns A) WORKED -- start cleared the A gate (0xaa5963c) and advanced to ask
+pure slot 293; no more synth/reg2/teardown -- start is on the REAL registration path. slot 293 was 0 (not in our
+object list) -> a setup routine (0xaa78xxx, `[x19]->vt[52]` disc 0x771e, `str [x19+0x58]; cbz,fail`) took its
+failure branch -> self+0x840 left NULL -> downstream NULL deref panic (0xc0e20fc, far=0x18). FIX: kObjectSlots now
+{278,301,274,293,305,307,310} (pre-populate all remaining pure object slots; uncharacterised method calls PAC-fault
+cleanly and name the next rung). Rebuilt (rebuild.sh auto-applies authapfs -- cont26b) + flashing. NEXT: read the
+boot's pure:/x: logs + any named PAC fault -> next gate toward registerService/IOGPUFamily registration ->
+singleton 0x85b4ff8 populated -> orig newUserClient(type5) succeeds (no synth/reg2/fabricate/teardown). Prior framing below.
+*** (prior) FRONTIER = climb the IOGPU::start registration ladder; the slot-274 A gate is CRACKED (X->vt[72] return) (2026-12-18 cont26c) ***
 cont26c BREAKTHROUGH (disassembled IOGPU::start + the A-ctor): after slot 274 returns X, start calls the A-ctor
 (0xaa99b74 stub -> body 0xc152410) which RETURNS X->vt[72]'s return value; start stores it at self+0x110 and
 `cbz x0,fail`. Our X->vt[72] returned 0 -> A-ctor returned 0 -> start BAILED OUT OF REGISTRATION silently (the

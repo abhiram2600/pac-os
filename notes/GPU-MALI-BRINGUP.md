@@ -28311,3 +28311,19 @@ vt[4] (ignored) and vt[62] (field, not null-checked) stay 0. Rebuilt (rebuild.sh
 flashing. EXPECT: start continues past 0xaa5963c into the next steps (@0xaa59640: [self+0xf8]->vt[...] with A,
 D, self+0x128) -- next boot's pure:/x: logs + any new fault show the next rung toward IOGPUFamily registration
 (-> singleton 0x85b4ff8 populated -> orig newUserClient(type5) succeeds -> no synth/reg2/fabricate/teardown).
+
+## 2026-12-18 cont26d -- past the A gate: start now asks slot 293; give 293/305/307/310 crafted objects
+cont26c change (X->vt[72] returns A) WORKED: IOGPU::start proceeded PAST the A gate (0xaa5963c) and asked the NEXT
+pure slot: `pure: slot 293 was asked for, ret 0xaa7831c`. No more synth/reg2/teardown (0xb98fe6c) -- start is on
+the REAL registration path now. New panic: `Kernel data abort pc 0xc0e20fc, far=0x18, x0=0` -- a downstream helper
+(reached via F@0xaa5f1cc which does `x0=[self+0x840]; bl 0xaa99754`) NULL-derefs [x0+0x18] because [self+0x840]
+is 0. Disasm of the slot-293 call site (0xaa78300): a setup routine does `[x19]->vt[52]`(disc 0x771e) == our pure
+293, `str x0,[x19+0x58]; cbz x0,<fail 0xaa784a4>` then two more `bl 0xaa99614; str [x19+0x20]/[x19+0x28]; cbz`
+gates. So slot 293 == 0 sent this setup down its FAILURE branch, leaving self+0x840 (and friends) unpopulated ->
+the NULL deref. Standard ladder: slot 293 needs a crafted object like 278/301/274.
+FIX (cont26d): kObjectSlots now { 278, 301, 274, 293, 305, 307, 310 } -- pre-populate ALL remaining pure object
+slots so the walk doesn't stall one boot at a time; a crafted obj is only consumed if asked, and an
+uncharacterised method call on one is a CLEAN PAC fault naming the next rung. Rebuilt + flashing. EXPECT: slot 293
+non-zero -> the 0xaa78xxx setup completes (populates self+0x58/0x20/0x28 and downstream self+0x840) -> F no longer
+NULL-derefs -> start advances toward registerService/IOGPUFamily registration. Next boot's pure:/x: logs + any new
+(named) PAC fault show the next gate.

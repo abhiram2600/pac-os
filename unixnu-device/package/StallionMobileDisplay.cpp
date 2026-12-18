@@ -16241,10 +16241,21 @@ stallion_mobile_display_publish (IOService *platform)
 	 * stallion_make_gpu_stub_object). Slot 278 was the first gate; passing it
 	 * advanced start to slot 301, which likewise stores its result and bails
 	 * (into a teardown that then PAC-faults) when it is null -- so 301 gets one
-	 * too. 274/293/305/307/310 remain and will be added as the walk reaches them.
+	 * too.
+	 *
+	 * cont26d: with 274's object now returning A from vt[72] (cont26c), start got
+	 * PAST the A gate and asked slot 293 -- a setup routine (0xaa78xxx) calls
+	 * [x19]->vt[52] (disc 0x771e) == our pure slot 293, stores it at [x19+0x58]
+	 * and `cbz x0, <fail>`s, so our 0 sent it down the failure branch and left a
+	 * later field (self+0x840) unpopulated -> NULL deref panic in a downstream
+	 * helper (0xc0e20fc, far=0x18). So 293 needs a crafted object like the others.
+	 * Pre-populate ALL remaining pure object slots (293/305/307/310) at once: each
+	 * is only consumed if start asks it, and if start calls an uncharacterised
+	 * method on one, that is a CLEAN PAC-auth fault naming the slot (next rung).
 	 */
 	{
-		static const unsigned kObjectSlots[] = { 278, 301, 274 };
+		static const unsigned kObjectSlots[] =
+			{ 278, 301, 274, 293, 305, 307, 310 };
 
 		for (unsigned i = 0; i < sizeof (kObjectSlots) / sizeof (kObjectSlots[0]); i++) {
 			uint64_t obj = stallion_make_gpu_stub_object ();
