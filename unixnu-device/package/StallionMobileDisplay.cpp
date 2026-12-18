@@ -7558,6 +7558,22 @@ stallion_shim_swap_submit (void *self, void *record, void *client,
 			}
 		}
 		stallion_present_swap_layers (record, said);
+		/*
+		 * cont29s: TELL WindowServer the swap finished. We present the frame
+		 * but never notified swap-done -- so CoreAnimation, which waits to be
+		 * told the last swap completed before submitting the next (ForSheng:
+		 * "a board that leaves the notify methods empty gets a few frames and
+		 * then nothing"), stalled after frame 1 (the log shows ONE empty swap,
+		 * swap_done fired 0x, WS re-submitting the same id). Dispatch swap-done
+		 * for this swapID via the family's swap-info path (the add_notification
+		 * requests WS registered), so WS advances and keeps submitting -- the
+		 * later frames carry the real UI once macOS composites it.
+		 */
+		{
+			const uint32_t swapid = *(const uint32_t *)
+				((const uint8_t *)record + 0xd8);
+			stallion_swap_done (self, swapid, nullptr, nullptr, 0);
+		}
 	} else if (said <= 3) {
 		stallion_log_text ("panel: a frame was submitted with no record");
 	}

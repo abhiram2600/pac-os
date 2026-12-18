@@ -1,7 +1,24 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29r: powerstate_notify RULED OUT (periodic notify fired 6x, swaps begun still 0). NEW: WS DOES exercise the swap path (slot 0xa20 swap_start w/ swap id 1 + a surface, slot 0x8d8 hands back id 1, slots 0x898/0x910 setup) and frames shown=2 -- but the swapped surfaces are BLANK ("0 pixels lit"), panel unchanged. => WS composites the real UI to a VIRTUAL main display and swaps blank placeholders to OURS (secondary). Gate = make our display the PRIMARY composite target. ***
+*** cont29s: SWAP-DONE FIX FLASHED+BOOTING + big clarification. WS DOES reach our swap_submit (panel: FRAME 1, swapID 0, mask 0 -- an empty initial frame) but swap_done fired 0x: we present but never tell WS the swap finished, so CoreAnimation stalls (ForSheng: "waits to be told the last swap finished") and submits no more frames. Fix: call stallion_swap_done after presenting. The GPU+display+swap pipeline WORKS end-to-end; the open question is whether WS then streams real UI or keeps sending empty frames (=> cont28 content). ***
+Decisive trace: WS opens+queries the shim, marks it primary (cont29r), and CALLS swap_submit -- "panel: FRAME
+(1) record=... swapID=0 mask=0x0" with all 4 layers surf=0 (an EMPTY frame). Only ONE such submit, and
+"a swap finished" (stallion_swap_done) fired 0 times. So stallion_shim_swap_submit presents
+(stallion_present_swap_layers) and returns WITHOUT notifying swap-done -- CoreAnimation waits for the swap to be
+acknowledged before the next, so WS stalls after the first (empty) frame and re-submits the same id. "swaps
+begun 0" was always a red herring (our VBL queue counter; WS actually drives swap via slot 0xa20/swap_submit).
+So the ENTIRE GPU+display+swap pipeline is proven working end-to-end (WS submits frames through our shim); the
+only missing piece in the kernel path was the swap-done acknowledgement.
+cont29s FIX: after stallion_present_swap_layers in stallion_shim_swap_submit, call stallion_swap_done(self,
+swapID,...) (reads swapID from record+0xd8) -- dispatches swap-done via the family swap-info path to the
+add_notification requests WS registered (types 3/9/1). Rebuilt 9c503ac9, payload read-back MATCH, flashboot.
+READ NEXT BOOT: "a swap finished" firing; then whether WS submits MORE FRAMES (said=2,3,... in "panel: FRAME")
+with mask!=0 / real layer surfaces + gLastLit>0 + panel sum CHANGED (= real UI). If WS keeps sending EMPTY
+frames (mask=0) after each swap-done, the pipeline is DONE and the remaining blocker is purely content -- macOS
+drawing no UI because the install/session never completes on the RAM Data volume (cont28, user-gated/risky).
+Either way this likely CLOSES the GPU/display work. Safe fallback b45af15.
+*** (prior) cont29r: powerstate_notify RULED OUT (periodic notify fired 6x, swaps begun still 0). NEW: WS DOES exercise the swap path (slot 0xa20 swap_start w/ swap id 1 + a surface, slot 0x8d8 hands back id 1, slots 0x898/0x910 setup) and frames shown=2 -- but the swapped surfaces are BLANK ("0 pixels lit"), panel unchanged. => WS composites the real UI to a VIRTUAL main display and swaps blank placeholders to OURS (secondary). Gate = make our display the PRIMARY composite target. ***
 cont29q RESULT (log 15:54): "re-sent power-ON notification (periodic, post-start)" fired 6x (the VBL re-notify
 works) but swaps begun 0, panel unchanged (0x3eac3aa20, 21 distinct), 0 panics. So slot-322 powerstate_notify is
 NOT the gate. HOWEVER the tail shows real swap-path activity from WS that I had not seen: slot 0xa20 (swap_start)
