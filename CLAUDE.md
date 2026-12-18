@@ -15,9 +15,12 @@ COMPILES both sides. Kernel: StallionAcceleratorClient::externalMethod dispatche
 csif_info,timestamp_info,group_priorities_info,mmu_info} from live GPU_CONTROL regs. Darwin shim/xf86drm_darwin.c
 routes selector=SEL_BASE+id and resolves DEV_QUERY's host `pointer` in-process. `unixnu kernel` builds clean
 (kernel.macho bbc9bf21...; run with PATH="$HOME/mesa-venv/bin:$PATH" python3.11 -- needs tomllib). NOT flashed
-(no device test until the plugin loads the dylib). NEXT: selectors 1..16 (VM_CREATE/BO_CREATE/BO_MMAP_OFFSET
--> device init; GROUP_SUBMIT -> draw; OBJ_ARRAY flattening for 3/9/15) + metal2vulkan bridge packaged as
-NativeMaliMetal.bundle, then boot-test. See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont6. Caps milestone stands.
+(no device test until the plugin loads the dylib). DONE selectors: DEV_QUERY(0), VM_CREATE(1)/VM_DESTROY(2)/
+VM_GET_STATE(4) -- kernel.macho cc8742d6. NEXT: the memory path BO_CREATE(5)/BO_MMAP_OFFSET(6)/VM_BIND(3)
+(stallion_mali_ask_for_memory/map/walk + clientMemoryForType), then GROUP_SUBMIT(9)/TILER_HEAP; AND the real
+unblocker -- metal2vulkan bridge (GPU-agnostic, github.com/UniXNU/metal2vulkan@87a869f7, cargo +1.98) + plugin
+packaged as NativeMaliMetal.bundle (adapt ForSheng build-adreno-metal-{bridge,plugin}.py) to get a device
+feedback loop. See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont7. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).

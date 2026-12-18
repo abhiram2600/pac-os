@@ -9882,6 +9882,12 @@ struct timestamp_info {
 struct group_priorities_info { uint8_t allowed_mask; uint8_t pad[3]; };
 struct mmu_info { uint64_t page_size_bitmap; };
 
+/* VM lifecycle (ids 1,2,4). We expose logical VMs over the single hardware
+ * address space (AS0); the GPU VA layout is identical across them for now. */
+struct vm_create  { uint32_t flags; uint32_t id; uint64_t user_va_range; };
+struct vm_destroy { uint32_t id; uint32_t pad; };
+struct vm_get_state { uint32_t vm_id; uint32_t state; };   /* state 0 = USABLE */
+
 /* GPU_CONTROL register reads (gMali is uint32_t *, dwords). */
 static inline uint32_t r32 (uint32_t off) { return gMali ? gMali[off / 4] : 0; }
 static inline uint64_t r64 (uint32_t off)
@@ -9925,15 +9931,56 @@ stallion_panthor_dispatch (uint32_t id, IOExternalMethodArguments *arguments)
 	if (gMali == nullptr)
 		stallion_mali_identify ();
 
-	if (id != 0 /* DEV_QUERY */) {
-		snprintf (line, sizeof (line),
-		          "mali-abi: panthor selector %u (in %u bytes, out cap %u) -- stub success",
-		          id, (unsigned)arguments->structureInputSize,
-		          (unsigned)arguments->structureOutputSize);
-		stallion_log_text (line);
-		if (arguments->structureOutput != nullptr && arguments->structureOutputSize != 0)
-			bzero (arguments->structureOutput, arguments->structureOutputSize);
-		return kIOReturnSuccess;
+	if (id != 0 /* not DEV_QUERY -- that falls through to the register path below */) {
+		switch (id) {
+		case 1: {   /* VM_CREATE: hand back a non-zero VM id (panthor_kmod reads req.id). */
+			if (arguments->structureInput == nullptr ||
+			    arguments->structureInputSize < sizeof (vm_create) ||
+			    arguments->structureOutput == nullptr ||
+			    arguments->structureOutputSize < sizeof (vm_create)) {
+				stallion_log_text ("mali-abi: VM_CREATE bad shape");
+				return kIOReturnBadArgument;
+			}
+			const vm_create *in = (const vm_create *)arguments->structureInput;
+			static uint32_t next_vm = 1;
+			vm_create out;
+			out.flags = in->flags;
+			out.id = next_vm++;
+			out.user_va_range = in->user_va_range;   /* accept the caller's user/kernel split */
+			memcpy (arguments->structureOutput, &out, sizeof (out));
+			arguments->structureOutputSize = sizeof (out);
+			snprintf (line, sizeof (line),
+			          "mali-abi: VM_CREATE -> id %u va_range %#llx",
+			          out.id, (unsigned long long)out.user_va_range);
+			stallion_log_text (line);
+			return kIOReturnSuccess;
+		}
+		case 2:     /* VM_DESTROY: bookkeeping only (one hardware AS). */
+			stallion_log_text ("mali-abi: VM_DESTROY");
+			return kIOReturnSuccess;
+		case 4: {   /* VM_GET_STATE: always USABLE until a VM_BIND actually fails. */
+			if (arguments->structureOutput != nullptr &&
+			    arguments->structureOutputSize >= sizeof (vm_get_state)) {
+				vm_get_state *s = (vm_get_state *)arguments->structureOutput;
+				s->vm_id = (arguments->structureInput != nullptr &&
+				            arguments->structureInputSize >= sizeof (vm_get_state))
+				           ? ((const vm_get_state *)arguments->structureInput)->vm_id : 0;
+				s->state = 0;   /* DRM_PANTHOR_VM_STATE_USABLE */
+				arguments->structureOutputSize = sizeof (vm_get_state);
+			}
+			stallion_log_text ("mali-abi: VM_GET_STATE -> USABLE");
+			return kIOReturnSuccess;
+		}
+		default:
+			snprintf (line, sizeof (line),
+			          "mali-abi: panthor selector %u (in %u bytes, out cap %u) -- stub success",
+			          id, (unsigned)arguments->structureInputSize,
+			          (unsigned)arguments->structureOutputSize);
+			stallion_log_text (line);
+			if (arguments->structureOutput != nullptr && arguments->structureOutputSize != 0)
+				bzero (arguments->structureOutput, arguments->structureOutputSize);
+			return kIOReturnSuccess;
+		}
 	}
 
 	/*

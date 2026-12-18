@@ -27577,3 +27577,32 @@ NativeMaliMetal.bundle) and calls vkCreateInstance -> pan_kmod_dev_create. A boo
   B. metal2vulkan bridge + package libvulkan_panfrost.dylib into NativeMaliMetal.bundle (PacMetal.m = PanVK
      MTLDevice loading the ICD). THEN flash + boot-test the whole chain.
 Device clean/idle (Android); baseline 276d8520; host-side only this tick.
+
+## 2026-12-17 (cont 7): component A -- VM lifecycle selectors (VM_CREATE/DESTROY/GET_STATE) added; kernel compiles
+Extended stallion_panthor_dispatch() with the VM lifecycle, the next thing PanVK needs after DEV_QUERY
+(panthor_kmod_vm_create runs during device/context setup):
+  * VM_CREATE (id 1): reads drm_panthor_vm_create {flags,id,user_va_range}, returns a non-zero id (monotonic
+    counter) and echoes user_va_range. panthor_kmod reads req.id only; the user/kernel VA split is the caller's.
+    We expose logical VMs over the single hardware address space (AS0) for now.
+  * VM_DESTROY (id 2): bookkeeping success.
+  * VM_GET_STATE (id 4): returns state 0 = DRM_PANTHOR_VM_STATE_USABLE.
+These have no host-pointer indirection, so the generic Darwin drmIoctl path (selector = SEL_BASE+id, in-place
+struct) already carries them -- no xf86drm_darwin.c change. The remaining selectors stay logged-stub successes.
+Note: panthor_kmod_dev_query_user_va_range derives the VA range from mmu_features VA bits, which our DEV_QUERY
+returns live from the MMU_FEATURES reg (asserts va_bits>=32; Valhall is 48) -- so the VA math is self-consistent.
+BUILD-VERIFIED: `unixnu kernel` clean -> kernel.macho cc8742d667a31d7342ce954bdaf1cf08b42bd2a216a2f4443e23d6a16f9780a2.
+### Still ahead (the memory path + submit, best done with a feedback loop):
+  BO_CREATE(5)/BO_MMAP_OFFSET(6)/VM_BIND(3) -- real GPU allocation (stallion_mali_ask_for_memory), CPU mmap
+  (clientMemoryForType/IOMemoryDescriptor), and page-table insertion (stallion_mali_map/walk); then
+  GROUP_CREATE(7)/GROUP_SUBMIT(9)/TILER_HEAP_*(11,12) for the draw path, with OBJ_ARRAY flattening in
+  xf86drm_darwin.c for VM_BIND/GROUP_SUBMIT/BO_SYNC.
+### The real unblocker (parallel track): metal2vulkan bridge + plugin, to get a device feedback loop.
+  Investigated ForSheng's pipeline: metal2vulkan (github.com/UniXNU/metal2vulkan @87a869f7) is a GPU-AGNOSTIC
+  Metal->Vulkan translator (ash-based), built by build-adreno-metal-bridge.py into a staticlib from
+  drivers/AdrenoMetal/bridge/NativeMetalBridge.rs (needs cargo +1.98.0, build-std for arm64e). build-adreno-metal-
+  plugin.py packages it + the Vulkan dylib into NativeAdrenoMetal.bundle (Contents/MacOS/{principal .mm,
+  libvulkan_*.dylib}), ad-hoc signs with 4K pages, trusts via make-owner-trust-bundle.py, stages into Data via
+  add-gpu-plugin-data.py. For us: clone metal2vulkan, build the bridge against libvulkan_panfrost.dylib, write a
+  panfrost plugin .mm (adapt drivers/AdrenoMetal/NativeAdrenoMetalPlugin.mm; PacMetal.m is our current probe),
+  package NativeMaliMetal.bundle. Multi-tick + Rust-1.98 toolchain. ONLY after this can any selector be tested
+  on device. Device clean/idle (Android); baseline 276d8520; host-side only this tick.
