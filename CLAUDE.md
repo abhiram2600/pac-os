@@ -1,7 +1,25 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29j: tiling-mgr stub CLEARED the null gate (cont29i) but PANICKED (PAC IA-key @0x9817788) -- the tiling mgr is a REAL subsystem. A fn @0xfffffff009817668 calls tmgr slots 0x168/0x178/0x180 (discs 0x24fb/0xda4c/0x90ca); re-signed those (0x180 returns 1, required nonzero). Rebuilt 4a085243, flashed, booting. ***
+*** cont29k: cont29j PANIC FIXED (0 panics, boot STABLE again) -- but still 0 AppleDisplayManagerUserClient / swaps 0 / bars. Tiling-mgr fixes cleared internal gates (functional, null, PAC) yet WindowServer still never gets a display client. Apple AED logging is UNRELIABLE across boots -> next: instrument AppleDisplayManager::newUserClient ourselves. ***
+cont29j RESULT (log 14:22, 89KB): re-signing tmgr slots 0x168/0x178/0x180 (discs 0x24fb/0xda4c/0x90ca) FIXED the
+PAC panic -- 0 panics, WindowServer+loginwindow stable through 465s. Progress: functional gate (0xf28) + tiling-
+null gate (0x8798) + PAC panic all cleared, boot stable. BUT unchanged core state: 0 matching
+AppleDisplayManagerUserClient the whole boot, swaps begun 0, panel static (0x3eac3aa20, 21 distinct), no login.
+PROBLEM: this boot log has NO AppleDisplayManager activity (no "Hello world"/"Probing"/"newUserClient init"/
+"Tiling manager"/"match_display"/"Registering adm") -- cont29c had ALL of it. So Apple AED IOLog is UNRELIABLE
+boot-to-boot (pmsg ring-buffer wrap or probe-timing nondeterminism), and we CANNOT see whether WindowServer calls
+AppleDisplayManager::newUserClient or why it fails to make a client. The function 0x9817668 (tiling-mgr user,
+base+0x8798) was the PANIC site -- fixing it restored stability but it is NOT the newUserClient/user-client path.
+NEXT (reliable visibility): HOOK AppleDisplayManager::newUserClient (entry region ~0xfffffff00911ed00; find exact
+entry) the way we hook IOGPU newUserClient (patch its first instr to a trampoline into a stallion logger) so we
+see -- every boot, regardless of Apple IOLog -- whether WS calls it, and which gate it hits (shim null / tiling
+null / past both -> client made). If WS never calls it, the gate is UPSTREAM: what makes SkyLight/WindowServer
+IOServiceOpen the AppleDisplayManager user client (a display-present notification / registerService / property on
+the manager). Also still on the table (cont29j strategic note): instantiate a REAL tiling-manager class instead of
+faking slot-by-slot. 7 iterations (cont29d-j) into the AppleDisplayManager path; gates cleared but user client
+still not created. Safe fallback b45af15. Phone idle on Android.
+*** (prior) cont29j: tiling-mgr stub CLEARED the null gate (cont29i) but PANICKED (PAC IA-key @0x9817788) -- the tiling mgr is a REAL subsystem. A fn @0xfffffff009817668 calls tmgr slots 0x168/0x178/0x180 (discs 0x24fb/0xda4c/0x90ca); re-signed those (0x180 returns 1, required nonzero). Rebuilt 4a085243, flashed, booting. ***
 cont29i RESULT (log 14:04, 196KB): our stub ran ("the shim now has a tiling manager at +0x8798" x3) and CLEARED
 "Tiling manager is null" (gone) -- real progress, execution advanced past newUserClient's null gate. BUT the boot
 PANICKED: "PAC failure IA key branching to x9 @0xfffffff009817788". RE: a fn @0xfffffff009817668 sets x23=base+
