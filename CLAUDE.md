@@ -1,7 +1,19 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26n: sel 9's full walk BUILDS the graph (F's lock) -- must run it; per-class vtable rungs continuing (vt[41] disc 0x33ad) ***
+*** cont26o: batching sel-9 accessor slots (42/49/46); PROVEN the crafted objects are per-class (disc conflict) -> generic builder is at its limit ***
+cont26n(41) advanced fault 0xaa7a63c->0xaa7a6a0. Statically enumerated the accessor 0xaa7a600's calls on the
+crafted object: vt[39]@0x34f6, vt[41]@0x33ad, vt[42]@0x90da, vt[49]@0x181a, vt[46]@0xb33d, dtor@0x3a87. KEY: slot
+39 here uses disc 0x34f6 but our builder signs slot 39 with 0xcaaf (278 obj) -> PROOF the pure-slot objects are
+DIFFERENT CLASSES; a generic one-disc-per-slot vtable CANNOT serve all sites. cont26o: batched 42/49/46 (discs
+0x90da/0x181a/0xb33d, return 0 -- cbz-guarded) into one boot; slot 41 stays odd. Rebuilt + flashing.
+ASSESSMENT (firm): WATERSHED holds (real device + real caps 0/2/5). Beyond caps, sel 9 walks a PER-CLASS AGX
+device-object vtable graph -> needs per-class stub vtables (full disc tables + return semantics), a large multi-boot
+RE effort (no Mali equiv to copy). ForSheng (ahead) has NO real Metal device (uses SW compositor); our cxsw already
+got composited frames -- the validated VISIBLE-pixels alternative. USER DECISION surfaced in notes (not blocking):
+(A) commit to per-class AGX vtable buildout, or (B) pivot to SW-compositor login. Per "never stop", loop continues
+on (A) via batched rung characterisation. NEXT: boot -> next PAC fault names the next slot/class; keep batching.
+*** (prior) cont26n: sel 9's full walk BUILDS the graph (F's lock); per-class vtable rungs (vt[41] 0x33ad) ***
 cont26m (null 305/307) collapsed the PAC walk but F then deref'd GARBAGE (0x800000150000003e) -- nulling the pure
 slots malforms the device graph. So sel 9's full walk is what BUILDS the sub-object graph incl. F's +0x840 lock; it
 MUST run (can't short-circuit). cont26n: restored crafted 305/307; decoded cont26l's 4th rung (0xaa7a63c):

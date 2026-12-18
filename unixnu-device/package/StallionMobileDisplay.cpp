@@ -644,6 +644,18 @@ stallion_make_gpu_stub_object (uint16_t slot40disc)
 			 */
 			fn = (const void *) &stallion_x_slot39;
 			disc = 0x33ad;
+		} else if (i == 42) {
+			/* cont26o: sel-9 accessor (0xaa7a600) also calls this object's
+			 * vt[42] (byte 0x150, disc 0x90da) @0xaa7a6a0; its return -> x1 for a
+			 * later call that cbz-guards. Answer 0 (default) so the guards take
+			 * the benign path. Batched with 49/46 below to cut boots. */
+			disc = 0x90da;
+		} else if (i == 49) {
+			/* cont26o: vt[49] (byte 0x188, disc 0x181a) @0xaa7a6d4. Return 0. */
+			disc = 0x181a;
+		} else if (i == 46) {
+			/* cont26o: vt[46] (byte 0x170, disc 0xb33d) @0xaa7a764. Return 0. */
+			disc = 0xb33d;
 		} else if (i == 5) {
 			fn = (const void *) &stallion_x_dtor;
 			disc = 0x3a87;

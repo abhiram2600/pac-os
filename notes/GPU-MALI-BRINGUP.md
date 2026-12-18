@@ -28499,3 +28499,28 @@ divergent if many classes/methods. Each rung is cheap to identify (PAC fault nam
 (odd/even/obj) must be read per method. ForSheng (ahead) uses the SW compositor, no real Metal device. Continuing
 the committed Mali-Metal route per standing instruction; if the walk proves large, the SW-compositor visible-pixels
 path remains the validated alternative to weigh.
+
+## 2026-12-18 cont26o -- batch the sel-9 accessor's remaining slots (42/49/46); per-class disc conflict confirms generic builder's limit
+cont26n (slot 41) advanced the fault 0xaa7a63c -> 0xaa7a6a0 (vt[42]). Rather than one boot per slot, STATICALLY
+enumerated the whole accessor 0xaa7a580..0xaa7a800's vtable calls on the crafted object:
+  vt[39]@0x34f6 (0x138), vt[41]@0x33ad (0x148), vt[42]@0x90da (0x150), vt[49]@0x181a (0x188), vt[46]@0xb33d (0x170),
+  dtor@0x3a87.
+KEY: slot 39 is called here with disc 0x34f6 but our builder signs slot 39 with 0xcaaf (for the 278 object's
+helper). PROOF the crafted objects are DIFFERENT CLASSES and a generic one-disc-per-slot vtable is STRUCTURALLY
+INCAPABLE of serving all call sites (same slot #, different disc per class). (slot 39 here didn't fault because its
+call site operates on a different/real local, not our crafted x24 -- object identity within the accessor is mixed.)
+cont26o: batched slots 42/49/46 with their discs (0x90da/0x181a/0xb33d), answering 0 (their returns feed
+cbz-guarded later calls, so 0 takes benign paths). slot 41 stays odd. Rebuilt + flashing -- 3 rungs in 1 boot.
+### STRATEGIC ASSESSMENT (firm, for a future tick/compaction/user review):
+  * WATERSHED HOLDS: real type-5 IOGPU device opens (rc=0) + REAL caps via orig (sel 0/2/5). Furthest any approach
+    (ours or ForSheng) has reached toward a real Metal device.
+  * Beyond caps, WS exercises device-use (sel 9 = an object-graph walk calling PER-CLASS vtable methods on the
+    pure-slot objects 305/307). This needs PER-CLASS stub vtables (each class's full method disc table + correct
+    return semantics) -- a large, well-defined but multi-boot reverse-engineering effort (AGX device-object classes
+    that have no Mali equivalent to copy). The generic builder is now proven inadequate (disc conflicts).
+  * ForSheng (ahead) has NO real Metal device -> uses the SW compositor for pixels. Our cxsw path already achieved
+    composited frames (2026-12-12 landmark). That remains the validated route to VISIBLE pixels if the per-class
+    buildout proves too large.
+  * DECISION the user may want to weigh (surfaced here, not blocking the loop): (A) commit to the per-class AGX
+    vtable buildout on the real-device route, or (B) pivot to the SW-compositor visible-login path. Per standing
+    "never stop / don't ask" instruction, the loop CONTINUES on (A) (batched rung characterisation) meanwhile.
