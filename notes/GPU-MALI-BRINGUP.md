@@ -27803,3 +27803,14 @@ Investigated ForSheng's Metal plugin end-to-end to plan the panfrost bundle. Fin
   (arm64e, verifiable host-side), then sign/trust/stage + flash + boot for first device feedback.
 Device clean/idle (Android); baseline 276d8520; host-side only this tick. All 3 heavy components built (dylib
 arm64e + bridge arm64e); only the bundle assembly + sign/trust/stage remain before a boot test.
+
+## 2026-12-17 (cont 13b): plugin-build prereq note
+Confirmed artifacts present for the bundle assembly: arm64e libvulkan_panfrost.dylib (27.8MB,
+scratchpad/mesa-check/build-panvk-macos27/...) + arm64e libadreno_metal_bridge.a (127MB,
+UniXNU/build/adreno-metal-bridge/macos27/). gen-turnip-smoke-shaders.py is generic (GLSL->SPIR-V) but needs
+`glslc` (shaderc) which is NOT installed (we have glslangValidator). NEXT tick: `brew install shaderc` (or
+point the gen at glslangValidator -V), then the option-A compile probe of the plugin exe (clang++ the .mm +
+NativeBridgeMetalFrontend.mm + AdrenoPM4.o + our bridge .a, -target arm64e-apple-macos27.0, -I drivers/Adreno740
+-I kits/AdrenoPM4 -I scratchpad/mesa-check/include -I build/turnip-smoke, frameworks Foundation/Metal/IOSurface
++ PrivateFrameworks IOGPU/IOKit), with our panfrost dylib dropped in as libvulkan_freedreno.dylib. If the .mm
+compiles -> wrap as build-panfrost-metal-plugin.py + sign/trust/stage; else fall to option B (minimal principal).
