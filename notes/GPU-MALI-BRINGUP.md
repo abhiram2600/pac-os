@@ -27199,3 +27199,27 @@ EVERYTHING ELSE IS DONE OR MAPPED: boot chain, display, WS SW compositor (cxsw, 
 scanout), caps phase SOLVED, Mali CSF firmware/submit (pixels proven), full instruction-level map of the IOGPU
 device/caps/start path. This session's exploration maximized the groundwork; the translator port is the next
 dedicated development phase (not cron-tick-sized). Caps milestone stands; device clean, baseline 276d8520.
+
+## 2026-12-17: translator ARCHITECTURE fully understood -- the Darwin-kmd backend talks to the IOGPU client
+Read build-adreno-metal-plugin.py + build-turnip-darwin.py. The translator's architecture (why GPU-1/2/3 feeds it):
+  Metal app -> metal2vulkan (Rust, Metal->Vulkan, driver-agnostic) -> Mesa Vulkan driver (Turnip for Adreno)
+  -> the driver's KERNEL BACKEND, which on macOS is a "native Darwin kernel backend" (patches/mesa/
+  turnip-darwin-kmd.patch) that "talks to the NativeAdreno IOKit service" -- i.e. IOConnectCall to the GPU's
+  IOGPU user client. THAT is the interface our GPU-1/2/3 caps/ABI work maps. Packaged as NativeAdrenoMetal.bundle
+  (ad-hoc signed, owner-trusted, staged into the Data seed).
+Build chain (Adreno, the TEMPLATE): build-turnip-darwin.py (clones pinned Mesa to .cache/mesa-work, applies
+patches/mesa/*, cross-compiles libvulkan_freedreno.dylib for arm64e/macos27 with the Darwin kmd backend) ->
+build-adreno-metal-bridge.py (metal2vulkan Rust) -> build-adreno-metal-plugin.py (compiles drivers/AdrenoMetal/
+NativeAdrenoMetalPlugin.mm + packages the bundle).
+STARTING STATE for the Mali port: NOTHING Mali is set up -- Mesa not cloned; only turnip-darwin-kmd.patch exists;
+build scripts are all Adreno. The Mali port = create the equivalents:
+  1. Pick a Mesa with mature PanVK CSF (panthor/Valhall G715) -- likely NEWER than the Turnip pin c823a83e.
+  2. panvk-darwin-kmd.patch: a Darwin kernel backend for PanVK (src/panfrost/lib/kmod) that IOConnectCalls OUR
+     Mali IOGPU user client (the GPU-1/2/3 ABI: open client, caps, command submit sel 29, shmem) -- the
+     project-specific CORE, analogous to turnip-darwin-kmd.patch.
+  3. build-panvk-darwin.py (adapt build-turnip-darwin.py, vulkan-drivers=panfrost).
+  4. build-mali-metal-bridge.py / build-mali-metal-plugin.py (adapt the Adreno ones) -> NativeMaliMetal.bundle
+     (replacing the PacDevice probe principal with the PanVK-backed MTLDevice).
+This is the whole GPU-4 renderer, now understood end-to-end and templated. It is a dedicated multi-day port
+(Mesa cross-compile + a kernel backend + Rust + packaging), with every piece identified. Everything else is
+done/mapped; caps milestone stands. Device clean, baseline 276d8520.
