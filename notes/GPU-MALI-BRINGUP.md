@@ -29046,3 +29046,43 @@ each one boot cycle:
       scanout/present client WindowServer needs; re-check whether WindowServer then opens a framebuffer
       client and swaps begin > 0.
 Phone currently IN macOS showing the bars, poller running; iterating reboots it.
+
+## cont29c — BLOCKER PINNED: shim answers getPlatformExtDisplayLimits (0xf28) "no" => AED non-functional => paired 0
+
+Corrected cont29b (overstated): the phone's build (b45af15) does NOT pair the display. Both current log
+captures (git HEAD~1 + working notes/uefi-debug-log.txt) show `paired 0` for the whole boot, `the manager
+holds 1 shims`, `the gate answered 1`, but NO "Matching shim found!" and NO IOAVDisplayConnection profiled
+(that line was from an older, now-overwritten log). WindowServer makes only two registry requests all boot --
+IOHIDSystem and AppleDisplayManager -- never IOMobileFramebuffer (only watchdogd opens the framebuffer, type 0).
+So WS gets its display THROUGH the manager; the manager never pairs one => swaps begun 0 => our 8 colour bars.
+
+ROOT CAUSE (cpp L2630-2700, the plain[] block): AppleDisplayManager::shim_service_match asks the shim four
+questions and our shim answers all four 0/"no" via stallion_shim_no (cpp L176) to avoid a deadlock:
+  0xfa8 is_j575d (div 0x6674)     -- real method derefs *(this+0x8410), a DCP endpoint we lack -> would hang
+  0xf60 is_dw_supported (0x447a)  -- display wall; 0 is fine ("Display Wall not supported" is non-fatal)
+  0xf30 is_external (0x8244)      -- both its branches reach getPlatformExtDisplayLimits either way
+  0xf28 getPlatformExtDisplayLimits (0x51cb) -- answering 0 => shim_service_match prints
+        "getPlatformExtDisplayLimits failed. AED will not be functional", clears +0xa6, unlocks, and the
+        manager is non-functional => never pairs. THIS is the blocker.
+The real getPlatformExtDisplayLimits is where the boot "actually stopped, still holding the lock" before 0xf28
+was stubbed -- i.e. Apple's method hangs/blocks on our bare shim. So the stub dodges a hang at the cost of pairing.
+
+FIX PLAN (next tick): wire slot 0xf28 to a NEW handler (not stallion_shim_no) that returns SUCCESS (non-zero;
+"answering zero" is the failure per the L2674 comment) WITHOUT calling Apple's real method (which hangs), and
+fills the caller's out-struct with our panel limits (maxWidth 1080, maxHeight 2424, pixelRate 157075200 -- the
+values stallion_connection_capabilities already returns, cpp L7134). Keep 0xfa8/0xf60/0xf30 as stalls (their
+derefs are the deadlock). Expect: shim_service_match proceeds -> paired>0 -> WS gets a display -> swaps begun >0
+-> login composites over the bars.
+
+MUST CONFIRM BY DISASM BEFORE BOOTING (a wrong signature => deadlock-hang => a wasted ~15min cycle):
+  (a) getPlatformExtDisplayLimits signature: does shim_service_match read an out-struct AFTER the success return,
+      at what offset/size, and what return value counts as success (bool 1? IOReturn? the struct ptr?).
+  (b) whether returning success re-enters a path that derefs this+0x8410 or re-takes the +0x440 lock (re-deadlock).
+  Binaries are STRIPPED (nm empty on both kernel.macho and out/ipsw/26C5035r/kernelcache.decompressed), so locate
+  the IOMobileFramebufferShim vtable BY ADDRESS: runtime slot 517 (0x1028/8) is patched to our gate
+  0xfffffff00c25cd20 (log: "slot 517 strips to 0xfffffff00c25cd20"); find the kernelcache vtable whose slot 517
+  holds Apple's original gate, then slot 485 (0xf28/8) is getPlatformExtDisplayLimits. Disasm tools in scratchpad:
+  disa.py/kdis.py/kxref*.py/vtcalls.py (capstone). shim_service_match: takes manager IOLock +0x440, prints
+  "service matched shim: N", clears +0xa6 on failure.
+Phone ON ANDROID + reachable, poller stopped, build committed/recoverable (b45af15). Not spinning -- fix is the
+next tick's focused disasm+edit+boot.
