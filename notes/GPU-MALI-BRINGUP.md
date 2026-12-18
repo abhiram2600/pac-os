@@ -28269,3 +28269,21 @@ ACTION this tick (cont26): instrumented X's post-274 methods with one-shot retur
 show WHICH of X's methods start calls after 274, in what order, and the caller PC -- so start's consumer of each
 can be disassembled and X made to return the real Mali data (the slot-274 real-data rung). Rebuilt kernel+payload
 (baseline addon-gpu.bin; PanVK plugin not reached this boot) and flashing for the diagnostic.
+
+## 2026-12-18 cont26b -- diagnostic boot #1 REGRESSED on a build-recipe gap (authapfs), fixed + reflashed
+First cont26 diagnostic boot died EARLY at initproc, NOT on the GPU path: `dyld[1]: dyld cache '(null)' not loaded:
+code signature registration for shared cache failed` -> `Library not loaded: /usr/lib/libSystem.B.dylib (no dyld
+cache)` -> launchd exit -> `initproc failed to start` panic -> nested resets. Root cause up-log:
+`authapfs_validate_node_hash: hash mismatch` on disk3s1 (FizzSeedUpdate...SystemCryptex, oid:2949) ->
+`apfs_verify_uncompressed_data: Missing hash record ... Authentication error(80)`. i.e. the kernel's APFS
+sealed-node check REJECTED the modified cryptex dyld cache.
+CAUSE: notes/rebuild.sh runs `unixnu kernel` + `unixnu payload` but SKIPS the mandatory authapfs_patch.py step
+(build order is kernel -> authapfs_patch.py -> [iosurf, optional] -> payload). So the payload shipped an UNPATCHED
+kernel and the hash check fired. NOT caused by the cont26 logging change (purely kernel-side; the GPU/display init
+actually ran fine this boot -- GPU_ID read, panel lit, scanout 1080x2424 -- before launchd died).
+Pure-slot walk this boot reached 299/296/278/301 (274 not yet, launchd died first); 305/307/310 confirmed pure.
+FIX: (1) applied authapfs_patch.py to OUT/kernel/kernel.macho (CBZ 0x34ffe140 @0x47f9c68 -> B 0x17ffff0a,
+verified), repackaged payload (payload-only), reflashed sda35 (read-back VERIFIED), reflashed boot, re-polling.
+(2) PERMANENT: added the authapfs_patch.py step to notes/rebuild.sh so it is never skipped again (iosurf stays
+optional/display-only; irrelevant to the GPU walk). Expect this boot to pass initproc and resume the 274 walk +
+the new x: slot-274 vt[4/62/72] logs.

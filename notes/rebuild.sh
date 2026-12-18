@@ -19,6 +19,13 @@ export PYTHON_COMMAND=$BIN/python3
 
 cd $U
 env -u GITHUB_TOKEN -u GH_TOKEN $PY unixnu kernel -D $P/pac-os/unixnu-device "$@"
+# MANDATORY: defeat the APFS sealed-node hash check so the kernel accepts the
+# modified SystemOS (cache-injected dyld cache + re-sealed vroot). Without this
+# the cryptex dyld cache fails authapfs validation -> "dyld cache not loaded" ->
+# launchd can't find libSystem.B.dylib -> initproc panic, long before the GPU
+# path. The build order is kernel -> authapfs_patch -> payload (iosurf hook is
+# optional, display-only). The patcher verifies the CBZ site before writing.
+$PY $P/pac-os/unixnu-device/scripts/authapfs_patch.py $OUT/kernel/kernel.macho
 env -u GITHUB_TOKEN -u GH_TOKEN $PY unixnu payload -D $P/pac-os/unixnu-device \
     --unique-chip-id "$(cat $P/pac-os/unixnu-device/unique-chip-id)" \
     --trust-cache $P/pac-os/notes/stallion-gpu.trustcache \
