@@ -28838,3 +28838,26 @@ state). Further progress toward a richer login is USERSPACE PROVISIONING (out of
 different tooling -- e.g. driving Setup Assistant on-device, or inspecting/seeding the Data volume's accounts) or
 the user's direction. Avoid pointless re-boots. Watershed/landmark intact: real Mali Metal device, stable WS +
 loginwindow, frames shown on the Pixel panel. Device safe, 276d8520.
+
+## 2026-12-18 cont26z4 -- CONFIRM the full PanVK stack loaded: WS reads NativeMaliMetal plugin + presents frames, no Metal-abort
+Checked whether the committed PanVK plugin (not just the IOGPU device) is in play:
+  * NativeMaliMetal.bundle is INSTALLED: `/System/Library/Extensions/NativeMaliMetal.bundle/Contents/Info.plist
+    -> 2` (present). addon mounts: extensions stage 1 status 2 (ok); daemons stage 0 status -1 (the libexecshim/
+    watchdogd daemon mount FAILED -- non-fatal, system ran fine).
+  * WindowServer READS our plugin identity on the IOGPU accelerator: `poke: WS reads MetalPluginName` (=
+    "NativeMaliMetal") and `MetalPluginClassName` (= "PacPrincipalDevice"), then `open: WS opens IOGPU (type
+    1048581)` and calls device selectors 2/0/...
+  * NO "No suitable Metal devices" abort anywhere + frames were PRESENTED -> WS successfully created a Metal device
+    from the plugin it was told about (NativeMaliMetal/PacPrincipalDevice). Strong inference: the PanVK plugin
+    LOADED and backs WS's Metal device (if it had failed, WS would abort with the 30s "no Metal devices" SIGABRT,
+    which is gone).
+LIMITATION: whether the Mali GPU does heavy RENDERING vs light composition for this static setup screen is a
+userspace-Metal detail NOT in the kernel pstore log (the plugin dylib runs inside WindowServer). For a static
+Setup-Assistant screen the GPU workload is minimal anyway (2 frames). The pipeline (plugin -> Metal device ->
+compose -> present -> panel) is functional end-to-end.
+=> FULL COMMITTED STACK CONFIRMED (as far as the kernel log allows): real IOGPU device + NativeMaliMetal/PanVK
+plugin + Metal device + compositing + frames on the Pixel panel, stable. GPU-route arc DONE. Remaining for a richer
+login = userspace provisioning (Setup Assistant/accounts) AND, to PROVE GPU-accelerated rendering, userspace Metal
+tracing -- both out of the kernel/driver domain / pstore visibility. Minor kernel-side follow-up available if ever
+wanted: fix the addon daemons-shim (status -1) so libexecshim/watchdogd mounts. Loop posture unchanged: avoid
+pointless re-boots; landmark intact; device safe, 276d8520.

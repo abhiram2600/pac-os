@@ -1,7 +1,18 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26z3: GPU ROUTE COMPLETE; on-screen content = macOS setup/installer state (userspace provisioning, not kernel/GPU) ***
+*** cont26z4: FULL PanVK STACK CONFIRMED loaded (WS reads NativeMaliMetal plugin + presents frames, no Metal-abort); GPU arc DONE ***
+Confirmed the committed plugin (not just the device) is in play: NativeMaliMetal.bundle installed (/System/Library/
+Extensions/.../Info.plist -> 2); WS reads MetalPluginName=NativeMaliMetal + MetalPluginClassName=PacPrincipalDevice
+on the IOGPU accelerator, opens the device, presents frames, and there is NO "No suitable Metal devices" abort ->
+strong inference the PanVK plugin LOADED and backs WS's Metal device. (Proving Mali GPU-accelerated rendering vs
+light composition for the static setup screen needs userspace Metal tracing -- not in the kernel pstore log; the
+pipeline plugin->Metal device->compose->present->panel is functional.) Minor non-fatal: addon daemons-shim failed
+(daemons stage status -1; libexecshim/watchdogd didn't mount) -- optional kernel-side follow-up. FULL STACK: real
+IOGPU device + NativeMaliMetal/PanVK plugin + Metal device + frames on panel, stable. Remaining for a richer login
+= userspace provisioning (Setup Assistant/accounts) + userspace Metal tracing -- out of kernel/driver domain. Loop
+posture: avoid pointless re-boots. Landmark intact; device safe, 276d8520.
+*** (prior) cont26z3: GPU ROUTE COMPLETE; on-screen content = macOS setup/installer state (userspace provisioning) ***
 Console log shows `Installer Progre(65)` + all login/auth daemons up (loginwindow/securityd/opendirectoryd/logind/
 AppleCredentialManager): macOS is in a FRESH/Setup-Assistant/installer state with no provisioned accounts, so
 loginwindow renders a minimal setup background (4-value, 2 frames), not a user-login with tiles. WindowServer
