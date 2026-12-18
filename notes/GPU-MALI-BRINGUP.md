@@ -28287,3 +28287,27 @@ verified), repackaged payload (payload-only), reflashed sda35 (read-back VERIFIE
 (2) PERMANENT: added the authapfs_patch.py step to notes/rebuild.sh so it is never skipped again (iosurf stays
 optional/display-only; irrelevant to the GPU walk). Expect this boot to pass initproc and resume the 274 walk +
 the new x: slot-274 vt[4/62/72] logs.
+
+## 2026-12-18 cont26c -- BREAKTHROUGH: the slot-274 registration gate is X->vt[72]'s return value
+authapfs fix (cont26b) WORKED: diagnostic boot passed initproc cleanly (0 libSystem/hash failures), WindowServer
+came up (120s), and the x: slot-274 logs fired. Post-274 walk MAPPED + the three caller sites DISASSEMBLED
+(capstone; kernel.macho):
+IOGPU::start @0xaa595c4+: slot 274 = `[self+0xf8]->vt[274]` (disc 0x80ca), returns X, stored self+0x108, cbz-fail
+  if 0 (we pass). Then X->vt[4] (disc 0x2e4a) called -- its RETURN IS IGNORED (X reloaded from self+0x108 right
+  after @0xaa59614). Then `bl 0xaa99b74` (A-ctor) with (x0=X, x1=D->[0] where D=[self+0xd8], x2=0, w3=0x04001001,
+  x4=0, x5=0); result A stored self+0x110; `cbz x0, fail` @0xaa5963c.
+0xaa99b74 = indirect tail-call stub (ldr [0x85b4b18]; braa) -> real A-ctor BODY @0xc152410.
+A-ctor @0xc152410: x5==0 so calls X->vt[62] (+0x1f0, disc 0xb392)(X); saves its return in x24 (later stored at
+  A+0x30 -- NOT null-checked, so vt[62]=0 is FINE). Allocates A (0x170 bytes, op-new @0xc070ad8 or typed-alloc),
+  sets A's vtable, runs internal init with THREE cbz-fail gates (cbz x19=D->[0]; cbz w0 of a validator call disc
+  0x4a6a; cbz x0 of 0xba0b938 stored A+0x40) -- ALL PASSED this boot (vt[72] was reached). Stores w20(flags)@A+0xc,
+  x24/x19@A+0x30/0x38, x22/x23@A+0x20/0x28. Then calls X->vt[72] (+0x240, disc 0xf358)(X, X, D->[0], A,
+  w4=flags|0x8000000, 0, 0) @0xc15256c, then `b 0xc1525a0` -> retab. **The A-ctor RETURNS x0 = X->vt[72]'s return
+  value** (the failure path instead does `mov x0,#0`). So X->vt[72] returning 0 => A-ctor returns 0 => start's
+  `cbz x0,fail` fires => start BAILS OUT OF REGISTRATION. THAT is the silent bail.
+FIX (cont26c): stallion_x_log72 now returns its 4th arg a3 (= the A object the ctor built) instead of 0. Minimal
+non-zero valid object so the A-ctor returns non-zero, start stores A at self+0x110 and proceeds PAST the A gate.
+vt[4] (ignored) and vt[62] (field, not null-checked) stay 0. Rebuilt (rebuild.sh now auto-applies authapfs) +
+flashing. EXPECT: start continues past 0xaa5963c into the next steps (@0xaa59640: [self+0xf8]->vt[...] with A,
+D, self+0x128) -- next boot's pure:/x: logs + any new fault show the next rung toward IOGPUFamily registration
+(-> singleton 0x85b4ff8 populated -> orig newUserClient(type5) succeeds -> no synth/reg2/fabricate/teardown).

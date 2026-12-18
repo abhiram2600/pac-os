@@ -1,7 +1,18 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** FRONTIER = make IOGPU::start REGISTER (slot-274 object X real data); reg2 is a symptom of the synth fallback (2026-12-18 cont26) ***
+*** FRONTIER = climb the IOGPU::start registration ladder; the slot-274 A gate is CRACKED (X->vt[72] return) (2026-12-18 cont26c) ***
+cont26c BREAKTHROUGH (disassembled IOGPU::start + the A-ctor): after slot 274 returns X, start calls the A-ctor
+(0xaa99b74 stub -> body 0xc152410) which RETURNS X->vt[72]'s return value; start stores it at self+0x110 and
+`cbz x0,fail`. Our X->vt[72] returned 0 -> A-ctor returned 0 -> start BAILED OUT OF REGISTRATION silently (the
+whole mystery). X->vt[4]'s return is IGNORED; X->vt[62]'s return is only stored as a field (null OK); the A-ctor's
+3 internal cbz gates all PASS. FIX: stallion_x_log72 now returns its 4th arg (the A object the ctor built) ->
+non-zero -> start proceeds past the A gate. Rebuilt (rebuild.sh now auto-applies authapfs_patch.py -- cont26b: a
+boot regressed to an initproc/libSystem panic because rebuild.sh had skipped that mandatory step; fixed) and
+flashing. NEXT: read the boot's pure:/x: logs to find the NEXT rung (start's steps after 0xaa5963c toward
+IOGPUFamily registration -> singleton 0x85b4ff8 populated -> orig newUserClient(type5) succeeds -> NO
+synth/reg2/fabricate/teardown). Earlier framing retained below.
+*** (prior) FRONTIER = make IOGPU::start REGISTER (slot-274 object X real data); reg2 is a symptom of the synth fallback (2026-12-18 cont26) ***
 cont26 re-read the ACTUAL last boot log: IOGPU::start DOES ask pure slot 274 and ACCEPTS our crafted object X (no
 PAC fault), but then BAILS OUT OF REGISTRATION SILENTLY -- it never advances to 293/305/307/310 and never faults.
 So after 274 start calls some of X's methods (vt[4]=0x2e4a / vt[62]=0xb392 / vt[72]=0xf358), gets 0, and gives up

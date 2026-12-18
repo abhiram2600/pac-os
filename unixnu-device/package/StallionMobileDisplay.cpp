@@ -548,10 +548,25 @@ stallion_x_log62 (void *self)
 }
 
 static uint64_t
-stallion_x_log72 (void *self)
+stallion_x_log72 (void *self, void *a1, void *a2, void *a3)
 {
+	/*
+	 * cont26c: the A-constructor (0xc152410, reached from IOGPU::start via the
+	 * 0xaa99b74 stub) RETURNS whatever X->vt[72] returns (success path @0xc15256c
+	 * `blraa`; then `b 0xc1525a0` -> retab with x0 = vt[72]'s return), and start
+	 * stores that at self+0x110 and `cbz x0, fail`s. So vt[72] returning 0 makes
+	 * the whole A-ctor return 0 -> start bails out of registration (the silent
+	 * bail we saw). vt[72] is called (X, X, D, A, flags, 0, 0) -- the 4th arg (a3)
+	 * is the A object the ctor just allocated and populated (vtable@[A], flags@+0xc,
+	 * D-field@+0x40, vt[62]-return@+0x30). The real vt[72] finalizes A and returns
+	 * it; returning a3 unmodified is the minimal non-zero that lets start proceed
+	 * past the A gate so the next boot shows where start stops next.
+	 */
 	(void)self;
-	return stallion_x_log (72, __builtin_return_address (0));
+	(void)a1;
+	(void)a2;
+	stallion_x_log (72, __builtin_return_address (0));
+	return (uint64_t)a3;
 }
 
 /*
