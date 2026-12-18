@@ -27728,3 +27728,35 @@ Config progress (build dir build-panvk-macos27, same panfrost opts as host + -Dl
   Tools once arm64e). (3) finish meson setup build-panvk-macos27 -> ninja the arm64e dylib (watch the dylib-target
   -Wl,-undefined,dynamic_lookup + the kraid bindgen clang target). (4) then the panfrost plugin .mm +
   NativeMaliMetal.bundle. Device clean/idle (Android); baseline 276d8520; host-side only this tick.
+
+## 2026-12-17 (cont 12): *** arm64e PanVK dylib BUILT -- self-contained device-target Vulkan ICD ***
+libvulkan_panfrost.dylib now builds for arm64e-apple-macos27 (27.8MB, arch arm64e). VERIFIED self-contained:
+exports vk_icdGetInstanceProcAddr; contains our drmIoctl + imports IOServiceOpen/IOConnectCallStructMethod
+(Mali IOKit shim); 0 undefined spv syms; runtime deps are ALL SYSTEM frameworks (IOKit, CoreFoundation,
+libSystem, libz, QuartzCore, Metal, libc++, libobjc) -- NO Homebrew/host paths, so it loads on-device.
+Walls cleared this tick to get here:
+  1. arm64e SPIRV-Tools (RUNTIME dep): built static libs via CMake (tag vulkan-sdk-1.4.363.0,
+     -DCMAKE_OSX_ARCHITECTURES=arm64e) -> libSPIRV-Tools{,-opt,-link}.a (arm64e). Exposed to meson via a
+     restricted PKG_CONFIG_LIBDIR (cross/arm64e-pkgconfig/*.pc) so ONLY SPIRV-Tools+LLVMSPIRVLib resolve and
+     runtime libs (zstd/udev) stay unfound+skipped. (.pc Version must be >= 2024.1 -> used 2026.4.1.)
+  2. mesa-clc for arm64e would need target LLVM+Clang (fails). FIX: -Dmesa-clc=system -Dprecomp-compiler=system
+     -> meson uses PREBUILT NATIVE tools (mesa_clc, vtn_bindgen2, panfrost_compile from the host build, on PATH)
+     and sets with_clc=false so NO target LLVM is needed at all. The libpan .spv shaders precompile via the
+     native mesa_clc. (LLVM then only needed build-time via host llvm-config; dead-stripped.)
+  3. proc-macro metadata mismatch: build-machine rustc was 1.100.1 but target rustc 1.98.0 -> proc-macro dylibs
+     (kraid_proc_macros) incompatible. FIX: set native-file rust = rustc +1.98.0 so both machines use 1.98.0.
+  4. (from cont10/11) arm64e Rust std staged in sysroot; arm64e C/C++ via xcrun clang -target arm64e-apple-macos27.0.
+REPRODUCIBLE: unixnu-device/mesa-darwin/build-panvk-macos27.sh + cross/ (pacos-macos27.cross, pacos-native.ini,
+arm64e-pkgconfig/*.pc) + the one-time prereqs documented at the top of that script (rustup 1.98.0+rust-src,
+arm64e std staging, arm64e SPIRV-Tools static build, native clc tools on PATH). The 27.8MB dylib + the big
+build artifacts live outside the repo (scratchpad).
+### Plugin track: ALL 3 heavy components now build for arm64e-macos27
+  [x] libvulkan_panfrost.dylib (arm64e, self-contained ICD -> Mali IOKit client)
+  [x] libadreno_metal_bridge.a (arm64e, Metal->Vulkan translator)
+  [ ] NativeMaliMetal.bundle -- assemble: panfrost plugin principal (.mm, adapt
+      drivers/AdrenoMetal/NativeAdrenoMetalPlugin.mm) that loads the dylib as the ICD and links the bridge .a;
+      package Contents/MacOS/{principal, libvulkan_panfrost.dylib}; ad-hoc sign 4K pages; trust via
+      make-owner-trust-bundle.py; stage into Data via add-gpu-plugin-data.py.
+### NEXT tick: write the panfrost plugin .mm + a build-panfrost-metal-plugin.py (adapt the Adreno one),
+  package/sign/trust/stage NativeMaliMetal.bundle, then flash+boot -> first device feedback (DEV_QUERY/VM_*
+  selectors firing). Device clean/idle (Android); baseline 276d8520; host-side only this tick.

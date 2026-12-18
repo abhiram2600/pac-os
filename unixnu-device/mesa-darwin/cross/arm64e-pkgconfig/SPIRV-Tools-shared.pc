@@ -1,0 +1,7 @@
+libdir=/private/tmp/claude-501/-Users-abhiram-Documents-aos/1af53f98-90c8-40be-87c2-e40e35514357/scratchpad/arm64e-pkgconfig/lib
+includedir=/private/tmp/claude-501/-Users-abhiram-Documents-aos/1af53f98-90c8-40be-87c2-e40e35514357/scratchpad/spirv-tools-arm64e/SPIRV-Tools/include
+Name: SPIRV-Tools-shared
+Description: SPIR-V Tools (pac-os arm64e static)
+Version: 2026.4.1
+Libs: -L${libdir} -lSPIRV-Tools -lSPIRV-Tools-opt -lSPIRV-Tools-link
+Cflags: -I${includedir}

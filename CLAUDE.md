@@ -39,7 +39,14 @@ arm64e Rust config (std from staged sysroot) + host llvm-config (LLVM is build-t
 arm64e deps: LLVMSPIRVLib (build-time; needs restricted pkg-config) and *** SPIRV-Tools which IS runtime-linked ***
 -> must build arm64e SPIRV-Tools (CMake cross) + static-link/bundle. NEXT: build arm64e SPIRV-Tools, finish
 build-panvk-macos27 setup, ninja the arm64e dylib, then the panfrost plugin .mm + NativeMaliMetal.bundle, then
-flash+boot. See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont11. Caps milestone stands.
+flash+boot. *** arm64e PanVK dylib BUILT *** libvulkan_panfrost.dylib for arm64e-apple-macos27 (27.8MB, self-contained:
+exports vk_icdGetInstanceProcAddr, wires the Mali IOKit shim, SPIRV-Tools static, runtime deps = system
+frameworks only -> loads on-device). Recipe: unixnu-device/mesa-darwin/build-panvk-macos27.sh + cross/ (one-time
+prereqs at the top: rustup 1.98.0+rust-src, arm64e std staged in sysroot, arm64e SPIRV-Tools static via CMake,
+native mesa_clc/vtn_bindgen2/panfrost_compile on PATH, -Dmesa-clc=system -Dprecomp-compiler=system so no target
+LLVM). ALL 3 heavy plugin components now build for arm64e (dylib + bridge .a). NEXT: assemble NativeMaliMetal.bundle
+-- panfrost plugin .mm (adapt NativeAdrenoMetalPlugin.mm) + package/sign/trust/stage, then flash+boot for first
+device feedback (DEV_QUERY/VM_* selectors). See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont12. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).
