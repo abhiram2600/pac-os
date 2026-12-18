@@ -28817,3 +28817,24 @@ AppleKeyStoreState), so emulation means either overriding its selector handlers 
 ROADMAP UPDATE: drop "GPU polish" as a login-UI lever (ruled out). The full-login phase = keystore/keybag emulation
 (selectors 78/142 and friends). GPU route remains COMPLETE (visible macOS via real Metal device, stable, frames
 shown). This phase is a distinct new undertaking; entry point = KeyStoreProbe.cpp / the AKS component selector path.
+
+## 2026-12-18 cont26z3 -- CONCLUSION: GPU route DONE; on-screen content = macOS setup/installer state (userspace, not kernel/GPU)
+Console log (bootloader-log.txt) reveals the macOS state: `Installer Progre(65)` (Installer Progress) is running,
+alongside all login/auth daemons (loginwindow 104, securityd, opendirectoryd, logind, AppleCredentialManager,
+tccd). So this install is in a FRESH / Setup-Assistant / installer state -- there are no provisioned user accounts,
+so loginwindow renders a minimal setup/installer screen (the 4-distinct-value background + 2 frames), not a full
+user-login with tiles. WindowServer momentarily restarted once (~165s -- exactly when the pixels CHANGED) then
+stayed stable to 465s. The keystore 78/142 errors (0xe0000807) are TOLERATED (loginwindow stayed up) -> non-blocking
+probes, NOT the content limiter.
+FIRM CONCLUSION: the committed GPU route is COMPLETE and the on-screen content is whatever macOS's current
+install/setup state renders. A "full login screen with user tiles" is a function of macOS USERSPACE PROVISIONING
+(completing Setup Assistant / creating an account / data-volume state) -- a different domain that is NOT
+advanceable from the kernel/driver side and NOT visible in the kernel pstore log (userspace daemons log to the
+unified log on the data volume, not pstore). The AppleKeyStore component is Apple's prebuilt
+AppleKeyStoreState.a, fed valid board state (unlocked + real device-id); changing its selector verdicts would mean
+patching Apple's kext, which is unnecessary (errors are tolerated).
+LOOP POSTURE: GPU-route arc COMPLETE. Re-booting the same payload adds nothing (content is deterministic by install
+state). Further progress toward a richer login is USERSPACE PROVISIONING (out of the kernel/GPU domain, needs
+different tooling -- e.g. driving Setup Assistant on-device, or inspecting/seeding the Data volume's accounts) or
+the user's direction. Avoid pointless re-boots. Watershed/landmark intact: real Mali Metal device, stable WS +
+loginwindow, frames shown on the Pixel panel. Device safe, 276d8520.

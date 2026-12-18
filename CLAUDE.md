@@ -1,7 +1,19 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26z2: GPU ROUTE COMPLETE; GPU client types ruled out; full login's SOLE blocker = keystore/auth (keybag emulation) ***
+*** cont26z3: GPU ROUTE COMPLETE; on-screen content = macOS setup/installer state (userspace provisioning, not kernel/GPU) ***
+Console log shows `Installer Progre(65)` + all login/auth daemons up (loginwindow/securityd/opendirectoryd/logind/
+AppleCredentialManager): macOS is in a FRESH/Setup-Assistant/installer state with no provisioned accounts, so
+loginwindow renders a minimal setup background (4-value, 2 frames), not a user-login with tiles. WindowServer
+restarted once ~165s (pixels changed then) then stable to 465s. Keystore 78/142 errors (0xe0000807) are TOLERATED
+(non-blocking). FIRM CONCLUSION: the GPU route's goal is DONE; a richer/full login is macOS USERSPACE PROVISIONING
+(finish Setup Assistant / create an account / Data-volume state) -- a different domain NOT advanceable from the
+kernel/driver side and NOT visible in the pstore log (userspace logs to the unified log, not pstore). AppleKeyStore
+is Apple's prebuilt kext fed valid board state; patching its verdicts is unnecessary. LOOP POSTURE: GPU arc
+COMPLETE; re-booting the same payload adds nothing (content is deterministic by install state); further login
+progress needs userspace provisioning (different tooling / user steer) -- avoid pointless re-boots. LANDMARK intact:
+real Mali Metal device, stable WS+loginwindow, frames shown on the Pixel panel. Device safe, 276d8520.
+*** (prior) cont26z2: GPU ROUTE COMPLETE; GPU client types ruled out; full login blocker = keystore/auth ***
 Ruled out GPU as the login-content limiter: the failing non-type-5 newUserClient types are early WS probes
 (101-132, before the device opens) or non-fatal optional (83) -- the login background composites with just the
 type-5 device. So GPU polish won't enrich the login. The ONLY blocker for the full interactive login is
