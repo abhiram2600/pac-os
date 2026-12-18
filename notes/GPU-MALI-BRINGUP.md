@@ -28043,3 +28043,34 @@ FIRST on-device PanVK boot (payload b85.../045...) recovered via pstore (notes/u
   MetalPluginName NativeMaliMetal -> PacPrincipalDevice -> native_bridge_metal_open(PanVK) -> mali-abi selectors.
   If it STILL panics at the MCU, the crash is independent of firmware (a bug in the MCU-start/fault path) --
   disasm 0xc2823e4's function. Device was safe (Android) between flashes; baseline 276d8520 cache+vroot intact.
+
+## 2026-12-17 (cont 20): 2nd PanVK boot -- firmware fix WORKED (no MCU panic, boot->WindowServer); WS crashes on ZERO CAPS
+The corrected payload (full 24.4MB addon, firmware present) boot log (notes/uefi-debug-log.txt, 193KB):
+  * "disk: the loader carried a 23833 KiB addon" -- the full PanVK addon loaded. FIRMWARE present.
+  * The MCU NULL-deref panic (0xc2823e4) is GONE (0 occurrences). Mali MCU bring-up proceeded with firmware.
+  * Boot reached launchd(1) + daemons (powerd, amfid, watchdogd, ...) + WindowServer launched. HUGE -- far past
+    the first boot.
+  * Accelerator splice intact: "spliced AGXAccelerator into the IOGPU class chain"; IOGPU chain =
+    IOGPU->AGXAccelerator->IOAccelerator->IOService; "casts to AGXAccelerator (SkyLight's match should find it)".
+  * Addon delivery worked: "addon writer: 14 files, 14 written, 0 failed"; the bundle is at
+    /System/Library/Extensions/NativeMaliMetal.bundle (Info.plist -> 2). (addons/ copy -> 0.)
+  * *** WALL: WindowServer SIGSEGVs (exit code 0xb) at pc 0x1b3550718 repeatedly (pid 113,177,... every ~15s). ***
+    Right before the crash, WS opens IOGPUDeviceUserClient and reads the caps selectors -- sel 2 (caps s0
+    rc=0xe00002d8 zeroed), sel 5, sel 258 (sz 456), sel 256 (sz 152), sel 9 (sz 88) -- ALL returning our
+    FABRICATED ZEROS (route1: GPU-3caps intercept sel258->0 etc.). WS then builds internal Metal state from those
+    zeros and crashes (userspace SIGSEGV at 0x1b3550718).
+### DIAGNOSIS: this is the GPU-3caps8 ZERO-CAPS WALL (L6573), and it fires in WINDOWSERVER's OWN IOGPU caps probe
+  (the AGXAccelerator splice path) -- BEFORE our Metal plugin (PacPrincipalDevice) is loaded. So NO PanVK markers
+  (native_bridge_metal_open / mali-abi / PacPrincipal) appear. The cont15 convergence premise was INCOMPLETE: our
+  plugin's [super init] bypasses the PLUGIN's caps-gated init, but WindowServer still reads the IOGPU client caps
+  directly and crashes on zeros. This reproduces the cxconv failure (L6238: "AGX pushes WS into the non-working
+  Metal path -> SIGABRT"). Firmware fix = real progress (boot now reaches WS), but the GPU frontier is unchanged:
+  WindowServer needs REAL CAPS VALUES.
+### NEXT (the real GPU frontier, again): make WindowServer's IOGPU caps read not crash. Options:
+  (A) Fabricate REAL caps VALUES in the sel 2 / 258(456B) / 256(152B) / 9(88B) blobs (feature flags, counts,
+      sizes) so WS builds valid Metal state -- needs RE of what each field means (what WS derefs at 0x1b3550718).
+      Symbolicate 0x1b3550718 against the shared cache (+slide) to find the exact field WS reads.
+  (B) Decouple: can the PanVK plugin be WS's Metal device WITHOUT the crashing AGXAccelerator caps probe? (SkyLight
+      device discovery fundamentally probes IOAccelerator/IOGPU, so likely still hits caps.)
+  (A) is the documented path (GPU-3caps8 "need real caps values"). The PanVK renderer is READY and waiting behind
+      this caps wall. Device safe (Android, stock restored by waitlog; baseline cache 276d8520 intact). Idle now.
