@@ -27672,3 +27672,28 @@ device target:
   3. Package/sign/trust/stage NativeMaliMetal.bundle. 4. Flash + boot -> plugin loads PanVK -> DEV_QUERY/VM_*
      selectors fire -> first real device feedback.
 Device clean/idle (Android); baseline 276d8520; host-side only (builds in ~/.cargo + UniXNU/build + .cache).
+
+## 2026-12-17 (cont 10): arm64e Rust std staged into sysroot -- unblocks the arm64e PanVK dylib (meson+Rust/kraid)
+The device needs an arm64e-apple-macos27 libvulkan_panfrost.dylib, but our panfrost ICD links kraid (Rust,
+mandatory for arch 10/G715), and meson compiles Mesa's Rust crates with plain rustc (NOT cargo) -- so it can't
+do `-Z build-std`, and arm64e-apple-darwin is a tier-3 target with no prebuilt std. ForSheng's
+build-turnip-darwin.py never hit this (its older pinned Mesa had no mandatory freedreno Rust).
+SOLVED via the standard "stage build-std output into the sysroot" trick:
+  1. Built std for arm64e-apple-darwin once, with cargo (RUSTC_BOOTSTRAP=1):
+     `CARGO_BUILD_TARGET=arm64e-apple-darwin cargo +1.98.0 build --release -Zbuild-std=std,panic_unwind,core,alloc`
+     on a throwaway staticlib crate (/tmp/arm64e-std-build) -> target/arm64e-apple-darwin/release/deps/*.rlib.
+  2. Copied the 22 std rlibs+rmeta into the toolchain sysroot:
+     ~/.rustup/toolchains/1.98.0-aarch64-apple-darwin/lib/rustlib/arm64e-apple-darwin/lib/
+  3. VERIFIED: `rustc +1.98.0 --target arm64e-apple-darwin` now builds a std-using program (Vec/println) and
+     links a Mach-O arm64e executable WITHOUT -Zbuild-std -- so meson's per-file rustc will find std for
+     arm64e-apple-darwin natively. (link: -C linker=<xcrun clang> -C link-arg=-isysroot <SDK>
+     -C link-arg=-target -C link-arg=arm64e-apple-macos27.0; SDK = MacOSX15.5.sdk.)
+This is the enabling step; the std staging lives in ~/.rustup (outside the repo), so it must be re-done on a
+fresh machine (record: the 3 steps above).
+### NEXT: the arm64e PanVK dylib cross-build
+  meson cross-file (mirror build-turnip-darwin.py): [binaries] c/cpp/objc = xcrun clang, rust = rustc; triple
+  arm64e-apple-macos27.0, -isysroot <SDK>; new build dir build-panvk-macos27 with the same shim/-I and panfrost
+  options as the host build + -Dc_args/-Dcpp_args shim include. Then ninja libvulkan_panfrost.dylib. Watch for:
+  the kraid bindgen clang target, the -Wl,-undefined,dynamic_lookup on the dylib target, and arm64e linker flags.
+  THEN: panfrost plugin .mm + package NativeMaliMetal.bundle (bridge .a + dylib) + sign/trust/stage + flash.
+Device clean/idle (Android); baseline 276d8520; host-side only this tick.

@@ -29,7 +29,12 @@ BRIDGE BUILDS: libadreno_metal_bridge.a (the GPU-neutral Metal->Vulkan translato
 (129MB) and arm64e-macos27 (127MB, build-std) via build-adreno-metal-bridge.py on stable rustc 1.98.0 (+rust-src,
 installed). Plugin track = 2/3 heavy components build (PanVK dylib + bridge .a); remaining = the
 NativeMaliMetal.bundle (panfrost plugin .mm + package/sign/trust/stage) + an arm64e-macos27 rebuild of the PanVK
-dylib. See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont9. Caps milestone stands.
+dylib. ARM64E RUST UNBLOCKED: staged a build-std-built arm64e-apple-darwin std into the 1.98.0 sysroot
+(~/.rustup/toolchains/1.98.0-aarch64-apple-darwin/lib/rustlib/arm64e-apple-darwin/lib/, 22 rlibs); rustc now
+cross-compiles arm64e finding std natively (meson+kraid can target arm64e). NEXT: arm64e PanVK dylib cross-build
+(meson cross-file, triple arm64e-apple-macos27.0, -isysroot MacOSX SDK, build dir build-panvk-macos27), then the
+panfrost plugin .mm + NativeMaliMetal.bundle (package bridge .a + dylib, sign/trust/stage), then flash+boot.
+See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont10. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).
