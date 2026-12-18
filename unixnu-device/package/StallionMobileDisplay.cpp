@@ -15309,7 +15309,22 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 	 * advance to sel 29 (perform_io/submit), which our dump captures. ABI from
 	 * cxagx25. If WS rejects the handle shape, iterate on the 16-byte layout.
 	 */
-	if ((selector == 7 || selector == 16) && args != nullptr) {
+	/*
+	 * cont26h: these selector interceptions (sel 7/16 command-queue fake; sel
+	 * 5/9/256/258 zero-and-succeed) were crutches for the SYNTH client, which had
+	 * no real device state. We now get a REAL type-5 client from orig (rc=0, real
+	 * caps on sel 0/2), so orig's own handlers should service ALL selectors against
+	 * real device state. Critically, intercepting 5/9/256/258 SKIPPED orig's
+	 * initialisation of the device sub-object graph -- which is almost certainly
+	 * why a later op (F @0xaa5f1cc) found an uninitialised recursive lock at
+	 * [[P+0x48]+0x148]+0x840 (NULL deref, panic 0xc0e20fc). Turn the interceptions
+	 * OFF so orig runs the real init; if orig faults on a specific selector, that
+	 * names the real remaining gap (with the real client, not the synth one).
+	 */
+	static const bool gInterceptSynthSelectors = false;
+
+	if (gInterceptSynthSelectors &&
+	    (selector == 7 || selector == 16) && args != nullptr) {
 		void *structOut = *(void *const *)((const char *)args + 0x58);
 		uint32_t soSize = *(const volatile uint32_t *)((const char *)args + 0x60);
 		char ql[128];
@@ -15339,7 +15354,8 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 	 * registration. If Metal later rejects empty content for one of these, that
 	 * selector gets real fabrication then.
 	 */
-	if ((selector == 5 || selector == 9 || selector == 256 ||
+	if (gInterceptSynthSelectors &&
+	    (selector == 5 || selector == 9 || selector == 256 ||
 	     selector == 258) && args != nullptr) {
 		void *soPtr = *(void *const *)((const char *)args + 0x58);
 		uint32_t soSize = *(const volatile uint32_t *)((const char *)args + 0x60);
@@ -15425,26 +15441,13 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 	StallionNewUserClientFn orig = (StallionNewUserClientFn)
 		ptrauth_sign_unauthenticated (
 			(const void *)gIOGPUOrigNewUserClient, ptrauth_key_asia, 0);
-
 	/*
-	 * cont26g: self+0x840 is the IOGPU's own recursive lock. It is created ONLY by
-	 * SETUP_840 (@0xaa5cf1c: lock = 0xaa99724(); str lock,[self+0x840]), which our
-	 * pure-slot start path never runs -- so self+0x840 stays NULL and F (@0xaa5f1cc:
-	 * x0=[self+0x840]; lock-acquire) NULL-derefs it during device use, AFTER the
-	 * real type-5 client opens and caps are read (panic 0xc0e20fc, far=0x18, from
-	 * lr 0xaa5f1f0). `self` here IS that IOGPU. Install a fresh zeroed
-	 * IORecursiveLock buffer (mutex@+8, owner@+0x18, count@+0x20) if absent, so the
-	 * lock-acquire works. Same technique as the crafted stub objects' +0x18 locks.
+	 * (cont26g tried installing a lock at self+0x840 here; that was WRONG -- the
+	 * log never fired, i.e. the IOGPU's own +0x840 was already non-NULL, and F's
+	 * faulting object is a deep sub-object [[P+0x48]+0x148], not self. The real
+	 * cause is that we INTERCEPTED sel 5/9/256/258 and skipped orig's device-graph
+	 * init; cont26h turns that interception off. Removed the misdirected write.)
 	 */
-	if (self != nullptr && ((void **)self)[0x840 / 8] == nullptr) {
-		void *lk = IOMallocZeroData (0x40);
-
-		if (lk != nullptr) {
-			((void **)self)[0x840 / 8] = lk;
-			stallion_log_text ("renderer: installed IOGPU self+0x840 lock");
-		}
-	}
-
 	int r = orig (self, task, sid, type, props, clientOut);
 
 	/*

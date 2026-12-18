@@ -1,7 +1,17 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** WATERSHED (2026-12-18 cont26g): the REAL type-5 IOGPU device now opens (rc=0) with REAL orig caps; next = IOGPU self+0x840 lock ***
+*** cont26h: real type-5 client open (rc=0) + real caps HOLD; stop intercepting sel 5/7/9/16/256/258 -> let orig run the device-graph init ***
+cont26g's self+0x840 hook fix was WRONG (install log never fired -> IOGPU+0x840 already non-NULL). Static trace:
+F (0xaa5f1cc, the NULL-lock deref) is called from 0xaa78614 with F.arg0 = [[P+0x48]+0x148] -- a DEEP sub-object
+whose +0x840 lock is NULL. That lock is created by orig's own device init, which we SKIPPED by intercepting the
+caps/info selectors (synth-client crutches: sel 7/16 fake queue, sel 5/9/256/258 zero+succeed). FIX (cont26h): gate
+ALL those interceptions OFF (gInterceptSynthSelectors=false) so the REAL client's orig services every selector and
+runs the real init (incl. SETUP_840 sub-object locks). Removed the misdirected self+0x840 write. Rebuilt +
+flashing. NEXT: boot -> orig handles 5/9/256/258/7/16 with real data; either the device graph initialises (past the
+F panic, toward WS creating a real Metal device) OR orig faults on a specific selector, naming the real gap.
+Committed Mali-Metal route; the real device open + real caps milestone HOLDS.
+*** (prior) WATERSHED (2026-12-18 cont26g): the REAL type-5 IOGPU device now opens (rc=0) with REAL orig caps; next = IOGPU self+0x840 lock ***
 cont26f's per-crafted-object lock (@+0x18) worked and tipped start over the edge: `IOGPU newUserClient type=5
 rc=0x0 client=0x...` -- the REAL device opens via ORIG (was 0xe00002c7); NO synth/reg2/fabrication. Our hook wraps
 the real client; WS caps selectors 0 & 2 hit the ORIG handler (emrc orig=0x0) returning REAL data (sel0: +0x18=1,

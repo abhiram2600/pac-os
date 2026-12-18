@@ -28384,3 +28384,19 @@ FIX (cont26g): in stallion_hook_iogpu_newuserclient (where `self` IS the IOGPU),
 STRATEGIC: the real-device route (user's committed Mali-Metal path) has now reached a REAL registered device with
   real orig caps -- the big milestone the whole GPU route was gated on. Divergence fear from cont26e/f is easing:
   the rungs are converging onto specific IOGPU lock/field inits, not an unbounded object graph.
+
+## 2026-12-18 cont26h -- stop intercepting sel 5/7/9/16/256/258: let the REAL client's orig run the device-graph init
+cont26g (self+0x840 lock in the hook) had ZERO effect -- the install log NEVER fired, i.e. [IOGPU+0x840] was
+already non-NULL. So F's faulting object is NOT the IOGPU self. Static trace: F (0xaa5f1cc) is called from
+0xaa78614 inside a method 0xaa785d8 with `x0 = [[P+0x48]+0x148]` (P = the slot-293 consumer object x19). So F.arg0
+is a DEEP sub-object ([[P+0x48]+0x148]) and ITS +0x840 recursive lock is NULL -> panic 0xc0e20fc (far=0x18).
+KEY REFRAME: that sub-object's lock is created by orig's own device init -- which we SKIPPED by intercepting the
+caps/info selectors. Our externalMethod hook was intercepting sel 7/16 (fake command queue) and sel 5/9/256/258
+(zero + succeed, skip orig) -- crutches from the SYNTH-client era. Now that orig returns a REAL type-5 client
+(cont26g: rc=0, real caps on sel 0/2), those interceptions are both wrong AND the likely cause of the uninitialised
+sub-object (we skipped orig's init of the device-object graph).
+FIX (cont26h): gate all those interceptions OFF (static gInterceptSynthSelectors=false) so orig services EVERY
+selector against the real device state and runs the real init (incl. the SETUP_840 locks on sub-objects). Removed
+the misdirected cont26g self+0x840 write. Rebuilt + flashing. EXPECT: orig handles 5/9/256/258/7/16 with real data;
+either the device-graph init completes (F's lock now created -> past the panic, toward WS Metal device) OR orig
+faults on a specific selector -> that names the REAL remaining gap with the real client.
