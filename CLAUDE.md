@@ -1,7 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26w: added runtime stub-address logging to make the sel-9 grind precise (diagnostic boot) ***
+*** cont26x: castresult is a depth-0 305/307 object lacking +0x48; extend +0x48 to 305/307 (start objs stay untouched) ***
+cont26w instrumentation showed: stub heap ~0x84exxxxx; the fault's real objects (x19/x22) are in a separate
+0x681xxxxxx heap; x24 in the stub heap. Since all nested stubs (depth>=1) already have +0x48 yet castresult+0x48 is
+NULL, castresult must be a DEPTH-0 object -- and the only depth-0 objects sel 9 uses are 305/307 (slot40disc!=0),
+which cont26v excluded from +0x48. 305/307 aren't used in start, so safe. FIX (cont26x): +0x48 populated when
+depth>=1 OR slot40disc!=0; 278/301/274/293 (slot40disc==0) untouched. Rebuilt + flashing. NEXT: boot -> if the
+0xb98fe6c NULL-lock clears, castresult hypothesis confirmed, sel 9 advances; else castresult is elsewhere (re-check
+stub table). Current fault: 0xaa96ff8 locks [castresult+0x48]=NULL, castresult=OSDynamicCast([x24+0x28],
+[0x85b1fc8]). Watershed (real device + caps 0/2/5, WS up) intact. Device safe, 276d8520.
+*** (prior) cont26w: runtime stub-address logging to make the sel-9 grind precise ***
 Per cont26v (blind grind mis-targets), the builder now logs every crafted/nested stub's address+depth
 ("stub #N depth D at <addr>", capped 80). Next boot: match the NULL-lock panic regs (owner / castresult / x24 /
 x22 / x19) against the logged stub addresses to ID which object is which -- or confirm it's a REAL handler object

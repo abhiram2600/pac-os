@@ -28727,3 +28727,12 @@ panic's registers (the lock owner x20=0's SOURCE, castresult, x24, x22, x19) aga
 identify which object is which -- or confirm the fault object is a REAL handler-allocated object outside our stub
 ranges (meaning the fix is to populate a handler field, not a stub). This converts the blind per-field grind into
 a targeted one. Rebuilt + flashing (diagnostic boot; expect same fault + the stub-address table in the log).
+
+## 2026-12-18 cont26x -- castresult is a DEPTH-0 305/307 object (lacked +0x48); extend +0x48 to 305/307
+cont26w instrumentation: stub heap ~0x84exxxxx; panic regs x19/x22 = 0x681xxxxxx (a DIFFERENT, real-object heap);
+x24 = 0x84e2xxxx (stub heap). Since ALL nested stubs (depth>=1) already have +0x48 and castresult+0x48 is still
+NULL, castresult must be a DEPTH-0 object; the only depth-0 objects sel 9 uses are the 305/307 pure-slot objects
+(slot40disc!=0) -- which cont26v excluded from +0x48 (to protect start). 305/307 are NOT used in start, so it's
+safe to populate them. FIX (cont26x): +0x48 now populated when depth>=1 OR slot40disc!=0 (i.e. 305/307 too); start
+objects 278/301/274/293 (slot40disc==0) stay untouched. Rebuilt + flashing. EXPECT: [castresult+0x48] now a
+lock-bearing nested stub -> 0xaa50c40 lock works -> sel 9 advances past 0xb98fe6c. Watershed re-verified each boot.

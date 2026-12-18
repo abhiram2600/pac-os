@@ -774,13 +774,25 @@ stallion_make_gpu_stub_object (uint16_t slot40disc, unsigned depth)
 	 * (nested) -- depth-0 start objects (278/301/274/293) set their own +0x48
 	 * during start, so leaving it alone protects the watershed.
 	 */
+	/*
+	 * cont26x: +0x48 (a lockable sub-object) must exist on the sel-9 object graph.
+	 * cont26v set it only for depth>=1, but the fault object (castresult, whose
+	 * [+0x48] a lock wrapper 0xaa50c40 derefs) has +0x48=NULL -- and since ALL
+	 * nested stubs (depth>=1) already have +0x48, castresult must be a DEPTH-0
+	 * object. The only depth-0 objects used by sel 9 are the 305/307 pure-slot
+	 * objects (slot40disc != 0); the start-critical 278/301/274/293 have
+	 * slot40disc==0 and MUST stay untouched (start sets their +0x48). So populate
+	 * +0x48 when depth>=1 OR this is a 305/307 object.
+	 */
+	bool wantSub48 = (depth >= 1) || (slot40disc != 0);
+
 	if (depth < 4) {
 		uint64_t sub68 = stallion_make_gpu_stub_object (0, depth + 1);
 
 		if (sub68 != 0) {
 			x[0x68 / 8] = sub68;               /* obj+0x68 = sub-object */
 		}
-		if (depth >= 1) {
+		if (wantSub48) {
 			uint64_t sub48 = stallion_make_gpu_stub_object (0, depth + 1);
 
 			if (sub48 != 0) {
@@ -792,7 +804,7 @@ stallion_make_gpu_stub_object (uint16_t slot40disc, unsigned depth)
 
 		if (sub != nullptr) {
 			x[0x68 / 8] = (uint64_t) sub;
-			if (depth >= 1) {
+			if (wantSub48) {
 				x[0x48 / 8] = (uint64_t) IOMallocZeroData (0x200);
 			}
 		}
