@@ -27920,3 +27920,34 @@ stage-panvk-addon.sh):
   flash (payload->macosroot + Mu-stallion.img->boot via flashboot.sh; cache 276d8520 + vroot stay) -> boot +
   waitlog -> first device feedback on the PanVK path.
 Device clean/idle (Android, 276d8520); host-side only this tick.
+
+## 2026-12-17 (cont 17): converged kernel VERIFIED good; flash gated on reconstructing the kernel-patch pipeline
+VERIFIED (raw `unixnu kernel` output, out/stallion/.../kernel/kernel.macho, built from current committed source):
+it IS the converged kernel -- grep -a confirms mali-abi:DEV_QUERY, VM_CREATE, stallion_panthor_dispatch,
+StallionAccelerator (x2), stallion_iosurface (display hook), gpu:GPU_ID, renderer:method all present. So the
+driver source union (cxsw display + GPU StallionAccelerator + caps + cont6/7 panthor selectors) compiles into one
+kernel. (`strings` is broken on this host -> use `LC_ALL=C grep -a`.) Delivery artifacts also ready (cont16:
+addon-gpu-panvk.bin 24.4MB + stallion-gpu-panvk.trustcache). data-seed-role.img present (24.7MB).
+### REMAINING GATE: the kernel-patch pipeline (careful RE; do NOT rush -- each miss = a 30-min boot cycle)
+The baseline flow (CLAUDE.md 6094): `./unixnu kernel` -> authapfs_patch.py -> iosurf_patch.py -> `./unixnu payload`.
+The patchers are gone (scratchpad-cleaned). FINAL patch specs recovered from history:
+  * authapfs (APFS node integrity, kernel proper -- STABLE addrs): authapfs_validate_node decision
+    `cbz w0,0xb7fd890` @0xfffffff00b7fdc68 -> unconditional `b 0xb7fd890` (CLAUDE.md 905). This was the "final
+    minimal set" node patch. (The data-verifier/epilogue/entry patches from 2026-12-11 were for the OLD
+    macosroot-editing approach; likely NOT needed if we flash a pristine/matching SystemOS + payload-only addon.)
+    Encodings on this build: pacibsp=0xd503237f, mov x0,x20=0xaa1403e0, mov x0,#0=0xd2800000.
+  * iosurf (cxsw display, CLAUDE.md 6090-6098): repoint IOSurface::init's `bl parse_properties`
+    @0xfffffff00aedae38 (target @0xaedb03c) -> _stallion_iosurface_parse_hook (find its addr in the built kernel
+    dynamically; prelink layout shifts per build). Keeps the AFBC->linear-BGRA display fix (stable display).
+OPEN QUESTIONS to resolve BEFORE flashing (to avoid wasted boots):
+  1. Which exact cache window (276d8520 A+B+C+D+F) + vroot + root-policies the baseline uses, and whether the
+     GPU path needs cache injection too (the caps path did; the PanVK plugin bypasses caps -- may not).
+  2. Whether authapfs is even needed for a payload-only+addon flash on an unmodified SystemOS.
+  3. VM->file-offset mapping in the MH_FILESET kernelcache for the patch sites (verify by disassembling
+     @0xb7fdc68 == cbz w0 and @0xaedae38 == bl before patching).
+### NEXT tick: reconstruct iosurf_patch.py + authapfs_patch.py as SYMBOLIC/verified patchers (disasm the site to
+  confirm the instruction before patching; map VM->file offset via the __TEXT segment), apply to the raw kernel,
+  verify via re-disasm, then `unixnu payload` (--gpu-addon addon-gpu-panvk.bin --trust-cache
+  stallion-gpu-panvk.trustcache --data-ramdisk data-seed-role.img) -> reflash (reuse baseline cache+vroot) ->
+  boot + waitlog. Build a small kernelcache disassembler first (kdis.py was in scratchpad, gone -- use
+  llvm-objdump or python+capstone). Device clean/idle (Android, 276d8520); host-side only this tick.
