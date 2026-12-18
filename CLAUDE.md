@@ -1,7 +1,20 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26z5: plugin loads from CANONICAL /System/Library/Extensions (stale watchdogd.c "WS never loads plugin" note corrected); GPU arc DONE ***
+*** cont27: NEXT MILESTONE = auto-login macOS DESKTOP via Mali GPU -- BLOCKED on a sudo seed rebuild (user must run one command) ***
+We're at the macOS login screen (Setup Assistant skipped) via the real Mali Metal device, but no user account (RAM
+Data seed has none) so no tiles. make-macos-data-seed.py supports --user + --auto-login + --skip-setup (dslocal
+admin, kcpassword auto-login -- needed since the board has NO input, home with .skipbuddy). Rebuilding the seed
+with an auto-login user -> boots straight to a macOS DESKTOP (Dock/Finder) composited by the Mali GPU. BLOCKER: the
+script needs ROOT and sudo here needs a password -> only the USER can run it. Params: --gib 3; UUID
+395294DD-6817-458A-A1C7-7D25D00ADEDF; OS = out/ipsw/26C5035r/141-22233-021.dmg. GPU plugin is re-staged at boot
+(not in seed) so regen is safe. USER COMMAND (see notes cont27 for full line):
+  sudo python3.11 .../make-macos-data-seed.py .../141-22233-021.dmg .../data-seed-role.img.new --gib 3 --skip-setup
+  --user test:test --auto-login --real-name Test --volume-uuid 395294DD-6817-458A-A1C7-7D25D00ADEDF
+THEN next self-check: swap in data-seed-role.img.new (back up old), rebuild payload, flash, boot -> expect
+auto-login -> desktop via Mali GPU. If user declines, the cont26y landmark (login screen via real Metal device) is
+the completed GPU goal; this is an OPTIONAL desktop extension. GPU route COMPLETE. Device safe, 276d8520.
+*** (prior) cont26z5: plugin loads from CANONICAL /System/Library/Extensions; GPU arc DONE ***
 Reconciled an OLD watchdogd.c note (WS platform-binary library validation never loads the ad-hoc plugin): STALE.
 This session the bundle is in the CANONICAL /System/Library/Extensions (Info.plist->2, extensions stage status 2)
 -- the placement that analysis said WS needs -- and no "No suitable Metal devices" abort + frames presented => WS

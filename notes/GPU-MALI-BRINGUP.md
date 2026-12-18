@@ -28885,3 +28885,28 @@ NET: GPU route COMPLETE incl. the plugin (canonical, loaded, Metal device create
 in-domain work remains for this objective. Remaining = out-of-domain (userspace provisioning for a full login;
 userspace Metal tracing to quantify GPU-accelerated rendering). Loop holds at the landmark; avoid pointless
 re-boots. Device safe, 276d8520.
+
+## 2026-12-18 cont27 -- NEXT MILESTONE available: auto-login to a macOS DESKTOP via the Mali GPU (needs a sudo seed rebuild)
+We are at the macOS LOGIN SCREEN (Setup Assistant already skipped via seeded .AppleSetupDone) rendering via the
+real Mali Metal device, but with NO user account so no tiles. The Data volume is RAM-backed, re-seeded from
+data-seed-role.img every boot, so userspace state is fixed by the seed -> a fuller result requires a provisioned
+seed. make-macos-data-seed.py ALREADY supports this: --user NAME:PASSWORD (local admin, dslocal shadow hash,
+home with .skipbuddy to dodge the MiniBuddy hang), --auto-login (kcpassword; needed since the board has NO input
+device), --skip-setup. Rebuilding the seed WITH an auto-login user would boot straight to a macOS DESKTOP
+(Dock/Finder) composited by the Mali GPU -- a major extension of the cont26y landmark.
+BLOCKER: make-macos-data-seed.py must run as ROOT (template owners + dslocal + hdiutil), and sudo on this Mac needs
+a password -- I cannot run it non-interactively. This is a privileged action only the user can perform.
+PARAMS (determined): current seed is 3.0 GiB logical (--gib 3); kernel expects Data volume UUID
+395294DD-6817-458A-A1C7-7D25D00ADEDF (CONFIG_XNU_OWNER_DATA_VOLUME_UUID); the IPSW system volume is
+out/ipsw/26C5035r/141-22233-021.dmg (14.5 GB, has sbin/launchd; the script attaches it read-only). The GPU plugin
+is re-staged at boot by the addon writer (not in the seed), so regenerating the seed does NOT lose it.
+COMMAND FOR THE USER (run once, via `! sudo ...`):
+  sudo python3.11 ~/Documents/pac/UniXNU/scripts/make-macos-data-seed.py \
+    ~/Documents/pac/UniXNU/out/ipsw/26C5035r/141-22233-021.dmg \
+    ~/Documents/pac/UniXNU/out/stallion/macos-27.3-26C5035r/stallion_macos/data-seed-role.img.new \
+    --gib 3 --skip-setup --user test:test --auto-login --real-name "Test" \
+    --volume-uuid 395294DD-6817-458A-A1C7-7D25D00ADEDF
+THEN I (next self-check) will: verify data-seed-role.img.new exists, swap it in (back up the old), rebuild the
+payload (rebuild.sh picks up data-seed-role.img), flash, boot -> expect auto-login -> macOS desktop via Mali GPU.
+If the user prefers not to provision a test user, the cont26y landmark (login screen via real Metal device) stands
+as the completed GPU-route goal. GPU route COMPLETE; this is an optional desktop extension. Device safe, 276d8520.
