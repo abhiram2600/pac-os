@@ -28347,3 +28347,17 @@ config). Each boot may reveal another NULL A field. If this proves to be many ru
 config), that is the signal that the real-IOGPU-device route is a deep port; ForSheng (ahead of us) does NOT have
 a real Metal device (uses SW compositor). Continuing the committed Mali-Metal route per standing instruction;
 tracking convergence rung by rung.
+
+## 2026-12-18 cont26f -- CORRECTION: the lock target is the crafted slot-293 object, not A; lock goes in the stub builder
+cont26e (lock at A+0x18) had ZERO effect -- the panic was byte-identical (pc 0xc0e20fc, lr 0xaa852d0, far=0x18).
+Checked the panic regs: arg0 (x20) = 0x...9e8c0f800 but A (x25) = 0x...9e8b367a8 -- DIFFERENT objects, so arg0 != A
+(my cont26e assumption was wrong). Disassembled the slot-293 consumer tail (0xaa78358): `x0 = [x19+0x58]` (slot
+293's return == OUR crafted 293 object), `x1 = x19`, `bl 0xaa852ac` (the setter). So arg0 == the crafted slot-293
+stub object, and [stubobj+0x18] is NULL because stallion_make_gpu_stub_object only sets the vtable at +0. The
+setter does `lock([obj+0x18]); [obj+0x30] = x19(parent)`.
+FIX (cont26f): moved the lock install into stallion_make_gpu_stub_object -- EVERY crafted object now gets its own
+fresh zeroed 0x40 IORecursiveLock buffer at +0x18 (mutex@+8, owner@+0x18, count@+0x20). Reverted the misdirected
+A+0x18 write in vt[72] (left A unmodified; a real A-field fault would name itself). Rebuilt + flashing.
+(The slot-293 consumer 0xaa78358+ also does a LONG chain of `bl 0xaa52e1c` allocations each stored at [x19+0x10/
+0x88/0x90/0x78/0x18/0x100/0x80/0x38] with cbz-fail, plus 0xaa770d0 -> [x19+0x30], 0xaa776e0 -> cbz -- so once the
+293 lock works, expect the walk to push deep into this setup; the next fault names the next gate.)

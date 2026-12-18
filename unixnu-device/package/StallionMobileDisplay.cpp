@@ -568,25 +568,12 @@ stallion_x_log72 (void *self, void *a1, void *a2, void *a3)
 	stallion_x_log (72, __builtin_return_address (0));
 
 	/*
-	 * cont26e: with vt[72] returning A, start advanced past the A gate and into a
-	 * setter (0xaa852b0) that LOCKS A's recursive lock at [A+0x18] before writing
-	 * A+0x30. But the A-ctor explicitly zeroed [A+0x10]/[A+0x18] (`stp xzr,xzr,
-	 * [x0,#0x10]`), i.e. the REAL vt[72] was supposed to install A's lock there;
-	 * our stub left it NULL -> the lock-acquire (0xc0e20e4) deref'd [NULL+0x18]
-	 * (panic 0xc0e20fc, far=0x18). The lock is an IORecursiveLock-shaped struct:
-	 * mutex word @+8 (CAS target, 0xb98fe6c), owner-thread @+0x18, count @+0x20.
-	 * A fresh zeroed buffer makes the CAS succeed (0 -> owner token) with no bad-
-	 * memory fault. Install one at A+0x18 so the setter's lock works, advancing the
-	 * walk. (This is the first field of the real vt[72]'s A-finalisation; more A
-	 * fields may surface as start reads them -- next boot names the next one.)
+	 * cont26e/f: returning A (non-zero) lets start proceed. (An earlier guess that
+	 * start locks A+0x18 was WRONG -- disasm showed the lock target is the crafted
+	 * slot-293 stub object, [x19+0x58], not A; that lock is now installed in
+	 * stallion_make_gpu_stub_object. Leave A unmodified unless a fault names an A
+	 * field.)
 	 */
-	if (a3 != nullptr) {
-		void *lock = IOMallocZeroData (0x40);
-
-		if (lock != nullptr) {
-			((void **)a3)[3] = lock;   /* A+0x18 = recursive lock buffer */
-		}
-	}
 	return (uint64_t)a3;
 }
 
@@ -666,6 +653,26 @@ stallion_make_gpu_stub_object (void)
 		(const void *) &vt[2],
 		ptrauth_key_asda,
 		ptrauth_blend_discriminator (&x[0], 0xcda1));
+
+	/*
+	 * cont26f: IOGPU::start locks a crafted object's recursive lock at [obj+0x18]
+	 * before use. Example: the slot-293 object -- start does `x0=[x19+0x58]
+	 * (=our 293 obj); bl 0xaa852ac` (a setter) which `lock([obj+0x18]); [obj+0x30]
+	 * =parent`. The lock-acquire (0xc0e20e4) deref's [obj+0x18] -> our NULL -> panic
+	 * 0xc0e20fc (far=0x18). (cont26e wrongly patched A+0x18; the real target is the
+	 * CRAFTED STUB OBJECT, confirmed by disasm: arg0 == [x19+0x58].) Give every
+	 * crafted object its own fresh zeroed IORecursiveLock-shaped buffer at +0x18
+	 * (mutex word @+8 CAS'd by 0xb98fe30, owner @+0x18, count @+0x20); a zeroed
+	 * buffer makes the CAS succeed (0 -> owner) with no bad-memory fault, so the
+	 * lock works and start advances. x is 0x200 bytes so +0x18 is in-bounds.
+	 */
+	{
+		void *lk = IOMallocZeroData (0x40);
+
+		if (lk != nullptr) {
+			x[3] = (uint64_t) lk;   /* obj+0x18 = recursive lock buffer */
+		}
+	}
 	__asm__ volatile ("dsb sy" ::: "memory");
 	return (uint64_t) x;
 }

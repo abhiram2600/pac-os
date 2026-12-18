@@ -1,7 +1,17 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** FRONTIER = reconstructing vt[72]'s A-finalisation field-by-field; next rung = A's recursive lock @A+0x18 (2026-12-18 cont26e) ***
+*** FRONTIER = crafted stub objects need an IORecursiveLock @+0x18; climbing the slot-293 setup chain (2026-12-18 cont26f) ***
+cont26f CORRECTION: cont26e's A+0x18 lock had zero effect (identical panic). Regs showed arg0 != A; disasm of the
+slot-293 consumer (0xaa78358) proved the setter (0xaa852ac) is called on [x19+0x58] == OUR crafted slot-293 object,
+which it LOCKs at +0x18 then writes +0x30=parent. Our stub builder only set the vtable at +0, so +0x18 was NULL ->
+the panic. FIX: stallion_make_gpu_stub_object now gives EVERY crafted object a fresh zeroed 0x40 IORecursiveLock
+buffer at +0x18 (mutex@+8, owner@+0x18, count@+0x20). Reverted the misdirected A+0x18 write. Rebuilt + flashing.
+The slot-293 consumer then does a long alloc chain (many bl 0xaa52e1c -> [x19+0x10/0x88/0x90/...], 0xaa770d0 ->
+[x19+0x30], cbz-fail each) so expect the walk to push deep once the lock works; next fault names the next gate.
+DIVERGENCE WATCH still open: field-by-field reconstruction of IOGPU::start's object graph; ForSheng has no real
+Metal device (SW compositor). Continuing committed Mali-Metal route per standing instruction.
+*** (prior) FRONTIER = reconstructing vt[72]'s A-finalisation field-by-field; next rung = A's recursive lock @A+0x18 (2026-12-18 cont26e) ***
 cont26e: feeding 293/305/307/310 (cont26d) advanced start past slot 293; panic moved to a later setter (0xaa852b0)
 that locks A's recursive lock at [A+0x18], which is NULL because our vt[72] returns A unbuilt (the A-ctor zeroed
 A+0x18; the REAL vt[72] installs the lock). Lock layout: mutex@+8 (CAS 0xb98fe6c), owner@+0x18, count@+0x20. FIX:
