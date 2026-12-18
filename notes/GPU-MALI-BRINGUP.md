@@ -28126,3 +28126,27 @@ The fabrication-re-enabled boot (payload 3c92433b) log:
     kernel IOGPU or our code?).
 Device safe (Android, stock restored by waitlog; macosroot has cxpanvk-1 but boots stock; cache 276d8520 intact).
 Source has fabrication ENABLED (cxpanvk-1) -- it got furthest; keep for now while pursuing reg2/real config.
+
+## 2026-12-17 (cont 22b): teardown-panic function disassembled -- kernel lock-CAS on a BAD fabricated object (arg0)
+Disasm of the panic function (0xb98fe30 prologue -> 0xb98fe6c fault):
+  0xb98fe30 PACIBSP; stp x22,x21 / x20,x19 / x29,x30; add x29,sp,#0x20
+  0xb98fe44 MOV x20, x0            ; x20 = arg0 = the object
+  0xb98fe48 MRS x19, TPIDR_EL1     ; current thread
+  0xb98fe4c LDR w21,[x19,#0x5f8]   ; x21 = a thread/lock token
+  0xb98fe54 BL 0xbba25b0
+  0xb98fe68 ADD x9, x20, #8
+  0xb98fe6c CASAL X2(=0), X21, [X9] ; lock-acquire: CAS [object+8] 0 -> token  <-- FAULT
+=> a standard KERNEL lock-acquire (os_unfair/lck) on object+8; it faults because x20 (arg0, the object) is BAD
+   memory. So it is NOT a missing lock FIELD on a valid object -- the fabricated object itself is not a real
+   kernel allocation the lock path can touch. Confirms: a targeted field fix (whack-a-mole) will not work; the
+   device-creation path needs a REAL kernel object (reg2-driven client init / Mali-backed IOGPU config).
+### Therefore the next GPU work is unambiguously the REAL IOGPU device, not more fabrication:
+  (a) PRIMARY: make reg2 (StallionAccelerator service registration, newUserClient path, vt+0x5f0 disc 0x3c68)
+      SUCCEED -> the kernel drives IOGPUDeviceUserClient init, allocating REAL device/config objects (valid
+      allocations with real locks), from which caps also come real. reg2 currently fails on our hollow service
+      (reg1 ok, reg2 FAILED in the logs). RE why reg2 bails -> fix the service to pass it.
+  (b) ALT: implement IOGPU::start's abstract HW slots (274/293/305/307/310) returning real Mali-backed objects
+      so IOGPU builds a real config object B.
+  The PanVK renderer (plugin + dylib + bridge, all built+delivered) is downstream of this -- it loads only after
+  device creation completes. Device safe (Android, 276d8520 intact). Fabrication left ENABLED (gets furthest:
+  caps milestone + into device creation).
