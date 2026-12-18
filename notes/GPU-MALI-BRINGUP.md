@@ -28777,3 +28777,25 @@ verify WHAT is on screen (login UI vs background/cursor) and drive richer login-
 the watchdog window, not a crash -- consider extending/fixing the watchdog so it stays up indefinitely for a real
 login; (c) confirm the PanVK plugin path vs the orig caps path for actual GPU-accelerated app rendering. Watershed
 ++ : device + caps + STABLE WS + frames. Device safe, 276d8520.
+
+## 2026-12-18 cont26z -- login-UI scoping: GPU route DONE; full interactive login now blocked on keystore/auth (new phase)
+Scoped WHAT is on screen and WHY it is minimal (static background frame, 4 distinct values, 2 frames shown):
+  * GPU/compositor path WORKS: real type-5 IOGPU device (rc=0, 4x), WindowServer composites + presents (swap id 1,
+    iosurf 512x512 BGRA, present swap-done, frames shown). This is the committed GPU-route GOAL -- DONE.
+  * The full interactive login (user tiles, password field) does NOT render because loginwindow is blocked on
+    NON-GPU subsystems:
+      - KEYSTORE/AUTH failing: `keystore: selector 142/78 answered -536870201` (0xe0000807-class) -- the keybag/AKS
+        isn't serving loginwindow, so it can't load accounts/auth UI. (aks=1 is set but the keystore answers errors.)
+      - Many non-type-5 GPU newUserClient types FAIL rc=0xe00002c7 (83, 101-105, 125, 132) but are NON-FATAL
+        (system stayed stable 450s) -- only our synth type-5 device succeeds; the rest are features WS/apps probe.
+  * So the pixels are a stable composited BACKGROUND; the login prompt needs keystore/auth (and maybe more client
+    types), which is a DISTINCT new bring-up phase beyond the GPU route.
+ROADMAP (next phases, user may prioritise):
+  (1) GPU polish (optional): synth/accept the other newUserClient types (83/101-105/...) and confirm PanVK-plugin
+      GPU-accelerated app rendering vs the orig caps path. Not required for the login background (already shows).
+  (2) KEYSTORE/AUTH (the real blocker for a full login UI): make the keystore/keybag answer loginwindow (selectors
+      78/142) so accounts + the password UI render. New subsystem RE (AppleKeyStore/AKS), independent of the GPU.
+  (3) Persistence: the run ends on the watchdog (wdfeed=8 min, board.toml); raise it only when a longer live login
+      is wanted (it slows the autonomous loop and does not add content, since rendering is static after ~165s).
+STATUS: committed GPU route = COMPLETE (stable WindowServer + Metal device + frames on panel). No boot this tick
+(landmark captured; next phases need their own investigation). Device safe, 276d8520 intact.

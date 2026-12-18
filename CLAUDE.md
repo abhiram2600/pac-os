@@ -1,7 +1,17 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26y-result: *** LANDMARK *** STABLE WindowServer + loginwindow on the REAL Metal device; FRAMES SHOWN on the panel; ZERO panics (2026-12-18) ***
+*** cont26z: GPU ROUTE COMPLETE (landmark holds); full interactive login now blocked on KEYSTORE/AUTH, not GPU (2026-12-18) ***
+Scoped why the on-screen content is a minimal static background (not the full login): GPU/compositor WORKS end-to-
+end (real type-5 device rc=0, WindowServer composites + presents, 2 frames shown, pixels changed) -- committed GPU
+route GOAL DONE. The interactive login (user tiles/password) is blocked on NON-GPU subsystems: KEYSTORE/AUTH fails
+(`keystore: selector 78/142 answered -536870201`), so loginwindow can't load accounts; and non-type-5 GPU client
+types (83/101-105/125/132) fail rc=0xe00002c7 but are NON-FATAL (system stable 450s). ROADMAP: (1) optional GPU
+polish (other client types, PanVK app rendering); (2) KEYSTORE/AUTH bring-up (the real login-UI blocker -- new
+AppleKeyStore/AKS RE, GPU-independent); (3) raise wdfeed (board.toml, 8min) only for a longer live login (slows the
+loop, adds no content since rendering is static after ~165s). No boot this tick (landmark captured; next phases
+need own investigation). Device safe, 276d8520.
+*** cont26y-result: *** LANDMARK *** STABLE WindowServer + loginwindow on the REAL Metal device; FRAMES SHOWN on the panel; ZERO panics ***
 cont26y (+0x840 lock + 0x1000 stubs) cleared sel 261/263 AND the whole boot had NO PANICS -- macOS ran STABLE 450+
 seconds. `WindowServer is up and loginwindow is up` continuously 120..465s (WS pid 190, loginwindow 104); NO "No
 suitable Metal devices" (old abort gone -> WS accepted our real IOGPU as its Metal device). All externalMethod
