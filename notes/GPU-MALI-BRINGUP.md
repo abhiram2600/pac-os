@@ -27263,3 +27263,24 @@ to the CSF queue). Then build PanVK (needs `brew install meson`) host-first, the
 backend, then the metal2vulkan bridge + NativeMaliMetal.bundle. panthor_kmod.c + panthor_kmod.h are the exact
 reference for the op semantics. This is the port's core and it is now concretely actionable. Device clean,
 baseline 276d8520; caps milestone stands.
+
+## 2026-12-17: full port scope (multi-component) -- panthor_kmod.c is 1514 lines; needs a driver-side Mali user-client
+Studied panthor_kmod.c (1514 lines): a pan_kmod backend is substantial, and it implements the ops by calling a
+KERNEL DRIVER (panthor via DRM ioctls) for GPU memory alloc, MMU/VM bind, and command submission. Our Mali CSF
+driver HAS these primitives (DRAM alloc, MMU/TRANSTAB -- proven "the GPU RAN", CSF queue-ring submit -- proven
+renders) but does NOT yet EXPOSE them as a userspace user-client. So the full Mali PanVK port is multi-component:
+  (A) DRIVER side (StallionMobileDisplay.cpp): expose a Mali user-client with methods for
+      alloc/mmap/vm_bind/submit/wait over our working CSF machinery (new driver code + a user-client class).
+  (B) stallion_kmod.c (~1000+ lines, templated on panthor_kmod.c): PanVK pan_kmod backend calling (A) via
+      IOConnectCall instead of Linux DRM ioctls.
+  (C) BUILD: Mesa PanVK cross-compile for arm64e/macos27 (needs `brew install meson`; reuse the Adreno Mesa
+      cross-build mechanism) with (B) linked in.
+  (D) metal2vulkan bridge over PanVK + package as NativeMaliMetal.bundle (principal = the PanVK MTLDevice),
+      adapting build-adreno-metal-plugin.py.
+HONEST STATUS: this is a focused multi-day/multi-component software build -- the deliberate GPU-4 renderer. The
+cron-tick exploratory phase (this session) is MAXIMIZED: caps phase SOLVED (milestone); full IOGPU map; real
+hardware values (GPU_ID 0xb8a21030, 7 cores, GLB_VERSION 0x2080000, firmware); ForSheng reconciliation; the
+end-to-end translator architecture; Mesa cloned + pan_kmod_ops contract obtained + panthor template identified;
+and now the complete multi-component implementation plan (A-D). Everything else is done or mapped. The port's
+execution (writing A/B, building C, packaging D) is best done as a dedicated development effort with the build
+toolchain; it is fully specified here. Device clean, baseline 276d8520; caps milestone stands.
