@@ -27760,3 +27760,46 @@ build artifacts live outside the repo (scratchpad).
 ### NEXT tick: write the panfrost plugin .mm + a build-panfrost-metal-plugin.py (adapt the Adreno one),
   package/sign/trust/stage NativeMaliMetal.bundle, then flash+boot -> first device feedback (DEV_QUERY/VM_*
   selectors firing). Device clean/idle (Android); baseline 276d8520; host-side only this tick.
+
+## 2026-12-17 (cont 13): plugin architecture fully mapped; concrete NativeMaliMetal.bundle assembly plan
+Investigated ForSheng's Metal plugin end-to-end to plan the panfrost bundle. Findings:
+  * DISCOVERY: IOAccelerator -> MetalPluginName -> NSBundle -> NSPrincipalClass (a subclass of IOGPUMetalDevice)
+    -> initWithAcceleratorPort:. Our StallionAccelerator already sets MetalPluginName="NativeMaliMetal".
+  * CORE ABI (GPU-NEUTRAL): drivers/AdrenoMetal/NativeBridgeMetalFrontend.h -
+      id native_bridge_metal_open(const char *loader, const char *cache, uint64_t registryID, void(*missing)())
+    `loader` = the Vulkan ICD dylib path. Returns the Metal device. Plus _status/_formats/_telemetry/_purge/
+    _library_with_air/_first_problem/_problem_hook. Implemented in NativeBridgeMetalFrontend.mm (6035 lines,
+    ~GPU-neutral: 53 adreno refs, likely names/opts not hard blockers). IOGPUMetalDeviceShim.h (241 lines, IOGPU
+    subclass glue, ~neutral).
+  * ICD PATH: turnip::libraryPath(char*,size) (NativeTurnipSmoke.h:643) returns
+    <dir of plugin binary>/libvulkan_freedreno.dylib -- HARDCODED name. => KEY REUSE TRICK: drop our
+    libvulkan_panfrost.dylib into the bundle NAMED libvulkan_freedreno.dylib and the loader finds it, no code
+    change. (The driver inside doesn't care about the filename.)
+  * ADRENO-COUPLED (not reusable as-is): the full NativeAdrenoMetalPlugin.mm (848 lines) pulls Turnip
+    smoke/replay (NativeTurnipSmoke.h, gen-turnip-smoke-shaders.py, gen-turnip-replay.py -- these RUN Turnip to
+    record a submission), AdrenoPM4 (kits/AdrenoPM4), Adreno740 headers, NativeAdrenoUserTest.h. build-adreno-
+    metal-plugin.py requires build/mesa-tu-<t>/libvulkan_freedreno.dylib (Turnip) and runs those gens.
+  * Info.plist: CFBundleIdentifier/Executable, NSPrincipalClass=NativeAdrenoMetalDevice, LSMinimumSystemVersion
+    27.0. Bundle layout (macOS): Contents/MacOS/{exe, libvulkan_freedreno.dylib}, Contents/Resources/gpu-build.json.
+    Signed ad-hoc 4K pages (dylib first w/ org.blu-sharky.turnip, then bundle), trusted via
+    make-owner-trust-bundle.py, staged into Data via add-gpu-plugin-data.py.
+### CONCRETE ASSEMBLY PLAN (two options; prefer A for first feedback):
+  A. MINIMAL-CHANGE REUSE: build-panfrost-metal-plugin.py = adapt build-adreno-metal-plugin.py:
+     - TURNIP var -> our arm64e libvulkan_panfrost.dylib (scratchpad build-panvk-macos27/.../*.dylib), copied in
+       as libvulkan_freedreno.dylib (keeps libraryPath + the PrimeShaders UUID key working).
+     - VULKAN_INCLUDE -> scratchpad/mesa-check/include. BRIDGE -> our arm64e libadreno_metal_bridge.a (built).
+     - Skip/neutralise the Turnip-only steps: --no-replay; stub gen-turnip-smoke-shaders (or make TurnipReplay.h/
+       smoke optional). The .mm's test harnesses are header-only and run only in stage-1; stage-2 (published,
+       the .publish file) returns the real device via native_bridge_metal_open -- that is the path we want.
+     - Keep bundle name NativeAdrenoMetal OR rename to NativeMaliMetal (requires editing the ~6 "NativeAdrenoMetal"
+       strings + class name in the .mm). For FIRST feedback, keep NativeAdrenoMetal and set our StallionAccelerator
+       MetalPluginName="NativeAdrenoMetal" (one string) -- cosmetic, rename later.
+     - Risk: the .mm may not compile cleanly without AdrenoPM4/Adreno740/smoke headers; if a Turnip-only include
+       hard-fails, fall to option B.
+  B. FRESH MINIMAL .mm: a small panfrost principal (subclass IOGPUMetalDevice via IOGPUMetalDeviceShim.h) that
+     calls native_bridge_metal_open(<panfrost dylib>, cache, registryID, nullptr) and returns the device, linked
+     against NativeBridgeMetalFrontend.mm (6035 lines, neutral) + the bridge .a. Skips all Adreno test scaffolding.
+### NEXT tick: write build-panfrost-metal-plugin.py (option A first), compile+link NativeMaliMetal(/Adreno).bundle
+  (arm64e, verifiable host-side), then sign/trust/stage + flash + boot for first device feedback.
+Device clean/idle (Android); baseline 276d8520; host-side only this tick. All 3 heavy components built (dylib
+arm64e + bridge arm64e); only the bundle assembly + sign/trust/stage remain before a boot test.

@@ -46,7 +46,15 @@ prereqs at the top: rustup 1.98.0+rust-src, arm64e std staged in sysroot, arm64e
 native mesa_clc/vtn_bindgen2/panfrost_compile on PATH, -Dmesa-clc=system -Dprecomp-compiler=system so no target
 LLVM). ALL 3 heavy plugin components now build for arm64e (dylib + bridge .a). NEXT: assemble NativeMaliMetal.bundle
 -- panfrost plugin .mm (adapt NativeAdrenoMetalPlugin.mm) + package/sign/trust/stage, then flash+boot for first
-device feedback (DEV_QUERY/VM_* selectors). See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont12. Caps milestone stands.
+device feedback (DEV_QUERY/VM_* selectors). PLUGIN ARCHITECTURE MAPPED: discovery = MetalPluginName -> NSBundle -> NSPrincipalClass(:IOGPUMetalDevice) ->
+initWithAcceleratorPort:; core ABI native_bridge_metal_open(ICD_path, cache, registryID, missing) is GPU-NEUTRAL
+(NativeBridgeMetalFrontend.{h,mm}); turnip::libraryPath hardcodes <dir>/libvulkan_freedreno.dylib -> drop our
+dylib in under that name = zero-code reuse. Full Adreno .mm is coupled to Turnip smoke/replay+AdrenoPM4, so plan:
+(A) adapt build-adreno-metal-plugin.py -> build-panfrost-metal-plugin.py (TURNIP=our arm64e dylib as
+libvulkan_freedreno.dylib, VULKAN_INCLUDE=mesa-check/include, bridge=our arm64e .a, --no-replay, skip smoke;
+published mode returns the real device), else (B) fresh minimal principal .mm + NativeBridgeMetalFrontend.mm.
+NEXT: write the script, compile+link the arm64e bundle, sign/trust/stage, flash+boot for first feedback.
+See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont13. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).
