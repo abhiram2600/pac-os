@@ -28479,3 +28479,23 @@ answers default to 0. Rebuilt + flashing. EXPECT: start still registers (real ca
 accessors return 0 (empty) with no PAC fault, sel 9 returns benignly like 256/258, and -- the real test -- WS
 proceeds toward CREATING THE METAL DEVICE. If sel 9 then stops needing real 305/307 content, the log shows a new
 (non-PAC) stop and we revisit; if WS creates the device, that's the goal.
+
+## 2026-12-18 cont26n -- null-305/307 malforms the graph (F faults on garbage); restore crafted + continue walk (slot 41 disc 0x33ad)
+cont26m (null 305/307) collapsed sel 9's PAC walk (`emrc s9 orig=0xe00002be`, benign) BUT the panic returned to F
+(0xc0e20fc, lr 0xaa5f1f0) now deref'ing GARBAGE: x0=0x800000150000003e ([[P+0x48]+0x148]), far=...56 -- nulling
+the pure slots left the device sub-object graph MALFORMED. So sel 9's full walk is what BUILDS that graph (incl.
+F's +0x840 lock); it must RUN. CONCLUSION: short-circuiting doesn't work; the per-class vtable walk is the path.
+cont26n: reverted to crafted 305/307 (their vt[40] discs 0x8fe4/0x6def) and continuing the ladder. Decoded the
+cont26l 4th-rung fault 0xaa7a63c: x24->vt[41] (byte 0x148, disc 0x33ad)(x24,...); `tbz w0,#0` -> bit0 CLEAR =
+assert/panic (0xaa7a714->0xaa9a034 w/ format string), bit0 SET = constructive fall-through. So slot 41 signed
+0x33ad, answer ODD(1). Rebuilt + flashing.
+RUNG LEDGER (sel 9 walk, crafted-object vtable, disc per class): vt[40]@0x6def(307), vt[40]@0x8fe4(305),
+vt[52]@0x5223, vt[41]@0x33ad. Each advances the PC; returns so far odd(1) except vt[52]=0 (tail-call). This is the
+per-class-vtable characterisation of the IOGPU device-object class(es) the 305/307 pure slots stand in for.
+ASSESSMENT (unchanged, important for a future tick/user): WATERSHED held = real type-5 device + real caps
+(sel 0/2/5). Beyond caps, device-use (sel 9 graph walk + coupled F +0x840 lock) is a per-class-vtable reimplementation
+-- bounded if sel 9's walk is finite (then it completes, builds F's lock, and WS may create the Metal device), or
+divergent if many classes/methods. Each rung is cheap to identify (PAC fault names pc+disc) but return SEMANTICS
+(odd/even/obj) must be read per method. ForSheng (ahead) uses the SW compositor, no real Metal device. Continuing
+the committed Mali-Metal route per standing instruction; if the walk proves large, the SW-compositor visible-pixels
+path remains the validated alternative to weigh.

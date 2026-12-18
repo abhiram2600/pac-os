@@ -1,7 +1,18 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26m: STRUCTURAL -- null pure slots 305/307 so sel 9's null-tolerant accessors short-circuit, collapsing the whole per-class walk ***
+*** cont26n: sel 9's full walk BUILDS the graph (F's lock) -- must run it; per-class vtable rungs continuing (vt[41] disc 0x33ad) ***
+cont26m (null 305/307) collapsed the PAC walk but F then deref'd GARBAGE (0x800000150000003e) -- nulling the pure
+slots malforms the device graph. So sel 9's full walk is what BUILDS the sub-object graph incl. F's +0x840 lock; it
+MUST run (can't short-circuit). cont26n: restored crafted 305/307; decoded cont26l's 4th rung (0xaa7a63c):
+x24->vt[41] (byte 0x148, disc 0x33ad), `tbz w0,#0` -> clear=assert, set=constructive -> slot 41 signed 0x33ad,
+odd(1). Rebuilt + flashing. RUNG LEDGER (sel-9 crafted-obj vtable): vt[40]@0x6def(307), vt[40]@0x8fe4(305),
+vt[52]@0x5223, vt[41]@0x33ad. WATERSHED holds: real type-5 device + real caps (sel 0/2/5). Beyond caps, device-use
+is a per-class-vtable reimplementation -- bounded if sel 9's walk is finite (-> builds F's lock -> WS may create
+Metal device) or divergent if many methods. Each rung: PAC fault names pc+disc; read return semantics per method.
+ForSheng (ahead) uses SW compositor (no real Metal device) -- the validated visible-pixels alternative if the walk
+proves large. Continuing committed Mali route per standing instruction.
+*** (prior) cont26m: null pure slots 305/307 -> short-circuit (reverted: malformed graph) ***
 cont26l (slot 52) -> sel 9 walk reached a 4th PAC fault (0xaa7a63c): the rung-by-rung per-class-vtable grind is
 DIVERGENT. KEY: log ordering proves slots 305 & 307 are asked ONLY inside sel 9 (after newUserClient), NEVER at
 start (start needs <=293; device opens right after slot 293). The sel-9 accessors (0xaa88e80/0xaa889d4) do

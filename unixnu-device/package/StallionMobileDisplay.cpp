@@ -633,6 +633,17 @@ stallion_make_gpu_stub_object (uint16_t slot40disc)
 			 * vt[52] uses a different disc, the next PAC fault names it.
 			 */
 			disc = 0x5223;
+		} else if (i == 41) {
+			/*
+			 * cont26n: sel 9's walk also calls a crafted object's vt[41] (byte
+			 * 0x148, disc 0x33ad) (0xaa7a63c)(x24,...); `tbz w0,#0,<assert>` --
+			 * bit0 CLEAR takes an assert/panic path (0xaa7a714 -> 0xaa9a034 with a
+			 * format string), bit0 SET falls through to the constructive path. So
+			 * sign slot 41 with 0x33ad and answer ODD (1). If another object's
+			 * vt[41] uses a different disc, the next PAC fault names it.
+			 */
+			fn = (const void *) &stallion_x_slot39;
+			disc = 0x33ad;
 		} else if (i == 5) {
 			fn = (const void *) &stallion_x_dtor;
 			disc = 0x3a87;
@@ -16349,23 +16360,18 @@ stallion_mobile_display_publish (IOService *platform)
 		 * a PAC fault will name it if it is).
 		 */
 		/*
-		 * cont26m: STRUCTURAL collapse of sel 9's deep walk. Log ordering proved
-		 * slots 305 & 307 are asked ONLY inside sel 9's handler (AFTER
-		 * newUserClient), never during start (start needs only <=293). Their
-		 * crafted objects existed solely to feed sel 9's per-class object-graph
-		 * walk, which PAC-faults rung after rung (vt[40]@0x6def, vt[40]@0x8fe4,
-		 * vt[52]@0x5223, 0xaa7a63c, ...) -- a divergent per-class-vtable buildout.
-		 * But sel 9's accessors are null-tolerant: 0xaa88e80 does
-		 * `O->vt[307]; cbz x0, <return 0>` (and 0xaa889d4 the same for vt[305]).
-		 * So returning 0 for pure slots 305/307 makes those accessors SHORT-CIRCUIT
-		 * to their benign empty path -- NO vt[40]/vt[52]/... walk, NO PAC faults --
-		 * collapsing all the sel-9 rungs at once, while start (<=293) is untouched.
-		 * 310 was never asked. Keep only the start-critical objects {278,301,274,
-		 * 293}; leave 305/307/310 as 0 (default). If sel 9 then needs real 305/307
-		 * content, the log will show a new stop (not a PAC fault) and we revisit.
+		 * cont26n: nulling 305/307 (cont26m) collapsed sel 9's PAC-fault walk but
+		 * left the device sub-object graph MALFORMED -- F then deref'd garbage
+		 * ([[P+0x48]+0x148] = 0x800000150000003e, far=...56) instead of a valid
+		 * object. So sel 9's full walk is what BUILDS the graph (and the +0x840
+		 * lock F needs); it must RUN, not short-circuit. Restore crafted objects
+		 * for 305/307 (with their per-class vt[40] discs) and keep characterising
+		 * the walk's slots rung by rung -- cont26l reached the 4th rung (0xaa7a63c)
+		 * before this detour. 310 was never asked (kept 0).
 		 */
 		struct { unsigned slot; uint16_t slot40disc; } kObjectSlots[] = {
 			{ 278, 0 }, { 301, 0 }, { 274, 0 }, { 293, 0 },
+			{ 305, 0x8fe4 }, { 307, 0x6def },
 		};
 
 		for (unsigned i = 0; i < sizeof (kObjectSlots) / sizeof (kObjectSlots[0]); i++) {
