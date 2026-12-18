@@ -1,7 +1,19 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont28: auto-login seed did NOT reach a desktop -- real blocker is KEYSTORE/AUTH (install/login can't complete); GPU route still COMPLETE ***
+*** cont28b: CORRECTION -- keystore is NOT the blocker (0xe00002c7=kAksUnsupported, selectors 78/142 just unhandled/tolerated); real desktop blocker = first-install seed never completes on RAM volume ***
+Read the keystore component source (NativeKeyStoreEvents.cpp, ours): externalMethod returns kAksUnsupported
+(0xe00002c7) for any unhandled selector; "-536870201" = 0xe00002c7 (I mis-decoded it as 0xe0000807 before --
+WRONG). Selectors 78/142 are simply UNIMPLEMENTED (unsupported), not a keybag/crypto failure; handshake/lockstate/
+wrap/unwrap all succeed, so loginwindow likely TOLERATES them. => keystore probably NOT the desktop blocker.
+REFRAMED: make-macos-data-seed.py builds a FIRST-INSTALL seed; the Data volume is RAM-backed + re-seeded every boot,
+so macOS first-boot install (Installer Progre) runs every boot and never completes/persists -> stuck in install/
+setup, loginwindow never starts a desktop session. A desktop needs a POST-INSTALL seed (make-data-seed.py) --
+chicken-and-egg on a RAM-only volume; deep macOS install territory, mostly userspace, poorly observable from the
+kernel log. NEXT: (a) cheap experiment -- add 78/142 benign-success + boot to rule keystore out (expected no change);
+(b) real path = study make-data-seed.py / completing+capturing a post-install seed (may need persistent scratch).
+GPU route COMPLETE (login screen via real Mali Metal device; tag gpu-landmark-stable-ws). Device safe, 276d8520.
+*** (prior) cont28: auto-login seed did NOT reach desktop; I'd called keystore the blocker -- CORRECTED by cont28b ***
 User ran the root seed rebuild (test:test + auto-login + skip-setup); swapped in (landmark seed -> data-seed-role.img.landmark-bak),
 rebuilt, flashed, booted. RESULT: IDENTICAL to the landmark -- stable (0 panics), WS + loginwindow up, 2 frames,
 panel pixels UNCHANGED (0x8643f216), NO desktop, loginwindow never starts a user session. WHY: `Installer Progre(65)`

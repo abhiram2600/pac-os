@@ -28945,3 +28945,24 @@ unlock and start a session. The component is Apple's prebuilt AppleKeyStoreState
 (lock_state=0 unlocked, device_id valid) yet still returns 0xe0000807 -- so 78/142 need more than unlocked+id
 (likely a keybag create/load the board doesn't provide). Entry points: KeyStoreProbe.cpp (native_aks_* board
 hooks) and RE of what AppleKeyStoreState wants for 78/142. Deep, security-sensitive, GPU-independent. Device safe.
+
+## 2026-12-18 cont28b -- CORRECTION: keystore error is kAksUnsupported (0xe00002c7), selectors 78/142 just UNHANDLED (likely tolerated); real desktop blocker = first-install never completes
+Read the keystore component source (tree/drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp -- WE control it, from
+github.com/UniXNU/AppleKeyStoreState). Its externalMethod handles selectors 7/10/11/14/17/23/35/40/160 + a
+no-answer set (0/4/5/9/12/13/26/27/55/101/102); ANY other selector hits `default:` and returns the preset
+rc = kAksUnsupported = 0xe00002c7. The log's "answered -536870201" = 0xe00002c7 (I earlier MIS-decoded it as
+0xe0000807 -- WRONG). So selectors 78 & 142 are simply UNIMPLEMENTED (return "unsupported"), NOT a keybag/crypto
+failure. The handshake, lock-state (unlocked-since-boot=4), device-state, wrap/unwrap all SUCCEED. loginwindow very
+likely TOLERATES 78/142 being unsupported (keystore features commonly are). => keystore is probably NOT the
+desktop blocker; earlier cont28/notes overstated it.
+REFRAMED desktop blocker: make-macos-data-seed.py builds a FIRST-INSTALL seed ("installation state; keep it for
+later builds as make-data-seed.py describes"). The Data volume is RAM-backed and re-seeded EVERY boot, so the macOS
+first-boot install/finalization (`Installer Progre(65)`) runs every boot and NEVER completes/persists -> the system
+stays in install/setup, loginwindow never starts a desktop session. A normal desktop needs a POST-INSTALL seed
+(install completed once and captured, per make-data-seed.py) -- which on a RAM-only volume is a provisioning
+chicken-and-egg. This is deep macOS first-boot/install territory, largely userspace, poorly observable from the
+kernel pstore log.
+NEXT (to confirm/choose): (a) cheap keystore ruling-out experiment -- add 78/142 as benign-success in the component
+and boot; if nothing changes, keystore is ruled out (expected). (b) The real path to a desktop = a post-install
+seed: study make-data-seed.py and whether the install can be completed+captured (may need a persistent scratch, not
+RAM). GPU route stays COMPLETE (login screen via real Mali Metal device; tag gpu-landmark-stable-ws). Device safe.
