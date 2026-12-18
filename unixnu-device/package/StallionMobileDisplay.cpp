@@ -763,19 +763,38 @@ stallion_make_gpu_stub_object (uint16_t slot40disc, unsigned depth)
 	 * regress start, so this universal nesting is safe; the boot re-verifies the
 	 * watershed: real type-5 open rc=0.) Depth-limited to avoid unbounded alloc.
 	 */
-	if (depth < 3) {
+	/*
+	 * cont26v: every nested stub must itself have BOTH the +0x68 sub-object AND a
+	 * +0x48 lock-bearing sub-object -- cont26s only set [sub68+0x48], so the
+	 * object getClientSharedAddressForId returns ([machine+0x48]=sub48) had its
+	 * OWN +0x48 = NULL, and the next lock wrapper (0xaa50c40: lock [obj+0x48] via
+	 * 0xaa99634 -> mutex CAS 0xb98fe6c) hit NULL. Now EVERY object's +0x68 -> a
+	 * nested stub, and every NESTED object's +0x48 -> a nested stub too (each with
+	 * its own IORecursiveLock@+0x18 + client-map). +0x48 is set ONLY for depth>=1
+	 * (nested) -- depth-0 start objects (278/301/274/293) set their own +0x48
+	 * during start, so leaving it alone protects the watershed.
+	 */
+	if (depth < 4) {
 		uint64_t sub68 = stallion_make_gpu_stub_object (0, depth + 1);
-		uint64_t sub48 = stallion_make_gpu_stub_object (0, depth + 1);
 
 		if (sub68 != 0) {
-			x[0x68 / 8] = sub68;                       /* obj+0x68 = sub-object */
-			((uint64_t *) sub68)[0x48 / 8] = sub48;    /* sub+0x48 = lockable sub */
+			x[0x68 / 8] = sub68;               /* obj+0x68 = sub-object */
+		}
+		if (depth >= 1) {
+			uint64_t sub48 = stallion_make_gpu_stub_object (0, depth + 1);
+
+			if (sub48 != 0) {
+				x[0x48 / 8] = sub48;       /* obj+0x48 = lockable sub-object */
+			}
 		}
 	} else {
 		void *sub = IOMallocZeroData (0x200);
 
 		if (sub != nullptr) {
 			x[0x68 / 8] = (uint64_t) sub;
+			if (depth >= 1) {
+				x[0x48 / 8] = (uint64_t) IOMallocZeroData (0x200);
+			}
 		}
 	}
 

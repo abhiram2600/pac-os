@@ -1,7 +1,15 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26u: client-map node cleared the assert; next = OSDynamicCast on the device sub-object (vt[7] getMetaClass, disc 0xfffc) ***
+*** cont26v: fix recursion so every nested stub has its OWN +0x48 lock-bearing sub (not just sub68's); past the OSDynamicCast ***
+cont26u (vt[7] metaclass) worked: OSDynamicCast succeeded, watershed holds (rc=0 x3). Next NULL-lock (mutex CAS
+0xb98fe6c, x20=0): 0xaa96ff8 (post-cast, on [machine+0x48]) locks [obj+0x48] via 0xaa50c40 -> 0xaa99634 ->
+0xb98fe30. cont26s only set [sub68+0x48], so the returned sub48's own +0x48 was NULL. FIX (cont26v): recursion now
+gives every object a +0x68 nested sub AND every NESTED object (depth>=1) its own +0x48 nested sub (each full: vtable
++ IORecursiveLock@+0x18 + client-map@+0x20), to depth 4; depth-0 start objects' +0x48 untouched (watershed-safe).
+Rebuilt + flashing. NEXT: boot -> 0xaa50c40 locks valid [obj+0x48], sel 9 advances; next fault names next gate.
+Watershed (real device + caps 0/2/5, WS up) re-verified each boot. Device safe, 276d8520.
+*** (prior) cont26u: client-map node cleared assert; OSDynamicCast on device sub-object (vt[7] getMetaClass 0xfffc) ***
 cont26t worked (IOGPUDevice.cpp:405 assert gone, rc=0 x3). sel 9 advanced to PAC fault 0xc06d718 = OSDynamicCast
 (fn 0xc06d6e0): x0->vt[7] (byte 0x38, disc 0xfffc)=getMetaClass, walked up [mc+0x10] vs target [0x85b1fc8]; x0 =
 the device sub-object (our nested stub [machine+0x48]). FIX (cont26u): stallion_x_metaclass returns *[0x85b1fc8+

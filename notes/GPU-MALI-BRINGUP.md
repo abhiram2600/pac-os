@@ -28687,3 +28687,15 @@ called, start passed without it). Rebuilt + flashing. EXPECT: OSDynamicCast succ
 0xaa7aafc; next fault names the next gate. NOTE: this is the OSMetaClass subsystem -- our hollow stubs aren't real
 OSObjects, so more OSObject ops (retain/release/other casts) may surface; each handled as it faults. Watershed
 re-verified each boot.
+
+## 2026-12-18 cont26v -- fix the recursion: every nested stub needs its OWN +0x48 lock-bearing sub-object (not just sub68's)
+cont26u (vt[7] metaclass) WORKED: OSDynamicCast (0xc06d718) succeeded, watershed holds (rc=0 x3). sel 9 advanced
+to another NULL-lock at the mutex CAS 0xb98fe6c (x20=0, far=8). DISASM: 0xaa96ff8 (called post-cast on the device
+sub-object x0=[machine+0x48]) wraps its body in 0xaa50c40/0xaa50c4c = lock/unlock of [x0+0x48] (via 0xaa99634 ->
+0xb98fe30 mutex CAS). So [object+0x48] must be a valid lock-bearing object. ROOT: my cont26s recursion only set
+[sub68+0x48], NOT every nested stub's own +0x48 -- so the returned [machine+0x48]=sub48 had [sub48+0x48]=NULL.
+FIX (cont26v): recursion now gives EVERY object a +0x68 nested sub, and every NESTED object (depth>=1) its own
++0x48 nested sub (each a full stub w/ IORecursiveLock@+0x18 + client-map), to depth 4; depth-0 start objects keep
+their +0x48 untouched (start sets it -> watershed-safe). Rebuilt + flashing. EXPECT: 0xaa50c40 locks a valid
+[obj+0x48]; sel 9 advances; next fault names the next gate. Watershed re-verified each boot. (Graph now ~15 nested
+stubs/top object; fine.)
