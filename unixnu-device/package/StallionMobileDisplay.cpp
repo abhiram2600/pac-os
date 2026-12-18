@@ -890,6 +890,9 @@ static IOMemoryMap *gScanoutMap;
 static uint8_t *gHalfToByte;
 static uint16_t *gRow;
 static uint64_t gFrames, gShown, gDropped, gStalled, gTicks, gReported, gSubmitted;
+/* Mali MMIO base (0x1F000000); defined once here so the VBL-timer feasibility
+ * probe (cxmali-A1) and the Mali CSF code below both see it. */
+static volatile uint32_t *gMali;
 // cxsw-e8: the notify request WindowServer registers through add_notification
 // (slot 0x9d8, selector 72's real path -- set_notify_tag_mask is never called),
 // kept per IOMFB_NotificationType so a shown frame can tell CoreAnimation the
@@ -9106,7 +9109,7 @@ stallion_display_attach (IOService *display)
 static volatile uint32_t *gPmu;
 static volatile uint32_t *gCmu;
 static volatile uint32_t *gCmuTop;
-static volatile uint32_t *gMali;
+/* gMali moved up to the display-globals block (near gFrames) so the VBL probe sees it. */
 static volatile uint32_t *gS2mpu;
 
 /*
