@@ -28662,3 +28662,14 @@ getClientSharedAddressForId in the sel-9 handler; (b) either populate [IOGPUClie
 client-map list node covering id 0, or make getClientSharedAddressForId return a valid shared address for id 0
 (point to a zeroed shared buffer). This is IOGPU shared-memory semantics -- bounded and named. Watershed (real
 device + real caps) intact; device safe, 276d8520.
+
+## 2026-12-18 cont26t -- give nested stubs a client-map node so getClientSharedAddressForId(id 0) succeeds
+Decoded getClientSharedAddressForId (0xaa77a80): x21=machine, x19=id(=[x24+0x8c]=0), x20=out-ptr. Walks list at
+[machine+0x20]: node.next@+0, node.count@+0x30 (FOUND when count > id via b.hi), node.base@+0x28. On FOUND:
+`*out = [node+0x28] + [machine+0x28]*id` and RETURNS [machine+0x48] (already a nested stub from cont26s). Empty
+[+0x20] -> assert @IOGPUDevice.cpp:405.
+FIX (cont26t): every NESTED stub (depth>=1) now gets a one-node client map at +0x20: node.count=1 (>0 -> matches
+id 0), node.base = a zeroed 0x1000 shared page, [machine+0x28]=0 (stride). Depth-0 start objects (278/301/274/293)
+untouched (start sets their +0x20 itself -- avoid watershed regression). Rebuilt + flashing. EXPECT:
+getClientSharedAddressForId(0) returns the shared page + [machine+0x48], no assert; sel 9 advances; next fault
+names the next device-use gate. Watershed re-verified each boot (newUserClient type=5 rc=0).

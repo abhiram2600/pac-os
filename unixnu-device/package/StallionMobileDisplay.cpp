@@ -754,6 +754,32 @@ stallion_make_gpu_stub_object (uint16_t slot40disc, unsigned depth)
 			x[0x68 / 8] = (uint64_t) sub;
 		}
 	}
+
+	/*
+	 * cont26t: the NESTED stubs stand in for device sub-machines like
+	 * IOGPUClientSharedMachine ([x24+0x68]). getClientSharedAddressForId
+	 * (0xaa77a80) walks a client-map list at [machine+0x20]: head @+0x20, node
+	 * next @+0, node count @+0x30 (FOUND when > requested id), node base @+0x28;
+	 * on found it stores [node+0x28]+[machine+0x28]*id to the out-ptr and returns
+	 * [machine+0x48] (already a nested stub). Our empty [+0x20] -> assert
+	 * "unable to find client map for id 0" (IOGPUDevice.cpp:405). Give every
+	 * NESTED stub (depth>=1) a one-node client map: node.count=1 (>0 matches id 0),
+	 * node.base = a zeroed shared page, stride [machine+0x28]=0. Depth-0 objects
+	 * (the start-critical 278/301/274/293) are left untouched (start sets their
+	 * +0x20/+0x28 itself -- must not regress the watershed).
+	 */
+	if (depth >= 1) {
+		uint64_t *node = (uint64_t *) IOMallocZeroData (0x40);
+		void *shared = IOMallocZeroData (0x1000);
+
+		if (node != nullptr && shared != nullptr) {
+			node[0] = 0;                        /* next = null (single node) */
+			node[0x28 / 8] = (uint64_t) shared; /* node base address */
+			node[0x30 / 8] = 1;                 /* count > 0 -> matches id 0 */
+			x[0x20 / 8] = (uint64_t) node;      /* machine+0x20 = client-map head */
+			x[0x28 / 8] = 0;                    /* machine+0x28 = stride (0) */
+		}
+	}
 	__asm__ volatile ("dsb sy" ::: "memory");
 	return (uint64_t) x;
 }

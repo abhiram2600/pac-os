@@ -1,7 +1,15 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26s-result: BREAKTHROUGH -- recursive nested stubs cleared raw faults; sel-9 now hits a NAMED assert (IOGPUClientSharedMachine); watershed holds ***
+*** cont26t: give nested stubs a client-map node so getClientSharedAddressForId(id 0) succeeds (past the IOGPUClientSharedMachine assert) ***
+Decoded getClientSharedAddressForId (0xaa77a80): walks list @[machine+0x20] (node.next@+0, count@+0x30 FOUND when
+>id, base@+0x28); on found stores [node+0x28]+[machine+0x28]*id to out-ptr, returns [machine+0x48] (already a
+nested stub). id = [x24+0x8c] = 0; empty list -> assert @IOGPUDevice.cpp:405. FIX (cont26t): every NESTED stub
+(depth>=1) gets a one-node client map at +0x20 (count=1>0 matches id 0, base=zeroed 0x1000 page, stride[+0x28]=0);
+depth-0 start objects untouched (watershed-safe). Rebuilt + flashing. NEXT: boot -> getClientSharedAddressForId(0)
+returns ok, sel 9 advances; next fault names the next device-use gate. Watershed (real device + caps 0/2/5, WS up)
+re-verified each boot. Device safe, 276d8520.
+*** (prior) cont26s-result: recursive nested stubs cleared raw faults; sel-9 hits IOGPUClientSharedMachine assert; watershed holds ***
 The recursive nested-stub graph (+0x68/+0x48 chains with locks) worked: raw NULL-lock/NULL-field faults GONE, and
 the watershed HELD (newUserClient type=5 rc=0x0 x3, 0 health failures -- universal nesting is start-safe). sel 9 now
 reaches a clean source assert: "IOGPUClientSharedMachine::getClientSharedAddressForId unable to find client map for
