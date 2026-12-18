@@ -1,7 +1,36 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29f: cont29e diagnostics READ. Names are NOT the blocker (both sides "disp0", genuine strcmp). TWO real gates left: (a) our synthetic get_displays_and_mapping_set returns paired=EMPTY despite disp_matches_shim running with matching names; (b) WindowServer NEVER opens AppleDisplayManagerUserClient (0 all boot) -- the REAL pairing path. ***
+*** cont29g: RE'd the match machinery deeper. CORRECTION: our synthetic probe's "paired/count" is MISINTERPRETED (arg3 is an int-array of matched shim indices, not a scalar). Real goal unchanged: WindowServer must open AppleDisplayManagerUserClient. No boot this tick -- pure static RE. ***
+Mapped the AppleDisplayManager pairing chain in kernel.macho (all stripped; by address):
+  - match_display_to_shim @ 0xfffffff009120044: entry checks manager+0x430 (shim count); loops shims (array at
+    manager+0xb0), locks/unlocks manager+0x440 each iter, calls shim+0x1028 GATE (disc 0x1d2); if !=0 calls
+    disp_matches_shim(connection, shim); on match prints "Matching shim found!" (@0x120110) + stores index; else
+    "AED: no shim for %d".
+  - disp_matches_shim @ 0xfffffff009120148: reads CONNECTION name (conn vptr+0x1c0, disc 0x7e4e), writes SHIM name
+    (shim vptr+0x888, disc 0x9857) into an 8-byte buffer, strcmp (comparator @0xfffffff00bb52b80 is a textbook
+    strcmp) -> match iff equal.
+  - get_displays_and_mapping_set @ 0xfffffff00912295c: calls get_disp_mapping (0x120420, fills connections ->
+    "displays 1") then the PER-CONNECTION match loop @ 0xfffffff00912279c, then builds a mapping-set into arg4.
+  - per-connection loop @ 0x912279c: connection count via connections-array vt+0x150 (disc 0x29e8, capped 16),
+    inits arg2 as an INT ARRAY to -1 (str w9,[x2,i,lsl#2]), iterates connections via vt+0x218 (disc 0x8453),
+    calls match_display_to_shim per connection, stores the matched shim index. => arg2 is a matched-index array,
+    arg3 is NOT a scalar count the way stallion_ask_mapping assumed.
+CORRECTION to cont29f: our stallion_ask_mapping probe passed (&displays, &paired OSArray*, &count int, request) but
+the real signature treats those differently (arg2 = int-index array). So "displays 1, paired 0, count 0" is an
+UNRELIABLE readout -- it does NOT prove pairing failed; it proves our probe's arg types are wrong. Also:
+stallion_shim_gate returns 1 unconditionally, and shim+0x888 has ~9 AED callers (e.g. 0x911f5f0 in the Details/
+mapping path, disc 0x8c7b), so the lone cont29e "shim name method" log does NOT prove disp_matches_shim ran -- the
+"names match but no pairing" contradiction is UNRESOLVED and may be a probe artifact.
+cont29d (slot 0xf28 fix) still KEPT (correct; cleared the functional gate).
+NEXT: (1) fix stallion_ask_mapping to match the REAL get_displays_and_mapping_set signature (arg2 = int[16] matched
+indices, read them back) OR drop the synthetic probe entirely -- it has been misleading. (2) THE REAL measure: make
+WindowServer open AppleDisplayManagerUserClient. cont29c showed WS DID attempt it and got "shim is null"/"IOMFB
+drivers 0" from AppleDisplayManager::newUserClient -- so RE newUserClient (find its address via the "shim is null"
+cstring on page 0x73e5000 off 0x77a) to see what it checks (a paired shim at manager+0xb0? a started shim? a
+display-present flag?) before it returns a client. That check -- not our synthetic probe -- is the true gate to a
+composited login. Safe fallback build b45af15. Phone idle on Android.
+*** (prior) cont29f: names ruled out as blocker; flagged synthetic-probe paired-array + WS-never-opens-user-client (paired/count readout since found MISINTERPRETED -- see cont29g). ***
 cont29e diagnostic result (log 13:23, build 0d28e24): the name methods are NOT said-once anymore. Connection name
 method fired 12x (all "disp0"); shim name method fired ONCE ("disp0", 8-byte buffer). The comparator at the match
 site is a textbook strcmp (0xfffffff00bb52b80 via GOT 0x804ad48) -> "disp0"=="disp0" returns 0 = MATCH. So the NAME
