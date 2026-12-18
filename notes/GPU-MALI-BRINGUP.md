@@ -28565,3 +28565,33 @@ call site on that object) and return either odd/0 or a nested stub, with lock bu
 locks. Scope it by statically mapping sel 9's whole call graph over these objects BEFORE booting, so many
 rungs/boots collapse. Interim code state: crafted 305/307 + per-slot discs (40/41/42/46/49/52) + obj+0x18 lock +
 obj+0x68 buffer; fault at the NULL-lock CAS. Watershed (real device + real caps 0/2/5) holds; device safe.
+
+## 2026-12-18 cont26q -- STATIC MAP of sel 9's handler + the deep-walk class disc table (reference data for the per-class framework; no boot)
+Idle tick, pure static RE (device safe, Android). Mapped sel 9's core handler and the class it walks, so the
+per-class stub framework can be built with real data instead of one-disc-per-boot.
+### sel 9 handler = fn @0xaa7a278 (reached via orig externalMethod sel 9):
+  args (x0=client/device, x1=input struct, x2=?, x3=size [must be >=0x58], x4). Reads [client+0x48] (device
+  internal), size-checks, then builds a result object x24 (starts 0) and populates it by calling methods on
+  device sub-objects. The accessors 0xaa88e80 (O->vt[307]) and 0xaa889d4 (O->vt[305]) feed it; 0xaa67840 /
+  0xaa77a80 / 0xaa65600 are sub-helpers.
+### DEEP-WALK class vtable disc table (methods the handler calls on its walked object), byte offset -> slot -> disc:
+  0x138->39->0x34f6, 0x148->41->0x33ad, 0x150->42->0x90da, 0x168->45->0xa71b, 0x170->46->0xb33d,
+  0x180->48->0xb239, 0x188->49->0x181a, 0x28->5->0x3a87 (dtor); plus calls with disc 0x5021 and 0xb33d whose byte
+  offset used a different addressing form (TODO resolve). Return semantics seen so far: slot 41 gates on tbz w0,#0
+  (ODD=continue, else assert); 42/49/46 returns feed cbz-guarded fields (0 cascades to NULL-field/NULL-lock faults
+  -> these need REAL sub-objects, not 0). 45/48 TBD.
+### KEY per-class conflict: this class uses slot 39 disc 0x34f6, but the 278-object's helper uses slot 39 disc
+  0xcaaf. SAME slot #, DIFFERENT disc -> DIFFERENT classes -> the generic one-disc-per-slot builder is STRUCTURALLY
+  DONE. The next code step MUST be per-class vtables.
+### PER-CLASS FRAMEWORK plan (next code change):
+  1. Change stallion_make_gpu_stub_object to take a disc-table (array of {slot, disc, ret-kind}) + a list of
+     sub-object/lock field offsets to pre-populate.
+  2. Give each pure-slot object (278/301/274/293/305/307) its OWN table (278 keeps 39@0xcaaf etc.; the deep-walk
+     class gets the table above).
+  3. ret-kind per method: ODD(1) for gate methods, 0 for optional, NESTED-STUB for sub-object getters (recursively,
+     with their own tables), LOCK-BUFFER at offsets the code locks.
+  4. Attribute which pure slot (305 vs 307) yields the deep-walk class (x24) -- needs data-flow or a diagnostic
+     boot logging the object pointers; x24 is BUILT inside the handler from device sub-objects, so trace [client+
+     0x48]'s graph. Until attributed, sign the shared slots on BOTH 305/307 objects (harmless if one is unused).
+  WATERSHED holds (real device + real caps 0/2/5, WS up). This static map is the groundwork; implementing the
+  framework + return semantics + sub-object graph is the remaining (large) device-use work on route A.
