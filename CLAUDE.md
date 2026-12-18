@@ -1,7 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26z: GPU ROUTE COMPLETE (landmark holds); full interactive login now blocked on KEYSTORE/AUTH, not GPU (2026-12-18) ***
+*** cont26z2: GPU ROUTE COMPLETE; GPU client types ruled out; full login's SOLE blocker = keystore/auth (keybag emulation) ***
+Ruled out GPU as the login-content limiter: the failing non-type-5 newUserClient types are early WS probes
+(101-132, before the device opens) or non-fatal optional (83) -- the login background composites with just the
+type-5 device. So GPU polish won't enrich the login. The ONLY blocker for the full interactive login is
+KEYSTORE/AUTH: no Secure Enclave, so the AppleKeyStore component answers 0xe0000807 (-536870201) to selectors
+78/142; loginwindow can't unlock the keybag -> no accounts/password UI. Full login => a SOFTWARE KEYBAG/AKS
+emulation (answer the keystore selectors), a large security-sensitive GPU-independent phase; entry point
+KeyStoreProbe.cpp / the prebuilt AKS component (libNativeKeyStoreEvents.a). GPU route stays COMPLETE (visible macOS
+via real Metal device, stable WS+loginwindow, frames shown on panel -- cont26y landmark). Device safe, 276d8520.
+*** (prior) cont26z: GPU ROUTE COMPLETE; full interactive login blocked on KEYSTORE/AUTH, not GPU ***
 Scoped why the on-screen content is a minimal static background (not the full login): GPU/compositor WORKS end-to-
 end (real type-5 device rc=0, WindowServer composites + presents, 2 frames shown, pixels changed) -- committed GPU
 route GOAL DONE. The interactive login (user tiles/password) is blocked on NON-GPU subsystems: KEYSTORE/AUTH fails

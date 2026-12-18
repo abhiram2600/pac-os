@@ -28799,3 +28799,21 @@ ROADMAP (next phases, user may prioritise):
       is wanted (it slows the autonomous loop and does not add content, since rendering is static after ~165s).
 STATUS: committed GPU route = COMPLETE (stable WindowServer + Metal device + frames on panel). No boot this tick
 (landmark captured; next phases need their own investigation). Device safe, 276d8520 intact.
+
+## 2026-12-18 cont26z2 -- ruled out GPU client types as the login-content limiter; keystore/auth is the sole blocker
+Checked the failing non-type-5 newUserClient types: 101-132 fail EARLY (lines ~1504-1518, BEFORE the device opens)
+-- they are WS's initial PROBES (which client types exist), non-essential. type 83 fails ONCE after the device is
+up (post sel 9/261/263) but NON-FATALLY (frames still render). So NONE of the failing GPU client types are
+load-bearing for the render -- the login background composites with just the type-5 device. => GPU polish will NOT
+enrich the login UI; the ONLY blocker for the full interactive login is keystore/auth.
+KEYSTORE/AUTH nature (the real next phase): native_aks_call is just a LOGGING hook; the real AppleKeyStore
+component (generic AppleKeyStoreState, no Secure Enclave on this board) returns 0xe0000807 (-536870201) for
+selectors 78/142. loginwindow (via securityd/keybagd/coreauthd) needs the keybag unlocked to enumerate accounts +
+render the password UI; with no SE and a stubbed keystore, it can't. Making the full login render requires a
+SOFTWARE KEYBAG/AKS emulation (answer the keystore selectors with a working in-memory keybag) -- a large,
+security-sensitive, GPU-independent subsystem bring-up. KeyStoreProbe.cpp (publishes the service + sandbox grants)
+is the hook point; the selector answers come from the prebuilt component (libNativeKeyStoreEvents.a +
+AppleKeyStoreState), so emulation means either overriding its selector handlers or providing a software keybag.
+ROADMAP UPDATE: drop "GPU polish" as a login-UI lever (ruled out). The full-login phase = keystore/keybag emulation
+(selectors 78/142 and friends). GPU route remains COMPLETE (visible macOS via real Metal device, stable, frames
+shown). This phase is a distinct new undertaking; entry point = KeyStoreProbe.cpp / the AKS component selector path.
