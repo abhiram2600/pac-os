@@ -1,7 +1,28 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29k: cont29j PANIC FIXED (0 panics, boot STABLE again) -- but still 0 AppleDisplayManagerUserClient / swaps 0 / bars. Tiling-mgr fixes cleared internal gates (functional, null, PAC) yet WindowServer still never gets a display client. Apple AED logging is UNRELIABLE across boots -> next: instrument AppleDisplayManager::newUserClient ourselves. ***
+*** cont29l: COURSE-CORRECTION. Patch 0036 (opens tracer) comment -- a PAST finding -- says AppleDisplayManagerUserClient is display-WALL/RESOURCES config and "None of that presents a frame"; WindowServer gets the framebuffer ELSEWHERE. So cont29d-k (make ADM newUserClient succeed) is NOT the path to frames. Real gate: WS opening a PRESENTATION framebuffer (it never does -- only watchdogd opens ours). ***
+Re-reading unixnu-device/patches/xnu/0036-say-what-a-process-opens.patch: its header (my own past note) states the
+display manager user client is reached, answers "IOMFB drivers 1", and its whole protocol is display_wall_* /
+display_resources_* config -- "None of that presents a frame, so WindowServer must get a framebuffer from
+somewhere else". The match tracer shows WS asks the registry for only IOHIDSystem + AppleDisplayManager, so the
+presentation framebuffer is found by a route the match tracer cannot see (registry iterate / path / a client on
+something found earlier) -- which converges on is_io_service_open_extended, where patch 0036 prints
+"open: <proc> opens <class> (type N)" gated on watchmatch=<proc>.
+STATUS of the cont29d-k work: the 0xf28 (functional) + 0x8798 tiling-mgr + slot re-signs are KEPT (they cleared
+real gates and the boot is STABLE, 0 panics) but they are on the ADM CONFIG path, not presentation -- so they
+alone will not yield frames. Not wasted (a composited desktop likely needs ADM config too), but not sufficient.
+KEY CURRENT FACT: this boot the opens tracer ("open:" string IS in the kernel, present) printed NOTHING even
+though watchmatch=WindowServer -- WS opened only the Metal GPU (our IOGPU hook logged type=1048581) and NO
+presentation framebuffer and NO ADM user client. So right now WS acquires a GPU but never opens anything to
+present into. That -- not ADM newUserClient -- is THE gate.
+NEXT: see what WS (or anything) opens for presentation. (a) Set board.toml watchmatch=all for ONE boot so the
+opens tracer logs EVERY user-client open by every process (cap 200) -- reveals the real presentation route; OR
+(b) RE how CoreDisplay/SkyLight DISCOVERS the presentation framebuffer (it iterates, since it never matches
+IOMobileFramebuffer) and why it rejects/ignores ours (recall cont29b: only watchdogd opens our IOMobileFramebuffer).
+ForSheng gets frames via a DIRECT IOMobileFramebuffer path (AppleParavirtDisplay + hotPlug_notify) with NO
+AppleDisplayManager -- re-read its display patch for how WS finds+opens that framebuffer. Safe fallback b45af15.
+*** (prior) cont29k: cont29j PANIC FIXED (0 panics, boot STABLE again) -- but still 0 AppleDisplayManagerUserClient / swaps 0 / bars. Tiling-mgr fixes cleared internal gates (functional, null, PAC) yet WindowServer still never gets a display client. Apple AED logging is UNRELIABLE across boots -> next: instrument AppleDisplayManager::newUserClient ourselves. ***
 cont29j RESULT (log 14:22, 89KB): re-signing tmgr slots 0x168/0x178/0x180 (discs 0x24fb/0xda4c/0x90ca) FIXED the
 PAC panic -- 0 panics, WindowServer+loginwindow stable through 465s. Progress: functional gate (0xf28) + tiling-
 null gate (0x8798) + PAC panic all cleared, boot stable. BUT unchanged core state: 0 matching
