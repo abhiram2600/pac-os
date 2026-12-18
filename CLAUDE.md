@@ -1,7 +1,15 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26x: castresult is a depth-0 305/307 object lacking +0x48; extend +0x48 to 305/307 (start objs stay untouched) ***
+*** cont26y: MILESTONE -- sel 9 PASSES (orig=0x0, real output); WS at sel 261/263; next = self+0x840 recursive lock ***
+cont26x (+0x48 on 305/307) worked: sel 9 now SUCCEEDS via orig (emrc s9 orig=0x0) with real output (shared addr +
+counts); WindowServer advanced to NEW selectors 261 & 263. Watershed holds (rc=0 x3). New fault (sel 261/263):
+0xc0e20fc recursive-lock, lr 0xaa5f1f0 = F (0xaa5f1cc): locks [F.arg0+0x840]=0 (SETUP_840 lock, never created on
+our path); F.arg0=[[x19+0x48]+0x148], a LARGE mapped object (read OK). FIX (cont26y): stubs enlarged 0x200->0x1000
+(so +0x840 in-bounds) + each gets a recursive-lock buffer at +0x840 (like +0x18). Start-safe. Rebuilt + flashing.
+NEXT: boot -> if F's lock clears, F.arg0 was our stub & sel 261/263 advance; if it persists, F.arg0 is a real IOGPU
+object (populate via its reachable path / SETUP_840). sel 9 milestone holds. Watershed intact. Device safe, 276d8520.
+*** (prior) cont26x: castresult is a depth-0 305/307 object lacking +0x48; extended +0x48 to 305/307 ***
 cont26w instrumentation showed: stub heap ~0x84exxxxx; the fault's real objects (x19/x22) are in a separate
 0x681xxxxxx heap; x24 in the stub heap. Since all nested stubs (depth>=1) already have +0x48 yet castresult+0x48 is
 NULL, castresult must be a DEPTH-0 object -- and the only depth-0 objects sel 9 uses are 305/307 (slot40disc!=0),

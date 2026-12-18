@@ -28736,3 +28736,18 @@ NULL, castresult must be a DEPTH-0 object; the only depth-0 objects sel 9 uses a
 safe to populate them. FIX (cont26x): +0x48 now populated when depth>=1 OR slot40disc!=0 (i.e. 305/307 too); start
 objects 278/301/274/293 (slot40disc==0) stay untouched. Rebuilt + flashing. EXPECT: [castresult+0x48] now a
 lock-bearing nested stub -> 0xaa50c40 lock works -> sel 9 advances past 0xb98fe6c. Watershed re-verified each boot.
+
+## 2026-12-18 cont26y -- MILESTONE: sel 9 PASSES (orig=0x0, real output); WS advances to sel 261/263; next = self+0x840 lock
+cont26x (+0x48 on 305/307) WORKED: `emrc s9 orig=0x0` -- sel 9 now SUCCEEDS via orig with REAL output
+(capsout s9: shared addr 0xf6..4e7ba000, counts 1/0x10000). The entire sel-9 device-object walk is satisfied
+(client-map, OSDynamicCast, locks, +0x48 chains). WindowServer ADVANCED to NEW selectors 261 and 263 (never
+reached before). Watershed holds (rc=0 x3).
+NEW fault (sel 261/263): 0xc0e20fc (recursive-lock acquire), lr 0xaa5f1f0 = F (0xaa5f1cc). F does
+`x0=[F.arg0+0x840]; recursive-lock(x0)`; [F.arg0+0x840]=0 (read OK -> F.arg0 is a LARGE mapped object) -> NULL
+lock. F.arg0 = [[x19+0x48]+0x148] (from F's only caller 0xaa78614 in fn 0xaa785d8). This is the SETUP_840 lock
+(0xaa5cf1c creates [obj+0x840]; our path never runs it). Same +0x840 pattern as cont26g, now via sel 261/263.
+FIX (cont26y): enlarged crafted stubs 0x200 -> 0x1000 (so +0x840 is in-bounds) and gave each a recursive-lock
+buffer at +0x840 (like +0x18). If F.arg0 is one of our stubs, F's lock now works. (If F.arg0 is a REAL IOGPU
+object we don't construct, the fault persists -> then populate via the object's reachable path or SETUP_840.)
+Start-safe: start never reads [startobj+0x840] (would already fault). Rebuilt + flashing. EXPECT: F's lock works
+-> sel 261/263 advance; next fault names the next gate. sel 9 milestone holds.

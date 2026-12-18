@@ -612,7 +612,7 @@ stallion_make_gpu_stub_object (uint16_t slot40disc, unsigned depth)
 	const unsigned kXSlots = 400;
 	uint64_t *vt = (uint64_t *)
 		IOMallocZeroData ((kXSlots + 2) * sizeof (uint64_t));
-	uint64_t *x = (uint64_t *) IOMallocZeroData (0x200);
+	uint64_t *x = (uint64_t *) IOMallocZeroData (0x1000);
 
 	if (vt == nullptr || x == nullptr) {
 		return 0;
@@ -749,6 +749,19 @@ stallion_make_gpu_stub_object (uint16_t slot40disc, unsigned depth)
 
 		if (lk != nullptr) {
 			x[3] = (uint64_t) lk;   /* obj+0x18 = recursive lock buffer */
+		}
+		/*
+		 * cont26y: sel 261/263 reaches F (0xaa5f1cc) which recursive-locks
+		 * [obj+0x840] (SETUP_840's lock, 0xaa5cf1c, never run on our path -> NULL
+		 * -> 0xc0e20fc NULL deref). The fault read [obj+0x840]=0 (mapped), so the
+		 * object is large -- our stub is now 0x1000 so +0x840 is in-bounds. Give it
+		 * its own recursive-lock buffer at +0x840 too, so F's lock works if F's
+		 * object is one of our stubs.
+		 */
+		void *lk840 = IOMallocZeroData (0x40);
+
+		if (lk840 != nullptr) {
+			x[0x840 / 8] = (uint64_t) lk840;   /* obj+0x840 = SETUP_840 lock */
 		}
 	}
 
