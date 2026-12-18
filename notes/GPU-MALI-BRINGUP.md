@@ -27160,3 +27160,24 @@ flag, config selectors, device-config graph -- which the translator-backed devic
 => The singular remaining core = the Metal->Mali translator (Mesa PanVK). Everything else (boot, display, WS SW
 compositor, IOGPU client ABI, Mali CSF firmware/submit, real hardware params) is done or mapped. This matches
 GPU-PHASE-PLAN exactly. Caps milestone stands; device clean, baseline 276d8520.
+
+## 2026-12-17: translator infra assessed -- exists (proven for Adreno), needs RETARGET to Mali PanVK
+UniXNU carries the full Metal->Vulkan translator pipeline (gpu-metal-vulkan-inputs.json): metal2vulkan (Rust,
+Metal->Vulkan, GPU-agnostic), Mesa (c823a83e), Turnip packaging, nvk-macos (precedent for a Mesa Vulkan driver
+on macOS). But ALL of UniXNU/patches/mesa (~27 patches) are ADRENO/Turnip-specific (ir3-*, turnip-*, freedreno-*)
+-- it is ForSheng's Snapdragon build. For MALI nothing is set up.
+CONCRETE REMAINING-WORK PLAN (the singular core = the Mali Metal->Vulkan->Valhall translator):
+ 1. Mesa PanVK: use a Mesa with Panfrost/PanVK CSF support (c823a83e may predate CSF PanVK; likely need a newer
+    Mesa); enable vulkan-drivers=panfrost in the cross-compile build (the pipeline already cross-builds Turnip
+    for arm64e/macOS -- reuse that mechanism).
+ 2. pan_kmod backend for OUR Mali: Mesa's src/panfrost/lib/kmod is abstracted over kernel drivers (panfrost +
+    panthor). Write a backend that talks to our WORKING Mali CSF driver (MCU boot, GLB, command-stream queues,
+    MMU, fences -- all proven: GLB_VERSION 0x2080000, submit renders). This is the project-specific piece
+    (analogous to ForSheng's tu_knl_drm_msm for Turnip).
+ 3. Integrate: metal2vulkan (Metal->Vulkan, driver-agnostic) over PanVK; package as the Metal plugin
+    (replace/extend PacMetal.m's principal so it returns the PanVK-backed MTLDevice).
+ 4. The IOGPU user-client ABI (our GPU-1/2/3 work) is the "GPU user client" the device depends on -- feeds step 2/3.
+SCALE: a substantial multi-day/dedicated-development port (Mesa build-system + a CSF pan_kmod backend + Rust +
+packaging), NOT a cron-tick boot task. But fully SCOPED, with upstream components identified and the Mali side
+(CSF driver) already working. This is the GPU-4 renderer, matching GPU-PHASE-PLAN. Everything else is done/mapped.
+Caps milestone stands; device clean, baseline 276d8520.
