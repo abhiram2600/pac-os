@@ -3674,6 +3674,23 @@ stallion_display_sample (void)
 								gShimObject = (void *)shim;
 								gShimTable = shim_table;
 								/*
+								 * cont29r: WindowServer reads primary/external/dfr/
+								 * AppleTV on the SHIM (Dec-12 opens-tracer) before it
+								 * chooses the main composite target. We set
+								 * primary/external on the display object, but WS
+								 * reads the SHIM -- if the shim answers not-primary,
+								 * WS composites the real UI to a virtual main display
+								 * and swaps BLANK placeholders to ours (cont29r:
+								 * swap id 1 but 0 pixels lit). Set them on the shim
+								 * itself so WS treats ours as the primary built-in.
+								 */
+								shim->setProperty ("primary", 1ULL, 32);
+								shim->setProperty ("external", false);
+								shim->setProperty ("dfr", false);
+								shim->setProperty ("AppleTV", false);
+								stallion_log_text ("panel: shim marked primary=1 "
+								                   "external=0 dfr=0 AppleTV=0");
+								/*
 								 * cont29i: give the shim a TILING MANAGER at
 								 * +0x8798. AppleDisplayManager::newUserClient
 								 * (RE'd cont29h) reads *(shim+0x8798); if NULL it

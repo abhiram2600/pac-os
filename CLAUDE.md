@@ -1,7 +1,24 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29q: FIRST-SWAP fix v2 FLASHED+BOOTING. cont29p was dead code (power path runs ONCE at start, line 644, never again -- we pre-force power so slot 419 is never re-invoked). Now the VBL tick re-sends powerstate_notify(on) every ~5s so WS/CoreAnimation gets the power-ON signal AFTER it is up (~120s). Poller running; watch swaps begun >0. ***
+*** cont29r: powerstate_notify RULED OUT (periodic notify fired 6x, swaps begun still 0). NEW: WS DOES exercise the swap path (slot 0xa20 swap_start w/ swap id 1 + a surface, slot 0x8d8 hands back id 1, slots 0x898/0x910 setup) and frames shown=2 -- but the swapped surfaces are BLANK ("0 pixels lit"), panel unchanged. => WS composites the real UI to a VIRTUAL main display and swaps blank placeholders to OURS (secondary). Gate = make our display the PRIMARY composite target. ***
+cont29q RESULT (log 15:54): "re-sent power-ON notification (periodic, post-start)" fired 6x (the VBL re-notify
+works) but swaps begun 0, panel unchanged (0x3eac3aa20, 21 distinct), 0 panics. So slot-322 powerstate_notify is
+NOT the gate. HOWEVER the tail shows real swap-path activity from WS that I had not seen: slot 0xa20 (swap_start)
+entered twice with swap id 0x1 and a surface ptr; slot 0x8d8 "handed back swap id 1"; slots 0x898/0x910 as swap
+setup; "mobile display: N frames shown ... 0 pixels lit". So WS IS submitting swaps -- but every swapped surface
+is BLANK (gLastLit=0) and the panel never changes. (Our "swaps begun" counter stays 0 because that counts our
+VBL swap_begin queue path, a different mechanism than the 0xa20 swap_start WS drives.)
+INTERPRETATION: WS renders the actual login/installer UI into a composite destination on a VIRTUAL main display
+and hands OUR display blank placeholder swaps -- our display is treated as secondary/not-the-main. This matches
+the recurring "composites a virtual one" theme. The fix is to make WS pick OUR display as the PRIMARY/main
+composite target.
+NEXT: set the shim properties WS reads before choosing the main display -- primary=1, external=0 (+ maybe dfr=0,
+AppleTV=0). WS reads dfr/AppleTV/external/primary on IOMobileFramebufferShim (Dec-12 opens-tracer). If ours is
+not primary, WS composites to a virtual primary and blanks ours. Find where our shim properties are set (search
+setProperty on the shim / disp0 nub) and add primary=1/external=0. Also compare the swapped surface id vs WS's
+real composite-dest surface to confirm the virtual-display split. Safe fallback b45af15.
+*** (prior) cont29q: FIRST-SWAP fix v2 FLASHED+BOOTING. cont29p was dead code (power path runs ONCE at start, line 644, never again -- we pre-force power so slot 419 is never re-invoked). Now the VBL tick re-sends powerstate_notify(on) every ~5s so WS/CoreAnimation gets the power-ON signal AFTER it is up (~120s). Poller running; watch swaps begun >0. ***
 cont29p RESULT: "re-sending power-ON" fired 0x -- the re-notify I added inside stallion_power_state_change never
 ran because that handler (wired to slot 419) is only invoked ONCE at start (log: "power asked system1
 windowserver1" + "on" at line 644, pre-WS) and NEVER again: we pre-force both power words at start, so WS's own
