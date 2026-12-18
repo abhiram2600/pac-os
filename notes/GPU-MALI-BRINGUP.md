@@ -28985,3 +28985,19 @@ login screen, stable, frames on panel; tag gpu-landmark-stable-ws). A logged-in 
 uncertain, higher-risk undertaking (storage persistence or macOS install-completion), largely userspace, and for
 the storage path, device-risky. HOLDING for user steer rather than autonomously undertaking risky storage changes
 or blind userspace install work. Device safe, 276d8520, landmark seed backed up (data-seed-role.img.landmark-bak).
+
+## 2026-12-18 cont29 -- CLEAN-SCREEN demo: the panel was buried under the verbose debug console (-v vc-text=1 + tracers), not a clean macOS screen
+User photographed the panel during a boot: the whole screen is the kernel VERBOSE TEXT console -- our xnu tracer
+patches (`call:/match:/poke:/who:` lines) + `-v vc-text=1` drawing boot log text onto the framebuffer -- with only a
+tiny black square + green corner top-right where WindowServer briefly composited. AND that particular boot had a
+WindowServer CRASH on screen (`WindowServer[169] exit: code 0x6 ... images: 40 of 526` = a dyld library-load exit).
+So "frames shown / pixels changed" in prior logs is real GPU compositing, but visually the verbose console text
+dominates the panel -- the user sees logs, not a clean macOS screen.
+FIX (cont29): removed `-v` and `vc-text=1` from board.toml kernel_args so the kernel stops drawing text to the
+framebuffer and WindowServer owns it -> a clean screen (sparse login background). Our real diagnostics
+(stallion_log_text -> pmsg-ramoops = uefi-debug-log.txt: renderer:/pure:/panel:/who:) are INDEPENDENT of -v/vc-text,
+so the poller still captures them; only the kernel's on-screen narration is gone. Also reverted to the STABLE
+landmark seed (data-seed-role.img.landmark-bak; the auto-login seed -> data-seed-role.img.autologin-bak) because the
+auto-login boot crashed WindowServer. Rebuilt the clean payload; will flash once the current (verbose) boot resets
+to Android. EXPECT: clean macOS login background on the panel (no log wall), stable. GPU route COMPLETE; this is a
+presentation fix. Device safe, 276d8520.
