@@ -28924,3 +28924,24 @@ make-macos-data-seed.py --user test:test --auto-login --skip-setup (root-only; t
 macOS DESKTOP via the Mali GPU. STILL BLOCKED on the user's sudo (cont27 command). No non-root path: dslocal/home/
 kcpassword all need correct root-owned files. GPU route COMPLETE; desktop is the optional extension awaiting the
 one sudo command. Device safe, 276d8520.
+
+## 2026-12-18 cont28 -- auto-login seed did NOT reach a desktop; real blocker is keystore/auth (install/login can't complete)
+Rebuilt the seed with --user test:test --auto-login --skip-setup (user ran make-macos-data-seed.py as root ->
+data-seed-role.img.new; swapped in, old backed up as data-seed-role.img.landmark-bak), rebuilt payload, flashed,
+booted. RESULT: identical to the landmark boot -- stable (0 panics, 4x device open), WindowServer + loginwindow up,
+2 frames shown, panel pixels UNCHANGED (0x8643f216, 4 distinct values). NO desktop, no Dock/Finder, loginwindow
+never hands off to a user session. So auto-login did NOT advance past the minimal login background.
+WHY: `Installer Progre(65)` is STILL running at 7+ min (stuck), and keystore selectors 142/78 STILL answer
+-536870201 (0xe0000807) every boot. macOS is stuck in first-boot install/finalization and loginwindow can't start
+a session because the AppleKeyStore/keybag won't serve (no Secure Enclave). The account + auto-login config is
+irrelevant while login/install can't COMPLETE -- the blocker is upstream in keystore/auth. (RAM-backed Data volume
+re-seeds every boot, so first-boot install never persists/completes either.)
+=> Confirms the earlier scoping: the FULL login/desktop blocker is KEYSTORE/AUTH (software keybag/AKS), not GPU and
+not the account. The GPU route remains COMPLETE (the login screen renders via the real Mali Metal device -- the
+cont26y landmark, tag gpu-landmark-stable-ws). Kept the new test:test+auto-login seed in place (ready to auto-login
+to a desktop the moment the keystore is fixed); landmark seed backed up.
+NEXT PHASE (keystore/auth): make AppleKeyStore answer selectors 78/142 (and the keybag ops) so loginwindow can
+unlock and start a session. The component is Apple's prebuilt AppleKeyStoreState.a fed by our native_aks_* hooks
+(lock_state=0 unlocked, device_id valid) yet still returns 0xe0000807 -- so 78/142 need more than unlocked+id
+(likely a keybag create/load the board doesn't provide). Entry points: KeyStoreProbe.cpp (native_aks_* board
+hooks) and RE of what AppleKeyStoreState wants for 78/142. Deep, security-sensitive, GPU-independent. Device safe.

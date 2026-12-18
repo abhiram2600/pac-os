@@ -1,7 +1,19 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont27: NEXT MILESTONE = auto-login macOS DESKTOP via Mali GPU -- BLOCKED on a sudo seed rebuild (user must run one command) ***
+*** cont28: auto-login seed did NOT reach a desktop -- real blocker is KEYSTORE/AUTH (install/login can't complete); GPU route still COMPLETE ***
+User ran the root seed rebuild (test:test + auto-login + skip-setup); swapped in (landmark seed -> data-seed-role.img.landmark-bak),
+rebuilt, flashed, booted. RESULT: IDENTICAL to the landmark -- stable (0 panics), WS + loginwindow up, 2 frames,
+panel pixels UNCHANGED (0x8643f216), NO desktop, loginwindow never starts a user session. WHY: `Installer Progre(65)`
+still stuck at 7+ min and keystore selectors 142/78 STILL return -536870201 (0xe0000807) -- macOS can't COMPLETE
+first-boot/login because AppleKeyStore/keybag won't serve (no Secure Enclave). The account+auto-login is irrelevant
+until login/install completes. So the full-login/desktop blocker = KEYSTORE/AUTH (software keybag/AKS), confirmed;
+NOT GPU, NOT the account. GPU route COMPLETE (login screen via real Mali Metal device; tag gpu-landmark-stable-ws).
+Kept the test:test+auto-login seed (will auto-login to desktop once keystore works). NEXT PHASE: make
+AppleKeyStoreState answer selectors 78/142 + keybag ops -- our native_aks_* hooks give unlocked+device_id yet it
+still returns 0xe0000807, so 78/142 need more (a keybag create/load). Entry: KeyStoreProbe.cpp + RE of
+AppleKeyStoreState. Deep, security-sensitive, GPU-independent. Device safe, 276d8520.
+*** (prior) cont27: auto-login desktop needed a sudo seed rebuild (done); it did not reach desktop -- see cont28 ***
 We're at the macOS login screen (Setup Assistant skipped) via the real Mali Metal device. CORRECTION (cont27b):
 the seed ALREADY has an admin account (dslocal + /Users/admin home w/ .skipbuddy); the MISSING piece is AUTO-LOGIN
 (no kcpassword/autoLoginUser) -- and with NO input device the login can't be driven to the desktop even with an
