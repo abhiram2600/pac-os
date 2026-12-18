@@ -15388,6 +15388,24 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 		return 0;
 	}
 
+	/*
+	 * cont26j: sel 9's orig handler walks O->vt[305]/vt[307] -> our crafted stub
+	 * objects, then calls their vt[40] with CLASS-SPECIFIC discriminators (0x6def
+	 * for the slot-307 object, 0x8fe4 for the slot-305 object) -- our generic
+	 * stub-object vtable can only carry one disc per slot, so one of them always
+	 * PAC-faults (0xaa88a3c), and fully characterising these would mean per-class
+	 * vtables (divergent). But sel 9 is just another device-info query: orig
+	 * returns 0xe00002c7 (not-ready) for its siblings sel 256/258 and WindowServer
+	 * TOLERATES that (it continued). So answer sel 9 with the same benign
+	 * not-ready code WITHOUT calling orig -- skipping the hollow-object walk -- and
+	 * see whether WS proceeds to create the Metal device. (If WS actually needs sel
+	 * 9's content, revisit with per-class stub vtables.)
+	 */
+	if (selector == 9) {
+		stallion_log_text ("route1: sel9 -> 0xe00002c7 (benign; skip orig hollow-object walk)");
+		return (int)0xe00002c7;
+	}
+
 	int rc = orig (self, selector, args, dispatch, target, ref);
 
 	if (watch) {

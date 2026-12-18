@@ -28418,3 +28418,20 @@ FIX (cont26i): add slot 40 to stallion_make_gpu_stub_object, signed disc 0x6def,
 PATTERN NOTE: device-use now calls methods on our crafted pure-answer objects; each uncharacterised slot is a clean
   PAC fault naming pc+disc, fixed by signing that slot with the named disc + a sensible return (odd/obj/0). Tractable
   rung-by-rung. Watershed (real device + real caps) holds.
+
+## 2026-12-18 cont26j -- sel 9's hollow-object walk needs PER-CLASS discs (divergent); bypass sel 9 with benign 0xe00002c7
+cont26i (slot 40 disc 0x6def) cleared the 0xaa88efc fault; it MOVED to 0xaa88a3c (earlier function, parallel code):
+0xaa889d4 does O->vt[305] (byte 0x988, disc 0xe021) -> our crafted slot-305 object x19, then x19->vt[40] (byte
+0x140, disc **0x8fe4**) -> PAC fault. The slot-307 handler (0xaa88e80) used vt[40] disc 0x6def; the slot-305
+handler uses 0x8fe4 for the SAME byte offset. i.e. each crafted stub stands in for a DIFFERENT real class, so the
+same vtable slot needs DIFFERENT discriminators per object. Our generic one-disc-per-slot builder can't satisfy
+both, and fully characterising would mean per-class stub vtables with every method's semantics -- a divergent
+reimplementation of several IOGPU helper classes.
+PIVOT (cont26j): sel 9 is just a device-info query. Its siblings sel 256/258 return 0xe00002c7 (not-ready) from
+orig and WindowServer TOLERATED that (kept going). So intercept ONLY sel 9 and return 0xe00002c7 WITHOUT calling
+orig -- skipping the hollow-object walk entirely. Left sel 0/2/5/256/258/7/16 going to orig (real). Kept the slot-40
+char (harmless). Rebuilt + flashing. EXPECT: sel 9 benign-fails like 256/258; WS gets real caps (0/2/5) + benign
+not-ready (9/256/258) and -- the real test -- hopefully proceeds to CREATE THE METAL DEVICE (the whole goal). If WS
+instead needs sel 9's content, the log will show it (refuse device / new stop) and we revisit with per-class stubs.
+STRATEGIC: we hold the real device + real caps. This probes whether a real Metal device can be created with the
+info selectors that our hollow objects can't fully serve answered benignly -- the pragmatic route to the goal.

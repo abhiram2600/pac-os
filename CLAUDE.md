@@ -1,7 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26i: orig now serves the selectors (sel 0/2/5 real!); device-use walks our crafted objects -- characterizing slot vt[40] (disc 0x6def) ***
+*** cont26j: real device + real caps (sel 0/2/5) HOLD; sel 9's hollow-object walk needs per-class discs (divergent) -> bypass sel 9 benignly, test Metal device creation ***
+cont26i (slot 40 disc 0x6def) moved the PAC fault to 0xaa88a3c: the slot-305 handler (0xaa889d4) calls its crafted
+object's vt[40] with disc 0x8fe4 (vs 0x6def for the slot-307 object) -- same byte offset, different disc, because
+each crafted stub stands in for a DIFFERENT real class. Generic one-disc-per-slot builder can't satisfy both;
+fully doing so = per-class stub vtables (divergent). PIVOT (cont26j): sel 9 is a device-info query whose siblings
+256/258 return 0xe00002c7 from orig and WS TOLERATED it -- so intercept ONLY sel 9 -> return 0xe00002c7 (skip the
+hollow-object walk); keep sel 0/2/5/256/258/7/16 on orig (real). Rebuilt + flashing. NEXT/KEY TEST: does WS now
+CREATE THE METAL DEVICE with real caps (0/2/5) + benign not-ready (9/256/258)? If yes -> the goal. If WS needs sel
+9's content, log shows it -> revisit with per-class stubs. Committed Mali-Metal route; real device + caps hold.
+*** (prior) cont26i: orig now serves the selectors (sel 0/2/5 real!); device-use walks our crafted objects -- vt[40] (disc 0x6def) ***
 cont26h (interceptions off) worked: sel 2/0/5 return via orig (sel 5 real success -> device-graph init ran), sel
 258/256 return benign 0xe00002c7, and the F/+0x840 lock NULL-deref is GONE. New fault during sel 9: PAC failure
 branching to x8 @0xaa88efc. Disasm: O->vt[307] (disc 0x3300) returns our crafted slot-307 object x19 (works), then
