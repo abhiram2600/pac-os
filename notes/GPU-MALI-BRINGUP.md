@@ -27638,3 +27638,37 @@ Pivoted to the real unblocker (device feedback loop needs the plugin loading the
      DEV_QUERY/VM_* selectors fire -> real feedback on what the memory/submit path needs.
 Device clean/idle (Android); baseline 276d8520; host-side only (clone+toolchain in ~/.cargo + UniXNU/.cache, not
 the repo). Component-A selectors done so far: DEV_QUERY(0), VM_CREATE(1)/VM_DESTROY(2)/VM_GET_STATE(4).
+
+## 2026-12-17 (cont 9): metal2vulkan BRIDGE STATICLIB BUILDS -- host AND arm64e-macos27 (device target)
+The Metal->Vulkan bridge now builds end-to-end in our environment, both the host simulation target and the real
+device target:
+  * Toolchain resolved: the ForSheng script uses `cargo +1.98.0` (+ `-Z build-std=std,panic_unwind` and
+    RUSTC_BOOTSTRAP=1 for arm64e). Installed STABLE rustc 1.98.0 via rustup with component rust-src. The
+    translator crates (which pin nightly-2026-11-03 via rust-toolchain.toml only when built INSIDE their repo)
+    build fine on stable 1.98.0 as plain path-deps from build/adreno-metal-bridge/ (that dir doesn't inherit the
+    translator's .cargo/config.toml, so no profile-rustflags/nightly needed). Both toolchains now installed
+    (nightly-2026-11-03 for in-repo checks, 1.98.0 for the bridge). llvm-as = /opt/homebrew/opt/llvm (LLVM 23).
+  * `python3.11 scripts/build-adreno-metal-bridge.py --check-only --target host` -> PASS.
+  * `--target host`    -> build/adreno-metal-bridge/host/libadreno_metal_bridge.a     (129,768,344 bytes).
+  * `--target macos27` -> build/adreno-metal-bridge/macos27/libadreno_metal_bridge.a  (127,203,696 bytes, arm64e,
+    std built from rust-src). translator 87a869f7fc4b.
+  Run env: PATH="$HOME/.cargo/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/bin:/usr/bin:/bin"; the script
+  assembles 4 AIR fixtures via llvm-as (runtime_examples, function_constant, scanout_convert, ycbcr_convert) and
+  generates build/adreno-metal-bridge/Cargo.toml (staticlib from drivers/AdrenoMetal/bridge/NativeMetalBridge.rs).
+  NOTE: the bridge is GPU-NEUTRAL -- it does NOT link any Vulkan ICD; that happens at plugin link time. So this
+  Adreno-named .a is directly reusable for the panfrost plugin.
+
+### Plugin track status: 2 of 3 heavy components now BUILD
+  [x] libvulkan_panfrost.dylib  -- PanVK Vulkan ICD (built host; needs an arm64e-macos27 rebuild for the device,
+      via a cross-file like build-turnip-darwin.py's -- current build is native host).
+  [x] libadreno_metal_bridge.a  -- Metal->Vulkan translator (built host + arm64e-macos27).
+  [ ] NativeMaliMetal.bundle    -- the plugin: adapt drivers/AdrenoMetal/NativeAdrenoMetalPlugin.mm into a
+      panfrost principal that loads libvulkan_panfrost.dylib as the ICD and links the bridge .a; package
+      (Contents/MacOS/{principal,libvulkan_panfrost.dylib}), ad-hoc sign 4K pages, trust via
+      make-owner-trust-bundle.py, stage into Data via add-gpu-plugin-data.py (see build-adreno-metal-plugin.py).
+### NEXT tick:
+  1. Rebuild libvulkan_panfrost.dylib for arm64e-apple-macos27 (cross-file; mirror build-turnip-darwin.py's SDK/
+     triple setup). 2. Write the panfrost plugin .mm + a build-panfrost-metal-plugin.py (adapt the Adreno one).
+  3. Package/sign/trust/stage NativeMaliMetal.bundle. 4. Flash + boot -> plugin loads PanVK -> DEV_QUERY/VM_*
+     selectors fire -> first real device feedback.
+Device clean/idle (Android); baseline 276d8520; host-side only (builds in ~/.cargo + UniXNU/build + .cache).

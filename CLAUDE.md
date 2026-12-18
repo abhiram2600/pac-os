@@ -25,7 +25,11 @@ GPU-agnostic) and COMPILES on our newly-installed rustup nightly-2026-11-03 (rus
 repo pins it via rust-toolchain.toml; bypass kache with RUSTC_WRAPPER=). Next: build the bridge staticlib
 (ForSheng script hardcodes cargo +1.98.0 + -Zbuild-std; use nightly-2026-11-03 instead) + AIR fixtures, arm64e
 cross, panfrost plugin .mm, package+sign+trust+stage NativeMaliMetal.bundle, then flash+boot for feedback.
-See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont8. Caps milestone stands.
+BRIDGE BUILDS: libadreno_metal_bridge.a (the GPU-neutral Metal->Vulkan translator) now builds for BOTH host
+(129MB) and arm64e-macos27 (127MB, build-std) via build-adreno-metal-bridge.py on stable rustc 1.98.0 (+rust-src,
+installed). Plugin track = 2/3 heavy components build (PanVK dylib + bridge .a); remaining = the
+NativeMaliMetal.bundle (panfrost plugin .mm + package/sign/trust/stage) + an arm64e-macos27 rebuild of the PanVK
+dylib. See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont9. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).
