@@ -1,17 +1,18 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** PanVK REFLASHED (2026-12-17 cont19) -- 2nd boot IN FLIGHT (firmware fix) *** First boot gave HUGE signal:
-the Mali HW fully inits at boot (GPU_ID 0xb8a21030, 7 cores 0x1110055, L2, page tables, MCU doorbell, clocked)
--- but the gpu-addon embedded EMPTY (24-byte; the 24.4MB addon is truncated in scratchpad between tool calls)
--> no firmware -> MCU-without-firmware NULL-deref panic (pc 0xc2823e4, far 0) BEFORE WindowServer; PanVK path
-never reached. FIX: rebuilt addon+payload ATOMICALLY in UniXNU/out (persists); full 24.4MB addon embedded
-(gpu_addon_sha256 aa973af4), payload b85d2338 dd'd to sda35/macosroot (read-back verified), kernel still
-authapfs-patched; flashboot.sh; waitlog polling. INFRA: large scratchpad-root files DON'T persist across Bash
-calls -- build+consume in one call, output to out/. When the log returns: does the MCU boot clean (firmware
-present) and reach WindowServer -> NativeMaliMetal/PacPrincipalDevice -> native_bridge_metal_open(PanVK) ->
-mali-abi selectors? If it still panics at the MCU, 0xc2823e4 is a firmware-independent bug. NEXT self-check:
-if waitlog running, DO NOTHING. See notes/GPU-MALI-BRINGUP.md cont19.
+*** PanVK on-device: boot now reaches WindowServer; WALL = zero-caps WS crash (2026-12-17 cont20) *** The
+firmware fix worked: 2nd boot (full 24.4MB addon) cleared the MCU panic and reached launchd+daemons+WindowServer
+(Mali MCU boots with firmware; accelerator splice + bundle delivery both work). BUT WindowServer SIGSEGVs
+(code 0xb @0x1b3550718, restarts every 15s) after reading our FABRICATED ZERO caps from IOGPUDeviceUserClient
+(sel 2/5/9/256/258) -- the GPU-3caps8 zero-caps wall, hit in WS's OWN IOGPU caps probe (AGXAccelerator splice)
+BEFORE our Metal plugin loads (so no PanVK/native_bridge markers yet). cont15's convergence premise was
+incomplete: [super init] bypasses the PLUGIN caps init, not WS's direct IOGPU caps read. The PanVK renderer is
+BUILT + delivered, waiting behind this caps wall. FRONTIER = REAL CAPS VALUES: symbolicate 0x1b3550718 (shared
+cache+slide) to find the field WS derefs, then fill the sel 2/258(456B)/256(152B)/9(88B) blobs. Flash recipe
+proven (authapfs_patch.py + stage-panvk-addon.sh + atomic out/ build + dd sda35 + flashboot; INFRA: scratchpad-
+root large files don't persist across Bash calls -- build+consume in one call, output to out/). Device safe
+(Android, 276d8520 intact). See notes/GPU-MALI-BRINGUP.md cont20.
 
 *** CONVERGENCE (2026-12-17 cont15): the PanVK plugin bypasses the on-device caps wall. *** The full PanVK
 stack is BUILT (arm64e libvulkan_panfrost.dylib + metal2vulkan bridge + signed NativeMaliMetal.bundle, principal
