@@ -27547,3 +27547,33 @@ unixnu-device/mesa-darwin/build-panvk-darwin.sh + patches/panvk-darwin-build.pat
      = the PanVK MTLDevice). Wire the dylib into the plugin bundle; load libvulkan_panfrost on the device.
   C. Validate on device: vkCreateInstance -> panvk enumerates our IOGPU device -> submit -> Mali draws.
 Device clean/idle (Android); baseline 276d8520; host-side work only, no boot this tick.
+
+## 2026-12-17 (cont 6): component A started -- DEV_QUERY implemented end-to-end (kernel + Darwin); both compile
+The first panthor selector PanVK calls (pan_kmod_dev_create -> DEV_QUERY) now works both sides:
+  * KERNEL (StallionMobileDisplay.cpp): StallionAcceleratorClient::externalMethod dispatches selectors in
+    [kStallionMaliSelBase .. +17) to new stallion_panthor_dispatch(). Base = 0x1000, chosen so the panthor ABI
+    never collides with the IOGPU/Metal methods this same client also serves (7=CommandQueueCreate,
+    16=NotificationQueueCreate). DEV_QUERY fills drm_panthor_{gpu_info,csif_info,timestamp_info,
+    group_priorities_info,mmu_info} from live GPU_CONTROL reads (GPU_ID 0x00, L2/CORE/TILER/MEM/MMU_FEATURES
+    0x04/08/0c/10/14, AS_PRESENT 0x18, THREAD regs 0xa0-ac, TEXTURE 0xb0-bc, SHADER/TILER/L2_PRESENT
+    0x100/110/120 as 64-bit). Other 16 selectors = logged no-op successes for now. Structs mirror panthor_drm.h
+    byte-for-byte; defined in `namespace stallion_panthor`.
+    GOTCHA fixed: the file wraps most code in an anonymous namespace (L281-5594). A `static` forward decl inside
+    it + a definition outside it = -Werror,-Wundefined-internal. Fix: declare stallion_panthor_dispatch at GLOBAL
+    scope just above the anon namespace (external linkage, with a prototype so -Werror=missing-prototypes is
+    satisfied) and define it (non-static) after the Mali primitives.
+  * DARWIN (shim/xf86drm_darwin.c): drmIoctl routes id -> selector = STALLION_MALI_SEL_BASE + id. DEV_QUERY is
+    special-cased: the drm_panthor_dev_query.pointer is a HOST pointer (we run in the caller's process), so we
+    ask the kernel for the sub-struct into a local 512B buffer, memcpy it to pointer, and write back size.
+    NativeMaliABI.h gained STALLION_MALI_SEL_BASE (must match kStallionMaliSelBase).
+BUILD-VERIFIED: `unixnu kernel` compiles StallionMobileDisplay.cpp clean -> kernel.macho
+(sha256 bbc9bf217314ff81fcf3dbee8e14b8bbb315167bcffc91bd1af8977800dc5b9f); libvulkan_panfrost.dylib relinks clean.
+(unixnu needs python3.11+ for tomllib; child procs call bare `python3`, so run with PATH="$HOME/mesa-venv/bin:$PATH".)
+NOT FLASHED: DEV_QUERY can't be exercised on device until the plugin loads the PanVK dylib (metal2vulkan bridge /
+NativeMaliMetal.bundle) and calls vkCreateInstance -> pan_kmod_dev_create. A boot now wouldn't hit our selectors.
+### Remaining (next ticks):
+  A. Fill selectors 1..16 (VM_CREATE/BO_CREATE/BO_MMAP_OFFSET first -> device init; then GROUP_SUBMIT draw path);
+     OBJ_ARRAY flattening in xf86drm_darwin.c for VM_BIND(3)/GROUP_SUBMIT(9)/BO_SYNC(15).
+  B. metal2vulkan bridge + package libvulkan_panfrost.dylib into NativeMaliMetal.bundle (PacMetal.m = PanVK
+     MTLDevice loading the ICD). THEN flash + boot-test the whole chain.
+Device clean/idle (Android); baseline 276d8520; host-side only this tick.

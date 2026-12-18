@@ -8,16 +8,16 @@ Toolchain self-installed (meson/bison/glslang/rust/bindgen/py3.11 venv ~/mesa-ve
 Build env: PATH="$HOME/mesa-venv/bin:/opt/homebrew/opt/bison/bin:/usr/bin:/bin:/opt/homebrew/bin:/opt/homebrew/opt/llvm/bin",
 CC=/usr/bin/cc CXX=/usr/bin/c++ CMAKE_PREFIX_PATH=/opt/homebrew/opt/llvm:/opt/homebrew/opt/spirv-llvm-translator,
 tree=scratchpad/mesa-check build dir build-panvk-host (-Dc_args/-Dcpp_args=-I<scratchpad/darwin-shim>).
-REMAINING = runtime bring-up. *** libvulkan_panfrost.dylib (PanVK Vulkan ICD for Mali-G715) BUILDS ON macOS ***
-(26.7MB Mach-O arm64; exports vk_icdGetInstanceProcAddr; routes kernel calls to the stallion Mali user-client via
-IOKit -- imports IOServiceOpen/IOConnectCallStructMethod, contains our drmIoctl/g_mali_conn). Reproducible:
-unixnu-device/mesa-darwin/build-panvk-darwin.sh + patches/panvk-darwin-build.patch + shim/. KEY FIXES: Darwin
-libdrm shim (dep_libdrm=declare_dependency+IOKit); dropped Linux JM backend (stub panfrost_kmod_ops); kraid
-bindgen fwrite/fflush size_t fix; vk_image drm_format_mod guard widened to Apple; DRM-WSI excluded + 9 stubs;
-Mach-O weak entrypoints fixed with -Wl,-undefined,dynamic_lookup on the DYLIB TARGET ONLY (never global -- poisons
-has_function). NEXT: component A (StallionAcceleratorClient::externalMethod answers the 17 panthor selectors via
-stallion_mali_*, incl OBJ_ARRAY flattening) + metal2vulkan bridge packaged as NativeMaliMetal.bundle (PacMetal.m =
-PanVK MTLDevice). See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont5. Caps milestone stands.
+REMAINING = runtime bring-up. libvulkan_panfrost.dylib (PanVK ICD, Mali-G715) BUILDS; component A STARTED:
+DEV_QUERY (panthor selector 0 -- the first call pan_kmod_dev_create makes) is implemented end-to-end and
+COMPILES both sides. Kernel: StallionAcceleratorClient::externalMethod dispatches selectors
+[kStallionMaliSelBase=0x1000 ..+17) to stallion_panthor_dispatch(); DEV_QUERY fills drm_panthor_{gpu_info,
+csif_info,timestamp_info,group_priorities_info,mmu_info} from live GPU_CONTROL regs. Darwin shim/xf86drm_darwin.c
+routes selector=SEL_BASE+id and resolves DEV_QUERY's host `pointer` in-process. `unixnu kernel` builds clean
+(kernel.macho bbc9bf21...; run with PATH="$HOME/mesa-venv/bin:$PATH" python3.11 -- needs tomllib). NOT flashed
+(no device test until the plugin loads the dylib). NEXT: selectors 1..16 (VM_CREATE/BO_CREATE/BO_MMAP_OFFSET
+-> device init; GROUP_SUBMIT -> draw; OBJ_ARRAY flattening for 3/9/15) + metal2vulkan bridge packaged as
+NativeMaliMetal.bundle, then boot-test. See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont6. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).

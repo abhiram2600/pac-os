@@ -106,10 +106,30 @@ drmIoctl(int fd, unsigned long request, void *arg)
 
    unsigned nr = (unsigned)(request & 0xff);   /* BSD _IOWR stores the cmd number in the low 8 bits */
    if (nr < DRM_COMMAND_BASE) { errno = EINVAL; return -1; }
-   uint32_t selector = (uint32_t)(nr - DRM_COMMAND_BASE);
-   if (selector >= STALLION_MALI_SELECTOR_COUNT) { errno = EINVAL; return -1; }
+   uint32_t id = (uint32_t)(nr - DRM_COMMAND_BASE);
+   if (id >= STALLION_MALI_SELECTOR_COUNT) { errno = EINVAL; return -1; }
+   uint32_t selector = STALLION_MALI_SEL_BASE + id;   /* keep clear of IOGPU/Metal selectors */
 
    size_t sz = IOCPARM_LEN(request);      /* all panthor ioctls are IOWR: one in/out struct */
+
+   /* DEV_QUERY (id 0) carries a host `pointer` to a sub-struct the kernel fills.
+    * We run in the caller's address space, so resolve it here: ask the kernel for
+    * the sub-struct in a local buffer, then copy it to the user pointer and update
+    * the reported size. (drm_panthor_dev_query = { u32 type; u32 size; u64 pointer; }) */
+   if (id == STALLION_MALI_DEV_QUERY) {
+      struct { uint32_t type; uint32_t size; uint64_t pointer; } *q = arg;
+      unsigned char outbuf[512];
+      size_t outsz = sizeof(outbuf);
+      kern_return_t kr = IOConnectCallStructMethod(c, selector, q, sizeof(*q), outbuf, &outsz);
+      if (kr != KERN_SUCCESS) { errno = EIO; return -1; }
+      if (q->pointer != 0 && outsz > 0) {
+         size_t n = q->size < outsz ? q->size : outsz;
+         memcpy((void *)(uintptr_t)q->pointer, outbuf, n);
+      }
+      q->size = (uint32_t)outsz;          /* actual sub-struct size, per the uapi contract */
+      return 0;
+   }
+
    size_t outsz = sz;
    /* TODO(component A wrinkle): VM_BIND(3)/GROUP_SUBMIT(9)/BO_SYNC(15) embed OBJ_ARRAY user pointers;
     * flatten here (pack arrays after head + rewrite ptr->offset) before the call. For now pass head only. */

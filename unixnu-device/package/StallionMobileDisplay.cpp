@@ -278,6 +278,16 @@ IOReturn stallion_send_async_result (io_user_reference_t *reference, IOReturn re
                                      IOOptionBits options)
 	__asm ("__ZN12IOUserClient28sendAsyncResult64WithOptionsEPyiS0_jj");
 
+/*
+ * GPU-A: the panthor-ABI dispatcher. Declared here at global scope (external
+ * linkage) so it is visible from StallionAcceleratorClient::externalMethod,
+ * which lives inside the anonymous namespace below, while its definition sits
+ * after the Mali primitives (which it uses) at global scope. See the block near
+ * stallion_mali_identify for the implementation and the shared NativeMaliABI.h.
+ */
+struct IOExternalMethodArguments;
+IOReturn stallion_panthor_dispatch (uint32_t id, IOExternalMethodArguments *arguments);
+
 namespace {
 
 /*
@@ -3757,6 +3767,24 @@ OSDefineMetaClassAndStructors (AGXAccelerator, StallionAccelerator)
 // Ports the notification queues register, by type.
 static mach_port_t gNotifyPorts[8];
 
+/*
+ * GPU-A / component A: the PanVK (Mesa panfrost CSF) Vulkan driver reaches this
+ * client by opening "StallionAccelerator" and calling IOConnectCallStructMethod
+ * with selector = kStallionMaliSelBase + <panthor ioctl id>. The base offset keeps
+ * the panthor ABI clear of the IOGPU/Metal selector space this same client also
+ * serves (method 7 = IOGPUCommandQueueCreate, 16 = IOGPUNotificationQueueCreate...).
+ * See unixnu-device/mesa-darwin/shim/NativeMaliABI.h (the shared A<->B contract)
+ * and shim/xf86drm_darwin.c (the Mesa-side caller). The 17 ids mirror
+ * enum drm_panthor_ioctl_id. Host-pointer indirection (DEV_QUERY's `pointer`,
+ * the OBJ_ARRAY arrays in VM_BIND/GROUP_SUBMIT/BO_SYNC) is handled Mesa-side in
+ * xf86drm_darwin.c, which runs in the caller's address space; the selectors here
+ * operate on flat IOConnectCall struct buffers only.
+ */
+#define kStallionMaliSelBase  0x1000u
+#define kStallionMaliSelCount 17u
+/* stallion_panthor_dispatch is declared at global scope above the anonymous
+ * namespace (external linkage) and defined after the Mali primitives. */
+
 class StallionAcceleratorClient : public IOUserClient {
 	OSDeclareDefaultStructors (StallionAcceleratorClient)
 public:
@@ -3959,6 +3987,17 @@ public:
 		if (arguments == nullptr) {
 			stallion_log_text ("renderer: a method arrived with no arguments");
 			return kIOReturnBadArgument;
+		}
+
+		/*
+		 * GPU-A: the panthor ABI used by our PanVK Vulkan driver. Its
+		 * selectors arrive base-offset (kStallionMaliSelBase + id) so they
+		 * never collide with the IOGPU/Metal methods handled further down.
+		 */
+		if (selector >= kStallionMaliSelBase &&
+		    selector < kStallionMaliSelBase + kStallionMaliSelCount) {
+			return stallion_panthor_dispatch (selector - kStallionMaliSelBase,
+			                                  arguments);
 		}
 
 		/*
@@ -9769,6 +9808,200 @@ stallion_mali_identify (void)
 	          (id >> 16) & 0xf, id & 0xffff);
 	stallion_log_text (line);
 	stallion_mali_reset ();
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * GPU-A / component A: the panthor ABI the PanVK Vulkan driver speaks.
+ *
+ * These structs mirror include/drm-uapi/panthor_drm.h in our pinned Mesa, byte
+ * for byte -- natural __u32/__u64 alignment, same on both sides. The Mesa-side
+ * shim (xf86drm_darwin.c) translates each DRM_IOCTL_PANTHOR_* into an
+ * IOConnectCallStructMethod on this client at selector kStallionMaliSelBase+id,
+ * passing the ioctl's argument struct as a flat buffer. Host-pointer fields
+ * (DEV_QUERY.pointer, OBJ_ARRAY arrays) are resolved Mesa-side before the call.
+ *
+ * This tick implements DEV_QUERY (selector 0) -- the first call PanVK makes,
+ * in pan_kmod_dev_create(); nothing enumerates without it. The other sixteen
+ * are logged no-op successes for now (filled in as bring-up proceeds), so the
+ * dispatch framework is in place and the driver loads.
+ */
+namespace stallion_panthor {
+
+enum { GPU_INFO = 0, CSIF_INFO, TIMESTAMP_INFO, GROUP_PRIORITIES_INFO, MMU_INFO };
+
+struct dev_query { uint32_t type; uint32_t size; uint64_t pointer; };
+
+struct gpu_info {
+	uint32_t gpu_id;
+	uint32_t gpu_rev;
+	uint32_t csf_id;
+	uint32_t l2_features;
+	uint32_t tiler_features;
+	uint32_t mem_features;
+	uint32_t mmu_features;
+	uint32_t thread_features;
+	uint32_t max_threads;
+	uint32_t thread_max_workgroup_size;
+	uint32_t thread_max_barrier_size;
+	uint32_t coherency_features;
+	uint32_t texture_features[4];
+	uint32_t as_present;
+	uint32_t selected_coherency;
+	uint64_t shader_present;
+	uint64_t l2_present;
+	uint64_t tiler_present;
+	uint32_t core_features;
+	uint32_t thread_num_active_granularity;
+	uint64_t gpu_features;
+	uint64_t gpu_id_wide;
+	uint64_t gpu_rev_wide;
+	uint64_t l2_features_wide;
+};
+
+struct csif_info {
+	uint32_t csg_slot_count;
+	uint32_t cs_slot_count;
+	uint32_t cs_reg_count;
+	uint32_t scoreboard_slot_count;
+	uint32_t unpreserved_cs_reg_count;
+	uint32_t pad;
+};
+
+struct timestamp_info {
+	uint64_t timestamp_frequency;
+	uint64_t current_timestamp;
+	uint64_t timestamp_offset;
+	uint32_t flags;
+	uint32_t duration_nsec;
+	uint64_t cycle_count;
+	uint64_t cpu_timestamp_sec;
+	uint64_t cpu_timestamp_nsec;
+};
+
+struct group_priorities_info { uint8_t allowed_mask; uint8_t pad[3]; };
+struct mmu_info { uint64_t page_size_bitmap; };
+
+/* GPU_CONTROL register reads (gMali is uint32_t *, dwords). */
+static inline uint32_t r32 (uint32_t off) { return gMali ? gMali[off / 4] : 0; }
+static inline uint64_t r64 (uint32_t off)
+{
+	if (gMali == nullptr) return 0;
+	return (uint64_t)gMali[off / 4] | ((uint64_t)gMali[off / 4 + 1] << 32);
+}
+
+static void fill_gpu_info (gpu_info *g)
+{
+	bzero (g, sizeof (*g));
+	g->gpu_id         = r32 (0x00);          /* GPU_ID (0xb8a21030 -> arch 10, G715) */
+	g->gpu_rev        = g->gpu_id & 0xffff;
+	g->csf_id         = 0;                   /* from the CSF firmware GLB iface; TODO */
+	g->l2_features    = r32 (0x04);
+	g->core_features  = r32 (0x08);          /* Valhall CORE_FEATURES */
+	g->tiler_features = r32 (0x0c);
+	g->mem_features   = r32 (0x10);
+	g->mmu_features   = r32 (0x14);
+	g->as_present     = r32 (0x18);
+	g->max_threads               = r32 (0xa0);
+	g->thread_max_workgroup_size = r32 (0xa4);
+	g->thread_max_barrier_size   = r32 (0xa8);
+	g->thread_features           = r32 (0xac);
+	for (unsigned i = 0; i < 4; i++)
+		g->texture_features[i] = r32 (0xb0 + 4 * i);
+	g->shader_present = r64 (0x100);         /* 0x1110055 -> 7 cores */
+	g->tiler_present  = r64 (0x110);         /* 1 tiler */
+	g->l2_present     = r64 (0x120);
+}
+
+} /* namespace stallion_panthor */
+
+IOReturn
+stallion_panthor_dispatch (uint32_t id, IOExternalMethodArguments *arguments)
+{
+	using namespace stallion_panthor;
+	char line[200];
+
+	/* Everything behind the GPU's own registers needs them mapped. */
+	if (gMali == nullptr)
+		stallion_mali_identify ();
+
+	if (id != 0 /* DEV_QUERY */) {
+		snprintf (line, sizeof (line),
+		          "mali-abi: panthor selector %u (in %u bytes, out cap %u) -- stub success",
+		          id, (unsigned)arguments->structureInputSize,
+		          (unsigned)arguments->structureOutputSize);
+		stallion_log_text (line);
+		if (arguments->structureOutput != nullptr && arguments->structureOutputSize != 0)
+			bzero (arguments->structureOutput, arguments->structureOutputSize);
+		return kIOReturnSuccess;
+	}
+
+	/*
+	 * DEV_QUERY. The Mesa side sends the drm_panthor_dev_query header as the
+	 * struct input and provides a buffer for the sub-struct as the struct
+	 * output; it then copies that buffer into the caller's `pointer` and
+	 * updates `size`. We pick the sub-struct by `type` and report its size.
+	 */
+	if (arguments->structureInput == nullptr ||
+	    arguments->structureInputSize < sizeof (dev_query)) {
+		stallion_log_text ("mali-abi: DEV_QUERY with no/short header");
+		return kIOReturnBadArgument;
+	}
+	const dev_query *q = (const dev_query *)arguments->structureInput;
+	void *out = arguments->structureOutput;
+	size_t cap = arguments->structureOutputSize;
+	size_t need = 0;
+
+	switch (q->type) {
+	case GPU_INFO: {
+		gpu_info g; fill_gpu_info (&g); need = sizeof (g);
+		if (out && cap >= need) memcpy (out, &g, need);
+		snprintf (line, sizeof (line),
+		          "mali-abi: DEV_QUERY GPU_INFO -> gpu_id %#x shader_present %#llx tiler %#llx",
+		          g.gpu_id, (unsigned long long)g.shader_present,
+		          (unsigned long long)g.tiler_present);
+		stallion_log_text (line);
+		break;
+	}
+	case CSIF_INFO: {
+		/* From the CSF firmware GLB interface; plausible G715 values until
+		 * read from firmware. Enumeration needs these present, not exact. */
+		csif_info c; bzero (&c, sizeof (c));
+		c.csg_slot_count = 8; c.cs_slot_count = 8; c.cs_reg_count = 96;
+		c.scoreboard_slot_count = 8; c.unpreserved_cs_reg_count = 4;
+		need = sizeof (c); if (out && cap >= need) memcpy (out, &c, need);
+		stallion_log_text ("mali-abi: DEV_QUERY CSIF_INFO (provisional)");
+		break;
+	}
+	case TIMESTAMP_INFO: {
+		timestamp_info t; bzero (&t, sizeof (t));
+		t.timestamp_frequency = 0;   /* unknown -> panthor treats as unset */
+		need = sizeof (t); if (out && cap >= need) memcpy (out, &t, need);
+		stallion_log_text ("mali-abi: DEV_QUERY TIMESTAMP_INFO");
+		break;
+	}
+	case GROUP_PRIORITIES_INFO: {
+		group_priorities_info p; bzero (&p, sizeof (p));
+		p.allowed_mask = 0xf;        /* all four priorities allowed */
+		need = sizeof (p); if (out && cap >= need) memcpy (out, &p, need);
+		stallion_log_text ("mali-abi: DEV_QUERY GROUP_PRIORITIES_INFO");
+		break;
+	}
+	case MMU_INFO: {
+		mmu_info m; bzero (&m, sizeof (m));
+		m.page_size_bitmap = 0x201000ULL;   /* 4K (bit 12) + 2M (bit 21) */
+		need = sizeof (m); if (out && cap >= need) memcpy (out, &m, need);
+		stallion_log_text ("mali-abi: DEV_QUERY MMU_INFO");
+		break;
+	}
+	default:
+		snprintf (line, sizeof (line), "mali-abi: DEV_QUERY unknown type %u", q->type);
+		stallion_log_text (line);
+		return kIOReturnUnsupported;
+	}
+
+	arguments->structureOutputSize = (uint32_t)need;   /* actual bytes produced */
+	return kIOReturnSuccess;
 }
 
 /*

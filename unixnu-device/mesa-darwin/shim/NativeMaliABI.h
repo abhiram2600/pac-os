@@ -31,6 +31,11 @@
 #define kStallionMaliServiceClass   "StallionAccelerator"
 #define kStallionMaliMetalPlugin    "NativeMaliMetal"
 
+/* Panthor ABI selectors arrive base-offset so they never collide with the
+ * IOGPU/Metal methods the same client serves (method 7, 16, ...). Must match
+ * kStallionMaliSelBase in StallionMobileDisplay.cpp. */
+#define STALLION_MALI_SEL_BASE 0x1000u
+
 /* selector == enum drm_panthor_ioctl_id; mirror it so A and B never drift */
 enum stallion_mali_selector {
    STALLION_MALI_DEV_QUERY            = 0,
