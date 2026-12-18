@@ -3701,14 +3701,55 @@ stallion_display_sample (void)
 										stallion_make_gpu_stub_object (0xf000, 0);
 
 									if (tmgr != 0) {
+										/*
+										 * cont29j: the tiling manager is a real
+										 * subsystem, not just a null check. After
+										 * newUserClient clears "Tiling manager is
+										 * null", a function @0xfffffff009817668
+										 * (reached via base+0x8000, tmgr at
+										 * base+0x8798) calls the tiling manager on
+										 * slots 0x168/0x178/0x180 with discs
+										 * 0x24fb/0xda4c/0x90ca -- our IOGPU-tuned
+										 * stub signs those slots with different
+										 * discs -> PAC panic (cont29i: IA-key fail
+										 * branching to x9 @0x9817788). Re-sign just
+										 * those slots on THIS object (not the shared
+										 * builder, which the IOGPU stubs need). The
+										 * caller gates on the returns: 0x180 (slot
+										 * 48) MUST be non-zero (cbz w0 -> skip), so
+										 * answer it with stallion_x_slot39 (returns
+										 * 1); 0x168/0x178 feed cmp/ccmp -- answer 0
+										 * (stallion_x_other) for now, adjust if a
+										 * later boot shows it matters.
+										 */
+										uint64_t *vts = (uint64_t *)
+											ptrauth_strip (*(void **)tmgr,
+											               ptrauth_key_asda);
+										struct { unsigned idx; const void *fn;
+										         uint16_t disc; } tsl[] = {
+											{ 45, (const void *)&stallion_x_other,  0x24fb }, // 0x168
+											{ 47, (const void *)&stallion_x_other,  0xda4c }, // 0x178
+											{ 48, (const void *)&stallion_x_slot39, 0x90ca }, // 0x180 (nonzero)
+										};
+										for (unsigned t = 0;
+										     t < sizeof (tsl) / sizeof (tsl[0]);
+										     t++) {
+											uint64_t *s = &vts[tsl[t].idx];
+											*s = (uint64_t)
+												ptrauth_sign_unauthenticated (
+												ptrauth_strip (tsl[t].fn,
+												               ptrauth_key_asia),
+												ptrauth_key_asia,
+												ptrauth_blend_discriminator (
+												s, tsl[t].disc));
+										}
 										*(uint64_t *)((uint8_t *)shim + 0x8798) =
 											tmgr;
 										__asm__ volatile ("dsb sy" ::: "memory");
 										stallion_log_text ("panel: the shim now has "
 										                   "a tiling manager at "
-										                   "+0x8798 (newUserClient "
-										                   "should no longer see "
-										                   "it null)");
+										                   "+0x8798 (slots 0x168/"
+										                   "0x178/0x180 re-signed)");
 									} else {
 										stallion_log_text ("panel: could not build "
 										                   "a tiling manager stub");

@@ -1,7 +1,25 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29i: TILING-MANAGER STUB IMPLEMENTED + FLASHED + BOOTING. Set shim+0x8798 = stallion_make_gpu_stub_object(0xf000,0) so AppleDisplayManager::newUserClient no longer sees "Tiling manager is null". Expect: WS opens AppleDisplayManagerUserClient -> display -> swaps>0 -> login over bars. Poller running. ***
+*** cont29j: tiling-mgr stub CLEARED the null gate (cont29i) but PANICKED (PAC IA-key @0x9817788) -- the tiling mgr is a REAL subsystem. A fn @0xfffffff009817668 calls tmgr slots 0x168/0x178/0x180 (discs 0x24fb/0xda4c/0x90ca); re-signed those (0x180 returns 1, required nonzero). Rebuilt 4a085243, flashed, booting. ***
+cont29i RESULT (log 14:04, 196KB): our stub ran ("the shim now has a tiling manager at +0x8798" x3) and CLEARED
+"Tiling manager is null" (gone) -- real progress, execution advanced past newUserClient's null gate. BUT the boot
+PANICKED: "PAC failure IA key branching to x9 @0xfffffff009817788". RE: a fn @0xfffffff009817668 sets x23=base+
+0x8000 and calls [x23+0x798] (=base+0x8798 = OUR tiling manager) on vt slots 0x168 (disc 0x24fb), 0x178 (0xda4c),
+0x180 (0x90ca). Our IOGPU-tuned stub signs slot 45(0x168)=0xa71b etc -> wrong disc -> PAC panic. The caller gates
+on returns: slot 0x180 (48) MUST be nonzero (cbz w0 -> skip); 0x168/0x178 feed cmp/ccmp.
+cont29j FIX: after building the tmgr stub, re-sign (on THAT object only) slot 45->0x24fb, 47->0xda4c, 48->0x90ca;
+slot 48 = stallion_x_slot39 (returns 1), 45/47 = stallion_x_other (0). Rebuilt 4a085243, payload read-back
+1799c9dc MATCH, flashboot, poller running.
+STRATEGIC NOTE: the tiling manager is a REAL subsystem with semantic returns -- faking it slot-by-slot may be a
+long iterate-on-disc slog (like the IOGPU stub took ~15 cont26 iters), and wrong returns may misbehave even
+without panics. If panics keep multiplying across different functions, CONSIDER instantiating a REAL tiling-
+manager class (allocClassWithName + enrol, the way AppleDisplayManager was done) so its real vtable handles all
+slots/discs/returns -- find its class name (search kernelcache near the "Tiling manager"/"Registering adm with
+tiling mgr" strings / the shim class for a tiling-manager member type).
+READ NEXT BOOT: no PAC panic @0x98177xx; whether it advances to "Registering adm with tiling mgr" / opens
+AppleDisplayManagerUserClient / swaps>0, or panics at the NEXT tmgr slot (add it). Safe fallback b45af15.
+*** (prior) cont29i: TILING-MANAGER STUB IMPLEMENTED + FLASHED + BOOTING. Set shim+0x8798 = stallion_make_gpu_stub_object(0xf000,0) so AppleDisplayManager::newUserClient no longer sees "Tiling manager is null". Expect: WS opens AppleDisplayManagerUserClient -> display -> swaps>0 -> login over bars. Poller running. ***
 Implemented the cont29h fix (cpp, right after gShimObject/gShimTable are set, next to the existing +0x198 write):
 built a tiling-manager stub via stallion_make_gpu_stub_object(0xf000,0) -- its vptr is signed key_asda/
 blend(obj,0xcda1) (= newUserClient's autda) and its slot 40 (byte 0x140) = stallion_x_slot39 (returns 1) signed
