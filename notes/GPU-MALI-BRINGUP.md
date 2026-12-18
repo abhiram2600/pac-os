@@ -29001,3 +29001,48 @@ landmark seed (data-seed-role.img.landmark-bak; the auto-login seed -> data-seed
 auto-login boot crashed WindowServer. Rebuilt the clean payload; will flash once the current (verbose) boot resets
 to Android. EXPECT: clean macOS login background on the panel (no log wall), stable. GPU route COMPLETE; this is a
 presentation fix. Device safe, 276d8520.
+
+## cont29b — clean boot = our colour-bar paint; WindowServer has a GPU but no display to present to
+
+User on the clean (no -v/vc-text) boot reports "horizontal bars of colours". That is
+stallion_paint_surface()'s one-time 8-bar diagnostic (cpp ~L4809) — its appearance PROVES the
+scanout + stride + BGRA pipe end-to-end. They are STATIC because nothing overwrites them.
+
+Log (committed build b45af15, the one on the phone — notes/uefi-debug-log.txt) shows a real advance
+PAST gpu-landmark-stable-ws, thanks to the names[] enrolment (AppleDCPDPTXRemotePortUFP,
+AppleDisplayManager, IOAVDisplayConnectionManager, IOMobileFramebufferShim):
+  - AppleDisplayManager "Hello world!!" / Probing / Starting / started+registered
+  - pairing gate answered 1; "Matching shim found!"; IOAVDisplayConnection for disp0 @ 1080x2424
+    (pixel rate 157075200) created + profiled.
+  - WindowServer(189->183) + loginwindow up and STABLE the whole boot.
+  - WindowServer OPENS the IOGPU Metal device: `IOGPU newUserClient type=1048581 rc=0x0`, then runs
+    externalMethod selectors 2/0/5/258/256/9/261/263 => real Metal device in use. ✅
+
+LAST GAP — WindowServer has a GPU to render WITH but no display to present TO:
+  - swaps begun 0 for the whole boot.
+  - The ONLY IOMobileFramebufferUserClient opened is watchdogd (`mobile display: watchdogd opens it,
+    type 0`). WindowServer never opens a framebuffer present client, and 0 AppleDisplayManagerUserClient
+    are ever created.
+  - The paired connection reports `Auto Connect: false`, `Pipe Info Flags: 0x0`, `Pipe IDs: [0]: 0x0`.
+  - `IOGPU newUserClient type=83 rc=0xe00002c7 client=0` — type 83 is REJECTED by our stub path; it may
+    be the scanout/present GPU client WindowServer needs before it will target the display.
+
+ForSheng (consulted, platform/sheng/macos26/display/0001-native-gop-display.patch): their whole fix for
+"WindowServer kept this display disabled and composited a virtual one" is hotPlug_notify(1) +
+powerstate_notify in do_power_state_change + a 16ms VBL timer driving swap_begin_gated, on an
+AppleParavirtDisplay that WindowServer talks to DIRECTLY (no AppleDisplayManager/IOAVDisplayConnection
+indirection). We already do hotPlug(self,1) (cpp L5857) and power-on + slot-322 powerstate_notify
+(L5262) and a 16ms gVBL (L5838) — and the log confirms "power asked: system 1, windowserver 1" / "on".
+So our framebuffer reports itself correctly; the difference is our architecture routes WindowServer's
+display discovery through AppleDisplayManager/IOAVDisplayConnection, which reports the display as
+not-actively-connected.
+
+NEXT (GPU/display domain, safe, kernel-log-observable — NOT the risky storage path), two experiments,
+each one boot cycle:
+  (1) make the IOAVDisplayConnection present as ACTIVELY CONNECTED — Auto Connect true / a valid
+      NON-ZERO pipe id / a connected Pipe Info Flags — so WindowServer's display discovery treats disp0
+      as a real built-in display and opens a present client.
+  (2) stop rejecting IOGPU user-client type 83 (let it through / answer it) in case it is the
+      scanout/present client WindowServer needs; re-check whether WindowServer then opens a framebuffer
+      client and swaps begin > 0.
+Phone currently IN macOS showing the bars, poller running; iterating reboots it.
