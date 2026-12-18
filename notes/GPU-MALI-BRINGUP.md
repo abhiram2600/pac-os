@@ -27284,3 +27284,28 @@ end-to-end translator architecture; Mesa cloned + pan_kmod_ops contract obtained
 and now the complete multi-component implementation plan (A-D). Everything else is done or mapped. The port's
 execution (writing A/B, building C, packaging D) is best done as a dedicated development effort with the build
 toolchain; it is fully specified here. Device clean, baseline 276d8520; caps milestone stands.
+
+## 2026-12-17: PORT DE-RISKED -- the driver already has the full Mali CSF primitive set (component A wraps it)
+StallionMobileDisplay.cpp contains a substantial Mali CSF kernel driver (kStallionMali 0x1F000000). Functions:
+  power:   stallion_mali_power_on, stallion_mali_power_l2, stallion_mali_reset, stallion_mali_open_protection
+  identify:stallion_mali_identify (reads GPU_ID/CSF_ID/features)
+  MMU:     stallion_mali_map(where,phys,bytes,flags), stallion_mali_address_space (AS0 TRANSTAB/TRANSCFG/MEMATTR),
+           stallion_mali_prepare_address_space, stallion_mali_walk, stallion_mali_as_flush  (page tables -- proven)
+  memory:  stallion_mali_ask_for_memory, stallion_mali_permit  (DRAM alloc for GPU)
+  MCU/fw:  stallion_mali_try_mcu  (loads mali_csffw.bin, boots the MCU -> GLB_VERSION 0x2080000, shader cores
+           0x1110055 ready -- PROVEN; the firmware pings + ran nop commands "the GPU RAN")
+  MMIO:    stallion_mali_read64/write64
+So the hard Mali-hardware layer (power, MMU/page-tables, firmware boot, command execution) is DONE in the XNU
+driver. This de-risks the PanVK port massively:
+  COMPONENT (A) = add an IOUserClient (+ externalMethods) that EXPOSES these existing primitives to userspace:
+    bo_alloc  -> stallion_mali_ask_for_memory/permit (+ track handle)
+    bo_mmap   -> createMappingInTask / clientMemoryForType of the DRAM BO
+    vm_bind   -> stallion_mali_map / address_space (program AS0 page tables for the BO's GPU VA)
+    submit    -> enqueue to the CSF queue ring + doorbell (generalize try_mcu's proven submit/run path)
+    dev_query -> stallion_mali_identify values (GPU_ID 0xb8a21030, 7 cores)
+  This is DRIVER C++ against existing functions + IOUserClient -- BUILDABLE/TESTABLE via our EXISTING pipeline
+  (unixnu kernel+payload -> flashboot -> boot), NO meson/Mesa needed. It is the cron-tick-executable foundation.
+  Then (B) stallion_kmod.c calls (A); (C) Mesa PanVK build (needs meson); (D) bridge+bundle.
+NEXT: design + write component (A)'s IOUserClient in StallionMobileDisplay.cpp (externalMethods for alloc/mmap/
+vm_bind/submit/query over the stallion_mali_* functions), then a userspace probe to test it boot-by-boot.
+Caps milestone stands; device clean, baseline 276d8520.
