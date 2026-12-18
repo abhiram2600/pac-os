@@ -1,7 +1,20 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29s: SWAP-DONE FIX FLASHED+BOOTING + big clarification. WS DOES reach our swap_submit (panel: FRAME 1, swapID 0, mask 0 -- an empty initial frame) but swap_done fired 0x: we present but never tell WS the swap finished, so CoreAnimation stalls (ForSheng: "waits to be told the last swap finished") and submits no more frames. Fix: call stallion_swap_done after presenting. The GPU+display+swap pipeline WORKS end-to-end; the open question is whether WS then streams real UI or keeps sending empty frames (=> cont28 content). ***
+*** cont29t: fix the cont29s swap-done PANIC + re-test. cont29s worked mechanically (swap_done fired 3x, WS submitted 3 frames vs 1) BUT PANICKED (PAC IA @0xac2e948) and all frames were EMPTY (mask=0). The panic = our shim slots 0xd68(429)/0xd70(430) unwired, which the family swap-info dispatch calls. Wired both benign so the dispatch completes without tearing WS down -- then we see if WS submits frame 2+ with content or stays empty (=>cont28). Booting. ***
+cont29s RESULT (log 16:38, 218KB): "a swap finished" fired 3x and "panel: FRAME" 3x (up from 1) -- the swap-done
+call advanced WS -- BUT 3 PANICS: after each "a swap finished", PAC IA fault @0xfffffff00ac2e948 inside
+swap_info_notify_dispatch_gated (0xac2e8a0). Disasm: it walks the request list at self+0x2058, calls self
+vt[0xd68] (slot 429 disc 0xa688) per request, then TAIL-CALLS self vt[0xd70] (slot 430 disc 0x6516) -- our shim
+left 429/430 unsigned -> braa fault. So the 3 "frames" were 3 SEPARATE WS instances each crashed by our panic
+after submitting ONE empty frame (mask=0) -> the content question was INCONCLUSIVE (panic prevented frame 2).
+cont29t FIX: wired shim slots 0xd68/0xd70 (plain[] -> stallion_shim_no, discs 0xa688/0x6516) so the swap-info
+dispatch completes without panic. Rebuilt b05667aa, payload read-back MATCH, flashboot, poller running.
+READ NEXT BOOT: NO panic @0xac2e9xx; "a swap finished" firing cleanly; then whether WS submits frame 2,3,...
+("panel: FRAME (2)+") and whether any has mask!=0 / real layer surfaces (=> real UI, WIN) or all stay mask=0
+(=> pipeline DONE, sole blocker is content: macOS draws no UI, install/session never completes = cont28,
+user-gated/risky). The GPU+display+swap pipeline is otherwise proven end-to-end. Safe fallback b45af15.
+*** (prior) cont29s: SWAP-DONE FIX FLASHED+BOOTING + big clarification. WS DOES reach our swap_submit (panel: FRAME 1, swapID 0, mask 0 -- an empty initial frame) but swap_done fired 0x: we present but never tell WS the swap finished, so CoreAnimation stalls (ForSheng: "waits to be told the last swap finished") and submits no more frames. Fix: call stallion_swap_done after presenting. The GPU+display+swap pipeline WORKS end-to-end; the open question is whether WS then streams real UI or keeps sending empty frames (=> cont28 content). ***
 Decisive trace: WS opens+queries the shim, marks it primary (cont29r), and CALLS swap_submit -- "panel: FRAME
 (1) record=... swapID=0 mask=0x0" with all 4 layers surf=0 (an EMPTY frame). Only ONE such submit, and
 "a swap finished" (stallion_swap_done) fired 0 times. So stallion_shim_swap_submit presents

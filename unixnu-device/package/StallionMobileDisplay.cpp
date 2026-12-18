@@ -2685,6 +2685,20 @@ stallion_display_sample (void)
 									{ 0xfa8, 0x6674 },      // is_j575d
 									{ 0xf60, 0x447a },      // is_dw_supported
 									{ 0xf30, 0x8244 },      // is_external
+									// cont29t: the swap-info dispatch
+									// (swap_info_notify_dispatch_gated @0xac2e8a0,
+									// invoked by our stallion_swap_done) walks the
+									// request list at self+0x2058 and calls self
+									// vt[0xd68] (slot 429, disc 0xa688) per request
+									// then tail-calls self vt[0xd70] (slot 430, disc
+									// 0x6516). Unwired on our shim -> the cont29s
+									// swap-done PANICKED (PAC IA fault @0xac2e948).
+									// Answer both benign so the dispatch completes
+									// and WS is not torn down after frame 1 -- then
+									// we can see whether WS submits frame 2+ (and
+									// whether it carries real layers or stays empty).
+									{ 0xd68, 0xa688 },      // swap-info per-request notify
+									{ 0xd70, 0x6516 },      // swap-info dispatch tail
 									// 0xf28 getPlatformExtDisplayLimits is NO
 									// LONGER a plain no -- answering 0 made
 									// shim_service_match clear +0xa6 and print
