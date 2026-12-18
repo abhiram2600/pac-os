@@ -28544,3 +28544,24 @@ NEXT (resume A): the cont26o data abort 0xaa77aa4 means one of the sel-9 accesso
 one) must return a VALID non-null sub-object, not 0. Trace which field (offset 0x48 on the faulting object) is fed
 by which slot, and return a small valid stub object there (then its own methods get characterised as they fault).
 Continue batched static enumeration per accessor to minimise boots.
+
+## 2026-12-18 cont26p-result -- +0x68 buffer moved fault to NULL-lock CAS (0xb98fe6c); recursive graph confirmed, no shortcut
+The +0x68 zeroed sub-buffer cleared the data abort (0xaa77aa4) but the fault moved to the mutex CAS 0xb98fe6c
+(inside 0xb98fe30): panic regs x20=0 (lockobj NULL), x9=0x8, far=0x8 -- i.e. 0xb98fe30 was called with a NULL lock
+object. The chain: [x24+0x68]=our buffer -> 0xaa67840 passes [buffer+0x48]=0 downstream -> something locks a
+NULL-derived lock. So the zeroed buffer just spawned the NEXT NULL sub-field (a lock). This is the recursive
+hollow-object-graph problem: each zeroed field the walk reads needs a REAL sub-object (with its own lock/vtable/
+fields), which needs more sub-objects -- the AGX device-object graph.
+EXHAUSTIVE CONCLUSION (now proven across cont26h..p): sel 9's orig handler MUST run its full walk (it builds the
+graph incl. F's lock -- bypass/short-circuit -> F faults, cont26j; null 305/307 -> malformed graph, cont26m), and
+the walk requires a real per-class device-object graph (hollow stubs -> PAC faults on per-class vtable discs, then
+NULL-field cascades when returning 0, now a NULL-lock when zeroed-buffering). There is NO stub shortcut; completing
+device-use = reconstructing AGX's device-object classes (per-class vtables with correct method discs AND return
+semantics AND populated sub-object/lock graphs). That is a large, well-scoped RE effort, and (per the ForSheng
+consult) the only known path -- we are ahead of the reference port, which has no real Metal device at all.
+NEXT (proper, not whack-a-mole): build a PER-CLASS stub framework -- for each pure-slot object (305/307/...), a
+vtable whose called slots are signed with that class's discs (extracted by static enumeration of every IOGPUFamily
+call site on that object) and return either odd/0 or a nested stub, with lock buffers at the offsets the code
+locks. Scope it by statically mapping sel 9's whole call graph over these objects BEFORE booting, so many
+rungs/boots collapse. Interim code state: crafted 305/307 + per-slot discs (40/41/42/46/49/52) + obj+0x18 lock +
+obj+0x68 buffer; fault at the NULL-lock CAS. Watershed (real device + real caps 0/2/5) holds; device safe.

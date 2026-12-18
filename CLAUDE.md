@@ -1,7 +1,20 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26p: ForSheng consult RESOLVES the fork -> KEEP GOING on the real-device GPU route (we're AHEAD; no validated shortcut) ***
+*** cont26p-result: sel-9 device-graph is a recursive per-class reconstruction (no stub shortcut, proven); NEXT = per-class stub framework ***
++0x68 buffer cleared the data abort -> fault moved to the mutex CAS 0xb98fe6c with a NULL lock (x20=0, far=0x8):
+the zeroed buffer just spawned the next NULL sub-field (a lock). EXHAUSTIVELY PROVEN (cont26h..p): sel 9's orig
+walk MUST run (it builds the graph incl. F's lock; bypass->F fault; null 305/307->malformed), and it needs a REAL
+per-class device-object graph -- hollow stubs give per-class-vtable PAC faults, returning 0 gives NULL-field
+cascades, zeroed buffers give NULL-lock faults. NO stub shortcut: device-use = reconstructing AGX device-object
+classes (per-class vtable discs + return semantics + populated sub-object/lock graphs). Large but only known path;
+ForSheng consult (cont26p) confirmed we're AHEAD (they have no real Metal device) -> keep going on A.
+NEXT (proper, NOT whack-a-mole): build a PER-CLASS stub framework -- statically map sel 9's whole call graph over
+the 305/307 objects (every IOGPUFamily call site: slot, disc, return use), then one code change signs each class's
+slots with its discs + returns odd/0/nested-stub + lock buffers at locked offsets -> collapse many boots. Interim
+code: crafted 305/307 + per-slot discs (40/41/42/46/49/52) + obj+0x18 lock + obj+0x68 buffer; fault at NULL-lock
+CAS. WATERSHED holds: real type-5 device + real caps (sel 0/2/5), WS up. Device safe, 276d8520 intact.
+*** (prior) cont26p: ForSheng consult -> KEEP GOING on the real-device GPU route (we're AHEAD; no validated shortcut) ***
 cont26o (batch 42/49/46 return 0) cleared PAC faults -> DATA abort 0xaa77aa4 (x0=0, [x0+0x48]): sel 9's graph needs
 REAL sub-objects, not 0/stub. Before committing weeks, CONSULTED ForSheng (mandated): its CURRENT status.md shows
 WindowServer still CRASHES (EL0 alignment), NO Display on/First swap/First frame/Language Chooser -- screen is
