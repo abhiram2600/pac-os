@@ -27397,3 +27397,34 @@ NEXT: write patches/mesa/panvk-darwin-kmd.patch = a pan_kmod.h without <xf86drm.
 (pan_kmod_ops over our Mali IOGPU client / stallion_mali_* primitives). Study ForSheng's turnip-darwin-kmd.patch
 as the exact model. Then PanVK builds fully; then bridge + plugin + cross arm64e. Caps milestone stands;
 device clean; baseline 276d8520.
+
+## 2026-12-17 (cont): Darwin xf86drm shim -> ENTIRE pan_kmod + panfrost lib COMPILES on macOS
+Wrote a Darwin libdrm shim header (repo: unixnu-device/mesa-darwin/shim/xf86drm.h, 97 lines): the exact
+surface PanVK's lib+driver use -- types (_drmVersion/drmVersionPtr, _drmDevice/drmDevicePtr w/ nodes[],
+available_nodes, drm.{primary,render}_rdev), DRM_NODE_*, and prototypes (drmIoctl, drmOpenWithType,
+drmGetVersion/FreeVersion, drmGetDevice2/FreeDevice, drmPrime*/drmCloseBufferHandle, drmSyncobj* family).
+NOTE: drmFormatModifier* were FALSE POSITIVES -- they are Vulkan struct fields, not libdrm. pan_props.c /
+pan_layout.c call NO drm* themselves; they only transitively parse pan_kmod.h -> the pure layer just needs
+the header to PARSE.
+Reconfigured: meson configure build-panvk-host -Dc_args=-I<shim> -Dcpp_args=-I<shim>. Results:
+  * libpanfrost_lib.a  -> BUILT (289 KB) -- all 11 sources (pan_props, pan_layout, pan_blend, pan_afbc...) clean
+  * kmod/pan_kmod.c.o + kmod/panthor_kmod.c.o -> COMPILE CLEAN (vendored drm-uapi/panthor_drm.h parses on macOS)
+  (gotcha: ninja link rule's /bin/sh had no /bin in PATH -> 'rm: command not found'; fix = add /bin to PATH.)
+So the WHOLE pan_kmod layer compiles on macOS. Remaining component-B work is LINK-TIME: provide drm* bodies
+(xf86drm_darwin.c) + a Darwin drmIoctl that dispatches panthor opcodes to stallion_mali_*.
+
+### EXACT component-B contract (the dispatch table to implement)
+11 panthor ioctls invoked by panthor_kmod.c:
+  DEV_QUERY, SET_USER_MMIO_OFFSET, VM_CREATE, VM_DESTROY, VM_BIND, VM_GET_STATE,
+  BO_CREATE, BO_MMAP_OFFSET, BO_QUERY_INFO, BO_SET_LABEL, BO_SYNC
+pan_kmod_ops vtable (18 ops) the backend fills: dev_create/destroy, dev_query_user_va_range,
+  bo_alloc/free/import/export/mmap/wait, flush_bo_map_syncs, vm_create/destroy/bind/query_state,
+  query_timestamp, bo_set_label.
+Mapping to proven stallion_mali_* primitives:
+  DEV_QUERY/dev_create -> stallion_mali_identify (shader_present 0x1110055, 7 cores, 1 tiler, GLB 0x2080000)
+  VM_CREATE/DESTROY/BIND/GET_STATE -> stallion_mali_address_space / walk / as_flush (AS0 TRANSTAB/TRANSCFG/MEMATTR)
+  BO_CREATE/bo_alloc -> stallion_mali_ask_for_memory ; BO_MMAP_OFFSET/bo_mmap -> stallion_mali_map
+  BO_SYNC/bo_wait + drmSyncobj* -> submit/fence completion ; BO_QUERY_INFO/SET_LABEL -> metadata (trivial)
+Group/submit/tiler-heap ioctls are issued by the PanVK DRIVER layer (panvk), not the kmod lib -- scope those
+when building the vulkan-driver target next. All map onto existing stallion_mali_* work. Caps milestone stands;
+device clean; baseline 276d8520.
