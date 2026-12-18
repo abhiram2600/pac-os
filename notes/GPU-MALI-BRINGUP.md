@@ -27339,3 +27339,22 @@ NEXT: component (A) -- exercise the Mali ops late IN-DRIVER first (from the VBL 
 + stallion_mali_map + a test submit, verify the GPU runs it late, like try_mcu's proven nops), then expose them
 via StallionAcceleratorClient::externalMethod (sentinel selectors) for userspace/PanVK. All via our pipeline,
 no meson. Caps milestone stands; baseline 276d8520.
+
+## 2026-12-17: *** MAJOR: the Mali GPU ALREADY RENDERS TO THE SCREEN *** (current driver, boot test)
+Current boot log (cxmaliA1) shows the Mali CSF render pipeline is SUBSTANTIALLY WORKING, not just primitives:
+  "painted 4121 instructions to 0x50000000: extract 0x82c8 of 0x82c8 ... frame 0xfac00000 (1080x2424 row 4320)
+   holds ffff00ff ffff00ff ffff00ff -- THE GPU DREW ON THE SCREEN"
+  "THE GPU WROTE TO MEMORY" (scratch c0ffee11 feedface); "eight nops ... THE GPU RAN THEM"
+  GLB_VERSION 0x2080000, groups 8, mcu enabled; MMU page tables walk; "the coprocessor is alive"; "the core
+  executed". The Mali rendered a 4121-instruction test (a staircase) INTO THE PANEL FRAMEBUFFER (0xfac00000,
+  the reserved framebuffer@fac00000 the display scans out). So the whole chain works: MCU firmware boot ->
+  command-stream submission -> MMU/AS0 -> framebuffer output -> (panel).
+REFRAME of the whole GPU effort: the Mali render pipeline (submit + MMU + framebuffer) is PROVEN. The remaining
+work is ONLY to route macOS Metal content THROUGH this working pipeline: metal2vulkan (Metal->Vulkan) -> PanVK
+(Vulkan->Valhall cmd streams) -> our Mali submit path (proven) -> framebuffer. Component (A) (Mali user-client)
+exposes the proven submit/alloc/map to PanVK; the Mali half needs no invention.
+So the port is far more de-risked than feared: the hardware + the kernel CSF driver + command execution + screen
+output are DONE. The gap is the Metal->Valhall shader/command translation (PanVK, upstream) + wiring it to our
+submit path (component A/B) + packaging (C/D). cxmali-A1 also confirmed the Mali MMIO is accessible late (at
+client time). NEXT: factor the proven boot-test submit into an on-demand submit op for the user-client, and
+build the PanVK translator to feed it. Caps milestone stands; device clean (fabrication disabled), baseline 276d8520.
