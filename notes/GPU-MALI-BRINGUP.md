@@ -27697,3 +27697,34 @@ fresh machine (record: the 3 steps above).
   the kraid bindgen clang target, the -Wl,-undefined,dynamic_lookup on the dylib target, and arm64e linker flags.
   THEN: panfrost plugin .mm + package NativeMaliMetal.bundle (bridge .a + dylib) + sign/trust/stage + flash.
 Device clean/idle (Android); baseline 276d8520; host-side only this tick.
+
+## 2026-12-17 (cont 11): arm64e cross-configure walked; remaining arm64e dylib deps scoped
+Set up the meson cross-build for libvulkan_panfrost.dylib (arm64e-apple-macos27) and cleared the config walls one
+by one. Cross-file + native-file saved to unixnu-device/mesa-darwin/cross/ (pacos-macos27.cross, pacos-native.ini):
+  * cross-file [binaries]: c/cpp/objc = xcrun clang(++), rust = [rustc, +1.98.0]; [built-in options] c/cpp/objc_args
+    + link_args = -target arm64e-apple-macos27.0 -isysroot <MacOSX SDK> (+ -I<shim> for c/cpp); rust_args =
+    --target arm64e-apple-darwin -Clink-arg=-target -Clink-arg=arm64e-apple-macos27.0 -Clink-arg=-isysroot <SDK>.
+    host_machine darwin/aarch64/arm64/little.
+  * native-file: build-machine c/cpp = /usr/bin/cc, llvm-config = Homebrew (for native mesa-clc).
+Config progress (build dir build-panvk-macos27, same panfrost opts as host + -Dllvm NOT disabled):
+  - meson ACCEPTED the arm64e Rust cross config (rustc +1.98.0, std found from the staged sysroot). GOOD.
+  - LLVM: needs llvm-config; added `llvm-config = Homebrew` to the cross-file [binaries] -> FOUND 23.1.7.
+    (LLVM is BUILD-TIME ONLY -- host dylib has 0 undefined LLVM syms and no libLLVM in otool -L; the -lLLVM-23 on
+     the link line is dead-stripped. So host llvm-config is fine; the wrong-arch libLLVM won't be referenced.)
+  - LLVMSPIRVLib: `dependency('LLVMSPIRVLib', required)` via pkg-config; blocked by cross-file pkg-config=false.
+    Build-time only (CLC). Fix next tick: give the cross-file a real pkg-config with PKG_CONFIG_LIBDIR restricted
+    to just LLVMSPIRVLib(.pc at /opt/homebrew/lib/pkgconfig) so runtime libs don't leak host arch into the link.
+  - *** SPIRV-Tools: RUNTIME-LINKED (otool -L shows libSPIRV-Tools.dylib; 5 undefined spv syms). NOT dead-strip-
+    able -- panvk uses it at runtime for SPIR-V. So the arm64e dylib needs an ARM64E SPIRV-Tools (Homebrew is
+    arm64 host-only). *** NEW DEP: build SPIRV-Tools for arm64e-apple-macos27 (CMake, -target arm64e...; C++ only,
+    no std issue) and static-link it into the dylib (or bundle). SPIRV-Tools.pc at /opt/homebrew/lib/pkgconfig.
+### arm64e libvulkan_panfrost.dylib dependency ledger:
+  [x] arm64e Rust std -- staged into sysroot (cont10).
+  [x] arm64e C/C++/objc -- xcrun clang -target arm64e-apple-macos27.0 (cross-file).
+  [~] LLVM + LLVMSPIRVLib -- BUILD-TIME host-only; host llvm-config works; LLVMSPIRVLib needs restricted pkg-config.
+  [ ] SPIRV-Tools -- RUNTIME; needs an arm64e build + static-link/bundle.
+  [ ] zstd/udev etc. -- optional, correctly skipped when pkg-config is restricted (not linked for arm64e).
+### NEXT tick: (1) build arm64e SPIRV-Tools (CMake cross). (2) restricted pkg-config exposing LLVMSPIRVLib(+SPIRV-
+  Tools once arm64e). (3) finish meson setup build-panvk-macos27 -> ninja the arm64e dylib (watch the dylib-target
+  -Wl,-undefined,dynamic_lookup + the kraid bindgen clang target). (4) then the panfrost plugin .mm +
+  NativeMaliMetal.bundle. Device clean/idle (Android); baseline 276d8520; host-side only this tick.

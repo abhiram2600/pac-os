@@ -34,7 +34,12 @@ dylib. ARM64E RUST UNBLOCKED: staged a build-std-built arm64e-apple-darwin std i
 cross-compiles arm64e finding std natively (meson+kraid can target arm64e). NEXT: arm64e PanVK dylib cross-build
 (meson cross-file, triple arm64e-apple-macos27.0, -isysroot MacOSX SDK, build dir build-panvk-macos27), then the
 panfrost plugin .mm + NativeMaliMetal.bundle (package bridge .a + dylib, sign/trust/stage), then flash+boot.
-See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont10. Caps milestone stands.
+arm64e dylib cross-configure WALKED (cross/native files in unixnu-device/mesa-darwin/cross/): meson accepts the
+arm64e Rust config (std from staged sysroot) + host llvm-config (LLVM is build-time-only, dead-stripped). Remaining
+arm64e deps: LLVMSPIRVLib (build-time; needs restricted pkg-config) and *** SPIRV-Tools which IS runtime-linked ***
+-> must build arm64e SPIRV-Tools (CMake cross) + static-link/bundle. NEXT: build arm64e SPIRV-Tools, finish
+build-panvk-macos27 setup, ninja the arm64e dylib, then the panfrost plugin .mm + NativeMaliMetal.bundle, then
+flash+boot. See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont11. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).
