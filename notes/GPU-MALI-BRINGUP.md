@@ -28435,3 +28435,17 @@ not-ready (9/256/258) and -- the real test -- hopefully proceeds to CREATE THE M
 instead needs sel 9's content, the log will show it (refuse device / new stop) and we revisit with per-class stubs.
 STRATEGIC: we hold the real device + real caps. This probes whether a real Metal device can be created with the
 info selectors that our hollow objects can't fully serve answered benignly -- the pragmatic route to the goal.
+
+## 2026-12-18 cont26k -- sel 9 is load-bearing (inits F's lock); per-object vt[40] disc so orig's sel-9 walk authenticates
+cont26j (bypass sel 9 -> benign 0xe00002c7) just moved the panic BACK to F/[...+0x840] lock NULL deref (0xc0e20fc,
+lr 0xaa5f1f0). So sel 9's orig handler is LOAD-BEARING: it initialises the device sub-object graph (incl. the
+recursive lock F needs). Can't bypass it. So orig MUST run sel 9; the only snag was the per-class PAC fault on our
+crafted objects' vt[40] (slot-307 obj disc 0x6def @0xaa88e80; slot-305 obj disc 0x8fe4 @0xaa889d4).
+FIX (cont26k): (1) reverted the sel-9 bypass -> orig handles sel 9. (2) parameterised stallion_make_gpu_stub_object
+with a per-object slot40disc; kObjectSlots now carries {slot, vt40disc}: 305->0x8fe4, 307->0x6def, others 0 (vt[40]
+not yet called on them; a PAC fault will name any that are). vt[40] answers ODD (1) so both accessors keep our
+object. Rebuilt + flashing. EXPECT: sel 9's orig walk authenticates vt[40] on BOTH the 305 and 307 objects ->
+completes the sub-object init (so F's lock exists) -> past both the PAC fault AND the F fault -> sel 9 returns ->
+WS proceeds (toward Metal device creation). Next fault (if any) names the next per-class slot in sel 9's walk.
+CONVERGENCE/DIVERGENCE: if sel 9 completes after this, the walk is shallow (converges to the real device). If it
+keeps naming new per-class slots/objects, it's the per-class-vtable buildout (divergent) -- decision point then.

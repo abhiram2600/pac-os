@@ -1,7 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26j: real device + real caps (sel 0/2/5) HOLD; sel 9's hollow-object walk needs per-class discs (divergent) -> bypass sel 9 benignly, test Metal device creation ***
+*** cont26k: sel 9 is LOAD-BEARING (inits F's lock); per-object vt[40] disc (305->0x8fe4, 307->0x6def) so orig's sel-9 walk authenticates ***
+cont26j (bypass sel 9) just moved the panic back to F's +0x840 lock NULL-deref -> sel 9's orig handler is what
+INITIALISES the sub-object graph incl. that lock. So orig must run sel 9; the only snag was the per-class PAC fault
+on our crafted objects' vt[40] (slot-307 obj 0x6def; slot-305 obj 0x8fe4). FIX (cont26k): reverted the sel-9
+bypass; parameterised stallion_make_gpu_stub_object with a per-object slot40disc (kObjectSlots now {slot,vt40disc}:
+305->0x8fe4, 307->0x6def, others 0), vt[40] answers odd(1). Rebuilt + flashing. NEXT/KEY: sel 9's orig walk should
+authenticate vt[40] on both objects -> complete the sub-object init (F's lock now exists) -> past BOTH the PAC and
+the F faults -> sel 9 returns -> WS proceeds toward Metal device creation. If more per-class slots get named, it's
+the per-class-vtable buildout (divergent) -> reassess. Real device + real caps (sel 0/2/5) HOLD. Committed route.
+*** (prior) cont26j: real device + real caps (sel 0/2/5) HOLD; sel 9 bypass just moved fault back to F ***
 cont26i (slot 40 disc 0x6def) moved the PAC fault to 0xaa88a3c: the slot-305 handler (0xaa889d4) calls its crafted
 object's vt[40] with disc 0x8fe4 (vs 0x6def for the slot-307 object) -- same byte offset, different disc, because
 each crafted stub stands in for a DIFFERENT real class. Generic one-disc-per-slot builder can't satisfy both;

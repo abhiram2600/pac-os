@@ -590,7 +590,7 @@ stallion_x_log72 (void *self, void *a1, void *a2, void *a3)
  * Returns the signed object pointer (to stash in gPureAnswer[slot]), or 0.
  */
 static uint64_t
-stallion_make_gpu_stub_object (void)
+stallion_make_gpu_stub_object (uint16_t slot40disc)
 {
 	const unsigned kXSlots = 400;
 	uint64_t *vt = (uint64_t *)
@@ -608,21 +608,20 @@ stallion_make_gpu_stub_object (void)
 		if (i == 39) {
 			fn = (const void *) &stallion_x_slot39;
 			disc = 0xcaaf;
-		} else if (i == 40) {
+		} else if (i == 40 && slot40disc != 0) {
 			/*
-			 * cont26i: during sel 9's orig handler (now reaching orig since we
-			 * stopped intercepting -- cont26h), code at 0xaa88e80 does
-			 * O->vt[307] -> our crafted slot-307 object (x19), then calls
-			 * x19->vt[40] (byte 0x140, disc 0x6def)(x19, O, ...). The result
-			 * gates success: `tbnz w0,#0` -- bit0 SET -> the function returns
-			 * x19 (our object) as success; bit0 CLEAR -> it destroys x19 and
-			 * returns 0. Our builder signed slot 40 with disc 0 -> blraa PAC
-			 * fault (0xaa88efc). Sign slot 40 with 0x6def and answer ODD (1,
-			 * reusing stallion_x_slot39) so the call authenticates and the
-			 * handler keeps our object.
+			 * cont26i/k: during sel 9's orig handler, an accessor does
+			 * O->vt[305 or 307] -> our crafted object (x19), then calls
+			 * x19->vt[40] (byte 0x140)(x19, O, ...) and gates success on
+			 * `tbnz w0,#0` -- ODD keeps x19, else destroys it. The disc is
+			 * CLASS-SPECIFIC: 0x6def for the slot-307 object's handler
+			 * (0xaa88e80), 0x8fe4 for the slot-305 object's (0xaa889d4). So
+			 * each object is signed with ITS OWN slot-40 disc (passed in);
+			 * answer ODD (1) so the blraa authenticates and the handler keeps
+			 * our object. Objects whose vt[40] is never called pass 0 here.
 			 */
 			fn = (const void *) &stallion_x_slot39;
-			disc = 0x6def;
+			disc = slot40disc;
 		} else if (i == 5) {
 			fn = (const void *) &stallion_x_dtor;
 			disc = 0x3a87;
@@ -15389,22 +15388,14 @@ stallion_hook_iogpu_externalmethod (void *self, uint32_t selector, void *args,
 	}
 
 	/*
-	 * cont26j: sel 9's orig handler walks O->vt[305]/vt[307] -> our crafted stub
-	 * objects, then calls their vt[40] with CLASS-SPECIFIC discriminators (0x6def
-	 * for the slot-307 object, 0x8fe4 for the slot-305 object) -- our generic
-	 * stub-object vtable can only carry one disc per slot, so one of them always
-	 * PAC-faults (0xaa88a3c), and fully characterising these would mean per-class
-	 * vtables (divergent). But sel 9 is just another device-info query: orig
-	 * returns 0xe00002c7 (not-ready) for its siblings sel 256/258 and WindowServer
-	 * TOLERATES that (it continued). So answer sel 9 with the same benign
-	 * not-ready code WITHOUT calling orig -- skipping the hollow-object walk -- and
-	 * see whether WS proceeds to create the Metal device. (If WS actually needs sel
-	 * 9's content, revisit with per-class stub vtables.)
+	 * cont26k: sel 9 CANNOT be bypassed -- its orig handler is what initialises the
+	 * device sub-object graph (incl. the recursive lock F @0xaa5f1cc later needs);
+	 * returning a benign code (cont26j) just moved the fault back to F's NULL-lock
+	 * deref. So orig must run sel 9. Its only snag was PAC faults when it calls our
+	 * crafted slot-305/307 objects' vt[40] with per-CLASS discs (0x8fe4 vs 0x6def),
+	 * now handled by per-object vt[40] signing in the stub builder. Let sel 9 fall
+	 * through to orig.
 	 */
-	if (selector == 9) {
-		stallion_log_text ("route1: sel9 -> 0xe00002c7 (benign; skip orig hollow-object walk)");
-		return (int)0xe00002c7;
-	}
 
 	int rc = orig (self, selector, args, dispatch, target, ref);
 
@@ -16338,22 +16329,32 @@ stallion_mobile_display_publish (IOService *platform)
 	 * method on one, that is a CLEAN PAC-auth fault naming the slot (next rung).
 	 */
 	{
-		static const unsigned kObjectSlots[] =
-			{ 278, 301, 274, 293, 305, 307, 310 };
+		/*
+		 * cont26k: each crafted object stands in for a DIFFERENT real class, so
+		 * slot 40 (the sel-9 accessor's odd-check method) needs a per-object disc:
+		 * the slot-307 object's handler (0xaa88e80) signs vt[40] with 0x6def, the
+		 * slot-305 object's (0xaa889d4) with 0x8fe4. Pair each pure slot with the
+		 * vt[40] disc its handler uses (0 = vt[40] not called on that object yet;
+		 * a PAC fault will name it if it is).
+		 */
+		struct { unsigned slot; uint16_t slot40disc; } kObjectSlots[] = {
+			{ 278, 0 }, { 301, 0 }, { 274, 0 }, { 293, 0 },
+			{ 305, 0x8fe4 }, { 307, 0x6def }, { 310, 0 },
+		};
 
 		for (unsigned i = 0; i < sizeof (kObjectSlots) / sizeof (kObjectSlots[0]); i++) {
-			uint64_t obj = stallion_make_gpu_stub_object ();
+			uint64_t obj = stallion_make_gpu_stub_object (kObjectSlots[i].slot40disc);
 			char line[80];
 
 			if (obj != 0) {
-				gPureAnswer[kObjectSlots[i]] = obj;
+				gPureAnswer[kObjectSlots[i].slot] = obj;
 				snprintf (line, sizeof (line),
 				          "renderer: slot %u returns a crafted object",
-				          kObjectSlots[i]);
+				          kObjectSlots[i].slot);
 			} else {
 				snprintf (line, sizeof (line),
 				          "renderer: no memory for the slot-%u object",
-				          kObjectSlots[i]);
+				          kObjectSlots[i].slot);
 			}
 			stallion_log_text (line);
 		}
