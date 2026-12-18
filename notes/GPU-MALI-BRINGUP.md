@@ -27241,3 +27241,25 @@ cross-compile + the panvk-darwin-kmd backend + Rust bridge + packaging), not a c
 fully specified here and ready to execute in a focused development phase. Device clean (Android; macosroot
 holds a caps experiment payload, cache 276d8520 unchanged; the stable cxsw display baseline is in git history
 and rebuildable). Caps milestone stands.
+
+## 2026-12-17: PORT EXECUTION BEGUN -- pan_kmod backend contract obtained (the Darwin backend to write)
+Shallow-cloned current Mesa (scratchpad/mesa-check). Confirmed + obtained the concrete interface:
+ * PanVK CSF present: src/panfrost/vulkan/{csf,valhall} -- the Valhall CSF Vulkan backend for Mali-G715. Good.
+ * pan_kmod backends: src/panfrost/lib/kmod/{panfrost_kmod.c (Linux JM), panthor_kmod.c (Linux CSF -- CLOSEST
+   TEMPLATE for us), virtio}. The Mali-on-macOS port adds a NEW backend (darwin/stallion_kmod.c) implementing
+   pan_kmod_ops over our Mali IOGPU user client (IOConnectCall), instead of panthor's Linux DRM ioctls.
+ * pan_kmod_ops contract (pan_kmod.h:464) -- the ~20 ops the Darwin backend must implement:
+     dev_create/dev_destroy, dev_query_user_va_range,
+     bo_alloc/bo_free/bo_import/bo_export/bo_mmap/flush_bo_map_syncs/bo_wait/bo_make_[un]evictable,
+     vm_create/vm_destroy/vm_bind/vm_query_state, query_timestamp, bo_set_label, perf_* (optional).
+MAPPING to our WORKING Mali CSF driver (all primitives proven this project): bo_alloc/bo_mmap -> GPU DRAM
+alloc (reserved regions); vm_create/vm_bind -> the MMU/page-table path (TRANSTAB, proven "the GPU RAN"); CSF
+command submission -> the queue rings in shared memory (proven submit renders) -- submission is driven by
+PanVK's csf backend through BOs this kmod provides, plus a submit/sync path (panthor exposes group/queue +
+sync objs; our IOGPU client's submit sel 29 + shmem map it).
+NEXT CONCRETE STEP: write src/panfrost/lib/kmod/stallion_kmod.c (templated on panthor_kmod.c) implementing
+pan_kmod_ops via IOConnectCall to our Mali IOGPU client (open; map DRAM BOs; program AS0 page tables; submit
+to the CSF queue). Then build PanVK (needs `brew install meson`) host-first, then arm64e/macos27 with this
+backend, then the metal2vulkan bridge + NativeMaliMetal.bundle. panthor_kmod.c + panthor_kmod.h are the exact
+reference for the op semantics. This is the port's core and it is now concretely actionable. Device clean,
+baseline 276d8520; caps milestone stands.
