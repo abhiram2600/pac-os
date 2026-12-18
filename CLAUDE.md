@@ -1,13 +1,17 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** PanVK PAYLOAD FLASHED (2026-12-17 cont18b) -- FIRST ON-DEVICE PanVK BOOT IN FLIGHT *** payload.img
-(045d8166, authapfs-patched converged kernel + PanVK addon/trust, fbmetal=2) dd'd to sda35/macosroot (read-back
-verified); cache 276d8520+vroot untouched; boot flashed; waitlog.sh polling (PID 92174). iosurf skipped this boot
-(read the LOG, not pixels). When notes/uefi-debug-log.txt returns, look for: boot->WindowServer, MetalPluginName
-NativeMaliMetal->PacPrincipalDevice load (trust 11d4f062), initWithAcceleratorPort->native_bridge_metal_open(PanVK)
-->vkCreateInstance->pan_kmod_dev_create->"mali-abi:" DEV_QUERY/VM_* selectors, then a real Metal device or the
-first failure (= next gap). NEXT self-check: if waitlog running, DO NOTHING. See notes/GPU-MALI-BRINGUP.md cont18b.
+*** PanVK REFLASHED (2026-12-17 cont19) -- 2nd boot IN FLIGHT (firmware fix) *** First boot gave HUGE signal:
+the Mali HW fully inits at boot (GPU_ID 0xb8a21030, 7 cores 0x1110055, L2, page tables, MCU doorbell, clocked)
+-- but the gpu-addon embedded EMPTY (24-byte; the 24.4MB addon is truncated in scratchpad between tool calls)
+-> no firmware -> MCU-without-firmware NULL-deref panic (pc 0xc2823e4, far 0) BEFORE WindowServer; PanVK path
+never reached. FIX: rebuilt addon+payload ATOMICALLY in UniXNU/out (persists); full 24.4MB addon embedded
+(gpu_addon_sha256 aa973af4), payload b85d2338 dd'd to sda35/macosroot (read-back verified), kernel still
+authapfs-patched; flashboot.sh; waitlog polling. INFRA: large scratchpad-root files DON'T persist across Bash
+calls -- build+consume in one call, output to out/. When the log returns: does the MCU boot clean (firmware
+present) and reach WindowServer -> NativeMaliMetal/PacPrincipalDevice -> native_bridge_metal_open(PanVK) ->
+mali-abi selectors? If it still panics at the MCU, 0xc2823e4 is a firmware-independent bug. NEXT self-check:
+if waitlog running, DO NOTHING. See notes/GPU-MALI-BRINGUP.md cont19.
 
 *** CONVERGENCE (2026-12-17 cont15): the PanVK plugin bypasses the on-device caps wall. *** The full PanVK
 stack is BUILT (arm64e libvulkan_panfrost.dylib + metal2vulkan bridge + signed NativeMaliMetal.bundle, principal
