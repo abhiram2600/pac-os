@@ -27223,3 +27223,21 @@ build scripts are all Adreno. The Mali port = create the equivalents:
 This is the whole GPU-4 renderer, now understood end-to-end and templated. It is a dedicated multi-day port
 (Mesa cross-compile + a kernel backend + Rust + packaging), with every piece identified. Everything else is
 done/mapped; caps milestone stands. Device clean, baseline 276d8520.
+
+## 2026-12-17: GROUNDWORK COMPLETE -- translator port feasible & fully specified; it is a dedicated build phase
+Feasibility confirmed: current upstream Mesa PanVK supports Mali Valhall CSF (G710+/G715) via panthor, so our
+Mali-G715 is covered. The port's work is NOT inventing a driver -- it is: (a) a Darwin IOKit kernel backend for
+PanVK (replace panthor's Linux DRM ioctls with IOConnectCalls to OUR Mali IOGPU user client -- the GPU-1/2/3
+ABI), (b) the arm64e/macOS cross-compile (reuse the Adreno Mesa cross-build mechanism), (c) packaging as
+NativeMaliMetal.bundle (metal2vulkan bridge + the plugin principal), all templated on the proven Adreno scripts.
+STATUS: the exploratory/preparation phase (this long session) is COMPLETE. Delivered: caps phase SOLVED
+(milestone); full instruction-level map of the IOGPU device/caps/start path; real hardware values (GPU_ID
+0xb8a21030, 7 cores, GLB_VERSION 0x2080000, mali_csffw.bin); the ForSheng reconciliation (both ports need the
+translator); and the end-to-end translator architecture + concrete Mali port step-list, templated and feasible.
+Everything up to the GPU renderer is done or mapped (boot, display, WS SW compositor stable, Mali CSF
+firmware/submit with pixels proven, IOGPU client ABI).
+The one remaining item -- the Mali PanVK translator port -- is a dedicated multi-day software build (Mesa
+cross-compile + the panvk-darwin-kmd backend + Rust bridge + packaging), not a cron-tick-sized task. It is
+fully specified here and ready to execute in a focused development phase. Device clean (Android; macosroot
+holds a caps experiment payload, cache 276d8520 unchanged; the stable cxsw display baseline is in git history
+and rebuildable). Caps milestone stands.
