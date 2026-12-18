@@ -28673,3 +28673,17 @@ id 0), node.base = a zeroed 0x1000 shared page, [machine+0x28]=0 (stride). Depth
 untouched (start sets their +0x20 itself -- avoid watershed regression). Rebuilt + flashing. EXPECT:
 getClientSharedAddressForId(0) returns the shared page + [machine+0x48], no assert; sel 9 advances; next fault
 names the next device-use gate. Watershed re-verified each boot (newUserClient type=5 rc=0).
+
+## 2026-12-18 cont26u -- client-map node cleared the assert; next = OSDynamicCast on the device sub-object (vt[7] getMetaClass, disc 0xfffc)
+cont26t (client-map node) WORKED: the getClientSharedAddressForId assert (IOGPUDevice.cpp:405) is GONE; watershed
+holds (rc=0 x3). sel 9 advanced to a new PAC fault at 0xc06d718. DISASM: fn 0xc06d6e0 = OSDynamicCast -- x0->vt[7]
+(byte 0x38, disc 0xfffc) is getMetaClass, result walked up the superclass chain ([mc+0x10]) vs a target class
+x19=[0x85b1fc8] (handler loaded it at 0xaa7aaf4); match -> return obj (cast ok), else 0; handler (0xaa7aafc)
+`cbz x0, 0xaa7ab78` branches on the result. x0 = the device sub-object = our nested stub ([machine+0x48], returned
+by getClientSharedAddressForId). vt[7] disc-0 on our stub -> PAC fault.
+FIX (cont26u): stallion_x_metaclass returns *[0x85b1fc8 + slide] (the SAME metaclass the handler compares against)
+so the cast succeeds immediately; signed slot 7 with 0xfffc (harmless on start objects -- their vt[7] is never
+called, start passed without it). Rebuilt + flashing. EXPECT: OSDynamicCast succeeds, handler continues past
+0xaa7aafc; next fault names the next gate. NOTE: this is the OSMetaClass subsystem -- our hollow stubs aren't real
+OSObjects, so more OSObject ops (retain/release/other casts) may surface; each handled as it faults. Watershed
+re-verified each boot.

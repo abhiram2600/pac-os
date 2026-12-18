@@ -1,7 +1,15 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26t: give nested stubs a client-map node so getClientSharedAddressForId(id 0) succeeds (past the IOGPUClientSharedMachine assert) ***
+*** cont26u: client-map node cleared the assert; next = OSDynamicCast on the device sub-object (vt[7] getMetaClass, disc 0xfffc) ***
+cont26t worked (IOGPUDevice.cpp:405 assert gone, rc=0 x3). sel 9 advanced to PAC fault 0xc06d718 = OSDynamicCast
+(fn 0xc06d6e0): x0->vt[7] (byte 0x38, disc 0xfffc)=getMetaClass, walked up [mc+0x10] vs target [0x85b1fc8]; x0 =
+the device sub-object (our nested stub [machine+0x48]). FIX (cont26u): stallion_x_metaclass returns *[0x85b1fc8+
+slide] (the target metaclass) so the cast succeeds; slot 7 signed 0xfffc (harmless on start objs). Rebuilt +
+flashing. NEXT: boot -> cast ok, handler continues past 0xaa7aafc; next fault names next gate. (OSMetaClass
+territory -- hollow stubs aren't real OSObjects, so more OSObject ops may surface; handle as they fault.) Watershed
+(real device + caps 0/2/5, WS up) re-verified each boot. Device safe, 276d8520.
+*** (prior) cont26t: client-map node -> getClientSharedAddressForId(id 0) succeeds (past IOGPUClientSharedMachine assert) ***
 Decoded getClientSharedAddressForId (0xaa77a80): walks list @[machine+0x20] (node.next@+0, count@+0x30 FOUND when
 >id, base@+0x28); on found stores [node+0x28]+[machine+0x28]*id to out-ptr, returns [machine+0x48] (already a
 nested stub). id = [x24+0x8c] = 0; empty list -> assert @IOGPUDevice.cpp:405. FIX (cont26t): every NESTED stub

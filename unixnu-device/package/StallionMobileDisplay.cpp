@@ -509,6 +509,23 @@ stallion_x_other (void *self)
 }
 
 /*
+ * cont26u: sel 9's handler OSDynamicCast's a device sub-object (our nested stub,
+ * [machine+0x48]) via fn 0xc06d6e0: x0->vt[7] (byte 0x38, disc 0xfffc) is
+ * getMetaClass; the result is walked up the superclass chain ([mc+0x10])
+ * compared to a target class the handler loaded = [0x85b1fc8]; match -> cast
+ * succeeds (returns the obj), else 0 (handler branches away). Returning 0 from
+ * vt[7] NULL-derefs the walk; returning [0x85b1fc8] (the SAME metaclass the
+ * handler compares against) makes the cast succeed immediately. Read that kernel
+ * global via the slide and return it.
+ */
+static uint64_t
+stallion_x_metaclass (void *self)
+{
+	(void)self;
+	return *(uint64_t *)(0xfffffff0085b1fc8ULL + (uintptr_t) vm_kernel_slide);
+}
+
+/*
  * cont26: instrument the slot-274 object X's post-274 walk. The last boot
  * showed IOGPU::start asks slot 274, takes our crafted X, and then neither
  * advances to the remaining pure slots (293/305/307/310) nor PAC-faults -- it
@@ -656,6 +673,13 @@ stallion_make_gpu_stub_object (uint16_t slot40disc, unsigned depth)
 		} else if (i == 46) {
 			/* cont26o: vt[46] (byte 0x170, disc 0xb33d) @0xaa7a764. Return 0. */
 			disc = 0xb33d;
+		} else if (i == 7) {
+			/* cont26u: vt[7] (byte 0x38, disc 0xfffc) = getMetaClass, called by
+			 * OSDynamicCast (0xc06d6e0) on the device sub-object; return the
+			 * target metaclass [0x85b1fc8] so the cast succeeds. Harmless on start
+			 * objects (start never calls their vt[7]). */
+			fn = (const void *) &stallion_x_metaclass;
+			disc = 0xfffc;
 		} else if (i == 45) {
 			/* cont26s: vt[45] (byte 0x168, disc 0xa71b) @0xaa7aa7c. Return 0. */
 			disc = 0xa71b;
