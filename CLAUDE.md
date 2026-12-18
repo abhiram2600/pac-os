@@ -1,7 +1,27 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29e: cont29d fix WORKED for its gate ("getPlatformExtDisplayLimits answered 1", "AED will not be functional" GONE, "said no" 5->4) BUT paired STILL 0 -- a NEXT gate: disp_matches_shim's name strcmp fails in the real loop. Added diagnostics; flashed; booting. ***
+*** cont29f: cont29e diagnostics READ. Names are NOT the blocker (both sides "disp0", genuine strcmp). TWO real gates left: (a) our synthetic get_displays_and_mapping_set returns paired=EMPTY despite disp_matches_shim running with matching names; (b) WindowServer NEVER opens AppleDisplayManagerUserClient (0 all boot) -- the REAL pairing path. ***
+cont29e diagnostic result (log 13:23, build 0d28e24): the name methods are NOT said-once anymore. Connection name
+method fired 12x (all "disp0"); shim name method fired ONCE ("disp0", 8-byte buffer). The comparator at the match
+site is a textbook strcmp (0xfffffff00bb52b80 via GOT 0x804ad48) -> "disp0"=="disp0" returns 0 = MATCH. So the NAME
+compare is NOT why pairing fails. Yet our stallion_ask_mapping probe (which calls get_displays_and_mapping_set @
+0xfffffff00912295c directly) still logs "displays 1, paired 0, count 0" and NO "Matching shim found!".
+KEY REFRAME: that probe is SYNTHETIC -- it is OUR code poking the manager, not the real path. The REAL pairing
+happens only when WindowServer opens an AppleDisplayManagerUserClient and drives it; the log shows "registry holds 0
+matching AppleDisplayManagerUserClient" for the WHOLE boot. WindowServer DID find AppleDisplayManager (IOServiceMatching
+"found" it) and grabbed the Metal GPU, but it never opens the manager's user client -> no real pairing -> swaps begun
+0 -> panel shows static content (this boot: sum 0x3eac3aa20, 21 distinct, shown stuck at 2 -- VBL present loop
+stopped early; cont29d had 8-bar paint climbing, so this is boot-variance in the paint, not the point). cont29d fix
+is KEPT (correct; functional gate stays cleared).
+NEXT (RE, no boot needed first): (1) disassemble get_displays_and_mapping_set (0xfffffff00912295c) -> match_display_to_shim
+to see how the PAIRED out-array is populated after disp_matches_shim returns 1 -- why it stays empty even on a name
+match (a post-match gate: pipe count? capabilities? a mapping-set field our zeroed 1KB request lacks?). (2) find why
+WindowServer never opens AppleDisplayManagerUserClient: what the manager must advertise/signal (a property, a
+registerService after a display is present, a "display ready" notification) before SkyLight opens the client. ForSheng
+sidesteps this entire layer (AppleParavirtDisplay talks to WS directly via hotPlug_notify) -- re-read its display patch
+for how WS is told a display exists WITHOUT AppleDisplayManager. Safe fallback build: b45af15. Diagnostics can stay.
+*** (prior) cont29e: 0xf28 fix cleared the functional gate; added name-method diagnostics (said-once -> counted) -- result read in cont29f: names match, so the blocker is elsewhere (paired-array population + WS never opening the manager user client). ***
 RESULT of cont29d (log 12:56, build 8dd2ced): the slot-0xf28 fix fired and cleared the "functional" gate -- the
 boot shows "panel: getPlatformExtDisplayLimits answered 1 with generous limits", NO "AED will not be functional",
 "the gate answered 1", "the manager holds 1 shims". Real progress. BUT: get_displays_and_mapping_set still returns

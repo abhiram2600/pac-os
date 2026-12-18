@@ -29086,3 +29086,35 @@ MUST CONFIRM BY DISASM BEFORE BOOTING (a wrong signature => deadlock-hang => a w
   "service matched shim: N", clears +0xa6 on failure.
 Phone ON ANDROID + reachable, poller stopped, build committed/recoverable (b45af15). Not spinning -- fix is the
 next tick's focused disasm+edit+boot.
+
+## cont29f — names ruled out; real gate = WindowServer never opens AppleDisplayManagerUserClient
+
+cont29e diagnostics (said-once -> counted) read from the 13:23 log (build 0d28e24):
+- Connection name method (connection vptr+0x1c0 = stallion_manager_name): 12 calls, all "disp0".
+- Shim name method (shim vptr+0x888 = stallion_shim_name): 1 call, "disp0", 8-byte buffer.
+- The match comparator (disp_matches_shim's bl) resolves through GOT 0x804ad48 to 0xfffffff00bb52b80 = a
+  textbook strcmp. "disp0"=="disp0" => 0 => MATCH. So the NAME compare is NOT the blocker.
+- Yet our stallion_ask_mapping probe (calls get_displays_and_mapping_set @ 0xfffffff00912295c directly) still
+  reports "displays 1, paired 0, count 0" and never "Matching shim found!".
+
+REFRAME (important): stallion_ask_mapping is SYNTHETIC -- our own poke, not the path that matters. The display
+WindowServer actually uses is handed out when WindowServer opens an AppleDisplayManagerUserClient and drives it.
+The log shows "registry holds 0 matching AppleDisplayManagerUserClient" for the ENTIRE boot. WindowServer found
+AppleDisplayManager (IOServiceMatching "found") and opened the Metal GPU (IOGPU type=1048581 rc=0x0), but never
+opened the display-manager user client -> no real pairing -> swaps begun 0. On this macOS build WindowServer makes
+exactly two registry requests the whole boot (IOHIDSystem, AppleDisplayManager) and NEVER asks for
+IOMobileFramebuffer -- so unlike ForSheng's iOS-style direct-framebuffer path, our WS is committed to the
+AppleDisplayManager route, and that route must be completed.
+
+cont29d (slot 0xf28 -> stallion_shim_ext_limits, returns 1 + limits) is KEPT -- it correctly cleared the "AED will
+not be functional" gate; "said no" dropped 5->4; get_displays_and_mapping_set's count moved -1 -> 0.
+
+TWO next gates (RE, no boot needed to start):
+(1) get_displays_and_mapping_set (0xfffffff00912295c) -> match_display_to_shim: how is the PAIRED out-array
+    populated after disp_matches_shim returns 1? Why empty on a name match -- a post-match gate (pipe count /
+    capabilities / a mapping-set struct field our zeroed 1KB `request` does not set)?
+(2) THE REAL ONE: what must AppleDisplayManager advertise/signal before SkyLight/WindowServer opens an
+    AppleDisplayManagerUserClient? (a registry property, a registerService once a display is present, a
+    "display arrived" notification.) Re-read ForSheng display patch for how WS learns a display exists.
+Panel this boot: sum 0x3eac3aa20, 21 distinct, shown stuck at 2 (VBL present loop stopped early -- boot variance in
+the paint, not the point). Safe fallback build b45af15. Diagnostics may stay.
