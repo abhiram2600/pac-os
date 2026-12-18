@@ -1,7 +1,30 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont28c: DESKTOP needs persistent Data storage (RISKY) or single-boot install completion (deep userspace) -- no post-install seed tooling; HOLDING for user steer. GPU route COMPLETE ***
+*** cont29b: CLEAN boot -- panel shows our COLOUR-BAR paint (static). Display pipe PROVEN. NEW advance PAST the landmark: AppleDisplayManager now PAIRS a display. Last gap = WindowServer submits 0 swaps. ***
+User on the clean (no -v/vc-text) boot: "horizontal bars of colours" (blue/green/red/cyan/magenta/yellow/white/gray)
+= stallion_paint_surface()'s one-time 8-bar diagnostic paint of the scanout surface (cpp ~L4809). Its whole point:
+if the bars appear, pixels reached the panel through our stride + BGRA format correctly => DISPLAY PIPE + SCANOUT
+100% PROVEN. They are STATIC because WindowServer never overwrites them (0 swaps).
+LOG (notes/uefi-debug-log.txt, the same committed build b45af15 the phone is on) shows a GENUINE ADVANCE past
+gpu-landmark-stable-ws: the names[] enrolment (AppleDCPDPTXRemotePortUFP + AppleDisplayManager +
+IOAVDisplayConnectionManager + IOMobileFramebufferShim) WORKED -> AppleDisplayManager "Hello world!!"/Probing/
+Starting/started+registered; pairing gate answered 1; "Matching shim found!"; an IOAVDisplayConnection for disp0 @
+1080x2424 (pixel rate 157075200) is created + profiled ("Profiled display 0 ... disp0"). This is FURTHER than the
+landmark (which only ever had our own paints).
+REMAINING GAP (in-GPU-domain, kernel-log-observable -- NOT the risky storage path): WindowServer(pid 189->183) +
+loginwindow up and STABLE the whole boot, BUT `swaps begun 0` AND `registry holds 0 AppleDisplayManagerUserClient`
+for the entire run -> WS never opens a display client and submits NO frames. The connection we built reports
+`Auto Connect: false` and `Pipe IDs: [0]: 0x0` -> WS sees a display that is not "actively connected" and renders
+nothing, so our static colour bars remain on the panel.
+NEXT (GPU/display, safe, observable): make the IOAVDisplayConnection present as ACTIVELY CONNECTED -- auto-connect
+true / a valid NON-ZERO pipe id / a connected state -- so WindowServer opens a user client and submits swaps; our
+swap_begin_gated then CPU-copies its composite into gScanout and the login UI replaces the colour bars. Entry:
+the shim's connection/pipe answers + getDisplayAddress/connection-state gates (cpp "the shim answered the pairing",
+IOAVDisplayConnection details path). Needs rebuild+flash+boot cycles; phone currently IN macOS (showing bars),
+poller running -- do not reboot out from under the user mid-view without reason. Device safe. This REFRAMES the
+old "needs risky persistent storage" head below: there is a concrete GPU-domain step left before that question.
+*** (prior) cont28c: DESKTOP needs persistent Data storage (RISKY) or single-boot install completion (deep userspace) -- no post-install seed tooling; HOLDING for user steer. GPU route COMPLETE ***
 make-data-seed.py is ALSO a first-install seed creator (no post-install tooling exists). With the RAM-backed
 re-seeded-every-boot Data volume, macOS is always first-install and never reaches a logged-in desktop. Desktop
 paths, both large/uncertain/out-of-GPU-domain: (1) PERSISTENT Data storage (flash-backed Data volume so install
