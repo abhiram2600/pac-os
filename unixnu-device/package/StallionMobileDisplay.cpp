@@ -3673,11 +3673,54 @@ stallion_display_sample (void)
 
 								gShimObject = (void *)shim;
 								gShimTable = shim_table;
+								/*
+								 * cont29i: give the shim a TILING MANAGER at
+								 * +0x8798. AppleDisplayManager::newUserClient
+								 * (RE'd cont29h) reads *(shim+0x8798); if NULL it
+								 * logs "Tiling manager is null" and returns NO
+								 * user client, so WindowServer never gets a
+								 * display -> swaps begun 0 -> colour bars. The
+								 * object needs only: a vptr that authenticates
+								 * data-key-A with blend(obj,0xcda1) (newUserClient
+								 * does ldr x16,[x0]; autda x16, blend(x0,0xcda1)),
+								 * and a vt slot 0x140 (=slot 40) signed disc
+								 * 0xf000 that can be called (it calls
+								 * tilingMgr->vt[0x140](manager); the return is
+								 * IGNORED -- all paths set w23=0).
+								 * stallion_make_gpu_stub_object(0xf000,0) is
+								 * exactly that: vptr signed key_asda/0xcda1, slot
+								 * 40 = stallion_x_slot39 (returns 1) signed with
+								 * the passed disc 0xf000. The shim is Apple's real
+								 * IOMobileFramebufferShim instance, so +0x8798 is a
+								 * genuine field (newUserClient reads it) and the
+								 * write is in-bounds -- same as the +0x198 write
+								 * just above.
+								 */
+								{
+									uint64_t tmgr =
+										stallion_make_gpu_stub_object (0xf000, 0);
+
+									if (tmgr != 0) {
+										*(uint64_t *)((uint8_t *)shim + 0x8798) =
+											tmgr;
+										__asm__ volatile ("dsb sy" ::: "memory");
+										stallion_log_text ("panel: the shim now has "
+										                   "a tiling manager at "
+										                   "+0x8798 (newUserClient "
+										                   "should no longer see "
+										                   "it null)");
+									} else {
+										stallion_log_text ("panel: could not build "
+										                   "a tiling manager stub");
+									}
+								}
 								stallion_log_text ("panel: the shim now answers "
 								                   "its pairing gate at 0x1028, "
 								                   "its name at 0x888, its start "
-								                   "gate at 0x900 and a plain no "
-								                   "to 0xfa8, 0xf60, 0xf30 and 0xf28");
+								                   "gate at 0x900, getPlatformExt"
+								                   "DisplayLimits (0xf28) success, "
+								                   "and a plain no to 0xfa8/0xf60/"
+								                   "0xf30");
 
 								thread_t holding = THREAD_NULL;
 

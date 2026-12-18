@@ -1,7 +1,19 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29h: THE GATE FOUND. AppleDisplayManager::newUserClient (0xfffffff00911eaxx) needs the shim to hold a non-NULL "tiling manager" at shim+0x8798. Ours is 0 -> "Tiling manager is null" -> no user client -> WindowServer gets no display. FIX = craft a tiling-mgr stub at shim+0x8798 with a callable vt[0x140]. ***
+*** cont29i: TILING-MANAGER STUB IMPLEMENTED + FLASHED + BOOTING. Set shim+0x8798 = stallion_make_gpu_stub_object(0xf000,0) so AppleDisplayManager::newUserClient no longer sees "Tiling manager is null". Expect: WS opens AppleDisplayManagerUserClient -> display -> swaps>0 -> login over bars. Poller running. ***
+Implemented the cont29h fix (cpp, right after gShimObject/gShimTable are set, next to the existing +0x198 write):
+built a tiling-manager stub via stallion_make_gpu_stub_object(0xf000,0) -- its vptr is signed key_asda/
+blend(obj,0xcda1) (= newUserClient's autda) and its slot 40 (byte 0x140) = stallion_x_slot39 (returns 1) signed
+disc 0xf000 (= newUserClient's vt[0x140] call; return ignored) -- and stored it at shim+0x8798. The shim is
+Apple's real IOMobileFramebufferShim instance so +0x8798 is in-bounds. Rebuilt (kernel 45abfa3f), payload dd'd
+to macosroot (read-back b18c5e8c MATCH), flashboot, poller running.
+READ NEXT BOOT (notes/uefi-debug-log.txt): "the shim now has a tiling manager at +0x8798"; then NO "Tiling
+manager is null"; then "Registering adm with tiling mgr"; then "AppleDisplayManagerUserClient" count >0 and
+swaps begun >0 (login composites over the bars). If it HANGS/panics, the vt[0x140] call or a LATER tiling-mgr
+method WS invokes needs more than our stub -> read the panic/last log line; safe fallback b45af15. If newUserClient
+gets further but WS then calls other tiling-mgr slots, add them (same stub, more slots) iteratively.
+*** (prior) cont29h: THE GATE FOUND. AppleDisplayManager::newUserClient (0xfffffff00911eaxx) needs the shim to hold a non-NULL "tiling manager" at shim+0x8798. Ours is 0 -> "Tiling manager is null" -> no user client -> WindowServer gets no display. FIX = craft a tiling-mgr stub at shim+0x8798 with a callable vt[0x140]. ***
 RE'd AppleDisplayManager::newUserClient (entry ~0xfffffff00911ed40 region; strings on page 0x73e5000):
   - locks manager+0x440, reads the shim at manager+0xb0 (x20). If NULL -> "shim is null" (off 0x77a). We HAVE a
     shim here now (manager holds 1), so this passes.
