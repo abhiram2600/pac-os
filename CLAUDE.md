@@ -1,7 +1,27 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29n: BIG CORRECTION -- the match/poke/open/call TRACERS ARE OFF in the current build (0/0/0/0 vs Dec-12 56/300/23/87; only who: works). WS DOES open+query our shim (it calls our surface/colour/panel/frame-info handlers = proof it opened an IOMobileFramebufferUserClient); I was BLIND to the "open:" line. Real gate (same as cont29b): WS opens the shim, sets up, but never submits the FIRST swap -> swaps begun 0 -> bars. cont29d-m ADM detour was misdirected by tracer blindness. ***
+*** cont29o: DEFINITIVE -- WS has NEVER submitted a swap in ANY boot (Dec-12 incl.: swaps begun 0, shown<=2=our paints). The presentation gate is UNCROSSED. WS opens+queries the shim (selector 88 etc.) but never swap_submits -> it treats our display as DISABLED/unplugged and composites a VIRTUAL display (ForSheng failure mode). RULES OUT AppleDisplayManager (cont29d-m) AND install-completion (cont28 -- Dec-12 had the installer + same gate). Real gate = the DISPLAY-ACTIVE/HOTPLUG signal. ***
+Compared Dec-12 (tracers ON) vs now (tracers off): identical presentation state -- "swaps begun 0" throughout
+BOTH, shown maxes at 2 (our stallion_paint_surface). "WindowServer exit frames" in Dec-12 was a CRASH, not a
+present. So in NO boot has WS ever submitted a swap to our framebuffer. WS DOES open our shim and call its
+selectors (surface/colour/panel/frame-info/notifications + selector 88 in Dec-12) -- display DISCOVERY works --
+but CoreAnimation/WS never COMPOSITES to it: it keeps our display disabled and uses a virtual one, exactly what
+ForSheng warns of ("Unplugged (0), WindowServer kept this display disabled and composited a virtual one").
+This RE-FOCUSES everything: the single persistent blocker, across the whole project, is getting WS to treat our
+display as an ACTIVE/CONNECTED/primary display so CoreAnimation swaps to it. cont29d-m (ADM config) and cont28
+(install/persistent-storage) are NOT the first-swap blocker (Dec-12 had the installer and ADM half-built and
+STILL the gate was no-swap). Keep those fixes (stable) but they are not the path.
+NEXT (the real path, GPU/display domain): make WS/CoreAnimation see our display as ON+CONNECTED so it swaps.
+(1) Verify hotPlug_notify(1) (cpp L~5857) + powerstate_notify (slot 322, L~5262) actually fire for the shim WS
+uses AND set the state WS/CoreAnimation reads -- our log shows "power asked system1 windowserver1"+"on" but no
+swap, so the signal is not reaching CAs decision. (2) Study the shim props WS reads before compositing (dfr/
+AppleTV/external/primary/IOMFBIntDcp...) -- our shim must report external=0 + primary=1 (built-in primary) so WS
+picks it as the composite target, not a virtual display. (3) ForSheng: AppleParavirtDisplay::do_power_state_
+change_gated -> powerstate_notify(true,on) is "the power state notification CoreAnimation waits for before it
+swaps"; re-read 0001-native-gop-display.patch for the EXACT connected+powered handshake that unblocks the first
+swap. Reliable signal to watch: panel "swaps begun" going > 0 and sum CHANGED. Safe fallback b45af15.
+*** (prior) cont29n: BIG CORRECTION -- the match/poke/open/call TRACERS ARE OFF in the current build (0/0/0/0 vs Dec-12 56/300/23/87; only who: works). WS DOES open+query our shim (it calls our surface/colour/panel/frame-info handlers = proof it opened an IOMobileFramebufferUserClient); I was BLIND to the "open:" line. Real gate (same as cont29b): WS opens the shim, sets up, but never submits the FIRST swap -> swaps begun 0 -> bars. cont29d-m ADM detour was misdirected by tracer blindness. ***
 Decisive: in the current cont29j boot WS reaches display init -- our handlers log "surface: windowserver asked
 which surface is displayed" -> we make IOSurface id 1 1080x2424 + hand a port; "WINDOWSERVER ASKED US FOR THE
 COLOUR REMAP MODE / HOW BIG THE PANEL IS / PANEL PHYSICAL AREA"; supported_frame_info answers BGRA count 1;
