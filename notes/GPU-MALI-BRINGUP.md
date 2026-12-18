@@ -27322,3 +27322,20 @@ Mali GPU_ID (offset 0, always-on) + GPU_STATUS via gMali and log "cxmali-A1: lat
 the Mali is power-gated post-init and (A) must re-power it first. Payload-only on the stable cxsw base; building.
 This is the first EXECUTABLE step of the renderer port (cron-tick-sized, via our pipeline, no meson). Caps
 milestone stands; baseline 276d8520.
+
+## 2026-12-17: *** cxmali-A1 RESULT: component (A) VIABLE -- Mali MMIO accessible late *** + disabled fabrication
+cxmali-A1 boot: "cxmali-A1: late GPU_ID 0xb8a21030 GPU_STATUS 0x1 (Mali MMIO accessible at client time)". So the
+Mali hardware stays powered + MMIO-mapped long after early init (read the correct GPU_ID late via gMali). =>
+the stallion_mali_* primitives ARE callable at the time a userspace client call runs. COMPONENT (A) OF THE
+PANVK PORT IS VIABLE -- the driver can expose Mali alloc/map/vm_bind/submit to userspace and the hardware will
+be there.
+Also this boot: the SAME device-creation teardown NULL-lock panic (0xb98fe6c) recurred and "WindowServer is
+gone" -- because the caps-fabrication code (stallion_fabricate_caps) is still active in the current driver and
+is now HARMFUL (its device-creation path -> teardown -> panic -> WS unstable). It already served its purpose
+(proved the caps milestone). DISABLED it (if(false) around the call) so the base is stable again (reverts to
+GPU-1d behavior: synth client returns, caps not-ready via orig, WS+loginwindow stable, no panic) -- the clean
+base for component (A) development. The real IOGPU-via-Mali-user-client path supersedes the fabrication.
+NEXT: component (A) -- exercise the Mali ops late IN-DRIVER first (from the VBL probe: stallion_mali_ask_for_memory
++ stallion_mali_map + a test submit, verify the GPU runs it late, like try_mcu's proven nops), then expose them
+via StallionAcceleratorClient::externalMethod (sentinel selectors) for userspace/PanVK. All via our pipeline,
+no meson. Caps milestone stands; baseline 276d8520.

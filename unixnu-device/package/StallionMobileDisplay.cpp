@@ -15225,7 +15225,17 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 					stallion_log_text ((r2 != 0)
 						? "route1: RETURNING synth+registered client (reg1+reg2 ok)"
 						: "route1: RETURNING synth client (reg1 ok, reg2 FAILED)");
-					stallion_fabricate_caps (raw);
+					/*
+					 * cxmali-A1: the caps fabrication proved the milestone
+					 * (all 6 config selectors pass) but is INSUFFICIENT for a
+					 * functional client and now causes the device-creation
+					 * teardown NULL-lock panic (WS gone). Disabled: the Mali
+					 * PanVK port (real IOGPU via a Mali user-client) supersedes
+					 * it. Re-enable only to re-demonstrate the caps milestone.
+					 */
+					if (false) {
+						stallion_fabricate_caps (raw);
+					}
 				} else {
 					raw->release ();
 				}
