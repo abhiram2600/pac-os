@@ -1,7 +1,19 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26v: fix recursion so every nested stub has its OWN +0x48 lock-bearing sub (not just sub68's); past the OSDynamicCast ***
+*** cont26v-result: NO-OP (mis-trace, wasted boot) -> blind per-field grind hit its precision limit; NEXT = runtime pointer instrumentation ***
+cont26v had zero effect (identical fault 0xb98fe6c). Correct trace: 0xaa96ff8 locks [castresult+0x48] where
+castresult = OSDynamicCast([x24+0x28], [0x85b1fc8]); x24 = the handler's main result object (0xaa68674 returns x24
+when [x24+0x10]!=0x82). This object is NOT one I populated -> my +0x48 nested-stub fix missed. LIMIT REACHED: too
+many distinct objects in sel 9's graph (x24 / machine / castresult / recursive nested stubs) to track by static
+trace + per-boot guessing; cont26v proved blind boots now mis-target and waste compute (= spinning, to be avoided).
+GOT-stubbed calls (0xaa99xxx->runtime [0x85b4xxx]) also unfollowable statically. NEXT (no more blind boots): add
+RUNTIME pointer logging -- every crafted/nested stub's address at creation (slot/depth) so a panic's x0/x20/x24
+matches a specific stub and the right field is populated; and/or fully static-trace x24's CONSTRUCTION
+(handler 0xaa7a278+) to learn [x24+0x28]/castresult. Watershed (real device + caps 0/2/5, WS up) intact. Device
+safe, 276d8520. ~28 boots this session; blind grind PAUSED pending precise instrumentation. (cont26v's extra +0x48
+nesting is harmless/defensive, kept.)
+*** (prior) cont26v: recursion gives every nested stub its own +0x48 lock-bearing sub ***
 cont26u (vt[7] metaclass) worked: OSDynamicCast succeeded, watershed holds (rc=0 x3). Next NULL-lock (mutex CAS
 0xb98fe6c, x20=0): 0xaa96ff8 (post-cast, on [machine+0x48]) locks [obj+0x48] via 0xaa50c40 -> 0xaa99634 ->
 0xb98fe30. cont26s only set [sub68+0x48], so the returned sub48's own +0x48 was NULL. FIX (cont26v): recursion now

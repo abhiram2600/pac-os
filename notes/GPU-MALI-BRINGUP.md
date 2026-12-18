@@ -28699,3 +28699,23 @@ FIX (cont26v): recursion now gives EVERY object a +0x68 nested sub, and every NE
 their +0x48 untouched (start sets it -> watershed-safe). Rebuilt + flashing. EXPECT: 0xaa50c40 locks a valid
 [obj+0x48]; sel 9 advances; next fault names the next gate. Watershed re-verified each boot. (Graph now ~15 nested
 stubs/top object; fine.)
+
+## 2026-12-18 cont26v-result -- NO-OP (mis-trace); correct trace recorded; blind per-field grind hit its precision limit
+cont26v had ZERO effect: byte-identical fault (0xb98fe6c mutex CAS, x20=0, far=8, x1=0xcc21e28). My +0x48 fix
+missed because I mis-traced the object. CORRECT trace of the handler (0xaa7aa90..0xaa7ab08):
+  x0 = 0xaa68674(x24); 0xaa68674 returns x24 itself when [x24+0x10]!=0x82 (our stubs -> returns x24);
+  x0 = [x24+0x28]; cbz x0 -> (non-zero, so proceeds); x8=[x0+0x70]; cast = OSDynamicCast([x24+0x28], [0x85b1fc8]);
+  bl 0xaa96ff8(castresult); 0xaa96ff8 -> 0xaa50c40 locks [castresult+0x48] (via 0xaa99634 -> 0xb98fe30 CAS).
+So the NULL lock is [castresult+0x48], where castresult = OSDynamicCast([x24+0x28], class) -- NOT [machine+0x48],
+and NOT one of the nested-stub +0x48 fields I populated. x24 = the handler's main result object; [x24+0x28] is a
+sub-object; castresult its cast; castresult+0x48 is NULL.
+LESSON / LIMIT: there are too many distinct objects in sel 9's graph (x24, machine=IOGPUClientSharedMachine,
+castresult, the recursive nested stubs) to track reliably by STATIC trace + per-boot guessing -- cont26v proves the
+blind approach now mis-targets and wastes boots (= spinning, which the standing instruction says to avoid). The
+GOT-stubbed internal calls (0xaa99xxx -> runtime [0x85b4xxx]) also can't be followed statically.
+PRECISE NEXT STEP (do NOT blind-boot again): add RUNTIME pointer instrumentation -- log every crafted/nested stub's
+address at creation (slot/depth) AND, where feasible, the object identities the sel-9 walk touches -- so a panic's
+x0/x20/x24 can be MATCHED to a specific stub and the correct field populated. Only then resume targeted fixes.
+Alternatively, fully static-trace x24's CONSTRUCTION in the handler (0xaa7a278+) to learn what [x24+0x28] is and
+where its castresult/+0x48 should come from. WATERSHED (real device + real caps 0/2/5, WS up) intact; device safe,
+276d8520. ~28 boots this session; blind grind paused pending precise instrumentation.
