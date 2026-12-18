@@ -28244,3 +28244,28 @@ its FIRST FRAME via the SOFTWARE COMPOSITOR, NOT a working Metal device:
   (c) ForSheng's Metal device uses the SAME shape as ours (IOGPUMetalDevice + NativeBridge/bridge + GPU user
       client) -- our PanVK plugin mirrors it; the gap is identical (a WS-accepted Metal device).
 Device clean/idle (Android, 276d8520 intact). Static/consult tick (no boot).
+
+## 2026-12-18 cont26 -- IOGPU::start reaches slot 274 then BAILS SILENTLY (the real-device gate, pinned)
+Re-read the ACTUAL last boot log (notes/uefi-debug-log.txt, Dec 17 23:44, the committed 278/301/274 kernel). Decisive findings:
+  * `pure: slot 274 was asked for, ret 0xfffffff00aa595f0` -- IOGPU::start DOES ask slot 274 and ACCEPTS our
+    crafted object X (no PAC fault on X's vt[4]/vt[62]/vt[72], which are all stallion_x_other->0). GOOD: X is
+    structurally accepted.
+  * BUT start then neither advances to the remaining pure slots (293/305/307/310 NEVER appear in the log) nor
+    faults -- it BAILS OUT OF REGISTRATION SILENTLY. i.e. after 274, start calls some of X's own methods, gets 0,
+    and gives up on registering the GPU (gracefully returns an error), so the accelerator never registers with
+    IOGPUFamily and the singleton @0x85b4ff8 is never populated.
+  * Consequence chain (same boot): because no real GPU registered, orig newUserClient(type5=1048581) fails
+    rc=0xe00002c7 -> synth path (route1) -> reg1=0x1 reg2=0x0 (reg2 fails exactly as mapped) -> RETURNING synth
+    client -> fabricate caps -> externalMethod sel 2/0/5/258/256/9 ALL handled OK -> then the cxpanvk-1 TEARDOWN
+    data abort `panic 0xfffffff00b98fe6c` (device-creation NULL-lock, already known). So the panic is on the
+    SYNTH path, NOT the IOGPU::start path; the two are independent.
+KEY REFRAME: the real-device gate is NOT reg2 (reg2 is a symptom of the synth fallback). It is making IOGPU::start
+REGISTER by giving slot-274's object X the REAL return values start needs from X->vt[4](0x2e4a)/vt[62](0x b392)/
+vt[72](0xf358). When those are right, start registers -> singleton populated -> orig type5 succeeds -> NO synth,
+NO reg2, NO fabricate, NO teardown panic. This is the single mapped path and it is kernel-side (no PanVK plugin
+needed until a real Metal device exists).
+ACTION this tick (cont26): instrumented X's post-274 methods with one-shot return-address logging
+(stallion_x_log4/62/72, wired at builder i==4/62/72; still answer 0 so behaviour unchanged). Next boot's log will
+show WHICH of X's methods start calls after 274, in what order, and the caller PC -- so start's consumer of each
+can be disassembled and X made to return the real Mali data (the slot-274 real-data rung). Rebuilt kernel+payload
+(baseline addon-gpu.bin; PanVK plugin not reached this boot) and flashing for the diagnostic.

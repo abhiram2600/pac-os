@@ -509,6 +509,52 @@ stallion_x_other (void *self)
 }
 
 /*
+ * cont26: instrument the slot-274 object X's post-274 walk. The last boot
+ * showed IOGPU::start asks slot 274, takes our crafted X, and then neither
+ * advances to the remaining pure slots (293/305/307/310) nor PAC-faults -- it
+ * bails out of registration SILENTLY. So start calls some of X's own methods
+ * (vt[4]=0x2e4a, vt[62]=0xb392, vt[72]=0xf358 per the GPU-3 walk) and gives up
+ * when they answer 0. These one-shot stubs log WHICH X-method start calls and
+ * the return address (to disassemble start's consumer), while still answering 0
+ * so behaviour is otherwise unchanged. The log maps what X must really return
+ * for start to register the GPU (the real-device gate).
+ */
+static unsigned gXCalled[400];
+
+static uint64_t
+stallion_x_log (unsigned idx, void *ret)
+{
+	if (gXCalled[idx]++ == 0) {
+		char line[96];
+		snprintf (line, sizeof (line),
+		          "x: slot-274 obj vt[%u] called, ret %p", idx, ret);
+		stallion_log_text (line);
+	}
+	return 0;
+}
+
+static uint64_t
+stallion_x_log4 (void *self)
+{
+	(void)self;
+	return stallion_x_log (4, __builtin_return_address (0));
+}
+
+static uint64_t
+stallion_x_log62 (void *self)
+{
+	(void)self;
+	return stallion_x_log (62, __builtin_return_address (0));
+}
+
+static uint64_t
+stallion_x_log72 (void *self)
+{
+	(void)self;
+	return stallion_x_log (72, __builtin_return_address (0));
+}
+
+/*
  * Build a non-null stub object for one of IOGPU::start's abstract slots.
  *
  * The object carries a 400-slot stub vtable: slot 39 (+0x138) answers 1 (odd)
@@ -550,7 +596,7 @@ stallion_make_gpu_stub_object (void)
 			 * authenticates; answer 0 (stallion_x_other) until the walk shows
 			 * start needs otherwise.
 			 */
-			fn = (const void *) &stallion_x_other;
+			fn = (const void *) &stallion_x_log4;
 			disc = 0x2e4a;
 		} else if (i == 62) {
 			/*
@@ -561,7 +607,7 @@ stallion_make_gpu_stub_object (void)
 			 * callable. Sign index 62 with 0xb392, answer 0; next PAC fault
 			 * (if any) names the next slot start calls on X.
 			 */
-			fn = (const void *) &stallion_x_other;
+			fn = (const void *) &stallion_x_log62;
 			disc = 0xb392;
 		} else if (i == 72) {
 			/*
@@ -572,7 +618,7 @@ stallion_make_gpu_stub_object (void)
 			 * to registration per RENDERER-PLAN; real ops handled later via
 			 * PacMetal.m overrides.)
 			 */
-			fn = (const void *) &stallion_x_other;
+			fn = (const void *) &stallion_x_log72;
 			disc = 0xf358;
 		}
 		*slot = (uint64_t) ptrauth_sign_unauthenticated (
