@@ -16348,9 +16348,24 @@ stallion_mobile_display_publish (IOService *platform)
 		 * vt[40] disc its handler uses (0 = vt[40] not called on that object yet;
 		 * a PAC fault will name it if it is).
 		 */
+		/*
+		 * cont26m: STRUCTURAL collapse of sel 9's deep walk. Log ordering proved
+		 * slots 305 & 307 are asked ONLY inside sel 9's handler (AFTER
+		 * newUserClient), never during start (start needs only <=293). Their
+		 * crafted objects existed solely to feed sel 9's per-class object-graph
+		 * walk, which PAC-faults rung after rung (vt[40]@0x6def, vt[40]@0x8fe4,
+		 * vt[52]@0x5223, 0xaa7a63c, ...) -- a divergent per-class-vtable buildout.
+		 * But sel 9's accessors are null-tolerant: 0xaa88e80 does
+		 * `O->vt[307]; cbz x0, <return 0>` (and 0xaa889d4 the same for vt[305]).
+		 * So returning 0 for pure slots 305/307 makes those accessors SHORT-CIRCUIT
+		 * to their benign empty path -- NO vt[40]/vt[52]/... walk, NO PAC faults --
+		 * collapsing all the sel-9 rungs at once, while start (<=293) is untouched.
+		 * 310 was never asked. Keep only the start-critical objects {278,301,274,
+		 * 293}; leave 305/307/310 as 0 (default). If sel 9 then needs real 305/307
+		 * content, the log will show a new stop (not a PAC fault) and we revisit.
+		 */
 		struct { unsigned slot; uint16_t slot40disc; } kObjectSlots[] = {
 			{ 278, 0 }, { 301, 0 }, { 274, 0 }, { 293, 0 },
-			{ 305, 0x8fe4 }, { 307, 0x6def }, { 310, 0 },
 		};
 
 		for (unsigned i = 0; i < sizeof (kObjectSlots) / sizeof (kObjectSlots[0]); i++) {

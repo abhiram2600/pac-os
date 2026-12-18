@@ -1,7 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26l: rung-by-rung through sel 9's device-graph walk; per-object vt[40] done, next crafted vt[52] (disc 0x5223) ***
+*** cont26m: STRUCTURAL -- null pure slots 305/307 so sel 9's null-tolerant accessors short-circuit, collapsing the whole per-class walk ***
+cont26l (slot 52) -> sel 9 walk reached a 4th PAC fault (0xaa7a63c): the rung-by-rung per-class-vtable grind is
+DIVERGENT. KEY: log ordering proves slots 305 & 307 are asked ONLY inside sel 9 (after newUserClient), NEVER at
+start (start needs <=293; device opens right after slot 293). The sel-9 accessors (0xaa88e80/0xaa889d4) do
+`O->vt[307/305]; cbz x0,<return 0>` -- NULL-TOLERANT. So returning 0 for pure 305/307 short-circuits them to the
+benign empty path, killing the entire vt[40]/vt[52]/... walk at once, start untouched. FIX (cont26m): kObjectSlots
+= {278,301,274,293} only (305/307/310 default to 0). Rebuilt + flashing. NEXT/KEY TEST: start still registers (real
+caps 0/2/5 hold), sel 9 returns benignly (like 256/258) with no PAC fault, and WS proceeds toward CREATING THE
+METAL DEVICE. If sel 9 needs real 305/307 content, a new (non-PAC) stop appears -> revisit. Committed Mali route.
+*** (prior) cont26l: rung-by-rung through sel 9's device-graph walk; per-object vt[40] done, vt[52] (disc 0x5223) ***
 cont26k (per-object vt[40]: 305->0x8fe4, 307->0x6def) cleared 0xaa88a3c; sel 9's walk went much deeper -> new PAC
 fault `braa x16 @0xaa6564c`: accessor 0xaa65600 tail-calls a crafted object's vt[52] (byte 0x1a0, disc 0x5223).
 FIX (cont26l): sign slot 52 with 0x5223 (answer 0; braa tail-call so 0 = the accessor's benign return). Rebuilt +

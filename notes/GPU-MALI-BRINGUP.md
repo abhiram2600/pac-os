@@ -28464,3 +28464,18 @@ divergence we flagged) but each rung is cheap to identify and advances the PC. R
 HOLD. If this proves to be many more rungs without reaching WS Metal-device creation, that is the signal to weigh a
 structural approach (per-class stub vtables, or forcing the graph shallow) or the SW-compositor alternative -- but
 per standing instruction we keep climbing while each rung still advances.
+
+## 2026-12-18 cont26m -- STRUCTURAL collapse: null pure slots 305/307 so sel 9's accessors short-circuit (kill the whole walk)
+cont26l (slot 52) cleared 0xaa6564c; sel 9's walk went deeper to a 4th PAC fault (0xaa7a63c) -- confirming the
+rung-by-rung per-class-vtable grind is DIVERGENT. KEY LOG EVIDENCE (ordering): slots 305 & 307 are asked ONLY
+inside sel 9 (after `newUserClient type=5 rc=0`), NEVER during start -- start needs only <=293 (the device opens
+right after `pure: slot 293`). `pure: slot 307 ret 0xaa88ec4` and `pure: slot 305 ret 0xaa88a0c` are the O->vt[307]
+/O->vt[305] calls INSIDE the sel-9 accessors (0xaa88e80 / 0xaa889d4). Those accessors are NULL-TOLERANT:
+`O->vt[307]; cbz x0, <return 0>`. So returning 0 for pure 305/307 makes them short-circuit to the benign empty
+path -- NO vt[40]/vt[52]/0xaa7a63c walk, NO PAC faults -- collapsing ALL the sel-9 rungs at once, with start (<=293)
+untouched.
+FIX (cont26m): kObjectSlots = {278,301,274,293} only (dropped 305/307/310; 310 was never asked). 305/307 pure
+answers default to 0. Rebuilt + flashing. EXPECT: start still registers (real caps 0/2/5 hold), sel 9's 305/307
+accessors return 0 (empty) with no PAC fault, sel 9 returns benignly like 256/258, and -- the real test -- WS
+proceeds toward CREATING THE METAL DEVICE. If sel 9 then stops needing real 305/307 content, the log shows a new
+(non-PAC) stop and we revisit; if WS creates the device, that's the goal.
