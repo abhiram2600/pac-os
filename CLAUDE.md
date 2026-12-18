@@ -1,7 +1,27 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29g: RE'd the match machinery deeper. CORRECTION: our synthetic probe's "paired/count" is MISINTERPRETED (arg3 is an int-array of matched shim indices, not a scalar). Real goal unchanged: WindowServer must open AppleDisplayManagerUserClient. No boot this tick -- pure static RE. ***
+*** cont29h: THE GATE FOUND. AppleDisplayManager::newUserClient (0xfffffff00911eaxx) needs the shim to hold a non-NULL "tiling manager" at shim+0x8798. Ours is 0 -> "Tiling manager is null" -> no user client -> WindowServer gets no display. FIX = craft a tiling-mgr stub at shim+0x8798 with a callable vt[0x140]. ***
+RE'd AppleDisplayManager::newUserClient (entry ~0xfffffff00911ed40 region; strings on page 0x73e5000):
+  - locks manager+0x440, reads the shim at manager+0xb0 (x20). If NULL -> "shim is null" (off 0x77a). We HAVE a
+    shim here now (manager holds 1), so this passes.
+  - reads x8 = *(shim + 0x8798) = the TILING MANAGER. `cbz x8` -> "Tiling manager is null" (off 0x73f) -> sets
+    return client = 0 and bails. OUR crafted shim has 0 at +0x8798 => THIS is the gate that denies WindowServer a
+    user client => 0 AppleDisplayManagerUserClient all boot => no display => swaps begun 0 => colour bars.
+  - if non-NULL: stores it at manager+0x438, logs "Registering adm with tiling mgr" (0x6fb), then calls
+    tilingMgr vptr+0x140 (disc 0xf000) with (x0=tilingMgr, x1=manager) -- "register adm with the tiling manager".
+FIX PLAN (cont29i, next -- like the cont29d/0xf28 fix): give our shim a non-NULL tiling-manager object at
++0x8798. Craft a stub (stallion_make_gpu_stub_object-style: PAC-signed vtable, data-key-A vptr disc 0xcda1 since
+newUserClient does `ldr x16,[x0]; autda x16, blend(x0,0xcda1)`) and store its pointer at shim+0x8798. Its vt slot
+0x140 (disc 0xf000) must be answerable safely (a stub that records/returns benign) -- RE what that register call
+reads/returns before wiring, to avoid a fault/hang. The shim object base is known at runtime (log: "our shim is
+0x...460000"); +0x8798 is a large offset so confirm the shim allocation is >= 0x8798+8 bytes (Apple's real
+IOMobileFramebufferShim is large; ours is Apple's class instance via allocClassWithName, so the field exists --
+it is just never populated because we never start the shim / attach a DCP). Entry in cpp: where we build/register
+the shim (search shim_table / 0x1028 gate wiring, ~cpp L2569-2620) -- set shim+0x8798 there.
+cont29d (0xf28 fix) KEPT. Synthetic stallion_ask_mapping probe is UNRELIABLE (cont29g) -- ignore its paired/count.
+Safe fallback build b45af15. Phone idle on Android; no boot needed until the stub is built.
+*** (prior) cont29g: deep-RE'd the match chain; synthetic probe's paired/count readout MISINTERPRETED (arg2 = int-index array); real gate = newUserClient (RE'd in cont29h: shim+0x8798 tiling manager). ***
 Mapped the AppleDisplayManager pairing chain in kernel.macho (all stripped; by address):
   - match_display_to_shim @ 0xfffffff009120044: entry checks manager+0x430 (shim count); loops shims (array at
     manager+0xb0), locks/unlocks manager+0x440 each iter, calls shim+0x1028 GATE (disc 0x1d2); if !=0 calls
