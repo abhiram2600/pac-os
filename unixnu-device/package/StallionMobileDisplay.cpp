@@ -15512,8 +15512,17 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 					 * teardown NULL-lock panic (WS gone). Disabled: the Mali
 					 * PanVK port (real IOGPU via a Mali user-client) supersedes
 					 * it. Re-enable only to re-demonstrate the caps milestone.
+					 *
+					 * cxpanvk-1 (2026-12-17 cont21): RE-ENABLED. The PanVK port does
+					 * NOT supersede this -- WindowServer opens the IOGPU client and
+					 * reads caps (sel 2/5/9/256/258) DIRECTLY, independent of the Metal
+					 * plugin, and SIGSEGVs on our zeros (cont20). So the fabrication is
+					 * needed to pass WS's caps probe, WHILE the PanVK plugin
+					 * (PacPrincipalDevice via native_bridge) is the actual renderer.
+					 * If the device-creation teardown panic recurs, address it next;
+					 * this first tests how far WS gets past caps in the PanVK context.
 					 */
-					if (false) {
+					if (true) {
 						stallion_fabricate_caps (raw);
 					}
 				} else {

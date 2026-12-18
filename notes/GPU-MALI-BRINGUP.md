@@ -28074,3 +28074,26 @@ The corrected payload (full 24.4MB addon, firmware present) boot log (notes/uefi
       device discovery fundamentally probes IOAccelerator/IOGPU, so likely still hits caps.)
   (A) is the documented path (GPU-3caps8 "need real caps values"). The PanVK renderer is READY and waiting behind
       this caps wall. Device safe (Android, stock restored by waitlog; baseline cache 276d8520 intact). Idle now.
+
+## 2026-12-17 (cont 21): cxpanvk-1 FLASHED -- re-enabled caps fabrication (to pass WS's caps probe) + PanVK; boot in flight
+cont20 proved WindowServer reads the IOGPU caps DIRECTLY and SIGSEGVs on our zeros, independent of the Metal
+plugin -- so the PanVK port does NOT supersede the caps fabrication (that premise, which disabled it, was wrong
+for WS's probe). FIX: re-enabled stallion_fabricate_caps (StallionMobileDisplay.cpp ~L15516, if(false)->if(true),
+cxpanvk-1) so WS's caps read passes (the proven caps milestone: 6 config selectors pass via readiness[0x100]=1 +
+the B/A/D/O120 object web), WHILE the PanVK plugin (PacPrincipalDevice via native_bridge_metal_open) is the actual
+renderer.
+BUILD+FLASH (all verified): `unixnu kernel` (fabrication marker present) -> authapfs_patch.py (kernel a6f0375a ->
+patched 0x17ffff0a) -> `unixnu payload` (addon 24.4MB aa973af4 embedded, trust, data-seed) -> payload.img sha
+3c92433b -> dd to sda35/macosroot (read-back verified) -> flashboot.sh -> waitlog polling. Full addon (firmware +
+bundle) embedded (atomic out/ build). Cache 276d8520 + vroot untouched.
+### WHAT TO LOOK FOR (notes/uefi-debug-log.txt when it returns):
+  * Does WS get PAST the caps read now (no SIGSEGV at 0x1b3550718)? Expect "route1: fabricated caps B(obj)/A/D +
+    readiness[0x100]=1" and the 6 selectors passing (as the caps milestone).
+  * Then Metal device creation (IOGPUMetalDevice init, kernel 0xaa78xxx) -- watch for the GPU-3caps8 device-
+    internal garbage abort (0xaa5262c) OR the teardown NULL-lock panic the fabrication caused before, OR progress.
+  * Then the PanVK plugin: MetalPluginName NativeMaliMetal -> PacPrincipalDevice -> native_bridge_metal_open
+    (libvulkan_freedreno.dylib=PanVK) -> vkCreateInstance -> pan_kmod_dev_create -> "mali-abi:" selectors.
+  * Outcome names the next gap: (a) teardown panic recurs -> fix the teardown; (b) device-internal garbage ->
+    real caps values; (c) WS stable + PanVK loads -> first PanVK device feedback; (d) "No suitable Metal devices".
+Device safe (Android between flashes, 276d8520 intact). Boot ~20-35 min; waitlog recovers. NEXT self-check: if
+waitlog running, DO NOTHING.

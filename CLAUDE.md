@@ -1,18 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** PanVK on-device: boot now reaches WindowServer; WALL = zero-caps WS crash (2026-12-17 cont20) *** The
-firmware fix worked: 2nd boot (full 24.4MB addon) cleared the MCU panic and reached launchd+daemons+WindowServer
-(Mali MCU boots with firmware; accelerator splice + bundle delivery both work). BUT WindowServer SIGSEGVs
-(code 0xb @0x1b3550718, restarts every 15s) after reading our FABRICATED ZERO caps from IOGPUDeviceUserClient
-(sel 2/5/9/256/258) -- the GPU-3caps8 zero-caps wall, hit in WS's OWN IOGPU caps probe (AGXAccelerator splice)
-BEFORE our Metal plugin loads (so no PanVK/native_bridge markers yet). cont15's convergence premise was
-incomplete: [super init] bypasses the PLUGIN caps init, not WS's direct IOGPU caps read. The PanVK renderer is
-BUILT + delivered, waiting behind this caps wall. FRONTIER = REAL CAPS VALUES: symbolicate 0x1b3550718 (shared
-cache+slide) to find the field WS derefs, then fill the sel 2/258(456B)/256(152B)/9(88B) blobs. Flash recipe
-proven (authapfs_patch.py + stage-panvk-addon.sh + atomic out/ build + dd sda35 + flashboot; INFRA: scratchpad-
-root large files don't persist across Bash calls -- build+consume in one call, output to out/). Device safe
-(Android, 276d8520 intact). See notes/GPU-MALI-BRINGUP.md cont20.
+*** cxpanvk-1 FLASHED -- caps fabrication RE-ENABLED + PanVK; boot IN FLIGHT (2026-12-17 cont21) *** cont20
+proved WindowServer reads the IOGPU caps DIRECTLY and SIGSEGVs on zeros (0x1b3550718) independent of the Metal
+plugin, so PanVK does NOT supersede the caps fabrication. Re-enabled stallion_fabricate_caps
+(StallionMobileDisplay.cpp ~L15516 if(false)->if(true)) to pass WS's caps probe (the 6-selector caps milestone)
+WHILE PanVK (PacPrincipalDevice->native_bridge_metal_open) is the renderer. Flashed: kernel a6f0375a authapfs-
+patched, payload 3c92433b (full 24.4MB addon aa973af4 embedded), dd sda35 read-back verified, boot in flight,
+waitlog polling. WATCH: does WS pass caps now (no SIGSEGV)? then device creation (watch for teardown panic /
+GPU-3caps8 device-internal garbage 0xaa5262c / real-caps-values need) then PanVK plugin load. INFRA: build+
+consume large files in ONE Bash call, output to out/ (scratchpad-root files don't persist). Device safe,
+276d8520 intact. NEXT self-check: if waitlog running, DO NOTHING. See notes/GPU-MALI-BRINGUP.md cont21.
 
 *** CONVERGENCE (2026-12-17 cont15): the PanVK plugin bypasses the on-device caps wall. *** The full PanVK
 stack is BUILT (arm64e libvulkan_panfrost.dylib + metal2vulkan bridge + signed NativeMaliMetal.bundle, principal
