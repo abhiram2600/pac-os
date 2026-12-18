@@ -1,7 +1,21 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29p: FIRST-SWAP FIX attempt FLASHED+BOOTING. Re-send the display power-ON notification every time the power path runs while on (we pre-forced power at start before WS, so WS's own setAPIPowerState(on) was a no-op that never re-notified -> CoreAnimation waited forever for the power-ON signal it needs before the first swap). Poller running; watch swaps begun >0. ***
+*** cont29q: FIRST-SWAP fix v2 FLASHED+BOOTING. cont29p was dead code (power path runs ONCE at start, line 644, never again -- we pre-force power so slot 419 is never re-invoked). Now the VBL tick re-sends powerstate_notify(on) every ~5s so WS/CoreAnimation gets the power-ON signal AFTER it is up (~120s). Poller running; watch swaps begun >0. ***
+cont29p RESULT: "re-sending power-ON" fired 0x -- the re-notify I added inside stallion_power_state_change never
+ran because that handler (wired to slot 419) is only invoked ONCE at start (log: "power asked system1
+windowserver1" + "on" at line 644, pre-WS) and NEVER again: we pre-force both power words at start, so WS's own
+setAPIPowerState(on) is no-change and the family never re-calls slot 419. swaps begun still 0, 0 panics.
+cont29q FIX: added stallion_notify_power_on(self) called from the VBL tick (stallion_swap_begin_gated) every 300
+ticks (~5s). It re-asserts the power words and calls powerstate_notify(self,true,true) (slot 322) repeatedly, so
+WS receives the power-ON notification once it is up (~120s) and registered as an observer -- our start one-shot
+fired before WS existed. (Build needed the forward decl INSIDE the anon namespace so the call binds to the def.)
+Rebuilt 0f72fed0, payload read-back MATCH, flashboot, poller running.
+READ NEXT BOOT: "re-sent power-ON notification to WindowServer (periodic, post-start)" lines AFTER ~120s; then
+whether swaps begun > 0 + panel sum CHANGED (WS composited to our display). If still 0, powerstate_notify is not
+the gate -> pivot to the shim external=0/primary=1 properties (WS must pick our display as the composite target,
+not a virtual one) + ForSheng 0001 connected handshake. Safe fallback b45af15.
+*** (prior) cont29p: FIRST-SWAP FIX attempt FLASHED+BOOTING. Re-send the display power-ON notification every time the power path runs while on (we pre-forced power at start before WS, so WS's own setAPIPowerState(on) was a no-op that never re-notified -> CoreAnimation waited forever for the power-ON signal it needs before the first swap). Poller running; watch swaps begun >0. ***
 Implemented in stallion_power_state_change (cpp): the early-out "if (on==gDisplayOn) return" skipped the notify;
 now when on && unchanged we STILL call powerstate_notify(self,true,on) (slot 322). Rationale: ForSheng says
 CoreAnimation waits for the display power-ON notification before it swaps; ForSheng lets WS drive the 0->1 change

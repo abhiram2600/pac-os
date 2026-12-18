@@ -5255,6 +5255,11 @@ stallion_clean_queue (void *self)
 	return at<void *> (self, kSwapQueueFirst) != nullptr;
 }
 
+// cont29q: forward-declared inside the anonymous namespace (same scope as the
+// definition near stallion_power_state_change) so the VBL tick's call binds to
+// that definition, not a differently-scoped symbol.
+void stallion_notify_power_on (void *self);
+
 IOReturn
 stallion_swap_begin_gated (void *self)
 {
@@ -5294,6 +5299,20 @@ stallion_swap_begin_gated (void *self)
 	 * console on the first copy.
 	 */
 	stallion_scanout_ws_composite ();
+
+	/*
+	 * cont29q: deliver the display's power-ON notification periodically.
+	 * CoreAnimation waits for the power-ON notification before its FIRST swap
+	 * (ForSheng), but our one-shot fired at start -- before WindowServer existed
+	 * (WS starts ~120s) -- and the power path (slot 419) is never re-invoked
+	 * because we pre-forced the power words, so WS never received it. Re-send it
+	 * every ~5s (300 x 16ms) so WS gets it once it is up and registered as an
+	 * observer. stallion_notify_power_on is defined with stallion_power_state_
+	 * change (where the slot 322 constant lives).
+	 */
+	if (gTicks != 0 && gTicks % 300 == 0) {
+		stallion_notify_power_on (self);
+	}
 
 	/*
 	 * While no frame has arrived, prove the rest of the path.
@@ -5428,6 +5447,32 @@ stallion_power_state_change (void *self)
 		notify (self, true, on);
 	}
 	return kIOReturnSuccess;
+}
+
+/*
+ * cont29q: re-send the power-ON notification to WindowServer's display observer.
+ * Called from the VBL tick every ~5s so CoreAnimation receives the power-ON
+ * signal it waits for before the first swap, at a time (post-120s) when WS is
+ * actually up and registered -- our start-time one-shot fired before WS existed.
+ */
+void
+stallion_notify_power_on (void *self)
+{
+	static unsigned said = 0;
+
+	gDisplayOn = true;
+	at<uint32_t> (self, kSystemPowerState) = 1;
+	at<uint32_t> (self, kAPIPowerState) = 1;
+	at<uint32_t> (self, kHardwarePowered) = 1;
+	void (*notify) (void *, bool, bool) =
+		inherited<void (*)(void *, bool, bool)> (kSlotPowerStateNotify);
+	if (notify != nullptr) {
+		notify (self, true, true);
+		if (said++ < 6) {
+			stallion_log_text ("mobile display: re-sent power-ON notification "
+			                   "to WindowServer (periodic, post-start)");
+		}
+	}
 }
 
 static IOPMPowerState gPowerStates[2] = {
