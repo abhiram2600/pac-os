@@ -1,7 +1,17 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26s: recursive nested-stub sub-object graph (+0x68/+0x48 chains w/ locks) + slots 45/48 -> clear the NULL-lock, advance sel-9 walk ***
+*** cont26s-result: BREAKTHROUGH -- recursive nested stubs cleared raw faults; sel-9 now hits a NAMED assert (IOGPUClientSharedMachine); watershed holds ***
+The recursive nested-stub graph (+0x68/+0x48 chains with locks) worked: raw NULL-lock/NULL-field faults GONE, and
+the watershed HELD (newUserClient type=5 rc=0x0 x3, 0 health failures -- universal nesting is start-safe). sel 9 now
+reaches a clean source assert: "IOGPUClientSharedMachine::getClientSharedAddressForId unable to find client map for
+id 00000000" @IOGPUDevice.cpp:405. The asserting fn 0xaa77a80 walks a client-map linked list at [self+0x20] (node
+id@+0x30, next@+0x0) for requested id w19=0; our stub's list is empty -> assert. So sel 9 looks up a CLIENT
+SHARED-MEMORY region by id that our hollow client never registered. NAMED, bounded (IOGPU shared-memory registry) --
+big step up from raw faults. NEXT: (a) disasm the caller to see where id 0 comes from (input vs our stub); (b)
+populate [IOGPUClientSharedMachine+0x20] with a client-map node covering id 0, or return a valid shared address for
+id 0 (zeroed shared buffer). Watershed (real device + real caps 0/2/5, WS up) intact. Device safe, 276d8520, idle.
+*** (prior) cont26s: recursive nested-stub sub-object graph + slots 45/48 ***
 Device-use goes through runtime-bound GOT stubs (0xaa99xxx->[0x85b4xxx]) -> can't follow statically; progress needs
 boots. NULL-lock (cont26p): [obj+0x68]buffer -> [buffer+0x48]=0 -> mutex CAS on NULL. FIX (cont26s): made
 stallion_make_gpu_stub_object RECURSIVE (depth param) -- each crafted object's +0x68 -> nested stub, that stub's

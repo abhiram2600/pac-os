@@ -28642,3 +28642,23 @@ open rc=0). Rebuilt + flashing. EXPECT: the NULL-lock clears (valid nested lock)
 (PAC on a nested stub's method with a named disc, or a new data/lock site) names the next rung -- mapping the graph
 boot by boot (the only tool given the GOT stubs). If start regresses (device open rc!=0), the nesting is unsafe ->
 revert to per-object nesting.
+
+## 2026-12-18 cont26s-result -- BREAKTHROUGH: raw faults -> NAMED Apple assert (IOGPUClientSharedMachine); watershed holds
+The recursive nested-stub graph (+0x68/+0x48 chains with locks) WORKED: cleared the NULL-lock/NULL-field raw
+faults, and the watershed HELD (newUserClient type=5 rc=0x0 x3, 0 health failures -- no start regression from the
+universal nesting). The sel-9 walk now advances to a CLEAN SOURCE-LEVEL ASSERT:
+  panic: "IOGPUClientSharedMachine::getClientSharedAddressForId unable to find client map for id 00000000"
+         @IOGPUDevice.cpp:405  (caller 0xaa77af0)
+i.e. sel 9 is an operation that looks up a CLIENT SHARED-MEMORY region by id. The asserting fn = 0xaa77a80
+(getClientSharedAddressForId): x21=self(IOGPUClientSharedMachine == our nested stub at [x24+0x68]); it walks a
+linked list at [x21+0x20] (node id @[node+0x30], next @[node+0x0]) searching for the requested id (w19 = 0); our
+stub's [+0x20] list is empty -> assert. This is a NAMED, bounded IOGPU subsystem (client shared-memory registry),
+a big step up from raw memory faults.
+MEANING: our client never registered a shared-memory map, OR the requested id (0) is wrong (should come from an
+earlier client-shared-memory setup selector we haven't serviced). sel 9 (an IO/submit-style op) references a
+client shared region that doesn't exist on our hollow client.
+NEXT: (a) determine where id 0 comes from (input struct field vs our stub returning 0) -- disasm the caller of
+getClientSharedAddressForId in the sel-9 handler; (b) either populate [IOGPUClientSharedMachine+0x20] with a
+client-map list node covering id 0, or make getClientSharedAddressForId return a valid shared address for id 0
+(point to a zeroed shared buffer). This is IOGPU shared-memory semantics -- bounded and named. Watershed (real
+device + real caps) intact; device safe, 276d8520.
