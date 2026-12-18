@@ -27951,3 +27951,32 @@ OPEN QUESTIONS to resolve BEFORE flashing (to avoid wasted boots):
   stallion-gpu-panvk.trustcache --data-ramdisk data-seed-role.img) -> reflash (reuse baseline cache+vroot) ->
   boot + waitlog. Build a small kernelcache disassembler first (kdis.py was in scratchpad, gone -- use
   llvm-objdump or python+capstone). Device clean/idle (Android, 276d8520); host-side only this tick.
+
+## 2026-12-17 (cont 18): authapfs_patch.py RECONSTRUCTED+verified+committed; full flash pipeline recovered
+Recovered the "lost" flash tooling and verified it against the current kernel:
+  * Both kernel-patch SITES verified in the raw `unixnu kernel` output (VM->file map built from the MH_FILESET
+    segments): authapfs @VA 0xfffffff00b7fdc68 (file 0x47f9c68) = CBZ W0,0xb7fd890 (word 0x34ffe140); iosurf
+    @VA 0xfffffff00aedae38 (file 0x3ed6e38) = BL 0xaedb03c (word 0x94000081). Both match the documented addrs.
+  * WROTE + committed unixnu-device/scripts/authapfs_patch.py (so it's never lost again): verifies the site is
+    the expected CBZ W0, then rewrites it to an unconditional B to the same target (0x34ffe140 -> 0x17ffff0a,
+    offset -246). Tested on a kernel copy -> correct. This is the mandatory kernel patch (modified-cache SystemOS
+    node check).
+  * iosurf: the driver is SPLICED into the kernel (NOT a fileset kext -- all 89 LC_FILESET_ENTRY are Apple's;
+    top symtab empty), so _stallion_iosurface_parse_hook has no symbol -> needs a code-scan to resolve its VA
+    (the old iosurf_patch.py did this "dynamically"). *** DEFERRED: iosurf is a DISPLAY-QUALITY hook (AFBC->linear
+    BGRA); SKIP it for the FIRST PanVK test -- the system still boots and logs; we read pstore to see if the PanVK
+    Metal device loads + panthor selectors fire. (Display regresses without it; revisit once the device loads.) ***
+  * FLASH = payload-only (CLAUDE.md 694-760): reuse on-device cache 276d8520 + vroot; build payload.img and
+    `adb`+`dd` it to /dev/block/by-name/macosroot (sda35, ~192MiB, read-back sha verify); then flashboot.sh
+    (Mu-stallion.img->boot, unchanged); waitlog.sh poller (restores stock + reads /sys/fs/pstore/pmsg-ramoops-0).
+### FIRST-FLASH BUILD SEQUENCE (payload-only, authapfs-only, PanVK addon):
+  cd UniXNU; (python3.11 as python3); `./unixnu kernel -D ../pac-os/unixnu-device`
+  -> `python3.11 ../pac-os/unixnu-device/scripts/authapfs_patch.py OUT/kernel/kernel.macho`
+  -> `./unixnu payload -D ../pac-os/unixnu-device --unique-chip-id <id> --trust-cache <stallion-gpu-panvk.trustcache>
+      --gpu-addon <addon-gpu-panvk.bin> --data-ramdisk OUT/data-seed-role.img`
+  -> adb/dd payload.img -> by-name/macosroot (read-back) -> flashboot.sh -> waitlog.
+  EXPECT in pstore: plugin discovery (MetalPluginName NativeMaliMetal -> PacPrincipalDevice),
+  initWithAcceleratorPort: -> native_bridge_metal_open(libvulkan_freedreno.dylib=PanVK) -> vkCreateInstance ->
+  pan_kmod_dev_create -> "mali-abi:" DEV_QUERY/VM_* selector logs -> a real Metal device (or the first failure
+  point, which names the next gap).
+Device clean/idle (Android, 276d8520); host-side only so far this tick.
