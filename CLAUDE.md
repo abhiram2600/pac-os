@@ -20,7 +20,12 @@ VM_GET_STATE(4) -- kernel.macho cc8742d6. NEXT: the memory path BO_CREATE(5)/BO_
 (stallion_mali_ask_for_memory/map/walk + clientMemoryForType), then GROUP_SUBMIT(9)/TILER_HEAP; AND the real
 unblocker -- metal2vulkan bridge (GPU-agnostic, github.com/UniXNU/metal2vulkan@87a869f7, cargo +1.98) + plugin
 packaged as NativeMaliMetal.bundle (adapt ForSheng build-adreno-metal-{bridge,plugin}.py) to get a device
-feedback loop. See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont7. Caps milestone stands.
+feedback loop. PLUGIN TRACK DE-RISKED: metal2vulkan cloned (UniXNU/.cache/gpu-reference/metal2vulkan @87a869f7,
+GPU-agnostic) and COMPILES on our newly-installed rustup nightly-2026-11-03 (rustc 1.101.0-nightly, +rust-src;
+repo pins it via rust-toolchain.toml; bypass kache with RUSTC_WRAPPER=). Next: build the bridge staticlib
+(ForSheng script hardcodes cargo +1.98.0 + -Zbuild-std; use nightly-2026-11-03 instead) + AIR fixtures, arm64e
+cross, panfrost plugin .mm, package+sign+trust+stage NativeMaliMetal.bundle, then flash+boot for feedback.
+See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont8. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).

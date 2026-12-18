@@ -27606,3 +27606,35 @@ BUILD-VERIFIED: `unixnu kernel` clean -> kernel.macho cc8742d667a31d7342ce954bda
   panfrost plugin .mm (adapt drivers/AdrenoMetal/NativeAdrenoMetalPlugin.mm; PacMetal.m is our current probe),
   package NativeMaliMetal.bundle. Multi-tick + Rust-1.98 toolchain. ONLY after this can any selector be tested
   on device. Device clean/idle (Android); baseline 276d8520; host-side only this tick.
+
+## 2026-12-17 (cont 8): metal2vulkan translator CLONED + COMPILES on our toolchain (plugin track de-risked)
+Pivoted to the real unblocker (device feedback loop needs the plugin loading the dylib). Concrete progress:
+  * Cloned github.com/UniXNU/metal2vulkan @87a869f7 -> UniXNU/.cache/gpu-reference/metal2vulkan (clean Cargo
+    workspace: crates metal2vulkan{,-air,-runtime,-conformance,-devtools,-harness,-validation}, edition 2021,
+    min rust 1.98). The Metal->Vulkan translator is GPU-AGNOSTIC (ash-based); the bridge shim
+    drivers/AdrenoMetal/bridge/NativeMetalBridge.rs (450 lines) has only ~5 adreno-specific refs, the bulk
+    (NativeMetalObjects.rs 166KB etc.) is generic Metal object model.
+  * TOOLCHAIN: the translator pins nightly via rust-toolchain.toml (channel nightly-2026-11-03) and uses
+    unstable cargo features (.cargo/config.toml: profile-rustflags, -Zthreads=0, -Zuse-sync-unwind=yes) +
+    scripts/rustc-wrapper (kache; bypass with RUSTC_WRAPPER=). Our Homebrew stable cargo 1.100.1 CAN'T build it
+    (profile-rustflags needs nightly). Installed rustup 1.29.4 + toolchain nightly-2026-11-03 (rustc
+    1.101.0-nightly) with components rust-src (for -Zbuild-std on arm64e later) + clippy. rustup coexists with
+    Homebrew rust; its shims honor the repo's rust-toolchain.toml pin automatically.
+  * VERIFIED: `cargo check -p metal2vulkan --features ash -p metal2vulkan-runtime` (RUSTC_WRAPPER= , run inside
+    the repo so the pin applies) -> CLEAN (air+translator+runtime compile; 1 dead-code warning). The translator
+    builds in our environment.
+### Bridge/plugin remaining (next ticks):
+  1. Build the bridge staticlib (NativeMetalBridge.rs + bridge/*.rs + metal2vulkan crates). ForSheng's
+     build-adreno-metal-bridge.py hardcodes `cargo +1.98.0` + `-Z build-std=std,panic_unwind` for arm64e; we have
+     nightly-2026-11-03 instead, so invoke cargo directly or point the script at that toolchain (the generated
+     build/adreno-metal-bridge/Cargo.toml sits OUTSIDE the translator repo, so it won't inherit the pin -- pass
+     the toolchain explicitly). It also needs AIR fixtures assembled from the crates' .ll fixtures + a metallib
+     step (NMB_FIXTURE_AIR/NMB_FC_AIR/NMB_SCANOUT_AIR/NMB_YCBCR_AIR env).
+  2. Cross-build arm64e-apple-macos27 (build-std; rust-src installed).
+  3. Panfrost plugin .mm (adapt drivers/AdrenoMetal/NativeAdrenoMetalPlugin.mm; our PacMetal.m is the probe) +
+     package NativeMaliMetal.bundle (Contents/MacOS/{principal, libvulkan_panfrost.dylib}), ad-hoc sign w/ 4K
+     pages, trust via make-owner-trust-bundle.py, stage into Data via add-gpu-plugin-data.py.
+  4. THEN flash + boot: the plugin loads the PanVK ICD -> vkCreateInstance -> pan_kmod_dev_create -> our
+     DEV_QUERY/VM_* selectors fire -> real feedback on what the memory/submit path needs.
+Device clean/idle (Android); baseline 276d8520; host-side only (clone+toolchain in ~/.cargo + UniXNU/.cache, not
+the repo). Component-A selectors done so far: DEV_QUERY(0), VM_CREATE(1)/VM_DESTROY(2)/VM_GET_STATE(4).
