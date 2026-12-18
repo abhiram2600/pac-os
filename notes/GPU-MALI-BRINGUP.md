@@ -28327,3 +28327,23 @@ uncharacterised method call on one is a CLEAN PAC fault naming the next rung. Re
 non-zero -> the 0xaa78xxx setup completes (populates self+0x58/0x20/0x28 and downstream self+0x840) -> F no longer
 NULL-derefs -> start advances toward registerService/IOGPUFamily registration. Next boot's pure:/x: logs + any new
 (named) PAC fault show the next gate.
+
+## 2026-12-18 cont26e -- past slot 293; next rung = A's recursive lock (A+0x18), the first field of vt[72]'s real work
+cont26d (293/305/307/310 crafted objects) WORKED: start cleared slot 293's setup and advanced; panic moved to a
+NEW, later call site (lr 0xaa852d0, was 0xaa5f1f0) -- a setter 0xaa852b0 `lock([arg0+0x18]); str x1,[arg0+0x30]`.
+Same helper 0xc0e20fc faults because [arg0+0x18] = NULL. DISASM: 0xc0e20e4 is an IORecursiveLock acquire -- reads
+owner [lock+0x18] (cmp vs tpidr_el1 current thread), else bl 0xb98fe30 which CAS's the mutex word at [lock+8]
+(casa @0xb98fe6c -- the SAME instruction the old teardown panic hit on bad memory), then sets owner/count
+[lock+0x18]/[lock+0x20]. So [arg0+0x18] must point to a valid lock struct. arg0 == A: the A-ctor itself zeroed
+[A+0x10]/[A+0x18] (`stp xzr,xzr,[x0,#0x10]`), meaning the REAL X->vt[72] was supposed to install A's lock there;
+our stub returned A unbuilt. => the hollow-stub path now requires vt[72] to actually BUILD A's internals (real
+AGX-style work).
+FIX (cont26e): stallion_x_log72 installs a fresh zeroed 0x40 buffer at A+0x18 (IORecursiveLock layout: mutex@+8,
+owner@+0x18, count@+0x20). A fresh zeroed buffer makes the CAS succeed (0->owner) with no bad-memory fault, so the
+setter's lock works. Rebuilt + flashing. EXPECT: setter locks A OK -> start advances; the NEXT fault (if any)
+names the next A field vt[72] must populate.
+DIVERGENCE WATCH: this is now field-by-field reconstruction of vt[72]'s A-finalisation (locks, sub-objects, Mali
+config). Each boot may reveal another NULL A field. If this proves to be many rungs (reimplementing AGX device
+config), that is the signal that the real-IOGPU-device route is a deep port; ForSheng (ahead of us) does NOT have
+a real Metal device (uses SW compositor). Continuing the committed Mali-Metal route per standing instruction;
+tracking convergence rung by rung.

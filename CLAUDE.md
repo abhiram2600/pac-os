@@ -1,7 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** FRONTIER = climbing the IOGPU::start pure-slot ladder; past the A gate, now feeding slots 293/305/307/310 (2026-12-18 cont26d) ***
+*** FRONTIER = reconstructing vt[72]'s A-finalisation field-by-field; next rung = A's recursive lock @A+0x18 (2026-12-18 cont26e) ***
+cont26e: feeding 293/305/307/310 (cont26d) advanced start past slot 293; panic moved to a later setter (0xaa852b0)
+that locks A's recursive lock at [A+0x18], which is NULL because our vt[72] returns A unbuilt (the A-ctor zeroed
+A+0x18; the REAL vt[72] installs the lock). Lock layout: mutex@+8 (CAS 0xb98fe6c), owner@+0x18, count@+0x20. FIX:
+vt[72] now installs a fresh zeroed 0x40 lock buffer at A+0x18. Rebuilt + flashing. This is now field-by-field
+reconstruction of vt[72]'s real A-finalisation -- DIVERGENCE WATCH: if many A fields surface (reimplementing AGX
+device config) that signals the real-IOGPU-device route is a deep port (ForSheng has no real Metal device either,
+uses SW compositor). Continuing the committed Mali-Metal route per standing instruction; tracking convergence.
+NEXT: read boot -> next NULL A field or further progress toward registerService/IOGPUFamily registration.
+*** (prior) FRONTIER = climbing the IOGPU::start pure-slot ladder; past the A gate, now feeding slots 293/305/307/310 (2026-12-18 cont26d) ***
 cont26d: cont26c's fix (X->vt[72] returns A) WORKED -- start cleared the A gate (0xaa5963c) and advanced to ask
 pure slot 293; no more synth/reg2/teardown -- start is on the REAL registration path. slot 293 was 0 (not in our
 object list) -> a setup routine (0xaa78xxx, `[x19]->vt[52]` disc 0x771e, `str [x19+0x58]; cbz,fail`) took its

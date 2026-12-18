@@ -566,6 +566,27 @@ stallion_x_log72 (void *self, void *a1, void *a2, void *a3)
 	(void)a1;
 	(void)a2;
 	stallion_x_log (72, __builtin_return_address (0));
+
+	/*
+	 * cont26e: with vt[72] returning A, start advanced past the A gate and into a
+	 * setter (0xaa852b0) that LOCKS A's recursive lock at [A+0x18] before writing
+	 * A+0x30. But the A-ctor explicitly zeroed [A+0x10]/[A+0x18] (`stp xzr,xzr,
+	 * [x0,#0x10]`), i.e. the REAL vt[72] was supposed to install A's lock there;
+	 * our stub left it NULL -> the lock-acquire (0xc0e20e4) deref'd [NULL+0x18]
+	 * (panic 0xc0e20fc, far=0x18). The lock is an IORecursiveLock-shaped struct:
+	 * mutex word @+8 (CAS target, 0xb98fe6c), owner-thread @+0x18, count @+0x20.
+	 * A fresh zeroed buffer makes the CAS succeed (0 -> owner token) with no bad-
+	 * memory fault. Install one at A+0x18 so the setter's lock works, advancing the
+	 * walk. (This is the first field of the real vt[72]'s A-finalisation; more A
+	 * fields may surface as start reads them -- next boot names the next one.)
+	 */
+	if (a3 != nullptr) {
+		void *lock = IOMallocZeroData (0x40);
+
+		if (lock != nullptr) {
+			((void **)a3)[3] = lock;   /* A+0x18 = recursive lock buffer */
+		}
+	}
 	return (uint64_t)a3;
 }
 
