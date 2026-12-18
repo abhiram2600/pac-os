@@ -137,3 +137,64 @@ int drmSyncobjTimelineWait(int fd, uint32_t *h, uint64_t *p, unsigned n, int64_t
 {(void)fd;(void)h;(void)p;(void)n;(void)to;(void)fl; if(first)*first=0; return 0;}
 int drmSyncobjTransfer(int fd, uint32_t dh, uint64_t dp, uint32_t sh, uint64_t sp, uint32_t fl)
 {(void)fd;(void)dh;(void)dp;(void)sh;(void)sp;(void)fl;return 0;}
+
+
+/* ---- eventfd shim (sys/eventfd.h): macOS has none; pipe-backed. Only the unused JM
+ * backend (panfrost_kmod.c) references these; the CSF/panthor path never calls them. ---- */
+#include <sys/eventfd.h>
+#include <unistd.h>
+int eventfd(unsigned int initval, int flags)
+{
+   (void)flags;
+   int fds[2];
+   if (pipe(fds) != 0) return -1;
+   for (unsigned i = 0; i < initval; i++) { uint64_t one = 1; (void)write(fds[1], &one, sizeof(one)); }
+   /* return the read end; write end leaks but the JM path is never taken on stallion */
+   return fds[0];
+}
+int eventfd_read(int fd, eventfd_t *value)
+{
+   eventfd_t v = 0; ssize_t n = read(fd, &v, sizeof(v));
+   if (value) *value = v;
+   return n == (ssize_t)sizeof(v) ? 0 : -1;
+}
+int eventfd_write(int fd, eventfd_t value)
+{
+   ssize_t n = write(fd, &value, sizeof(value));
+   return n == (ssize_t)sizeof(value) ? 0 : -1;
+}
+
+/* ---- extra syncobj + cap bodies (Mesa util sync provider). Placeholder semantics like the rest:
+ * fences resolve immediately; real impl ties handles to Mali queue seqnos. ---- */
+int drmSyncobjHandleToFD(int fd, uint32_t handle, int *obj_fd){(void)fd;(void)handle; if(obj_fd)*obj_fd=-1; return 0;}
+int drmSyncobjFDToHandle(int fd, int obj_fd, uint32_t *handle){(void)fd;(void)obj_fd; if(handle)*handle=g_syncobj_next++; return 0;}
+int drmSyncobjWait(int fd, uint32_t *h, unsigned n, int64_t to, unsigned fl, uint32_t *first)
+{(void)fd;(void)h;(void)n;(void)to;(void)fl; if(first)*first=0; return 0;}
+int drmSyncobjTimelineSignal(int fd, const uint32_t *h, uint64_t *p, uint32_t n){(void)fd;(void)h;(void)p;(void)n;return 0;}
+int drmSyncobjQuery2(int fd, uint32_t *h, uint64_t *p, uint32_t n, uint32_t fl){(void)fd;(void)h;(void)fl; for(uint32_t i=0;i<n&&p;i++)p[i]=0; return 0;}
+int drmGetCap(int fd, uint64_t capability, uint64_t *value)
+{
+   (void)fd;
+   /* advertise syncobj + timeline so vk-runtime installs the timeline paths our placeholder handles */
+   if (value) *value = (capability == DRM_CAP_SYNCOBJ || capability == DRM_CAP_SYNCOBJ_TIMELINE) ? 1 : 0;
+   return 0;
+}
+
+/* ---- multi-device enumeration: we expose exactly one node (the stallion Mali) ---- */
+int drmGetDevices2(uint32_t flags, drmDevicePtr devices[], int max_devices)
+{
+   (void)flags;
+   if (devices == NULL || max_devices <= 0)
+      return 1;                       /* count query */
+   drmDevicePtr d = NULL;
+   if (drmGetDevice2(0, 0, &d) != 0)
+      return -1;
+   devices[0] = d;
+   return 1;
+}
+void drmFreeDevices(drmDevicePtr devices[], int count)
+{
+   if (!devices) return;
+   for (int i = 0; i < count; i++)
+      if (devices[i]) drmFreeDevice(&devices[i]);
+}

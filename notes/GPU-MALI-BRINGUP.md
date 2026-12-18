@@ -27481,3 +27481,39 @@ panthor head structs are small -- bulk data is behind OBJ_ARRAY ptrs -- so OK.)
      GROUP_SUBMIT->try_mcu/doorbell, TILER_HEAP_*->ask_for_memory).
   4. metal2vulkan bridge + package NativeMaliMetal.bundle (PacMetal.m principal = PanVK MTLDevice).
 Caps milestone stands; device clean/idle (Android); baseline 276d8520.
+
+## 2026-12-17 (cont 4): PanVK wired into meson; FULL COMPILE achieved; dylib link reaches Mach-O weak-entrypoint wall
+Wired the Darwin shim into the panfrost build and drove the whole dylib to compile. Changes (captured in
+unixnu-device/mesa-darwin/patches/panvk-darwin-build.patch + shim/ sources):
+  * root meson.build: on darwin, dep_libdrm = declare_dependency(include src/panfrost/darwin + IOKit/CoreFoundation
+    frameworks) instead of null_dep -- supplies the shim header + marks libdrm "found" (keeps HAVE_LIBDRM, which
+    the vk runtime's device enumeration needs). No build target declared there (meson forbids targets pre-args).
+  * src/panfrost/lib/kmod/meson.build: on darwin, drop panfrost_kmod.c (Linux eventfd/timerfd; JM backend unused
+    on CSF) and compile ../../darwin/{panfrost_kmod_stub.c, xf86drm_darwin.c}; stub provides panfrost_kmod_ops
+    whose dev_create returns NULL so pan_kmod_dev_create falls through to panthor.
+  * src/panfrost/darwin/: xf86drm.h (shim), xf86drm_darwin.c (drm* bodies incl eventfd pipe shim), NativeMaliABI.h,
+    sys/eventfd.h, sys/sysmacros.h (-> <sys/types.h> for major/minor/makedev), panfrost_kmod_stub.c.
+  * src/panfrost/compiler/kraid/meson.build: on darwin, blocklist libc fwrite/fflush in bindgen + re-declare via
+    --raw-line with correct usize sigs. ROOT CAUSE of the earlier failure: bindgen 0.73.2, under the full Mesa
+    clang arg set, rendered libc size_t params of fwrite/fflush as __BindgenOpaqueArray8<[u8;8]> (unusable as
+    integers in decode.rs). FILE stays generated (used by kraid_disassemble/pan_stats_verbose_epilogue).
+  * src/vulkan/runtime/vk_image.{h,c}: widen `#if DETECT_OS_LINUX || DETECT_OS_BSD` -> add `|| DETECT_OS_APPLE`
+    (4 sites) so the drm_format_mod field + VK_EXT_drm_format_modifier handling exist on macOS (panvk/AFBC needs
+    it). drm-uapi/drm_fourcc.h is vendored, so safe.
+  * src/vulkan/wsi/meson.build: exclude wsi_common_drm.c on darwin (kills ~50 KMS drmMode* deps); add
+    wsi_darwin_stubs.c providing the 9 DRM-WSI helpers wsi_common.c references under HAVE_LIBDRM (never called --
+    we create no DRM swapchains; offscreen render only).
+RESULTS: libpankmod_lib.a (169KB) + ALL of util/runtime/instance/lite_runtime + kraid Rust compiler + libpan
+SPIR-V v6..v14 + libpanvk_v10 (PAN_ARCH=10 = our Mali-G715!) ALL COMPILE on macOS. drmGetDevices2/drmFreeDevices
+added to the shim. Build reaches the FINAL dylib LINK.
+
+### CURRENT WALL (next tick): Mach-O weak-entrypoint linking -- ~8174 undefined symbols
+The dylib link fails with ~8174 undefined _panvk_* / _wsi_* Vulkan entrypoints. These are Mesa's generated WEAK
+entrypoint stubs: wsi_common_entrypoints.c declares e.g. wsi_WaitForFences VK_ENTRY_WEAK and resolves unused ones
+via `#pragma comment(linker, "/alternatename:..=_vk_entrypoint_stub")` -- a WINDOWS/COFF mechanism. On ELF these
+are __attribute__((weak)) and resolve to 0; on Mach-O neither path applies, so the linker errors. This is THE
+macOS/Mesa entrypoint-dispatch portability problem. *** ForSheng (macOS-on-Snapdragon Turnip port) MUST have
+solved this -- consult its patches (turnip-darwin-*, esp. runtime-capabilities / any entrypoint or -Wl linker
+patch) and/or its meson link flags (likely -Wl,-undefined,dynamic_lookup or a vk_entrypoint_stub weak-alias
+emission for Mach-O). *** This is purely a link-flag / weak-symbol-emission fix; all code compiles.
+Device clean/idle (Android); baseline 276d8520; host-side work only, no boot needed.

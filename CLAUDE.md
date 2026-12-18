@@ -8,11 +8,13 @@ Toolchain self-installed (meson/bison/glslang/rust/bindgen/py3.11 venv ~/mesa-ve
 Build env: PATH="$HOME/mesa-venv/bin:/opt/homebrew/opt/bison/bin:/usr/bin:/bin:/opt/homebrew/bin:/opt/homebrew/opt/llvm/bin",
 CC=/usr/bin/cc CXX=/usr/bin/c++ CMAKE_PREFIX_PATH=/opt/homebrew/opt/llvm:/opt/homebrew/opt/spirv-llvm-translator,
 tree=scratchpad/mesa-check build dir build-panvk-host (-Dc_args/-Dcpp_args=-I<scratchpad/darwin-shim>).
-REMAINING = link-time only. Full panthor kernel ABI = 17 ioctls (11 kmod + 6 driver GROUP_*/TILER_HEAP_*), all
-map to proven stallion_mali_* primitives. NEXT: NativeMaliABI.h (selector+struct contract) + xf86drm_darwin.c
-(drm* bodies: drmGetVersion->"panthor", drmIoctl switch -> IOConnectCall on Mali client, drmSyncobj->fences),
-then component A (StallionAcceleratorClient::externalMethod answers the 17 selectors). See notes/GPU-MALI-BRINGUP.md
-2026-12-17 entries. Caps milestone stands.
+REMAINING = dylib LINK only. PanVK now fully COMPILES on macOS (wired via dep_libdrm shim; libpankmod + util +
+runtime + kraid Rust + libpan SPIR-V v6-14 + libpanvk_v10/our arch all build). Build edits captured in
+unixnu-device/mesa-darwin/patches/panvk-darwin-build.patch + shim/. CURRENT WALL: dylib link = ~8174 undefined
+_panvk_*/_wsi_* WEAK Vulkan entrypoints -- Mesa uses Windows /alternatename weak-aliasing; Mach-O needs a
+different mechanism (likely -Wl,-undefined,dynamic_lookup or a Mach-O vk_entrypoint_stub weak-alias). NEXT:
+consult ForSheng turnip-darwin patches for the macOS entrypoint/link fix. Then component A (Mali user-client
+answers the 17 selectors). See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont4. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).

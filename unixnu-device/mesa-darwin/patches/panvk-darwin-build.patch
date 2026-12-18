@@ -1,0 +1,142 @@
+diff --git a/meson.build b/meson.build
+index cc66e2f..439637c 100644
+--- a/meson.build
++++ b/meson.build
+@@ -843,6 +843,16 @@ if system_has_kms_drm
+       'amdgpu' : _libdrm_checks['amdgpu']['enabled'].to_string('enabled', 'disabled'),
+     },
+   )
++elif host_machine.system() == 'darwin'
++  # pac-os: macOS has no libdrm. Provide a Darwin shim: the header lives in
++  # src/panfrost/darwin/xf86drm.h and the IOKit-backed drm* bodies
++  # (xf86drm_darwin.c) are compiled into libpankmod_lib (see
++  # src/panfrost/lib/kmod/meson.build). Here we only expose the include dir and
++  # the IOKit framework; no build target may be declared this early in meson.build.
++  dep_libdrm = declare_dependency(
++    include_directories : include_directories('src/panfrost/darwin'),
++    dependencies : dependency('appleframeworks', modules : ['IOKit', 'CoreFoundation']),
++  )
+ else
+   # We should prevent libdrm from being available when the target doesn't have it to avoid transitive
+   # dependencies (such as vk-runtime) linking to it
+diff --git a/src/panfrost/compiler/kraid/meson.build b/src/panfrost/compiler/kraid/meson.build
+index 4b190a5..158d992 100644
+--- a/src/panfrost/compiler/kraid/meson.build
++++ b/src/panfrost/compiler/kraid/meson.build
+@@ -32,6 +32,19 @@ _kraid_bindings_deps = [
+   idep_nir_headers,
+ ]
+ 
++# pac-os (macOS): bindgen 0.73.2 with the full Mesa clang arg set renders libc
++# size_t params of fwrite/fflush as __BindgenOpaqueArray8 (unusable as integers in
++# decode.rs). Blocklist those two functions and re-declare them with correct usize
++# signatures via raw-line; FILE is still generated (used by kraid_disassemble et al).
++_kraid_darwin_fix = []
++if host_machine.system() == 'darwin'
++  _kraid_darwin_fix = [
++    '--blocklist-function', 'fwrite',
++    '--blocklist-function', 'fflush',
++    '--raw-line', 'extern "C" { pub fn fwrite(ptr: *const ::std::os::raw::c_void, size: usize, nmemb: usize, stream: *mut FILE) -> usize; pub fn fflush(stream: *mut FILE) -> ::std::os::raw::c_int; }',
++  ]
++endif
++
+ _kraid_bindings_rs = rust.bindgen(
+   input : ['bindings.h'],
+   output : 'kraid_bindings.rs',
+@@ -41,6 +54,7 @@ _kraid_bindings_rs = rust.bindgen(
+   ],
+   args : [
+     bindgen_output_args,
++    _kraid_darwin_fix,
+     compiler_rs_bindgen_blocklist,
+     '--raw-line', 'use compiler::bindings::*;',
+     '--allowlist-type', 'bi_.*',
+diff --git a/src/panfrost/lib/kmod/meson.build b/src/panfrost/lib/kmod/meson.build
+index 20ee6db..0ab2cec 100644
+--- a/src/panfrost/lib/kmod/meson.build
++++ b/src/panfrost/lib/kmod/meson.build
+@@ -16,6 +16,21 @@ if with_panfrost_vdrm
+   libpankmod_lib_link_with += libvdrm
+ endif
+ 
++# pac-os: on macOS, compile the Darwin libdrm shim bodies into the kmod lib so
++# panthor_kmod.c's drm* references (and the vulkan driver's) resolve to the
++# IOKit-backed stallion Mali user-client instead of Linux libdrm.
++if host_machine.system() == 'darwin'
++  # Drop the Linux-only JM backend (eventfd/timerfd); stub its ops. Add the
++  # IOKit-backed drm* shim bodies so panthor_kmod.c's drm* refs resolve.
++  libpankmod_lib_code = [
++    'pan_kmod.c',
++    'panthor_kmod.c',
++    '../../darwin/panfrost_kmod_stub.c',
++    '../../darwin/xf86drm_darwin.c',
++  ]
++  libpankmod_lib_inc += [include_directories('../../darwin')]
++endif
++
+ libpankmod_lib_files = files(libpankmod_lib_code)
+ 
+ libpankmod_lib = static_library(
+diff --git a/src/vulkan/runtime/vk_image.c b/src/vulkan/runtime/vk_image.c
+index 47f62f3..e298d71 100644
+--- a/src/vulkan/runtime/vk_image.c
++++ b/src/vulkan/runtime/vk_image.c
+@@ -23,7 +23,7 @@
+ 
+ #include "vk_image.h"
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE
+ #include <drm-uapi/drm_fourcc.h>
+ #endif
+ 
+@@ -111,7 +111,7 @@ vk_image_init(struct vk_device *device,
+       vk_find_struct_const(pCreateInfo->pNext, WSI_IMAGE_CREATE_INFO_MESA);
+    image->wsi_legacy_scanout = wsi_info && wsi_info->scanout;
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE
+    image->drm_format_mod = ((1ULL << 56) - 1) /* DRM_FORMAT_MOD_INVALID */;
+ #endif
+ 
+@@ -202,7 +202,7 @@ vk_image_destroy(struct vk_device *device,
+    vk_object_free(device, alloc, image);
+ }
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE
+ VKAPI_ATTR VkResult VKAPI_CALL
+ vk_common_GetImageDrmFormatModifierPropertiesEXT(UNUSED VkDevice device,
+                                                  VkImage _image,
+diff --git a/src/vulkan/runtime/vk_image.h b/src/vulkan/runtime/vk_image.h
+index b64139e..584c450 100644
+--- a/src/vulkan/runtime/vk_image.h
++++ b/src/vulkan/runtime/vk_image.h
+@@ -80,7 +80,7 @@ struct vk_image {
+    /* wsi_image_create_info::scanout */
+    bool wsi_legacy_scanout;
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE
+    /* VK_EXT_drm_format_modifier
+     *
+     * Initialized by vk_image_create/init() to DRM_FORMAT_MOD_INVALID.  It's
+diff --git a/src/vulkan/wsi/meson.build b/src/vulkan/wsi/meson.build
+index 403da70..dda6feb 100644
+--- a/src/vulkan/wsi/meson.build
++++ b/src/vulkan/wsi/meson.build
+@@ -5,8 +5,13 @@ files_vulkan_wsi = files('wsi_common.c')
+ links_vulkan_wsi = []
+ platform_deps = []
+ 
+-if dep_libdrm.found()
++if dep_libdrm.found() and host_machine.system() != 'darwin'
++  # pac-os: on macOS dep_libdrm is our IOKit shim (no KMS/drmMode*); skip the DRM WSI.
+   files_vulkan_wsi += files('wsi_common_drm.c')
++elif host_machine.system() == 'darwin'
++  # Link stubs for the DRM-WSI helpers wsi_common.c references under HAVE_LIBDRM
++  # (never called: we create no DRM swapchains).
++  files_vulkan_wsi += files('wsi_darwin_stubs.c')
+ endif
+ 
+ if with_platform_x11

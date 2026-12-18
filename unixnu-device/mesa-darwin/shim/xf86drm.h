@@ -91,6 +91,27 @@ extern int drmSyncobjTimelineWait(int fd, uint32_t *handles, uint64_t *points,
 extern int drmSyncobjTransfer(int fd, uint32_t dst_handle, uint64_t dst_point,
                               uint32_t src_handle, uint64_t src_point, uint32_t flags);
 
+
+/* ---- drm caps ---- */
+#define DRM_CAP_SYNCOBJ          0x13
+#define DRM_CAP_SYNCOBJ_TIMELINE 0x14
+extern int drmGetCap(int fd, uint64_t capability, uint64_t *value);
+
+/* ---- extra syncobj entry points used by Mesa's util sync provider (src/util/u_sync_provider.c) ---- */
+extern int drmSyncobjHandleToFD(int fd, uint32_t handle, int *obj_fd);
+extern int drmSyncobjFDToHandle(int fd, int obj_fd, uint32_t *handle);
+extern int drmSyncobjWait(int fd, uint32_t *handles, unsigned num_handles,
+                          int64_t timeout_nsec, unsigned flags, uint32_t *first_signaled);
+extern int drmSyncobjTimelineSignal(int fd, const uint32_t *handles, uint64_t *points,
+                                    uint32_t handle_count);
+extern int drmSyncobjQuery2(int fd, uint32_t *handles, uint64_t *points,
+                            uint32_t handle_count, uint32_t flags);
+
+
+/* ---- multi-device enumeration (vk_instance.c) ---- */
+extern int  drmGetDevices2(uint32_t flags, drmDevicePtr devices[], int max_devices);
+extern void drmFreeDevices(drmDevicePtr devices[], int count);
+
 #if defined(__cplusplus)
 }
 #endif
