@@ -28910,3 +28910,17 @@ THEN I (next self-check) will: verify data-seed-role.img.new exists, swap it in 
 payload (rebuild.sh picks up data-seed-role.img), flash, boot -> expect auto-login -> macOS desktop via Mali GPU.
 If the user prefers not to provision a test user, the cont26y landmark (login screen via real Metal device) stands
 as the completed GPU-route goal. GPU route COMPLETE; this is an optional desktop extension. Device safe, 276d8520.
+
+## 2026-12-18 cont27b -- CORRECTION: the seed ALREADY has an admin account; the missing piece is AUTO-LOGIN (no input device)
+Inspected data-seed-role.img: it ALREADY contains a dslocal account (realname/generateduid/gid/name/passwd/
+groupmembers/users plist keys), an admin home (/Users/admin) WITH .skipbuddy, plus .AppleSetupDone + SkipSetupItems
+-- i.e. the Dec-11 seed WAS built with make-macos-data-seed.py --user admin --skip-setup. So "no account" (earlier
+notes) was WRONG: there IS an admin account. What is MISSING is AUTO-LOGIN: no kcpassword, no autoLoginUser in
+com.apple.loginwindow.plist. Since the board has NO input device, even with an account the login screen can't be
+driven to the desktop; and loginwindow may also not be enumerating the admin tile (keystore 78/142 / opendirectory).
+The admin password is NOT recorded anywhere, so adding auto-login to the EXISTING account isn't possible (kcpassword
+needs the plaintext). CLEANEST PATH stands: rebuild the seed with a KNOWN-password auto-login user via
+make-macos-data-seed.py --user test:test --auto-login --skip-setup (root-only; the cont27 command) -> boots to a
+macOS DESKTOP via the Mali GPU. STILL BLOCKED on the user's sudo (cont27 command). No non-root path: dslocal/home/
+kcpassword all need correct root-owned files. GPU route COMPLETE; desktop is the optional extension awaiting the
+one sudo command. Device safe, 276d8520.
