@@ -27358,3 +27358,21 @@ output are DONE. The gap is the Metal->Valhall shader/command translation (PanVK
 submit path (component A/B) + packaging (C/D). cxmali-A1 also confirmed the Mali MMIO is accessible late (at
 client time). NEXT: factor the proven boot-test submit into an on-demand submit op for the user-client, and
 build the PanVK translator to feed it. Caps milestone stands; device clean (fabrication disabled), baseline 276d8520.
+
+## 2026-12-17: BUILD TOOLCHAIN UNBLOCKED (self-installed) + PanVK configure deps scoped
+Executing component (C) prep. Self-installed the entire Mesa/PanVK build toolchain (NO user action):
+  meson 1.12.1 (pip, in a py3.11 venv ~/mesa-venv with mako/pyyaml/packaging), ninja, bison 3.8.2
+  (/opt/homebrew/opt/bison/bin, keg), glslang 16.7.0 (glslangValidator), rust 1.100.1 (rustc), bindgen 0.73.2.
+  BUILD PATH for Mesa: export PATH="$HOME/mesa-venv/bin:/opt/homebrew/opt/bison/bin:/opt/homebrew/bin:$PATH"
+Iteratively drove `meson setup` for PanVK (current Mesa clone scratchpad/mesa-check, 27.0.0-devel; cmd:
+meson setup build-panvk-host -Dvulkan-drivers=panfrost -Dgallium-drivers= -Dplatforms= -Dglx=disabled
+-Degl=disabled -Dgbm=disabled -Dllvm=disabled). Resolved gaps in order: rustc, bindgen, python>=3.10+packaging,
+then: aarch64 config OK, zstd/expat/CMake found. REMAINING configure gaps:
+  * LLVM >=15 REQUIRED -- CLC (mesa-clc, options enabled/system/auto, NOT disable-able) requires LLVM for
+    PanVK's precompiled shaders. => installing llvm via brew (background). This is a hard dep.
+  * libudev NOT found (Linux device enumeration) -- this is the DARWIN-BACKEND boundary (component B replaces
+    panfrost's Linux device access with our Mali IOGPU user-client); non-fatal at configure but the real port point.
+So the PanVK build is now one big dep (LLVM, installing) + the Darwin backend away from configuring. Confirmed
+PanVK CSF source present (src/panfrost/vulkan/csf + valhall) and the pan_kmod_ops contract. The Mali renders
+already (proven). NEXT: finish LLVM, complete the PanVK host configure (validates the toolchain), then write the
+Darwin pan_kmod backend (component B) + build cross for arm64e. Device clean; caps milestone stands; 276d8520.
