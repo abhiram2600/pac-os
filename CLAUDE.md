@@ -1,7 +1,29 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29d: FIX IMPLEMENTED + FLASHED + BOOTING. Wired shim slot 0xf28 getPlatformExtDisplayLimits -> stallion_shim_ext_limits (returns 1 + generous limits). Awaiting poller log: expect paired>0 -> swaps begun>0 -> login over the bars. ***
+*** cont29e: cont29d fix WORKED for its gate ("getPlatformExtDisplayLimits answered 1", "AED will not be functional" GONE, "said no" 5->4) BUT paired STILL 0 -- a NEXT gate: disp_matches_shim's name strcmp fails in the real loop. Added diagnostics; flashed; booting. ***
+RESULT of cont29d (log 12:56, build 8dd2ced): the slot-0xf28 fix fired and cleared the "functional" gate -- the
+boot shows "panel: getPlatformExtDisplayLimits answered 1 with generous limits", NO "AED will not be functional",
+"the gate answered 1", "the manager holds 1 shims". Real progress. BUT: get_displays_and_mapping_set still returns
+paired 0, NO "Matching shim found!", swaps begun 0, panel still our 8 colour bars (sum 0x16b88871d0, shown 2).
+NEXT GATE (RE'd this tick): the match loop at kernel.macho 0xfffffff00912008c calls disp_matches_shim
+(0xfffffff009120148) per shim: it reads the CONNECTION's name via connection-vptr+0x1c0 (disc 0x7e4e), writes the
+SHIM's name via shim-vptr+0x888 (disc 0x9857) into an 8-byte buffer, strcmps them, returns match=1 only if equal.
+On match it prints "Matching shim found!" and stores the index. That print never happens => the strcmp fails in the
+REAL loop. Our connection 0x1c0 = stallion_manager_name ("disp0"), our shim 0x888 = stallion_shim_name ("disp0") --
+they SHOULD match, and our manual exercise logged both as "disp0". But those name methods were said-ONCE guarded,
+so the REAL-loop calls were SILENT -- we never saw what the real loop compared. HYPOTHESIS: the manager's match loop
+iterates a connection from its IOAVDisplayConnectionManager (manager+0x4d8 slot 272), NOT our gConnection, so the
+connection-name it reads is not "disp0" (or our shim is not the one iterated). cont29e DIAGNOSTIC (log-only, no
+functional/deadlock risk): bumped stallion_shim_name + stallion_manager_name from said-once to counted (cap 12) and
+log the actual buffer/call-count, so the next boot shows whether the real loop calls OUR methods and with what
+strings. Rebuilt, payload dd'd to macosroot + read-back verified, flashboot, poller running.
+READ NEXT BOOT (notes/uefi-debug-log.txt): count of "shim name method wrote \"...\"" and "connection name method
+called" -- >1 each => real loop uses our objects (compare the strings for the mismatch); ==1 each => real loop uses
+a DIFFERENT connection/shim (fix: make the matched connection's name == the shim's, or make our gConnection the one
+the IOAVDisplayConnectionManager hands the match loop). Safe fallback build if needed: b45af15 (pre-0xf28). cont29d
+fix is KEPT (it is correct and necessary).
+*** (prior) cont29d: slot 0xf28 getPlatformExtDisplayLimits -> stallion_shim_ext_limits (returns 1 + limits); cleared the "functional" gate but pairing still fails downstream (see cont29e). ***
 Disassembled AppleDisplayManager::shim_service_match (kernel.macho, VA 0xfffffff00911e4c0-e710, found via the
 "service matched shim"/"getPlatformExtDisplayLimits failed" cstrings on page 0xfffffff0073e5000). Exact contract:
 with is_external(0xf30)=0 (our built-in panel) it takes the INT path and calls getPlatformExtDisplayLimits

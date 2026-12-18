@@ -8968,7 +8968,23 @@ stallion_shim_name (void *self, char *buffer, uint32_t size)
 		at++;
 	}
 	buffer[at] = 0;
-	stallion_log_text ("panel: the shim answered the pairing with \"disp0\"");
+	// cont29e DIAGNOSTIC: log every call with the buffer written, not once.
+	// disp_matches_shim strcmps the connection's name against THIS; the real
+	// match loop's calls were hidden by the old said-once guard, so we could
+	// not see why the compare failed (paired 0). Capped so it cannot flood.
+	{
+		static unsigned said = 0;
+
+		if (said < 12) {
+			char line[96];
+
+			said++;
+			snprintf (line, sizeof (line),
+			          "panel: shim name method wrote \"%s\" (size %u, call %u)",
+			          buffer, size, said);
+			stallion_log_text (line);
+		}
+	}
 	return 0;
 }
 
@@ -8985,10 +9001,24 @@ stallion_manager_name (void *self)
 	static bool said = false;
 
 	(void)self;
-	if (!said) {
-		said = true;
-		stallion_log_text ("panel: the connection was asked for its name");
+	// cont29e DIAGNOSTIC: count calls (was said-once). If the real match loop
+	// uses OUR connection, this fires more than the single manual-exercise call
+	// and confirms the connection side returns "disp0"; if it stays at 1, the
+	// manager matched a DIFFERENT connection object (not ours) -> that is why
+	// disp_matches_shim's strcmp fails and paired stays 0.
+	{
+		static unsigned n = 0;
+
+		if (n < 12) {
+			char line[80];
+
+			n++;
+			snprintf (line, sizeof (line),
+			          "panel: connection name method called (call %u) -> disp0", n);
+			stallion_log_text (line);
+		}
 	}
+	(void)said;
 	return "disp0";
 }
 
