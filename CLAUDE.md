@@ -1,5 +1,20 @@
 # PAC-OS — read this first, every session
 
+<!-- GPU-PORT-STATE -->
+GPU PORT STATE (2026-12-17): PanVK (Mesa panfrost CSF) is the renderer path. ENTIRE PanVK stack now COMPILES
+on macOS (lib libpanfrost_lib.a built 289KB; kmod pan_kmod.c+panthor_kmod.c clean; vulkan driver files clean;
+driver target = libvulkan_panfrost.dylib) using a Darwin libdrm shim: unixnu-device/mesa-darwin/shim/xf86drm.h.
+Toolchain self-installed (meson/bison/glslang/rust/bindgen/py3.11 venv ~/mesa-venv/LLVM 23.1.7/spirv-llvm-translator).
+Build env: PATH="$HOME/mesa-venv/bin:/opt/homebrew/opt/bison/bin:/usr/bin:/bin:/opt/homebrew/bin:/opt/homebrew/opt/llvm/bin",
+CC=/usr/bin/cc CXX=/usr/bin/c++ CMAKE_PREFIX_PATH=/opt/homebrew/opt/llvm:/opt/homebrew/opt/spirv-llvm-translator,
+tree=scratchpad/mesa-check build dir build-panvk-host (-Dc_args/-Dcpp_args=-I<scratchpad/darwin-shim>).
+REMAINING = link-time only. Full panthor kernel ABI = 17 ioctls (11 kmod + 6 driver GROUP_*/TILER_HEAP_*), all
+map to proven stallion_mali_* primitives. NEXT: NativeMaliABI.h (selector+struct contract) + xf86drm_darwin.c
+(drm* bodies: drmGetVersion->"panthor", drmIoctl switch -> IOConnectCall on Mali client, drmSyncobj->fences),
+then component A (StallionAcceleratorClient::externalMethod answers the 17 selectors). See notes/GPU-MALI-BRINGUP.md
+2026-12-17 entries. Caps milestone stands.
+
+
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).
 Boot chain: Google bootloader (ABL) → our UEFI firmware → UniXNU → DarwinBoot →
 XNU → macOS. Repo pushed to `abhiram2600/pac-os`.

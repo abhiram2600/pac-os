@@ -27428,3 +27428,30 @@ Mapping to proven stallion_mali_* primitives:
 Group/submit/tiler-heap ioctls are issued by the PanVK DRIVER layer (panvk), not the kmod lib -- scope those
 when building the vulkan-driver target next. All map onto existing stallion_mali_* work. Caps milestone stands;
 device clean; baseline 276d8520.
+
+## 2026-12-17 (cont 2): ENTIRE PanVK stack compiles on macOS (lib + kmod + vulkan driver)
+Compiled panvk_wsi.c / panvk_physical_device.c / panvk_instance.c (the driver files touching the drm surface)
+against the Darwin shim -> ALL CLEAN, incl. full Vulkan runtime codegen (entrypoints, dispatch tables, WSI).
+The driver links as libvulkan_panfrost.DYLIB -- meson already targets a .dylib on macOS. So lib + CSF kmod
+backend + vulkan driver all PARSE/COMPILE on macOS with ONLY the xf86drm shim. Remaining = link-time only.
+
+### FULL panthor kernel ABI PanVK needs (17 ioctls) -- the complete Darwin drmIoctl dispatch table
+kmod lib (11): DEV_QUERY, SET_USER_MMIO_OFFSET, VM_CREATE, VM_DESTROY, VM_BIND, VM_GET_STATE,
+               BO_CREATE, BO_MMAP_OFFSET, BO_QUERY_INFO, BO_SET_LABEL, BO_SYNC
+vk driver (6): GROUP_CREATE, GROUP_DESTROY, GROUP_GET_STATE, GROUP_SUBMIT, TILER_HEAP_CREATE, TILER_HEAP_DESTROY
+GROUP_SUBMIT = hot path -> stallion_mali submit/try_mcu (ring the MCU doorbell w/ a CS stream).
+TILER_HEAP_* -> stallion_mali_ask_for_memory (tiler heap). GROUP_* -> MCU group/queue mgmt.
+
+### NEXT deliverable (next tick): the Darwin backend bodies
+Mirror ForSheng's tu-darwin-abi-dir/NativeAdrenoABI.h pattern:
+  1. Define unixnu-device/mesa-darwin/shim/NativeMaliABI.h -- the IOGPU user-client ABI: selector numbers +
+     request/response struct layouts for the 17 panthor ioctls, matching what the kernel Mali user-client
+     (component A, StallionAcceleratorClient::externalMethod) will answer.
+  2. Write unixnu-device/mesa-darwin/shim/xf86drm_darwin.c -- drm* bodies: drmGetVersion returns name="panthor"
+     (so pan_kmod selects panthor_kmod backend), drmGetDevice2 fabricates a render-node drmDevice, drmIoctl
+     switch on DRM_IOCTL_PANTHOR_* -> IOConnectCall(selector) on our Mali client, drmSyncobj* -> fence table.
+  3. Add both to the panfrost build (meson) and link libvulkan_panfrost.dylib.
+Then component A: extend StallionAcceleratorClient::externalMethod to answer those 17 selectors via the
+proven stallion_mali_* primitives. (A and B share NativeMaliABI.h as the contract.)
+Host toolchain + shim are all in scratchpad/ (mesa-check, darwin-shim); shim is in-repo. Caps milestone stands;
+device clean/idle (Android); baseline 276d8520; no boot needed for host-side PanVK work.
