@@ -174,6 +174,10 @@ uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 uint32_t stallion_shim_gate (void *self);
 uint32_t stallion_shim_started (void *self);
 uint32_t stallion_shim_no (void *self);
+uint32_t stallion_shim_ext_limits (void *self, uint64_t *bw_single,
+                                   uint64_t *bw_double, uint64_t *bw_limited,
+                                   uint32_t *w_single, uint32_t *w_double,
+                                   uint32_t *w_limit);
 uint32_t stallion_shim_color_remap (void *self, uint32_t *mode);
 uint32_t stallion_shim_display_size (void *self, uint32_t *wide,
                                     uint32_t *high);
@@ -2681,7 +2685,14 @@ stallion_display_sample (void)
 									{ 0xfa8, 0x6674 },      // is_j575d
 									{ 0xf60, 0x447a },      // is_dw_supported
 									{ 0xf30, 0x8244 },      // is_external
-									{ 0xf28, 0x51cb },      // getPlatformExtDisplayLimits
+									// 0xf28 getPlatformExtDisplayLimits is NO
+									// LONGER a plain no -- answering 0 made
+									// shim_service_match clear +0xa6 and print
+									// "AED will not be functional", so the manager
+									// never paired. It now gets its own handler
+									// (stallion_shim_ext_limits) wired below the
+									// loop, which returns 1 + fills the six limit
+									// out-ptrs. (cont29d)
 								};
 
 								/*
@@ -3576,6 +3587,35 @@ stallion_display_sample (void)
 											ptrauth_key_asia,
 											ptrauth_blend_discriminator (
 												slot, plain[i].diversity));
+								}
+								/*
+								 * cont29d: the one answer the whole desktop
+								 * waits on. shim_service_match (RE'd at
+								 * 0xfffffff00911e5ac) takes is_external==0 ->
+								 * the INT path -> calls getPlatformExtDisplayLimits
+								 * at vptr+0xf28 (blend 0x51cb) with SIX out-ptrs
+								 * (x1..x6 -> manager+0x4b0,0x4b8,0x4c0 u64 and
+								 * +0x4c8,0x4cc,0x4d0 u32 = max_bw_single/double/
+								 * limited, max_w_single/double/limit) and checks
+								 * w0 bit0: 1 => sets manager+0xa6 "functional"=1
+								 * and pairs; 0 => clears +0xa6 and prints "AED
+								 * will not be functional". stallion_shim_no gave 0.
+								 * Our handler returns 1 and fills generous limits,
+								 * WITHOUT calling Apple's real method (which hangs
+								 * on our bare shim -- the reason it was stubbed).
+								 */
+								{
+									uint64_t *const slot =
+										&shim_table[2 + 0xf28 / 8];
+
+									*slot = (uint64_t)
+										ptrauth_sign_unauthenticated (
+											ptrauth_strip (
+												(const void *)&stallion_shim_ext_limits,
+												ptrauth_key_asia),
+											ptrauth_key_asia,
+											ptrauth_blend_discriminator (
+												slot, 0x51cb));
 								}
 								__asm__ volatile ("dsb sy" ::: "memory");
 								/*
@@ -7247,6 +7287,42 @@ stallion_shim_no (void *self)
 		stallion_log_text (line);
 	}
 	return 0;
+}
+
+/*
+ * getPlatformExtDisplayLimits, the answer AppleDisplayManager needs before it
+ * will declare itself functional and pair a display (cont29d).
+ *
+ * shim_service_match calls this on the shim (vptr+0xf28) once is_external has
+ * answered 0 -- the internal-display path -- with six pointers into its own
+ * struct, and treats bit 0 of the return as success. Answering 0 (as the plain
+ * stub did) made it clear its +0xa6 "functional" flag, print "AED will not be
+ * functional", and never pair -> swaps begun 0 -> the panel kept our colour
+ * bars. We answer 1 and fill the six limits with generous values (bandwidth far
+ * above the panel's 157 Mpx/s need, widths well past its 1080). We do NOT call
+ * Apple's real method: on our hand-built shim it reaches a DCP endpoint we do
+ * not have and hangs, which is exactly why these slots were stubbed to "no".
+ */
+uint32_t
+stallion_shim_ext_limits (void *self, uint64_t *bw_single, uint64_t *bw_double,
+                          uint64_t *bw_limited, uint32_t *w_single,
+                          uint32_t *w_double, uint32_t *w_limit)
+{
+	static bool said = false;
+
+	(void)self;
+	if (bw_single != nullptr)  *bw_single  = 0xffffffffULL;
+	if (bw_double != nullptr)  *bw_double  = 0xffffffffULL;
+	if (bw_limited != nullptr) *bw_limited = 0xffffffffULL;
+	if (w_single != nullptr)   *w_single   = 16384;
+	if (w_double != nullptr)   *w_double   = 16384;
+	if (w_limit != nullptr)    *w_limit    = 16384;
+	if (!said) {
+		said = true;
+		stallion_log_text ("panel: getPlatformExtDisplayLimits answered 1 with "
+		                   "generous limits (AED should now be functional)");
+	}
+	return 1;
 }
 
 /*

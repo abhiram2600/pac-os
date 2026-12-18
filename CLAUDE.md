@@ -1,7 +1,22 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29c: CLEAN boot = our COLOUR-BAR paint (static). Display pipe PROVEN. BLOCKER PINNED: the shim answers the manager's getPlatformExtDisplayLimits (slot 0xf28) "no" -> "AED will not be functional" -> paired 0 -> swaps begun 0. ***
+*** cont29d: FIX IMPLEMENTED + FLASHED + BOOTING. Wired shim slot 0xf28 getPlatformExtDisplayLimits -> stallion_shim_ext_limits (returns 1 + generous limits). Awaiting poller log: expect paired>0 -> swaps begun>0 -> login over the bars. ***
+Disassembled AppleDisplayManager::shim_service_match (kernel.macho, VA 0xfffffff00911e4c0-e710, found via the
+"service matched shim"/"getPlatformExtDisplayLimits failed" cstrings on page 0xfffffff0073e5000). Exact contract:
+with is_external(0xf30)=0 (our built-in panel) it takes the INT path and calls getPlatformExtDisplayLimits
+(vptr+0xf28, blend 0x51cb) with SIX out-ptrs x1..x6 -> manager+0x4b0/0x4b8/0x4c0 (u64 max_bw_single/double/limited)
+and +0x4c8/0x4cc/0x4d0 (u32 max_w_single/double/limit), then tests w0 bit0: 1 => sets manager+0xa6 "functional"=1
+and proceeds to pair; 0 => clears +0xa6, prints "AED will not be functional", no pairing. stallion_shim_no returned
+0 => the blocker. FIX (cont29d, cpp): new stallion_shim_ext_limits returns 1 and fills the six (bw=0xffffffff,
+w=16384) WITHOUT calling Apple's real method (which hangs on our bare shim's missing DCP endpoint -- the original
+reason those slots were "no"). Left 0xfa8/0xf60/0xf30 as stalls (is_external=0 is correct for built-in; routes us
+to the int path). Rebuilt (kernel sha 5a32a4f4, authapfs applied), payload dd'd to macosroot (read-back
+45e001a0... MATCH), flashboot, poller running. WATCH FOR in notes/uefi-debug-log.txt: "getPlatformExtDisplayLimits
+answered 1 ...", then NO "AED will not be functional", "Matching shim found!", paired>0, and swaps begun >0 +
+panel sum CHANGED. If it instead HANGS (no watchdog reset / no new log) the success path re-entered a deref/lock we
+lack -> revert slot 0xf28 to stallion_shim_no (build b45af15 is the safe fallback) and narrow the limit fill.
+*** (prior) cont29c: CLEAN boot = our COLOUR-BAR paint (static). Display pipe PROVEN. BLOCKER PINNED: the shim answers the manager's getPlatformExtDisplayLimits (slot 0xf28) "no" -> "AED will not be functional" -> paired 0 -> swaps begun 0. ***
 User on the clean (no -v/vc-text) boot: "horizontal bars of colours" (blue/green/red/cyan/magenta/yellow/white/gray)
 = stallion_paint_surface()'s one-time 8-bar diagnostic paint (cpp ~L4809). Appearing at all PROVES the scanout +
 stride + BGRA pipe end-to-end; STATIC because nothing overwrites them. VBL loop presents them ~40x/s (log: 8 distinct
