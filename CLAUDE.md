@@ -1,19 +1,21 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** FRONTIER = the real-device build (2026-12-17 cont23) *** On-device boot now reaches Metal DEVICE
-CREATION (this session: flash pipeline reconstructed -> first PanVK flash -> firmware bug fixed, boot to
-WindowServer -> caps milestone restored, past WS caps SIGSEGV -> device creation -> teardown NULL-lock, which
-PROVED client-side fabrication is insufficient). THE GATE: make the LIVE IOGPU build a REAL config so orig
-newUserClient(type 5) succeeds (no synth/fabricate/teardown). HOW: stallion_make_gpu_stub_object's IOGPU::start
-abstract-slot objects (L16185: 278/301/274 done; 293/305/307/310 remain) must return REAL Mali data via
-vt[62](0xb392)/vt[72](0xf358) -- GPU_ID 0xb8a21030, SHADER_PRESENT 0x1110055 (7 cores) -- so the A-ctor
-(0xc152410) builds real config -> reg2 (0xaa56514) succeeds -> real client -> real caps -> WS makes a real
-Metal device and loads our PanVK plugin (PacPrincipalDevice->native_bridge_metal_open, BUILT+flashed+waiting).
-Deep boot-by-boot ladder (each crash names the next A field); all sites + hardware values mapped. Flash
-pipeline PROVEN (authapfs_patch.py + atomic out/ addon/payload + dd sda35 + flashboot; large files built+
-consumed in ONE Bash call). Device safe, 276d8520 intact, fabrication ENABLED (scaffold). See
-notes/GPU-MALI-BRINGUP.md cont23.
+*** FRONTIER = the real IOGPU device; ForSheng confirms it's hard for both ports (2026-12-18 cont23-25) ***
+On-device boot reaches Metal DEVICE CREATION (session: flash pipeline rebuilt -> first PanVK flash -> firmware
+fix, boot to WindowServer -> caps milestone restored, past WS caps SIGSEGV -> device creation -> teardown
+NULL-lock, PROVING client fabrication insufficient). GATE: make the LIVE IOGPU build REAL config so orig
+newUserClient(type5) succeeds. cont24: reg2 (0xaa56514) disassembled -> TWO gates: (1) IOGPUFamily GPU
+SINGLETON *(0x85b4ff8)->method@+0x600 (CBZ-fail if 0; populated only by real IOGPU registration), (2) service
+getProperty(OSSymbol @0x85afe70) (CBZ-fail if NULL). So real IOGPU::start config -> IOGPUFamily registers ->
+singleton set -> reg2 passes. cont25: CONSULTED ForSheng (mandated) -- its FIRST PIXELS are SOFTWARE-COMPOSITED
+(force Metal-cap once-block 'no device' -> activate_compositor_sw -> BGRA IOSurface fix -> first frame), NOT a
+real Metal device; the real Metal device is HARD for BOTH ports. Our cxsw path did the equivalent (composited
+frames; AFBC->BGRA iosurf hook == ForSheng's fix). User's decision (L6329) = full login screen via Mali Metal
+(GPU-gated UI) -> PanVK (built/flashed/waiting) + real IOGPU device is the committed path; SW-compositor is the
+validated visible-pixels alternative. NEXT: RE where *0x85b4ff8 is set (real IOGPU registration) / the slot-274
+real-data ladder; OR a SW-compositor visible milestone. Flash pipeline PROVEN. Device safe, 276d8520 intact.
+See notes/GPU-MALI-BRINGUP.md cont23-25.
 
 *** CONVERGENCE (2026-12-17 cont15): the PanVK plugin bypasses the on-device caps wall. *** The full PanVK
 stack is BUILT (arm64e libvulkan_panfrost.dylib + metal2vulkan bridge + signed NativeMaliMetal.bundle, principal
