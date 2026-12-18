@@ -1,7 +1,17 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26p-result: sel-9 device-graph is a recursive per-class reconstruction (no stub shortcut, proven); NEXT = per-class stub framework ***
+*** cont26q: sel-9 handler + deep-walk class disc table STATICALLY MAPPED; NEXT = implement the per-class stub framework ***
+Static map done (notes cont26q, no boot): sel 9 handler = fn 0xaa7a278 (args client/input/size>=0x58); it builds a
+result object x24 and calls the walked class's methods: 39@0x34f6, 41@0x33ad, 42@0x90da, 45@0xa71b, 46@0xb33d,
+48@0xb239, 49@0x181a, dtor@0x3a87 (+disc 0x5021). Slot 39 here is 0x34f6 vs 0xcaaf on the 278 object -> PER-CLASS
+vtables REQUIRED (generic one-disc-per-slot builder is structurally done). NEXT CODE STEP = per-class framework:
+give stallion_make_gpu_stub_object a per-class disc-table ({slot,disc,ret-kind}) + sub-object/lock field list;
+assign each pure-slot object its table; ret-kind = odd(gate)/0(optional)/nested-stub(sub-getter)/lock-buffer.
+Attribute deep-walk class to 305 vs 307 via data-flow from [client+0x48] (or a diagnostic boot logging ptrs).
+Return semantics: 41=odd; 42/49/46 feed cbz-guarded fields that need REAL sub-objects (0 cascades to NULL faults).
+WATERSHED holds: real type-5 device + real caps (sel 0/2/5), WS up. Device safe (Android, 276d8520 intact), idle.
+*** (prior) cont26p-result: sel-9 device-graph is a recursive per-class reconstruction (no stub shortcut, proven) ***
 +0x68 buffer cleared the data abort -> fault moved to the mutex CAS 0xb98fe6c with a NULL lock (x20=0, far=0x8):
 the zeroed buffer just spawned the next NULL sub-field (a lock). EXHAUSTIVELY PROVEN (cont26h..p): sel 9's orig
 walk MUST run (it builds the graph incl. F's lock; bypass->F fault; null 305/307->malformed), and it needs a REAL
