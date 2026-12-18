@@ -27376,3 +27376,24 @@ So the PanVK build is now one big dep (LLVM, installing) + the Darwin backend aw
 PanVK CSF source present (src/panfrost/vulkan/csf + valhall) and the pan_kmod_ops contract. The Mali renders
 already (proven). NEXT: finish LLVM, complete the PanVK host configure (validates the toolchain), then write the
 Darwin pan_kmod backend (component B) + build cross for arm64e. Device clean; caps milestone stands; 276d8520.
+
+## 2026-12-17: *** MILESTONE: PanVK CONFIGURES + COMPILES on macOS *** only blocker = pan_kmod libdrm (component B)
+After self-installing the full toolchain (meson/bison/glslang/rust/bindgen/py3.11 venv/LLVM 23.1.7/
+spirv-llvm-translator 23.1.4), `meson setup` for PanVK SUCCEEDED (vulkan-drivers=panfrost, current Mesa
+27.0.0-devel in scratchpad/mesa-check, LLVM found, libudev non-fatal). Then `ninja src/panfrost/lib/
+libpanfrost_lib.a` COMPILED 31/32 objects cleanly on arm64-macOS (pan_props/layout/tiler/blend/afbc/clear/...).
+The ONLY failure, the precise Darwin boundary:
+    pan_kmod.h:25:10: fatal error: 'xf86drm.h' file not found
+i.e. pan_kmod includes libdrm (<xf86drm.h>), Linux-only. So Mesa+PanVK build on macOS EXCEPT pan_kmod's Linux/
+DRM layer -- EXACTLY what the Darwin backend (component B) replaces, mirroring ForSheng's turnip-darwin-kmd.patch
+(which replaced tu_knl_drm_msm for Adreno).
+HUGE de-risk: the port is now "replace pan_kmod's libdrm/DRM-ioctl layer with a Darwin one that IOConnectCalls
+our Mali IOGPU user-client (component A)" -- NOT a wholesale Mesa port. Build env (exact invocation recorded):
+  export PATH="$HOME/mesa-venv/bin:/opt/homebrew/opt/bison/bin:/usr/bin:/opt/homebrew/bin:/opt/homebrew/opt/llvm/bin"
+  export CC=/usr/bin/cc CXX=/usr/bin/c++ OBJC=/usr/bin/cc CMAKE_PREFIX_PATH=/opt/homebrew/opt/llvm:/opt/homebrew/opt/spirv-llvm-translator
+  meson setup build-panvk-host -Dvulkan-drivers=panfrost -Dgallium-drivers= -Dplatforms= -Dglx=disabled -Degl=disabled -Dgbm=disabled
+  ninja -C build-panvk-host ...
+NEXT: write patches/mesa/panvk-darwin-kmd.patch = a pan_kmod.h without <xf86drm.h> + a stallion_kmod.c backend
+(pan_kmod_ops over our Mali IOGPU client / stallion_mali_* primitives). Study ForSheng's turnip-darwin-kmd.patch
+as the exact model. Then PanVK builds fully; then bridge + plugin + cross arm64e. Caps milestone stands;
+device clean; baseline 276d8520.
