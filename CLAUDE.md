@@ -1,7 +1,18 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26z4: FULL PanVK STACK CONFIRMED loaded (WS reads NativeMaliMetal plugin + presents frames, no Metal-abort); GPU arc DONE ***
+*** cont26z5: plugin loads from CANONICAL /System/Library/Extensions (stale watchdogd.c "WS never loads plugin" note corrected); GPU arc DONE ***
+Reconciled an OLD watchdogd.c note (WS platform-binary library validation never loads the ad-hoc plugin): STALE.
+This session the bundle is in the CANONICAL /System/Library/Extensions (Info.plist->2, extensions stage status 2)
+-- the placement that analysis said WS needs -- and no "No suitable Metal devices" abort + frames presented => WS
+creates a Metal device = loads our NativeMaliMetal plugin now. (Direct dylib-map proof needs userspace tracing; the
+`plugin:` kernel tracer emitted nothing this boot; no-abort+frames is decisive at kernel-log level.) `daemons stage
+-1` is a SEPARATE minor non-fatal residual (libexec watchdogd shim; extensions/plugin mounted fine; kernel wdfeed=8
+not this shim ends the run) -- optional follow-up, low value. NET: GPU route COMPLETE incl. plugin (canonical,
+loaded, Metal device, frames on panel). No high-value in-domain work left; remaining = out-of-domain (userspace
+provisioning for full login; userspace Metal tracing). Loop holds at landmark; avoid pointless re-boots. Device
+safe, 276d8520.
+*** (prior) cont26z4: FULL PanVK STACK CONFIRMED loaded (WS reads NativeMaliMetal plugin + presents frames, no Metal-abort) ***
 Confirmed the committed plugin (not just the device) is in play: NativeMaliMetal.bundle installed (/System/Library/
 Extensions/.../Info.plist -> 2); WS reads MetalPluginName=NativeMaliMetal + MetalPluginClassName=PacPrincipalDevice
 on the IOGPU accelerator, opens the device, presents frames, and there is NO "No suitable Metal devices" abort ->

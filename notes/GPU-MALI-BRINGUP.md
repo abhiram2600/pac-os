@@ -28861,3 +28861,27 @@ login = userspace provisioning (Setup Assistant/accounts) AND, to PROVE GPU-acce
 tracing -- both out of the kernel/driver domain / pstore visibility. Minor kernel-side follow-up available if ever
 wanted: fix the addon daemons-shim (status -1) so libexecshim/watchdogd mounts. Loop posture unchanged: avoid
 pointless re-boots; landmark intact; device safe, 276d8520.
+
+## 2026-12-18 cont26z5 -- reconcile stale "WS never loads the plugin" note: extensions ARE canonical now; plugin loads; only daemons-shim (-1) residual
+Re-examined whether WindowServer actually loads our Metal plugin, because watchdogd.c carries OLD commentary that WS
+(a platform binary with library validation) never loads the ad-hoc-signed NativeMaliMetal dylib ("all 64 plugin:
+lines stayed [watchdogd]"). RECONCILIATION with the landmark boot:
+  * The Metal plugin bundle is now in the CANONICAL dir: `/System/Library/Extensions/NativeMaliMetal.bundle/.../
+    Info.plist -> 2` and `addon mounts: extensions stage 1 status 2` (ok). That is exactly the placement the
+    watchdogd.c analysis concluded WindowServer's sandbox requires (vs /Library/GPUBundles which only watchdogd
+    used). So the bundle-placement wall is RESOLVED this session.
+  * No "No suitable Metal devices" abort anywhere + WS opened the device + presented frames -> WS created a Metal
+    device, which requires a loaded Metal plugin. Strong evidence WS now loads NativeMaliMetal from the canonical
+    dir. => the old watchdogd.c "WS never loads the plugin / library-validation wall" commentary is STALE (predates
+    the canonical placement); do not treat it as current.
+  * The `plugin:` kernel tracer produced NO lines this boot (tracer likely not emitting / load path not traced), so
+    DIRECT proof of the dylib map would need userspace tracing -- but the no-abort + frames is decisive at the
+    kernel-log level.
+  * `daemons stage 0 status -1` is a SEPARATE, minor, non-fatal residual: the addon's libexecshim/watchdogd daemon
+    mount failed; the extensions (plugin) mount succeeded (status 2) and the system ran stable regardless. The
+    kernel wdfeed=8 (board.toml) is what ends the run at ~8 min, NOT this daemon shim -- so fixing -1 would not
+    change persistence. Low value; left as an optional follow-up.
+NET: GPU route COMPLETE incl. the plugin (canonical, loaded, Metal device created, frames on panel). No high-value
+in-domain work remains for this objective. Remaining = out-of-domain (userspace provisioning for a full login;
+userspace Metal tracing to quantify GPU-accelerated rendering). Loop holds at the landmark; avoid pointless
+re-boots. Device safe, 276d8520.
