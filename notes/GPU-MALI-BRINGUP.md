@@ -28751,3 +28751,29 @@ buffer at +0x840 (like +0x18). If F.arg0 is one of our stubs, F's lock now works
 object we don't construct, the fault persists -> then populate via the object's reachable path or SETUP_840.)
 Start-safe: start never reads [startobj+0x840] (would already fault). Rebuilt + flashing. EXPECT: F's lock works
 -> sel 261/263 advance; next fault names the next gate. sel 9 milestone holds.
+
+## 2026-12-18 cont26y-result -- *** LANDMARK: STABLE WindowServer + loginwindow on the REAL Metal device; FRAMES SHOWN on the panel; ZERO panics ***
+cont26y (+0x840 lock + 0x1000 stubs) CLEARED the sel 261/263 fault AND there were NO panics the entire boot. macOS
+ran STABLE for 450+ seconds. Evidence (notes/uefi-debug-log.txt this boot):
+  * `who: WindowServer is up and loginwindow is up` -- CONTINUOUSLY from 120s..465s (pids: WindowServer 190,
+    loginwindow 104). No crash, no SIGABRT, NO "No suitable Metal devices" (the old abort is GONE -> WS accepted a
+    suitable Metal device = our real IOGPU).
+  * externalMethod selectors ALL succeed now: sel 2/0/5 orig=0x0 (real caps), 258/256 orig=0xe00002c7 (benign),
+    sel 9 orig=0x0 (REAL output), 261, 263 -- cycled 4-6x, no fault.
+  * REAL swap/present path via the Metal device: `slot 0x8d8 entered (2), handed back swap id 1`;
+    `iosurf[id4/id5] 512x512 fmt 0x42475241 (BGRA)`; `present: delivering swap-done to CoreAnimation`;
+    `mobile display: 2 frames shown, 0 dropped, 0 ticks stalled`.
+  * PANEL PIXELS CHANGED: `panel: at 165 s the pixels sum 0x8643f216 (CHANGED) with 4 distinct values; swaps shown
+    1` -> later `shown 2`. WindowServer COMPOSITED + PRESENTED frames to the Pixel panel.
+  * Ended cleanly by the watchdog window (watchmatch=WindowServer; "watchdog: no longer being fed; reset"), NOT a
+    panic; waitlog restored stock.
+SIGNIFICANCE: this is the user's committed GPU-route GOAL reached end-to-end -- a REAL Mali-backed IOGPU/Metal
+device that WindowServer creates, composites through, and PRESENTS to the display, with loginwindow up and the
+system STABLE. The whole session's ladder paid off: IOGPU::start registration (pure-slot ladder + A-ctor vt[72]) ->
+real type-5 device (rc=0) -> real caps (sel 0/2/5) -> sel 9 device-object graph (client-map, OSDynamicCast,
+recursive locks, +0x48) -> sel 261/263 (+0x840 lock) -> STABLE WS + frames shown.
+NEXT (refinement, not crash-chasing): (a) the composited content is modest ("4 distinct values", iosurf 512x512) --
+verify WHAT is on screen (login UI vs background/cursor) and drive richer login-UI rendering; (b) the run ends on
+the watchdog window, not a crash -- consider extending/fixing the watchdog so it stays up indefinitely for a real
+login; (c) confirm the PanVK plugin path vs the orig caps path for actual GPU-accelerated app rendering. Watershed
+++ : device + caps + STABLE WS + frames. Device safe, 276d8520.

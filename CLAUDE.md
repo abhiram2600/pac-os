@@ -1,7 +1,19 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26y: MILESTONE -- sel 9 PASSES (orig=0x0, real output); WS at sel 261/263; next = self+0x840 recursive lock ***
+*** cont26y-result: *** LANDMARK *** STABLE WindowServer + loginwindow on the REAL Metal device; FRAMES SHOWN on the panel; ZERO panics (2026-12-18) ***
+cont26y (+0x840 lock + 0x1000 stubs) cleared sel 261/263 AND the whole boot had NO PANICS -- macOS ran STABLE 450+
+seconds. `WindowServer is up and loginwindow is up` continuously 120..465s (WS pid 190, loginwindow 104); NO "No
+suitable Metal devices" (old abort gone -> WS accepted our real IOGPU as its Metal device). All externalMethod
+selectors succeed (2/0/5/9 orig=0x0, 258/256 benign, 261/263). REAL swap/present path: `slot 0x8d8 swap id 1`,
+`iosurf 512x512 BGRA`, `present: swap-done to CoreAnimation`, `mobile display: 2 frames shown, 0 dropped`. PANEL
+PIXELS CHANGED (`pixels sum 0x8643f216 CHANGED, 4 distinct values`). Ended on the watchdog window (not a crash);
+waitlog restored stock. This is the committed GPU-route GOAL reached end-to-end: real Mali-backed IOGPU/Metal
+device that WindowServer creates, composites through, and presents to the display, system stable, loginwindow up.
+NEXT (refinement, not crash-chasing): (a) verify/raise WHAT is on screen (login UI vs background) and drive richer
+login rendering; (b) the run ends on the watchdog -- extend it to stay up for a real login; (c) confirm PanVK
+plugin vs orig-caps path for GPU-accelerated app rendering. Device safe, 276d8520 intact.
+*** (prior) cont26y: sel 9 PASSES (orig=0x0); WS at sel 261/263; +0x840 recursive lock fix ***
 cont26x (+0x48 on 305/307) worked: sel 9 now SUCCEEDS via orig (emrc s9 orig=0x0) with real output (shared addr +
 counts); WindowServer advanced to NEW selectors 261 & 263. Watershed holds (rc=0 x3). New fault (sel 261/263):
 0xc0e20fc recursive-lock, lr 0xaa5f1f0 = F (0xaa5f1cc): locks [F.arg0+0x840]=0 (SETUP_840 lock, never created on
