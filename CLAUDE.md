@@ -1,7 +1,21 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29o: DEFINITIVE -- WS has NEVER submitted a swap in ANY boot (Dec-12 incl.: swaps begun 0, shown<=2=our paints). The presentation gate is UNCROSSED. WS opens+queries the shim (selector 88 etc.) but never swap_submits -> it treats our display as DISABLED/unplugged and composites a VIRTUAL display (ForSheng failure mode). RULES OUT AppleDisplayManager (cont29d-m) AND install-completion (cont28 -- Dec-12 had the installer + same gate). Real gate = the DISPLAY-ACTIVE/HOTPLUG signal. ***
+*** cont29p: FIRST-SWAP FIX attempt FLASHED+BOOTING. Re-send the display power-ON notification every time the power path runs while on (we pre-forced power at start before WS, so WS's own setAPIPowerState(on) was a no-op that never re-notified -> CoreAnimation waited forever for the power-ON signal it needs before the first swap). Poller running; watch swaps begun >0. ***
+Implemented in stallion_power_state_change (cpp): the early-out "if (on==gDisplayOn) return" skipped the notify;
+now when on && unchanged we STILL call powerstate_notify(self,true,on) (slot 322). Rationale: ForSheng says
+CoreAnimation waits for the display power-ON notification before it swaps; ForSheng lets WS drive the 0->1 change
+so it notifies naturally, but we pre-force both power words at start (before WS), so WS's later request is a
+no-op and never got the notification. The log shows "power asked system1 windowserver1" ~4x (so the path DOES
+run repeatedly with power already on) -- each previously early-returned without notifying. Rebuilt 14ab4fa7,
+payload read-back MATCH, flashboot, poller running.
+READ NEXT BOOT (notes/uefi-debug-log.txt): "re-sending power-ON notification" lines; then whether swaps begun
+goes > 0 and panel sum CHANGES (= WS finally composited to our display). If still 0, the power-ON notify is not
+the (only) gate -> next levers: shim external=0/primary=1 properties (WS reads dfr/AppleTV/external/primary before
+choosing the composite target; it must not pick a virtual display over ours), and ForSheng 0001 patch's full
+connected+powered handshake. Safe fallback b45af15. This is the cont29o real gate (display-active), not the
+ADM/install detours.
+*** (prior) cont29o: DEFINITIVE -- WS has NEVER submitted a swap in ANY boot (Dec-12 incl.: swaps begun 0, shown<=2=our paints). The presentation gate is UNCROSSED. WS opens+queries the shim (selector 88 etc.) but never swap_submits -> it treats our display as DISABLED/unplugged and composites a VIRTUAL display (ForSheng failure mode). RULES OUT AppleDisplayManager (cont29d-m) AND install-completion (cont28 -- Dec-12 had the installer + same gate). Real gate = the DISPLAY-ACTIVE/HOTPLUG signal. ***
 Compared Dec-12 (tracers ON) vs now (tracers off): identical presentation state -- "swaps begun 0" throughout
 BOTH, shown maxes at 2 (our stallion_paint_surface). "WindowServer exit frames" in Dec-12 was a CRASH, not a
 present. So in NO boot has WS ever submitted a swap to our framebuffer. WS DOES open our shim and call its

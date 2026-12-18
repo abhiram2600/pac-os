@@ -5396,14 +5396,34 @@ stallion_power_state_change (void *self)
 		          at<uint32_t> (self, kAPIPowerState));
 		stallion_log_text (line);
 	}
+	void (*notify) (void *, bool, bool) =
+		inherited<void (*)(void *, bool, bool)> (kSlotPowerStateNotify);
 	if (on == gDisplayOn) {
+		/*
+		 * cont29p: CoreAnimation waits for the display's power-ON notification
+		 * before it submits its FIRST swap (ForSheng: "each change goes to
+		 * WindowServer as a power state notification, which CoreAnimation waits
+		 * for before it swaps"). We PRE-FORCE both power words on at start
+		 * (before WindowServer exists), so WindowServer's own later
+		 * setAPIPowerState(on) lands here as on==gDisplayOn -- a no-op that
+		 * never re-sent the notification -- and CA waits forever (swaps begun 0,
+		 * our colour bars). Unlike ForSheng, which lets WS drive the 0->1 change
+		 * and so notifies naturally, we must RE-SEND "on" every time the power
+		 * path runs while on, so WS's request gets the signal. These calls are
+		 * power-state transitions (not per-frame), so re-notifying is cheap.
+		 */
+		if (on && notify != nullptr) {
+			if (gSeenPower < 8) {
+				stallion_log_text ("mobile display: re-sending power-ON "
+				                   "notification (CA waits for it before swap)");
+			}
+			notify (self, true, on);
+		}
 		return kIOReturnSuccess;
 	}
 	gDisplayOn = on;
 	at<uint32_t> (self, kHardwarePowered) = on ? 1 : 0;
 	stallion_log_text (on ? "mobile display: on" : "mobile display: off");
-	void (*notify) (void *, bool, bool) =
-		inherited<void (*)(void *, bool, bool)> (kSlotPowerStateNotify);
 	if (notify != nullptr) {
 		notify (self, true, on);
 	}
