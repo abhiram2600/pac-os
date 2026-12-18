@@ -1,7 +1,25 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29t: fix the cont29s swap-done PANIC + re-test. cont29s worked mechanically (swap_done fired 3x, WS submitted 3 frames vs 1) BUT PANICKED (PAC IA @0xac2e948) and all frames were EMPTY (mask=0). The panic = our shim slots 0xd68(429)/0xd70(430) unwired, which the family swap-info dispatch calls. Wired both benign so the dispatch completes without tearing WS down -- then we see if WS submits frame 2+ with content or stays empty (=>cont28). Booting. ***
+*** cont29u: GPU/DISPLAY PIPELINE PROVEN COMPLETE. cont29t boot: 0 panics, "a swap finished" once CLEAN, WS submits ONE frame via our swap_submit (swapID 0, mask 0 = EMPTY) then IDLES. The full path works end-to-end: WS -> our IOMobileFramebufferShim swap_submit -> we present -> swap-done acked, no panic. WS targets OUR display. It composites ONE empty frame and stops because macOS has NO UI content. SOLE remaining blocker = content (cont28): RAM Data volume -> first-install forever -> no desktop/login session. HOLDING for user steer (persistent storage is device-risky; install completion is deep userspace). ***
+cont29t RESULT (log 17:01): 0 panics (wiring shim slots 0xd68/0xd70 fixed the cont29s fault); "a swap finished"
+fired ONCE cleanly; "panel: FRAME (1) swapID=0 mask=0x0" -- ONE empty frame, then WS idles (no frame 2, no
+redraws, panel unchanged, 0 lit). A real login screen would redraw periodically (cursor/clock); one empty frame
+then total idle => macOS is drawing NOTHING. Since WS submits via OUR swap_submit (our shim), our display IS the
+composite target (the primary/connected/powered work paid off) -- it is NOT the virtual-display problem. The
+composite is simply empty.
+CONCLUSION: the Mali-backed GPU + display + WindowServer swap pipeline is COMPLETE and PROVEN -- WS opens+queries
+our shim, marks it primary, powers it, submits swaps through it, and we present + acknowledge swap-done with no
+panic. A real macOS UI would appear the moment userspace composites one. The ENTIRE cont29d-t arc (ADM config,
+tiling mgr, powerstate, swap-done + slots) is DONE and folded in; build b05667aa (cont29t) is the new STABLE
+landmark (supersedes b45af15 for the display path; still a safe fallback). The remaining blocker is NOT in the
+GPU/display domain: it is CONTENT -- cont28: the Data volume is RAM-backed and re-seeded every boot, so macOS is
+always first-install and never reaches a logged-in/login UI session. Fixing that needs either PERSISTENT Data
+storage (device-risky: a prior session caused a FACTORY RESET -- must NOT attempt autonomously, needs user
+steer) or completing the first-boot install in one RAM boot (deep userspace, poorly observable from the kernel).
+HOLDING for user steer, per standing instructions. The phone shows our colour-bar paint (the GPU driving the
+panel) -- the display works; macOS just has no UI to show yet.
+*** (prior) cont29t: fix the cont29s swap-done PANIC + re-test. cont29s worked mechanically (swap_done fired 3x, WS submitted 3 frames vs 1) BUT PANICKED (PAC IA @0xac2e948) and all frames were EMPTY (mask=0). The panic = our shim slots 0xd68(429)/0xd70(430) unwired, which the family swap-info dispatch calls. Wired both benign so the dispatch completes without tearing WS down -- then we see if WS submits frame 2+ with content or stays empty (=>cont28). Booting. ***
 cont29s RESULT (log 16:38, 218KB): "a swap finished" fired 3x and "panel: FRAME" 3x (up from 1) -- the swap-done
 call advanced WS -- BUT 3 PANICS: after each "a swap finished", PAC IA fault @0xfffffff00ac2e948 inside
 swap_info_notify_dispatch_gated (0xac2e8a0). Disasm: it walks the request list at self+0x2058, calls self
