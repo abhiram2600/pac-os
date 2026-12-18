@@ -1,16 +1,18 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cxpanvk-1 FLASHED -- caps fabrication RE-ENABLED + PanVK; boot IN FLIGHT (2026-12-17 cont21) *** cont20
-proved WindowServer reads the IOGPU caps DIRECTLY and SIGSEGVs on zeros (0x1b3550718) independent of the Metal
-plugin, so PanVK does NOT supersede the caps fabrication. Re-enabled stallion_fabricate_caps
-(StallionMobileDisplay.cpp ~L15516 if(false)->if(true)) to pass WS's caps probe (the 6-selector caps milestone)
-WHILE PanVK (PacPrincipalDevice->native_bridge_metal_open) is the renderer. Flashed: kernel a6f0375a authapfs-
-patched, payload 3c92433b (full 24.4MB addon aa973af4 embedded), dd sda35 read-back verified, boot in flight,
-waitlog polling. WATCH: does WS pass caps now (no SIGSEGV)? then device creation (watch for teardown panic /
-GPU-3caps8 device-internal garbage 0xaa5262c / real-caps-values need) then PanVK plugin load. INFRA: build+
-consume large files in ONE Bash call, output to out/ (scratchpad-root files don't persist). Device safe,
-276d8520 intact. NEXT self-check: if waitlog running, DO NOTHING. See notes/GPU-MALI-BRINGUP.md cont21.
+*** cxpanvk-1 RESULT: caps milestone RESTORED (past WS caps SIGSEGV) -> known teardown NULL-lock panic
+(2026-12-17 cont22) *** Re-enabling fabrication worked: caps s0 rc=0, the cont20 WS SIGSEGV (0x1b3550718) is
+GONE, boot reached Metal DEVICE CREATION. But a kernel data abort at 0xb98fe6c = CASAL X2,X21,[X9] (atomic
+lock on a NULL/bad fabricated-object field, x0-2=0) -- EXACTLY the device-creation teardown NULL-lock the
+L15516 comment predicted. CONFIRMED: client-side fabrication passes caps but is INSUFFICIENT for device
+creation (NULL fields in B/A/D/O120). FRONTIER = a REAL IOGPU device so device-creation completes: (a) make
+reg2 (service registration, vt+0x5f0 disc 0x3c68) SUCCEED so the kernel drives client init + real config, or
+(b) implement IOGPU::start abstract HW slots (274/293/305/307/310) with Mali-backed objects. Next diagnostic:
+disasm 0xb98fe6c's function (kernel IOGPU or ours?) + identify which object the CAS locks. PanVK renderer is
+BUILT+delivered, waiting behind device creation. Flash pipeline proven (authapfs_patch + atomic out/ build +
+dd sda35 + flashboot; large files built+consumed in ONE Bash call). Device safe, 276d8520 intact, fabrication
+ENABLED in source. See notes/GPU-MALI-BRINGUP.md cont22.
 
 *** CONVERGENCE (2026-12-17 cont15): the PanVK plugin bypasses the on-device caps wall. *** The full PanVK
 stack is BUILT (arm64e libvulkan_panfrost.dylib + metal2vulkan bridge + signed NativeMaliMetal.bundle, principal

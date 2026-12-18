@@ -28097,3 +28097,32 @@ bundle) embedded (atomic out/ build). Cache 276d8520 + vroot untouched.
     real caps values; (c) WS stable + PanVK loads -> first PanVK device feedback; (d) "No suitable Metal devices".
 Device safe (Android between flashes, 276d8520 intact). Boot ~20-35 min; waitlog recovers. NEXT self-check: if
 waitlog running, DO NOTHING.
+
+## 2026-12-17 (cont 22): cxpanvk-1 result -- caps milestone RESTORED (past WS SIGSEGV) -> known teardown NULL-lock panic
+The fabrication-re-enabled boot (payload 3c92433b) log:
+  * Fabrication active: "route1: fabricated caps B(obj)/A/D + readiness[0x100]=1"; caps s0 rc=0x0 (SUCCESS, vs
+    cont20's 0xe00002d8). The 6-selector caps milestone is BACK.
+  * The cont20 WindowServer SIGSEGV (0x1b3550718) is GONE -- passing caps got WS past it. REAL PROGRESS.
+  * NEW: kernel data abort panic at pc 0xfffffff00b98fe6c = `CASAL X2, X21, [X9]` (atomic CAS on [object+8]),
+    x0/x1/x2=0 -> a lock/refcount atomic on a bad/NULL object field. This is EXACTLY the "device-creation
+    teardown NULL-lock panic on the fabricated non-OSObjects" the L15516 comment predicted. The panel shows the
+    panic text (ASCII-art garbage), not a desktop. WindowServer still loops (gone every 15s). PanVK plugin NOT
+    reached (device creation panics first; no native_bridge/mali-abi markers).
+### CONFIRMED (reconnects to the cxagx conclusion): client-side caps fabrication passes the caps selectors but is
+  INSUFFICIENT for device creation -- the kernel CAS-locks a fabricated object field (object+8) that is NULL/bad,
+  -> teardown NULL-lock panic. The fabrication object web (B/A/D/O120) has NULL fields / non-OSObjects the
+  device-creation path locks. A functional client needs KERNEL-DRIVEN init (reg2 service-registration success ->
+  the kernel populates the client + a real IOGPU device config from the working Mali), NOT fabrication.
+### FRONTIER (the real GPU device work): make the IOGPU device REAL so WS's device creation completes without the
+  NULL-lock. Two sub-paths (from the cxagx analysis / 6573(i)):
+    (a) reg2 success: the service-registration call (reg2, vt+0x5f0 disc 0x3c68) fails on our hollow
+        StallionAccelerator service -> make it succeed so the kernel drives client init (populates [client+0xf8]/
+        [0x100] + real config), giving valid (non-NULL) object fields the teardown CAS can lock.
+    (b) implement IOGPU::start's abstract HW slots (274/293/305/307/310) with real Mali-backed objects so the
+        device config object B is real (caps from the working Mali, valid lock fields).
+  Immediate next diagnostic: identify the object at 0xb98fe6c's x9 (= x20+8) -- which fabricated object (B/A/D/
+    O120 or a device-internal one) the CAS locks -- to decide whether a targeted field fix gets past THIS panic
+    (whack-a-mole) or the real reg2/config path is required. Disasm the function containing 0xb98fe6c (is it
+    kernel IOGPU or our code?).
+Device safe (Android, stock restored by waitlog; macosroot has cxpanvk-1 but boots stock; cache 276d8520 intact).
+Source has fabrication ENABLED (cxpanvk-1) -- it got furthest; keep for now while pursuing reg2/real config.
