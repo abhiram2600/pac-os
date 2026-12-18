@@ -28595,3 +28595,37 @@ per-class stub framework can be built with real data instead of one-disc-per-boo
      0x48]'s graph. Until attributed, sign the shared slots on BOTH 305/307 objects (harmless if one is unused).
   WATERSHED holds (real device + real caps 0/2/5, WS up). This static map is the groundwork; implementing the
   framework + return semantics + sub-object graph is the remaining (large) device-use work on route A.
+
+## 2026-12-18 cont26r -- sel 9 is an INPUT-DRIVEN device operation; consolidation of the session's device-use findings
+Static trace of sel 9's handler body (0xaa7a2f0+): it PARSES WindowServer's input struct (x23) -- type at [x23]
+(compared to 0x3f/0x40 -> different paths), counts at [x23+0x30]/[x23+0x50], buffers at [x23+0x20], validated
+against device fields ([client+0x48]+0x294/0x298/0x334, [client+0x10]+0x30) with many assert/panic paths
+(0xaa9a034 + format strings). So sel 9 is a REAL device OPERATION driven by WS's request (likely a resource/IO or
+channel-enumeration op), NOT a device-config read -- it cannot be made "empty" purely from the device side, and
+its deep object-graph walk processes the request against the device's internal objects.
+### SESSION CONSOLIDATION (route A = real Mali Metal device; the committed path):
+  ACHIEVED (watershed, reproducible): authapfs flash recipe fixed; IOGPU::start driven to REGISTER via the pure-slot
+  object ladder (278/301/274/293 + the A-ctor gate: X->vt[72] returns A); the REAL type-5 IOGPU device OPENS
+  (newUserClient rc=0) and the ORIG caps handlers return REAL data (sel 0/2/5); WindowServer runs (up at 120s).
+  This is further than ForSheng (which has no real Metal device; its WS still crashes).
+  REMAINING (large, deliberate -- NOT quick fault-chasing): device-USE. WS calls operation selectors (sel 9 et al.)
+  that traverse/populate the device's internal object graph -- a per-class set of AGX device-object classes
+  (distinct vtables w/ class-specific method discs; recursive sub-object + IORecursiveLock graph; real GPU config
+  the ops read/validate). Hollow stubs cascade: per-class-vtable PAC faults -> NULL-field derefs -> NULL-lock CAS.
+  There is NO stub shortcut; this is effectively reimplementing AGXAccelerator's device model for Mali CSF.
+  REFERENCE DATA captured this session (for the implementation): the IOGPU::start pure-slot gates + the A-ctor
+  chain (0xaa595c4 / 0xaa99b74->0xc152410, vt[72] returns A); the crafted-object lock @+0x18 (IORecursiveLock:
+  mutex@+8 CAS 0xb98fe6c, owner@+0x18, count@+0x20); sel-9 handler @0xaa7a278 and its walked-class vtable disc
+  table (39@0x34f6,41@0x33ad,42@0x90da,45@0xa71b,46@0xb33d,48@0xb239,49@0x181a,dtor@0x3a87,+0x5021); the per-class
+  disc conflict proof (slot 39: 0xcaaf[278] vs 0x34f6[walk-class]); capstone disasm tooling in scratchpad
+  (disa.py, vtcalls.py, fnbounds.py).
+### NEXT-STEP OPTIONS (for a focused session / the user to weigh; loop stays on A per standing instruction):
+  (A1) Build the per-class device-object framework: data-driven stub builder (per-class disc table + sub-object/
+       lock field map + per-method return-kind), scoped by statically mapping each operation selector's call graph
+       first, then validating in batched boots. Large but well-defined; gets WS to CREATE the Metal device
+       (non-crashing graph) even before real rendering.
+  (A2) Plumb real Mali CSF config (GPU_ID/cores/MMU/queues our driver already reads) into those device-object
+       methods so the device is FUNCTIONAL (real rendering via the PanVK plugin), not just non-crashing.
+  Both are substantial; (A1) first (device creation milestone), then (A2) (functional rendering).
+Device safe (Android, 276d8520 intact), idle. No code change this tick (a non-converging per-field boot is
+negative value); this is a consolidation tick so a compacted/next session resumes with the full picture.

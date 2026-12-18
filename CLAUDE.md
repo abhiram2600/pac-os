@@ -1,7 +1,20 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26q: sel-9 handler + deep-walk class disc table STATICALLY MAPPED; NEXT = implement the per-class stub framework ***
+*** cont26r: SESSION CONSOLIDATION -- watershed (real device+caps) holds; device-USE (sel 9 = input-driven op) = large per-class AGX reconstruction ***
+sel 9 handler (0xaa7a278) PARSES WS's input struct (type@[x23] vs 0x3f/0x40, counts@+0x30/+0x50) and processes it
+against the device object graph -> a REAL device OPERATION, not a config read; can't be made empty device-side.
+SESSION ACHIEVED (watershed, reproducible): IOGPU::start driven to REGISTER (pure-slot ladder 278/301/274/293 + A
+gate: X->vt[72] returns A) -> REAL type-5 device opens (rc=0) + ORIG caps real (sel 0/2/5) + WS up. Ahead of
+ForSheng (no real Metal device; their WS crashes). REMAINING (large, deliberate): device-USE needs reconstructing
+AGX's per-class device-object graph (class-specific vtable discs + recursive sub-object/IORecursiveLock graph +
+real GPU config the ops read) -- hollow stubs cascade (per-class PAC faults -> NULL-field -> NULL-lock); NO stub
+shortcut. NEXT OPTIONS (loop stays on A): (A1) build a data-driven per-class stub framework (disc table + sub-object
+/lock map + return-kind), scoped by static per-selector call-graph mapping, batched boots -> WS CREATES the Metal
+device (non-crashing); then (A2) plumb real Mali CSF config (GPU_ID/cores/MMU/queues the driver reads) for a
+FUNCTIONAL device (PanVK rendering). Reference data (disc tables, handler maps, lock layout, disasm tools in
+scratchpad disa.py/vtcalls.py/fnbounds.py) in notes cont26a-r. Device safe (Android, 276d8520 intact), idle.
+*** (prior) cont26q: sel-9 handler + deep-walk class disc table STATICALLY MAPPED ***
 Static map done (notes cont26q, no boot): sel 9 handler = fn 0xaa7a278 (args client/input/size>=0x58); it builds a
 result object x24 and calls the walked class's methods: 39@0x34f6, 41@0x33ad, 42@0x90da, 45@0xa71b, 46@0xb33d,
 48@0xb239, 49@0x181a, dtor@0x3a87 (+disc 0x5021). Slot 39 here is 0x34f6 vs 0xcaaf on the 278 object -> PER-CLASS
