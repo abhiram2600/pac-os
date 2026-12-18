@@ -28524,3 +28524,23 @@ cbz-guarded later calls, so 0 takes benign paths). slot 41 stays odd. Rebuilt + 
   * DECISION the user may want to weigh (surfaced here, not blocking the loop): (A) commit to the per-class AGX
     vtable buildout on the real-device route, or (B) pivot to the SW-compositor visible-login path. Per standing
     "never stop / don't ask" instruction, the loop CONTINUES on (A) (batched rung characterisation) meanwhile.
+
+## 2026-12-18 cont26p -- ForSheng consult RESOLVES the A-vs-B fork IN FAVOUR OF A (we're ahead); + sel-9 return-semantics
+cont26o (batch 42/49/46 returning 0) cleared the PAC faults but hit a DATA abort 0xaa77aa4 (`ldr x0,[x0,#0x48]`,
+x0=0): returning 0 from those slots produced a NULL sub-object deref'd downstream -- sel 9's graph needs REAL
+populated sub-objects, not 0/stub (return-semantics cascade). Combined with the slot-39 disc conflict, this is the
+per-class AGX device-object reimplementation.
+BEFORE committing weeks to that (or pivoting), CONSULTED ForSheng (mandated). ForSheng docs/status.md CURRENT state:
+WindowServer still CRASHES (EL0 alignment exception); has NOT reached `Display on`/`First swap`/`First frame`
+/Language Chooser -- "screen still shows diagnostic text". Their progress-bar "First frame" is the BOOT indicator,
+NOT the login UI. ForSheng has NO real Metal device and NO visible login UI.
+=> STRATEGIC CORRECTION: the SW-compositor path (B) is NOT a validated route to the login UI -- ForSheng hasn't
+achieved it either. And WE ARE AHEAD of the reference port on the GPU route (real IOGPU device + real caps + WS up +
+deep into device-use; they're stuck at WS crash). So the real-device GPU route (user's L6329 choice) is the
+FURTHEST-PROGRESS path with NO validated shortcut. CONCLUSION: KEEP GOING ON A (the committed route) -- the earlier
+"B is validated / consider pivot" framing was based on a stale read of ForSheng; corrected. The per-class vtable
+grind is tedious but is the only known path and we're closest.
+NEXT (resume A): the cont26o data abort 0xaa77aa4 means one of the sel-9 accessor's slots (42/49/46, or an earlier
+one) must return a VALID non-null sub-object, not 0. Trace which field (offset 0x48 on the faulting object) is fed
+by which slot, and return a small valid stub object there (then its own methods get characterised as they fault).
+Continue batched static enumeration per accessor to minimise boots.

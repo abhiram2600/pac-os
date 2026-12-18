@@ -1,7 +1,18 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26o: batching sel-9 accessor slots (42/49/46); PROVEN the crafted objects are per-class (disc conflict) -> generic builder is at its limit ***
+*** cont26p: ForSheng consult RESOLVES the fork -> KEEP GOING on the real-device GPU route (we're AHEAD; no validated shortcut) ***
+cont26o (batch 42/49/46 return 0) cleared PAC faults -> DATA abort 0xaa77aa4 (x0=0, [x0+0x48]): sel 9's graph needs
+REAL sub-objects, not 0/stub. Before committing weeks, CONSULTED ForSheng (mandated): its CURRENT status.md shows
+WindowServer still CRASHES (EL0 alignment), NO Display on/First swap/First frame/Language Chooser -- screen is
+diagnostic text; their "First frame" is the boot progress bar, NOT the login UI; NO real Metal device. => The
+SW-compositor path (B) is NOT a validated route to the login UI (earlier framing was a stale read). WE ARE AHEAD:
+real IOGPU device + real caps (0/2/5) + WS up + deep into device-use. So the real-device route (L6329) is the
+furthest-progress path with no shortcut -> KEEP GOING on A. NEXT: the cont26o data abort means a sel-9 accessor slot
+(42/49/46 or earlier) must return a VALID sub-object not 0; trace which field (offset 0x48) it feeds, return a small
+stub there, characterise its methods as they fault. Batch static enumeration per accessor to cut boots. Watershed
+(real device + caps) holds. Device safe, 276d8520 intact.
+*** (prior) cont26o: batching sel-9 accessor slots (42/49/46); crafted objects proven per-class (disc conflict) ***
 cont26n(41) advanced fault 0xaa7a63c->0xaa7a6a0. Statically enumerated the accessor 0xaa7a600's calls on the
 crafted object: vt[39]@0x34f6, vt[41]@0x33ad, vt[42]@0x90da, vt[49]@0x181a, vt[46]@0xb33d, dtor@0x3a87. KEY: slot
 39 here uses disc 0x34f6 but our builder signs slot 39 with 0xcaaf (278 obj) -> PROOF the pure-slot objects are

@@ -721,6 +721,22 @@ stallion_make_gpu_stub_object (uint16_t slot40disc)
 			x[3] = (uint64_t) lk;   /* obj+0x18 = recursive lock buffer */
 		}
 	}
+
+	/*
+	 * cont26p: sel 9's accessor reaches 0xaa67840 which does `x0=[obj+0x68];
+	 * b 0xaa77a7c` and the callee derefs [x0+0x48] -> our [obj+0x68] was NULL
+	 * (IOMallocZeroData) -> data abort 0xaa77aa4 (x0=0). Give obj+0x68 a valid
+	 * zeroed sub-buffer so that data deref reads 0 instead of faulting. (If the
+	 * kernel later calls a METHOD on [obj+0x68], it will PAC-fault with a named
+	 * disc and we upgrade this to a full stub then.)
+	 */
+	{
+		void *sub = IOMallocZeroData (0x200);
+
+		if (sub != nullptr) {
+			x[0x68 / 8] = (uint64_t) sub;   /* obj+0x68 = sub-object buffer */
+		}
+	}
 	__asm__ volatile ("dsb sy" ::: "memory");
 	return (uint64_t) x;
 }
