@@ -15425,6 +15425,26 @@ stallion_hook_iogpu_newuserclient (void *self, void *task, void *sid,
 	StallionNewUserClientFn orig = (StallionNewUserClientFn)
 		ptrauth_sign_unauthenticated (
 			(const void *)gIOGPUOrigNewUserClient, ptrauth_key_asia, 0);
+
+	/*
+	 * cont26g: self+0x840 is the IOGPU's own recursive lock. It is created ONLY by
+	 * SETUP_840 (@0xaa5cf1c: lock = 0xaa99724(); str lock,[self+0x840]), which our
+	 * pure-slot start path never runs -- so self+0x840 stays NULL and F (@0xaa5f1cc:
+	 * x0=[self+0x840]; lock-acquire) NULL-derefs it during device use, AFTER the
+	 * real type-5 client opens and caps are read (panic 0xc0e20fc, far=0x18, from
+	 * lr 0xaa5f1f0). `self` here IS that IOGPU. Install a fresh zeroed
+	 * IORecursiveLock buffer (mutex@+8, owner@+0x18, count@+0x20) if absent, so the
+	 * lock-acquire works. Same technique as the crafted stub objects' +0x18 locks.
+	 */
+	if (self != nullptr && ((void **)self)[0x840 / 8] == nullptr) {
+		void *lk = IOMallocZeroData (0x40);
+
+		if (lk != nullptr) {
+			((void **)self)[0x840 / 8] = lk;
+			stallion_log_text ("renderer: installed IOGPU self+0x840 lock");
+		}
+	}
+
 	int r = orig (self, task, sid, type, props, clientOut);
 
 	/*

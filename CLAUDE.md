@@ -1,7 +1,18 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** FRONTIER = crafted stub objects need an IORecursiveLock @+0x18; climbing the slot-293 setup chain (2026-12-18 cont26f) ***
+*** WATERSHED (2026-12-18 cont26g): the REAL type-5 IOGPU device now opens (rc=0) with REAL orig caps; next = IOGPU self+0x840 lock ***
+cont26f's per-crafted-object lock (@+0x18) worked and tipped start over the edge: `IOGPU newUserClient type=5
+rc=0x0 client=0x...` -- the REAL device opens via ORIG (was 0xe00002c7); NO synth/reg2/fabrication. Our hook wraps
+the real client; WS caps selectors 0 & 2 hit the ORIG handler (emrc orig=0x0) returning REAL data (sel0: +0x18=1,
++0x20=0x55556000, +0x24=0x40000000). Remaining: a NULL deref of the IOGPU's OWN lock at self+0x840 (F @0xaa5f1cc),
+which is created only by SETUP_840 (0xaa5cf1c, store @0xaa5cf7c, size arg must be <=0x80) that our start path never
+runs. FIX (cont26g): the newUserClient hook (self == the IOGPU) installs a zeroed 0x40 IORecursiveLock at
+self+0x840 if NULL. Rebuilt + flashing. NEXT: boot -> F's lock OK -> device use proceeds; next fault names the next
+IOGPU field/step toward WS creating a real Metal device. CLEANUP TODO: sel 5/258/256/9 are still intercepted by the
+old route1 fabrication (returning 0) -- with a real client, let them through to orig. Divergence fear easing: rungs
+converging on specific IOGPU lock/field inits. Committed Mali-Metal route.
+*** (prior) FRONTIER = crafted stub objects need an IORecursiveLock @+0x18; climbing the slot-293 setup chain (2026-12-18 cont26f) ***
 cont26f CORRECTION: cont26e's A+0x18 lock had zero effect (identical panic). Regs showed arg0 != A; disasm of the
 slot-293 consumer (0xaa78358) proved the setter (0xaa852ac) is called on [x19+0x58] == OUR crafted slot-293 object,
 which it LOCKs at +0x18 then writes +0x30=parent. Our stub builder only set the vtable at +0, so +0x18 was NULL ->

@@ -28361,3 +28361,26 @@ A+0x18 write in vt[72] (left A unmodified; a real A-field fault would name itsel
 (The slot-293 consumer 0xaa78358+ also does a LONG chain of `bl 0xaa52e1c` allocations each stored at [x19+0x10/
 0x88/0x90/0x78/0x18/0x100/0x80/0x38] with cbz-fail, plus 0xaa770d0 -> [x19+0x30], 0xaa776e0 -> cbz -- so once the
 293 lock works, expect the walk to push deep into this setup; the next fault names the next gate.)
+
+## 2026-12-18 cont26g -- WATERSHED: the REAL type-5 IOGPU device now opens (rc=0) with REAL caps; next = IOGPU self+0x840 lock
+cont26f (crafted objects get a lock @+0x18) WORKED and produced a MAJOR milestone:
+  `renderer: IOGPU newUserClient type=1048581 rc=0x0 client=0xfffffff32e6d62f0`
+  -- the REAL type-5 device open now SUCCEEDS via ORIG (was rc=0xe00002c7). No synth, no reg2, no fabrication.
+  IOGPU::start progressed far enough that the device registered. Our externalMethod hook wraps the REAL client, and
+  WindowServer's caps selectors 2 and 0 now go to the ORIG handler (`emrc s2/s0 orig=0x0`) returning REAL GPU data
+  (sel 0: capsout +0x18=00000001, +0x20=55556000, +0x24=40000000). (sel 5/258/256/9 are STILL intercepted by the
+  old route1 GPU-3caps fabrication -> returning 0; with a real client those should now be let through to orig too
+  -- cleanup for a later tick.)
+  THEN panic: Kernel data abort 0xc0e20fc (far=0x18), lr 0xaa5f1f0 -- the same lock-acquire helper, NULL arg,
+  reached from F (0xaa5f1cc: x0=[self+0x840]; bl lock-acquire). So the IOGPU's OWN lock at self+0x840 is NULL.
+ROOT: self+0x840 is written at EXACTLY ONE site (0xaa5cf7c) inside SETUP_840 (0xaa5cf1c): it does
+  `lock = 0xaa99724(); str lock,[self+0x840]` but only when its size arg (x3/w20) <= 0x80 (else it skips the
+  store). Our pure-slot start path never runs SETUP_840 with the right args, so self+0x840 stays NULL; F derefs it
+  during device USE (after the client opens + caps), far=0x18.
+FIX (cont26g): in stallion_hook_iogpu_newuserclient (where `self` IS the IOGPU), if [self+0x840]==NULL install a
+  fresh zeroed 0x40 IORecursiveLock buffer. Runs before orig/caps/F, so F's lock-acquire works. Rebuilt + flashing.
+  EXPECT: F's lock OK -> device use proceeds past this point; next fault (if any) names the next IOGPU self-field
+  or the next device-use step toward WindowServer creating a real Metal device.
+STRATEGIC: the real-device route (user's committed Mali-Metal path) has now reached a REAL registered device with
+  real orig caps -- the big milestone the whole GPU route was gated on. Divergence fear from cont26e/f is easing:
+  the rungs are converging onto specific IOGPU lock/field inits, not an unbounded object graph.
