@@ -8,13 +8,16 @@ Toolchain self-installed (meson/bison/glslang/rust/bindgen/py3.11 venv ~/mesa-ve
 Build env: PATH="$HOME/mesa-venv/bin:/opt/homebrew/opt/bison/bin:/usr/bin:/bin:/opt/homebrew/bin:/opt/homebrew/opt/llvm/bin",
 CC=/usr/bin/cc CXX=/usr/bin/c++ CMAKE_PREFIX_PATH=/opt/homebrew/opt/llvm:/opt/homebrew/opt/spirv-llvm-translator,
 tree=scratchpad/mesa-check build dir build-panvk-host (-Dc_args/-Dcpp_args=-I<scratchpad/darwin-shim>).
-REMAINING = dylib LINK only. PanVK now fully COMPILES on macOS (wired via dep_libdrm shim; libpankmod + util +
-runtime + kraid Rust + libpan SPIR-V v6-14 + libpanvk_v10/our arch all build). Build edits captured in
-unixnu-device/mesa-darwin/patches/panvk-darwin-build.patch + shim/. CURRENT WALL: dylib link = ~8174 undefined
-_panvk_*/_wsi_* WEAK Vulkan entrypoints -- Mesa uses Windows /alternatename weak-aliasing; Mach-O needs a
-different mechanism (likely -Wl,-undefined,dynamic_lookup or a Mach-O vk_entrypoint_stub weak-alias). NEXT:
-consult ForSheng turnip-darwin patches for the macOS entrypoint/link fix. Then component A (Mali user-client
-answers the 17 selectors). See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont4. Caps milestone stands.
+REMAINING = runtime bring-up. *** libvulkan_panfrost.dylib (PanVK Vulkan ICD for Mali-G715) BUILDS ON macOS ***
+(26.7MB Mach-O arm64; exports vk_icdGetInstanceProcAddr; routes kernel calls to the stallion Mali user-client via
+IOKit -- imports IOServiceOpen/IOConnectCallStructMethod, contains our drmIoctl/g_mali_conn). Reproducible:
+unixnu-device/mesa-darwin/build-panvk-darwin.sh + patches/panvk-darwin-build.patch + shim/. KEY FIXES: Darwin
+libdrm shim (dep_libdrm=declare_dependency+IOKit); dropped Linux JM backend (stub panfrost_kmod_ops); kraid
+bindgen fwrite/fflush size_t fix; vk_image drm_format_mod guard widened to Apple; DRM-WSI excluded + 9 stubs;
+Mach-O weak entrypoints fixed with -Wl,-undefined,dynamic_lookup on the DYLIB TARGET ONLY (never global -- poisons
+has_function). NEXT: component A (StallionAcceleratorClient::externalMethod answers the 17 panthor selectors via
+stallion_mali_*, incl OBJ_ARRAY flattening) + metal2vulkan bridge packaged as NativeMaliMetal.bundle (PacMetal.m =
+PanVK MTLDevice). See notes/GPU-MALI-BRINGUP.md 2026-12-17 cont5. Caps milestone stands.
 
 
 macOS 27.3 on a Google Pixel 10a (`stallion`, Tensor G4 / `zumapro`).

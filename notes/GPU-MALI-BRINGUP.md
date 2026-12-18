@@ -27517,3 +27517,33 @@ solved this -- consult its patches (turnip-darwin-*, esp. runtime-capabilities /
 patch) and/or its meson link flags (likely -Wl,-undefined,dynamic_lookup or a vk_entrypoint_stub weak-alias
 emission for Mach-O). *** This is purely a link-flag / weak-symbol-emission fix; all code compiles.
 Device clean/idle (Android); baseline 276d8520; host-side work only, no boot needed.
+
+## 2026-12-17 (cont 5): *** MILESTONE: libvulkan_panfrost.dylib BUILDS ON macOS *** (PanVK Vulkan ICD for Mali-G715)
+The Mach-O weak-entrypoint wall is SOLVED and the full PanVK Vulkan driver links. Root cause + fix:
+  * Mesa's entrypoint generator (vk_entrypoints_gen.py) emits unsupported entrypoints as weak *declarations*
+    with no body: `VKAPI_ATTR __attribute__((weak)) ... wsi_WaitForFences(...)`. ELF resolves weak-undefined to
+    NULL; on Mach-O ld64 ERRORS on weak-undefined unless undefined symbols are allowed. (The /alternatename
+    pragmas in the generated file are Windows-only.)
+  * FIX: add `-Wl,-undefined,dynamic_lookup` to the DYLIB link only (src/panfrost/vulkan/meson.build link_args,
+    darwin-guarded). CRITICAL: must NOT be global (-Dc_link_args) -- that makes meson's has_function checks all
+    pass (undefined allowed at link), falsely detecting posix_fallocate/mallinfo2/etc and breaking the build.
+  * Also: switched to the ForSheng-proven option set (-Dplatforms=macos -Dopengl=false -Dgles1/2=disabled
+    -Dshared-glapi=disabled -Dxmlconfig=disabled -Dtools= -Dbuild-tests=false -Dvulkan-layers=). platforms=macos
+    pulls wsi_common_metal.c (native Metal WSI) + links QuartzCore/Metal.
+  * wsi_darwin_stubs.c: corrected -- wsi_create_image is in wsi_common.c (NOT a stub; was a duplicate-symbol
+    error); the 8 real DRM-WSI helpers + wsi_create_image_explicit_sync_drm (all only in the excluded
+    wsi_common_drm.c) are the stubs. panvk_per_arch_libs are -force_load'd so all panvk_* arch entrypoints are
+    strongly defined.
+RESULT: build-panvk-host/src/panfrost/vulkan/libvulkan_panfrost.dylib = 26.7 MB, Mach-O 64-bit arm64.
+VERIFIED: exports _vk_icdGetInstanceProcAddr (a real loadable Vulkan ICD); contains our _drmIoctl + _g_mali_conn
+and imports _IOServiceOpen/_IOConnectCallStructMethod (kernel calls route to the stallion Mali user-client over
+IOKit, as designed); links IOKit/CoreFoundation/QuartzCore/Metal. Reproducible via
+unixnu-device/mesa-darwin/build-panvk-darwin.sh + patches/panvk-darwin-build.patch (171 lines) + shim/.
+
+### Component C (PanVK Vulkan driver) = DONE (builds). Remaining to first pixels:
+  A. Kernel Mali user-client: StallionAcceleratorClient::externalMethod answers the 17 panthor selectors
+     (NativeMaliABI.h) via stallion_mali_* -- incl OBJ_ARRAY flattening for VM_BIND(3)/GROUP_SUBMIT(9)/BO_SYNC(15).
+  B. metal2vulkan bridge (Metal API -> this Vulkan ICD) + package as NativeMaliMetal.bundle (PacMetal.m principal
+     = the PanVK MTLDevice). Wire the dylib into the plugin bundle; load libvulkan_panfrost on the device.
+  C. Validate on device: vkCreateInstance -> panvk enumerates our IOGPU device -> submit -> Mali draws.
+Device clean/idle (Android); baseline 276d8520; host-side work only, no boot this tick.

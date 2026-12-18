@@ -8,15 +8,6 @@
 #include "wsi_common_private.h"
 
 VkResult
-wsi_create_image(const struct wsi_swapchain *chain,
-                 const struct wsi_image_info *info,
-                 struct wsi_image *image)
-{
-   (void)chain; (void)info; (void)image;
-   return VK_ERROR_FEATURE_NOT_PRESENT;
-}
-
-VkResult
 wsi_create_sync_for_dma_buf_wait(const struct wsi_swapchain *chain,
                                  const struct wsi_image *image,
                                  enum vk_sync_features sync_features,
@@ -78,6 +69,14 @@ wsi_drm_init_swapchain_implicit_sync(struct wsi_swapchain *chain)
 VkResult
 wsi_signal_dma_buf_from_semaphore(const struct wsi_swapchain *chain,
                                   const struct wsi_image *image)
+{
+   (void)chain; (void)image;
+   return VK_ERROR_FEATURE_NOT_PRESENT;
+}
+
+VkResult
+wsi_create_image_explicit_sync_drm(const struct wsi_swapchain *chain,
+                                   struct wsi_image *image)
 {
    (void)chain; (void)image;
    return VK_ERROR_FEATURE_NOT_PRESENT;

@@ -77,6 +77,35 @@ index 20ee6db..0ab2cec 100644
  libpankmod_lib_files = files(libpankmod_lib_code)
  
  libpankmod_lib = static_library(
+diff --git a/src/panfrost/vulkan/meson.build b/src/panfrost/vulkan/meson.build
+index 568b7b5..bfa693e 100644
+--- a/src/panfrost/vulkan/meson.build
++++ b/src/panfrost/vulkan/meson.build
+@@ -205,6 +205,15 @@ if with_platform_android
+   libpanvk_files += files('panvk_android.c')
+ endif
+ 
++# pac-os (macOS): the Vulkan entrypoint generator emits unsupported entrypoints as
++# weak *declarations* with no body (VK_ENTRY_WEAK). ELF resolves weak-undefined to
++# NULL; Mach-O's ld64 errors unless undefined symbols are allowed. Let them be looked
++# up dynamically (they are never called; the dispatch table carries vk_entrypoint_stub).
++_panvk_darwin_link = []
++if host_machine.system() == 'darwin'
++  _panvk_darwin_link = ['-Wl,-undefined,dynamic_lookup']
++endif
++
+ libvulkan_panfrost = shared_library(
+   'vulkan_panfrost',
+   [libpanvk_files, panvk_entrypoints, panvk_tracepoints, panvk_drirc],
+@@ -236,7 +245,7 @@ libvulkan_panfrost = shared_library(
+     idep_mesautil,
+   ],
+   c_args : [no_override_init_args, panvk_flags, soong_compat_c_args],
+-  link_args : [vulkan_icd_link_args, ld_args_bsymbolic, ld_args_gc_sections, ld_args_build_id],
++  link_args : [vulkan_icd_link_args, ld_args_bsymbolic, ld_args_gc_sections, ld_args_build_id, _panvk_darwin_link],
+   link_depends: vulkan_icd_link_depends,
+   gnu_symbol_visibility : 'hidden',
+   install : true,
 diff --git a/src/vulkan/runtime/vk_image.c b/src/vulkan/runtime/vk_image.c
 index 47f62f3..e298d71 100644
 --- a/src/vulkan/runtime/vk_image.c
