@@ -2,8 +2,11 @@
 
 <!-- GPU-PORT-STATE -->
 *** cont27: NEXT MILESTONE = auto-login macOS DESKTOP via Mali GPU -- BLOCKED on a sudo seed rebuild (user must run one command) ***
-We're at the macOS login screen (Setup Assistant skipped) via the real Mali Metal device, but no user account (RAM
-Data seed has none) so no tiles. make-macos-data-seed.py supports --user + --auto-login + --skip-setup (dslocal
+We're at the macOS login screen (Setup Assistant skipped) via the real Mali Metal device. CORRECTION (cont27b):
+the seed ALREADY has an admin account (dslocal + /Users/admin home w/ .skipbuddy); the MISSING piece is AUTO-LOGIN
+(no kcpassword/autoLoginUser) -- and with NO input device the login can't be driven to the desktop even with an
+account (loginwindow may also not enumerate the admin tile). Admin password not recorded, so cleanest path =
+rebuild seed with a KNOWN-password auto-login user. make-macos-data-seed.py supports --user + --auto-login + --skip-setup (dslocal
 admin, kcpassword auto-login -- needed since the board has NO input, home with .skipbuddy). Rebuilding the seed
 with an auto-login user -> boots straight to a macOS DESKTOP (Dock/Finder) composited by the Mali GPU. BLOCKER: the
 script needs ROOT and sudo here needs a password -> only the USER can run it. Params: --gib 3; UUID
