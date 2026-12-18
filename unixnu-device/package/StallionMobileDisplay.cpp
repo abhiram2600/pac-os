@@ -824,6 +824,27 @@ stallion_make_gpu_stub_object (uint16_t slot40disc, unsigned depth)
 		}
 	}
 	__asm__ volatile ("dsb sy" ::: "memory");
+
+	/*
+	 * cont26w: RUNTIME pointer instrumentation. The sel-9 graph has too many
+	 * distinct objects (x24 / machine / castresult / recursive nested stubs) to
+	 * track by static trace; cont26v mis-targeted and wasted a boot. Log each
+	 * crafted/nested stub's address + depth (capped) so a panic's registers
+	 * (e.g. the NULL-lock owner, castresult) can be MATCHED to a specific stub --
+	 * or shown to be a REAL handler object outside our stub ranges. This makes the
+	 * next fix precise instead of blind.
+	 */
+	{
+		static unsigned gStubLogN = 0;
+
+		if (gStubLogN++ < 80) {
+			char sl[72];
+
+			snprintf (sl, sizeof (sl), "stub #%u depth %u at %p",
+			          gStubLogN, depth, (void *) x);
+			stallion_log_text (sl);
+		}
+	}
 	return (uint64_t) x;
 }
 

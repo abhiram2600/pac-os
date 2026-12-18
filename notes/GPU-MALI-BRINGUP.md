@@ -28719,3 +28719,11 @@ x0/x20/x24 can be MATCHED to a specific stub and the correct field populated. On
 Alternatively, fully static-trace x24's CONSTRUCTION in the handler (0xaa7a278+) to learn what [x24+0x28] is and
 where its castresult/+0x48 should come from. WATERSHED (real device + real caps 0/2/5, WS up) intact; device safe,
 276d8520. ~28 boots this session; blind grind paused pending precise instrumentation.
+
+## 2026-12-18 cont26w -- runtime pointer instrumentation (log every stub's address+depth) to make the sel-9 grind precise
+Per cont26v-result (blind grind mis-targets), added runtime logging: stallion_make_gpu_stub_object logs
+"stub #N depth D at <addr>" (capped 80) for every crafted/nested stub it builds. Next boot: match the NULL-lock
+panic's registers (the lock owner x20=0's SOURCE, castresult, x24, x22, x19) against the logged stub addresses to
+identify which object is which -- or confirm the fault object is a REAL handler-allocated object outside our stub
+ranges (meaning the fix is to populate a handler field, not a stub). This converts the blind per-field grind into
+a targeted one. Rebuilt + flashing (diagnostic boot; expect same fault + the stub-address table in the log).

@@ -1,7 +1,15 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26v-result: NO-OP (mis-trace, wasted boot) -> blind per-field grind hit its precision limit; NEXT = runtime pointer instrumentation ***
+*** cont26w: added runtime stub-address logging to make the sel-9 grind precise (diagnostic boot) ***
+Per cont26v (blind grind mis-targets), the builder now logs every crafted/nested stub's address+depth
+("stub #N depth D at <addr>", capped 80). Next boot: match the NULL-lock panic regs (owner / castresult / x24 /
+x22 / x19) against the logged stub addresses to ID which object is which -- or confirm it's a REAL handler object
+outside our stub ranges (fix = populate a handler field, not a stub). Current fault: 0xaa96ff8 locks
+[castresult+0x48]=NULL, castresult = OSDynamicCast([x24+0x28], [0x85b1fc8]). Rebuilt + flashing (diagnostic; expect
+same fault + the stub table). After matching, resume targeted fixes. Watershed (real device + caps 0/2/5, WS up)
+intact. Device safe, 276d8520.
+*** (prior) cont26v-result: NO-OP (mis-trace); blind grind hit precision limit; need runtime instrumentation ***
 cont26v had zero effect (identical fault 0xb98fe6c). Correct trace: 0xaa96ff8 locks [castresult+0x48] where
 castresult = OSDynamicCast([x24+0x28], [0x85b1fc8]); x24 = the handler's main result object (0xaa68674 returns x24
 when [x24+0x10]!=0x82). This object is NOT one I populated -> my +0x48 nested-stub fix missed. LIMIT REACHED: too
