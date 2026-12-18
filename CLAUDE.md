@@ -1,7 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26r: SESSION CONSOLIDATION -- watershed (real device+caps) holds; device-USE (sel 9 = input-driven op) = large per-class AGX reconstruction ***
+*** cont26s: recursive nested-stub sub-object graph (+0x68/+0x48 chains w/ locks) + slots 45/48 -> clear the NULL-lock, advance sel-9 walk ***
+Device-use goes through runtime-bound GOT stubs (0xaa99xxx->[0x85b4xxx]) -> can't follow statically; progress needs
+boots. NULL-lock (cont26p): [obj+0x68]buffer -> [buffer+0x48]=0 -> mutex CAS on NULL. FIX (cont26s): made
+stallion_make_gpu_stub_object RECURSIVE (depth param) -- each crafted object's +0x68 -> nested stub, that stub's
++0x48 -> nested stub, each full (vtable + IORecursiveLock@+0x18), depth 3; so every sub-object deref/lock finds
+valid lockable memory. Added mapped deep-walk slots 45@0xa71b, 48@0xb239. cont26p proved universal +0x68 is
+start-safe; boot re-verifies watershed (real type-5 open rc=0). Rebuilt + flashing. NEXT: boot -> NULL-lock clears,
+walk advances; next fault names the next rung (map graph boot-by-boot, the only tool past the GOT stubs). If device
+open regresses (rc!=0), nesting unsafe -> revert to per-object. Watershed held through cont26r. Device safe, idle.
+*** (prior) cont26r: SESSION CONSOLIDATION -- watershed holds; device-USE (sel 9 = input-driven op) = per-class AGX reconstruction ***
 sel 9 handler (0xaa7a278) PARSES WS's input struct (type@[x23] vs 0x3f/0x40, counts@+0x30/+0x50) and processes it
 against the device object graph -> a REAL device OPERATION, not a config read; can't be made empty device-side.
 SESSION ACHIEVED (watershed, reproducible): IOGPU::start driven to REGISTER (pure-slot ladder 278/301/274/293 + A

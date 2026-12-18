@@ -28629,3 +28629,16 @@ its deep object-graph walk processes the request against the device's internal o
   Both are substantial; (A1) first (device creation milestone), then (A2) (functional rendering).
 Device safe (Android, 276d8520 intact), idle. No code change this tick (a non-converging per-field boot is
 negative value); this is a consolidation tick so a compacted/next session resumes with the full picture.
+
+## 2026-12-18 cont26s -- recursive nested-stub sub-object graph (+0x68/+0x48 chains with locks) + slots 45/48
+Device-use code goes through runtime-bound GOT stubs (0xaa99xxx -> [0x85b4xxx]) that can't be followed statically,
+so progress past the NULL-lock needs boots. The NULL-lock (cont26p) = [obj+0x68]buffer -> [buffer+0x48]=0 ->
+0xaa99634 -> mutex CAS on NULL. FIX (cont26s): make stallion_make_gpu_stub_object RECURSIVE (depth param): each
+crafted object's +0x68 -> a nested stub, and that nested stub's +0x48 -> another nested stub, each a full stub with
+vtable + IORecursiveLock@+0x18, to depth 3. So every sub-object deref/lock in the walk finds VALID lockable memory
+instead of NULL/garbage. Also added the two mapped deep-walk slots 45@0xa71b, 48@0xb239 (return 0) to the vtable.
+SAFETY: cont26p proved a universal +0x68 does NOT regress start; the boot re-verifies the watershed (real type-5
+open rc=0). Rebuilt + flashing. EXPECT: the NULL-lock clears (valid nested lock), the walk advances; next fault
+(PAC on a nested stub's method with a named disc, or a new data/lock site) names the next rung -- mapping the graph
+boot by boot (the only tool given the GOT stubs). If start regresses (device open rc!=0), the nesting is unsafe ->
+revert to per-object nesting.

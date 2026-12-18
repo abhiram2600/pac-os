@@ -590,7 +590,7 @@ stallion_x_log72 (void *self, void *a1, void *a2, void *a3)
  * Returns the signed object pointer (to stash in gPureAnswer[slot]), or 0.
  */
 static uint64_t
-stallion_make_gpu_stub_object (uint16_t slot40disc)
+stallion_make_gpu_stub_object (uint16_t slot40disc, unsigned depth)
 {
 	const unsigned kXSlots = 400;
 	uint64_t *vt = (uint64_t *)
@@ -656,6 +656,12 @@ stallion_make_gpu_stub_object (uint16_t slot40disc)
 		} else if (i == 46) {
 			/* cont26o: vt[46] (byte 0x170, disc 0xb33d) @0xaa7a764. Return 0. */
 			disc = 0xb33d;
+		} else if (i == 45) {
+			/* cont26s: vt[45] (byte 0x168, disc 0xa71b) @0xaa7aa7c. Return 0. */
+			disc = 0xa71b;
+		} else if (i == 48) {
+			/* cont26s: vt[48] (byte 0x180, disc 0xb239) @0xaa7a818. Return 0. */
+			disc = 0xb239;
 		} else if (i == 5) {
 			fn = (const void *) &stallion_x_dtor;
 			disc = 0x3a87;
@@ -723,18 +729,29 @@ stallion_make_gpu_stub_object (uint16_t slot40disc)
 	}
 
 	/*
-	 * cont26p: sel 9's accessor reaches 0xaa67840 which does `x0=[obj+0x68];
-	 * b 0xaa77a7c` and the callee derefs [x0+0x48] -> our [obj+0x68] was NULL
-	 * (IOMallocZeroData) -> data abort 0xaa77aa4 (x0=0). Give obj+0x68 a valid
-	 * zeroed sub-buffer so that data deref reads 0 instead of faulting. (If the
-	 * kernel later calls a METHOD on [obj+0x68], it will PAC-fault with a named
-	 * disc and we upgrade this to a full stub then.)
+	 * cont26s: sel 9's walk dereferences a RECURSIVE sub-object graph on the
+	 * crafted object: [obj+0x68] -> sub, then [sub+0x48] -> locked (via 0xaa99634
+	 * -> mutex CAS 0xb98fe6c). A zeroed buffer at +0x68 cleared the first deref but
+	 * [sub+0x48]=0 then caused a NULL-lock CAS. So populate the sub-object chain
+	 * with NESTED STUBS (each with its own vtable + IORecursiveLock@+0x18) to a
+	 * small depth, so every deref/lock the walk performs finds valid, lockable
+	 * memory instead of NULL/garbage. (cont26p proved a universal +0x68 does NOT
+	 * regress start, so this universal nesting is safe; the boot re-verifies the
+	 * watershed: real type-5 open rc=0.) Depth-limited to avoid unbounded alloc.
 	 */
-	{
+	if (depth < 3) {
+		uint64_t sub68 = stallion_make_gpu_stub_object (0, depth + 1);
+		uint64_t sub48 = stallion_make_gpu_stub_object (0, depth + 1);
+
+		if (sub68 != 0) {
+			x[0x68 / 8] = sub68;                       /* obj+0x68 = sub-object */
+			((uint64_t *) sub68)[0x48 / 8] = sub48;    /* sub+0x48 = lockable sub */
+		}
+	} else {
 		void *sub = IOMallocZeroData (0x200);
 
 		if (sub != nullptr) {
-			x[0x68 / 8] = (uint64_t) sub;   /* obj+0x68 = sub-object buffer */
+			x[0x68 / 8] = (uint64_t) sub;
 		}
 	}
 	__asm__ volatile ("dsb sy" ::: "memory");
@@ -16403,7 +16420,7 @@ stallion_mobile_display_publish (IOService *platform)
 		};
 
 		for (unsigned i = 0; i < sizeof (kObjectSlots) / sizeof (kObjectSlots[0]); i++) {
-			uint64_t obj = stallion_make_gpu_stub_object (kObjectSlots[i].slot40disc);
+			uint64_t obj = stallion_make_gpu_stub_object (kObjectSlots[i].slot40disc, 0);
 			char line[80];
 
 			if (obj != 0) {
