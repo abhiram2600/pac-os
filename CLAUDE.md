@@ -1,7 +1,22 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29u: GPU/DISPLAY PIPELINE PROVEN COMPLETE. cont29t boot: 0 panics, "a swap finished" once CLEAN, WS submits ONE frame via our swap_submit (swapID 0, mask 0 = EMPTY) then IDLES. The full path works end-to-end: WS -> our IOMobileFramebufferShim swap_submit -> we present -> swap-done acked, no panic. WS targets OUR display. It composites ONE empty frame and stops because macOS has NO UI content. SOLE remaining blocker = content (cont28): RAM Data volume -> first-install forever -> no desktop/login session. HOLDING for user steer (persistent storage is device-risky; install completion is deep userspace). ***
+*** cont29v: SAFE non-storage experiment FLASHED+BOOTING (runs ~40 MIN). Extended wdfeed 8->40 min so the RAM macOS install/login gets time to reach a UI. cont28 concluded "install never completes" BEFORE the display worked -- so it could never SEE a UI even if one appeared; the display works NOW, so if the install/login reaches a UI in a longer window, WS will composite it and we present it = frames. NOT the risky storage path. This boot is long: self-checks should let it pass (poller running, phone in macOS ~40min). ***
+Reconsidered the hold: extending the firmware-watchdog feed (wdfeed=<minutes>, board.toml; StallionWatchdog.cpp)
+is SAFE and in-domain -- it only gives the existing RAM install more time, NOT persistent storage (the risky,
+user-gated part). Current wdfeed=8 cuts the boot at ~8 min; the board comment notes daemons were "still appearing
+after twenty [minutes]" at the old 35-min budget, so macOS DOES keep progressing past 8 min. Crucial: cont28
+judged "install never completes" when the DISPLAY was broken, so it could not observe a UI even if one rendered.
+Now the GPU/display/swap pipeline is proven (cont29u): if a longer window lets macOS reach a login/desktop that
+composites content, WS swaps it through our shim and we present it -> real frames on the panel. So set wdfeed=40
+(under the 45-min budget), rebuilt (kernel unchanged b05667aa; wdfeed is a payload boot-arg), payload read-back
+MATCH, flashboot, poller running. This boot stays in macOS ~40 min before the watchdog resets it to Android.
+READ NEXT CAPTURE (~40+ min out): does the install/login PROGRESS past 8 min to a UI? Watch for "panel: FRAME"
+with mask!=0 / real layer surfaces + gLastLit>0 + panel sum CHANGED (= real macOS UI composited -> WIN), or
+loginwindow/Installer drawing, or whether it stays empty/stuck (=> genuinely deadlocked, confirming cont28
+needs the user-gated persistent-storage / post-install-seed path). SELF-CHECKS during these ~40 min: poller
+running + phone in macOS = work in flight, LET IT PASS. Build b05667aa stable; b45af15 fallback.
+*** (prior) cont29u: GPU/DISPLAY PIPELINE PROVEN COMPLETE. cont29t boot: 0 panics, "a swap finished" once CLEAN, WS submits ONE frame via our swap_submit (swapID 0, mask 0 = EMPTY) then IDLES. The full path works end-to-end: WS -> our IOMobileFramebufferShim swap_submit -> we present -> swap-done acked, no panic. WS targets OUR display. It composites ONE empty frame and stops because macOS has NO UI content. SOLE remaining blocker = content (cont28): RAM Data volume -> first-install forever -> no desktop/login session. HOLDING for user steer (persistent storage is device-risky; install completion is deep userspace). ***
 cont29t RESULT (log 17:01): 0 panics (wiring shim slots 0xd68/0xd70 fixed the cont29s fault); "a swap finished"
 fired ONCE cleanly; "panel: FRAME (1) swapID=0 mask=0x0" -- ONE empty frame, then WS idles (no frame 2, no
 redraws, panel unchanged, 0 lit). A real login screen would redraw periodically (cursor/clock); one empty frame
