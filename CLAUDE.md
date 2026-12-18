@@ -1,7 +1,25 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29l: COURSE-CORRECTION. Patch 0036 (opens tracer) comment -- a PAST finding -- says AppleDisplayManagerUserClient is display-WALL/RESOURCES config and "None of that presents a frame"; WindowServer gets the framebuffer ELSEWHERE. So cont29d-k (make ADM newUserClient succeed) is NOT the path to frames. Real gate: WS opening a PRESENTATION framebuffer (it never does -- only watchdogd opens ours). ***
+*** cont29m: PRESENTATION PATH RECOVERED. Dec-12 opens-tracer logs prove WindowServer presents by opening IOMobileFramebufferShim (type 0) DIRECTLY (+ IOSurfaceRoot, IOHIDSystem, IOPMrootDomain, AppleDisplayManager). Currently WS opens NOTHING for presentation (0 "open:" lines; only watchdogd opens the FB). THE gate: get WS to open+drive our IOMobileFramebufferShim. ***
+Verified the opens tracer (patch 0036, string present in kernel) WORKS -- the Dec-12 logs (notes/log-*-1212.txt,
+watchmatch=WindowServer) each have ~24 "open: WindowServer opens <class> (type N)" lines incl. IOMobileFramebufferShim
+(type 0), IOSurfaceRoot, IOHIDSystem, IOPMrootDomain, AppleDisplayManager. So PRESENTATION = WS opens the SHIM
+directly (IOMobileFramebufferUserClient on it), NOT AppleDisplayManager (which is wall/resources config, cont29l).
+CURRENT boot (cont29j build): opens tracer prints ZERO lines -> WS opens nothing via is_io_service_open_extended.
+Our shim IS registered ("1 matching IOMobileFramebufferShim" from 60s). WS is NOT crashing early -- "WindowServer
+is gone" at 90/105s is just pre-launch (fresh pids 31-73 still coming up); WS starts ~120s and stays up stable
+through 465s. It simply never opens the shim (or anything) to present -> swaps begun 0 -> bars.
+So between the Dec-12 approach (WS OPENED the shim, then crashed: "WindowServer exit frames") and now (WS stable
+but never opens the shim), something changed that stopped WS discovering/opening our IOMobileFramebufferShim as
+its presentation framebuffer. The ADM-config work (cont29d-k) is orthogonal and KEPT (stable).
+NEXT: find why WS opens the shim in Dec-12 but not now. Compare the Dec-12 shim setup vs current (git log / the
+1212 logs vs notes): what made SkyLight DISCOVER+open IOMobileFramebufferShim (a property, a registerService
+order, the shim being "started", a CoreDisplay match). Reproduce WS opening the shim, THEN prevent the Dec-12
+crash (that crash was likely the AFBC/SIGABRT composite-dest issue the iosurf hook addresses -- so opening the
+shim + the iosurf hook together may finally present). The opens tracer is the reliable confirmation (watch for
+"open: WindowServer opens IOMobileFramebufferShim"). Safe fallback b45af15.
+*** (prior) cont29l: COURSE-CORRECTION. Patch 0036 (opens tracer) comment -- a PAST finding -- says AppleDisplayManagerUserClient is display-WALL/RESOURCES config and "None of that presents a frame"; WindowServer gets the framebuffer ELSEWHERE. So cont29d-k (make ADM newUserClient succeed) is NOT the path to frames. Real gate: WS opening a PRESENTATION framebuffer (it never does -- only watchdogd opens ours). ***
 Re-reading unixnu-device/patches/xnu/0036-say-what-a-process-opens.patch: its header (my own past note) states the
 display manager user client is reached, answers "IOMFB drivers 1", and its whole protocol is display_wall_* /
 display_resources_* config -- "None of that presents a frame, so WindowServer must get a framebuffer from
