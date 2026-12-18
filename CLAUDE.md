@@ -1,7 +1,17 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26k: sel 9 is LOAD-BEARING (inits F's lock); per-object vt[40] disc (305->0x8fe4, 307->0x6def) so orig's sel-9 walk authenticates ***
+*** cont26l: rung-by-rung through sel 9's device-graph walk; per-object vt[40] done, next crafted vt[52] (disc 0x5223) ***
+cont26k (per-object vt[40]: 305->0x8fe4, 307->0x6def) cleared 0xaa88a3c; sel 9's walk went much deeper -> new PAC
+fault `braa x16 @0xaa6564c`: accessor 0xaa65600 tail-calls a crafted object's vt[52] (byte 0x1a0, disc 0x5223).
+FIX (cont26l): sign slot 52 with 0x5223 (answer 0; braa tail-call so 0 = the accessor's benign return). Rebuilt +
+flashing. We are climbing sel 9's orig walk rung-by-rung (it calls per-class methods on our hollow crafted objects;
+each uncharacterised slot = clean PAC fault naming pc+disc). Rungs in sel 9: vt[40]@0x6def, vt[40]@0x8fe4,
+vt[52]@0x5223. This IS the per-class-vtable buildout (divergence flagged) but each rung advances the PC cheaply.
+Real device + real caps (sel 0/2/5) HOLD. NEXT: boot -> next PAC fault names the next slot, OR sel 9 completes ->
+WS toward Metal device. If many more rungs w/o reaching Metal-device creation, weigh structural fix / SW-compositor;
+meanwhile keep climbing per standing instruction. Committed Mali-Metal route.
+*** (prior) cont26k: sel 9 LOAD-BEARING; per-object vt[40] disc (305->0x8fe4, 307->0x6def) ***
 cont26j (bypass sel 9) just moved the panic back to F's +0x840 lock NULL-deref -> sel 9's orig handler is what
 INITIALISES the sub-object graph incl. that lock. So orig must run sel 9; the only snag was the per-class PAC fault
 on our crafted objects' vt[40] (slot-307 obj 0x6def; slot-305 obj 0x8fe4). FIX (cont26k): reverted the sel-9

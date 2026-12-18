@@ -28449,3 +28449,18 @@ completes the sub-object init (so F's lock exists) -> past both the PAC fault AN
 WS proceeds (toward Metal device creation). Next fault (if any) names the next per-class slot in sel 9's walk.
 CONVERGENCE/DIVERGENCE: if sel 9 completes after this, the walk is shallow (converges to the real device). If it
 keeps naming new per-class slots/objects, it's the per-class-vtable buildout (divergent) -- decision point then.
+
+## 2026-12-18 cont26l -- per-object vt[40] worked; sel 9 walk deeper, next = crafted vt[52] (disc 0x5223)
+cont26k (per-object vt[40]: 305->0x8fe4, 307->0x6def) CLEARED the 0xaa88a3c PAC fault -- sel 9's walk advanced
+much deeper. New fault: `PAC failure branching to x16 at 0xaa6564c` (a `braa` tail-call, from 0xaa66178). Disasm
+(0xaa65600): type-tag dispatch on [x0+0x10]==0x82 selects x0=[x0+0x30] else [x0+0x28] (each cbz-> return 0 if
+null), then tail-calls x0->vt[52] (byte 0x1a0, disc 0x5223) via braa. x0 is one of our crafted objects (disc-0
+slot 52 -> auth fail). FIX (cont26l): sign slot 52 with 0x5223 in the builder, answer 0 (braa is a tail-call so 0
+becomes the accessor's return, matching its own benign cbz->return-0 paths). Rebuilt + flashing.
+STATUS/ASSESSMENT: we are rung-by-rung through sel 9's orig device-graph walk, which calls per-class methods on our
+hollow crafted objects; each uncharacterised slot is a clean PAC fault naming pc+disc. Rungs so far in sel 9:
+vt[40]@0x6def (307 obj), vt[40]@0x8fe4 (305 obj), now vt[52]@0x5223. This is the per-class-vtable buildout (the
+divergence we flagged) but each rung is cheap to identify and advances the PC. Real device + real caps (sel 0/2/5)
+HOLD. If this proves to be many more rungs without reaching WS Metal-device creation, that is the signal to weigh a
+structural approach (per-class stub vtables, or forcing the graph shallow) or the SW-compositor alternative -- but
+per standing instruction we keep climbing while each rung still advances.

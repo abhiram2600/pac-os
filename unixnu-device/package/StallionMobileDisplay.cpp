@@ -622,6 +622,17 @@ stallion_make_gpu_stub_object (uint16_t slot40disc)
 			 */
 			fn = (const void *) &stallion_x_slot39;
 			disc = slot40disc;
+		} else if (i == 52) {
+			/*
+			 * cont26l: deeper in sel 9's walk, an accessor (0xaa65600) tail-calls
+			 * one of our crafted objects' vt[52] (byte 0x1a0, disc 0x5223) via
+			 * `braa` (0xaa6564c) -- our disc-0 slot fails auth. Sign slot 52 with
+			 * 0x5223 and answer 0 (stallion_x_other): the braa is a tail-call so
+			 * our 0 becomes the accessor's return, matching its own benign
+			 * `cbz x0 -> return 0` paths (empty/not-found). If another object's
+			 * vt[52] uses a different disc, the next PAC fault names it.
+			 */
+			disc = 0x5223;
 		} else if (i == 5) {
 			fn = (const void *) &stallion_x_dtor;
 			disc = 0x3a87;
