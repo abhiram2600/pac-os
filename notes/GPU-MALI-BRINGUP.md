@@ -27181,3 +27181,21 @@ SCALE: a substantial multi-day/dedicated-development port (Mesa build-system + a
 packaging), NOT a cron-tick boot task. But fully SCOPED, with upstream components identified and the Mali side
 (CSF driver) already working. This is the GPU-4 renderer, matching GPU-PHASE-PLAN. Everything else is done/mapped.
 Caps milestone stands; device clean, baseline 276d8520.
+
+## 2026-12-17: translator build entry point located -- adapt UniXNU/scripts/build-adreno-metal-plugin.py for Mali
+UniXNU's translator build is a set of Python scripts: build-adreno-metal-plugin.py (builds Turnip+metal2vulkan
+into the Adreno Metal plugin), build-adreno740-accelerator.py (the kernel accelerator), build-metal-vulkan-probe.py,
+build-arm-driver.py, gen-turnip-replay.py, check-turnip-pipeline-cache-host.py. These are the TEMPLATES for the
+Mali port: a Mali equivalent builds PanVK+metal2vulkan into NativeMaliMetal and a Mali accelerator.
+DEFINITIVE HANDOFF -- the GPU work remaining is ONE thing: the Mali Metal->Vulkan->Valhall translator, a
+dedicated multi-day software port, fully scoped:
+  * Templates to adapt: UniXNU/scripts/build-adreno-metal-plugin.py (+ accelerator/probe/driver scripts).
+  * Mesa PanVK (panfrost CSF) instead of Turnip; pan_kmod backend (src/panfrost/lib/kmod) to our WORKING Mali
+    CSF driver (the project-specific piece); metal2vulkan (driver-agnostic) over PanVK; package as the plugin
+    (PacMetal.m principal returns the PanVK MTLDevice).
+  * Real values + Mali CSF all in hand (GPU_ID 0xb8a21030, 7 cores, GLB_VERSION 0x2080000, mali_csffw.bin).
+  * The IOGPU user-client ABI (GPU-1/2/3 caps work) is the GPU-user-client the device depends on.
+EVERYTHING ELSE IS DONE OR MAPPED: boot chain, display, WS SW compositor (cxsw, WS+loginwindow stable + 60fps
+scanout), caps phase SOLVED, Mali CSF firmware/submit (pixels proven), full instruction-level map of the IOGPU
+device/caps/start path. This session's exploration maximized the groundwork; the translator port is the next
+dedicated development phase (not cron-tick-sized). Caps milestone stands; device clean, baseline 276d8520.
