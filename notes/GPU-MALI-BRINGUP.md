@@ -28400,3 +28400,21 @@ selector against the real device state and runs the real init (incl. the SETUP_8
 the misdirected cont26g self+0x840 write. Rebuilt + flashing. EXPECT: orig handles 5/9/256/258/7/16 with real data;
 either the device-graph init completes (F's lock now created -> past the panic, toward WS Metal device) OR orig
 faults on a specific selector -> that names the REAL remaining gap with the real client.
+
+## 2026-12-18 cont26i -- letting orig run worked (sel 5 via orig!); new rung = crafted slot-307 obj vt[40] (disc 0x6def)
+cont26h (gInterceptSynthSelectors=false) WORKED and advanced things:
+  * sel 2 orig=0x0, sel 0 orig=0x0, sel 5 orig=0x0 (!! sel 5 now SUCCEEDS via orig -- the device-graph init ran),
+    sel 258 orig=0xe00002c7, sel 256 orig=0xe00002c7 (benign not-ready codes, NOT crashes), then sel 9.
+  * The old F/[...+0x840] lock NULL-deref is GONE (orig initialised the sub-object graph for the real client).
+  * NEW panic during sel 9: `PAC failure from kernel with IA key while branching to x8 at 0xaa88efc`.
+DISASM (0xaa88e80): O->vt[307] (byte 0x998, disc 0x3300) -> x19 (SUCCEEDS; x19 = our crafted slot-307 pure-answer
+  object), cbz-fail if null, then x19->vt[40] (byte 0x140, disc 0x6def)(x19,O,...) @0xaa88efc -> PAC FAIL because
+  our stub builder signs slot 40 with disc 0. The result gates success: `tbnz w0,#0` -> bit0 SET returns x19
+  (keep our object); bit0 CLEAR destroys x19 (vt[5] dtor) and returns 0.
+FIX (cont26i): add slot 40 to stallion_make_gpu_stub_object, signed disc 0x6def, answering ODD (1, via
+  stallion_x_slot39) so the blraa authenticates and the handler keeps our object. Rebuilt + flashing. EXPECT: sel 9
+  proceeds; next PAC fault (if any) names the next crafted-object slot the real device-use path calls (we are now
+  DEEP in device use with the REAL client -- caps 0/2/5 real, past all the lock faults).
+PATTERN NOTE: device-use now calls methods on our crafted pure-answer objects; each uncharacterised slot is a clean
+  PAC fault naming pc+disc, fixed by signing that slot with the named disc + a sensible return (odd/obj/0). Tractable
+  rung-by-rung. Watershed (real device + real caps) holds.

@@ -1,7 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont26h: real type-5 client open (rc=0) + real caps HOLD; stop intercepting sel 5/7/9/16/256/258 -> let orig run the device-graph init ***
+*** cont26i: orig now serves the selectors (sel 0/2/5 real!); device-use walks our crafted objects -- characterizing slot vt[40] (disc 0x6def) ***
+cont26h (interceptions off) worked: sel 2/0/5 return via orig (sel 5 real success -> device-graph init ran), sel
+258/256 return benign 0xe00002c7, and the F/+0x840 lock NULL-deref is GONE. New fault during sel 9: PAC failure
+branching to x8 @0xaa88efc. Disasm: O->vt[307] (disc 0x3300) returns our crafted slot-307 object x19 (works), then
+x19->vt[40] (byte 0x140, disc 0x6def) -> PAC fault (our builder signed slot 40 with disc 0). The return gates
+success via `tbnz w0,#0` (odd -> keep our object). FIX (cont26i): builder now signs slot 40 with 0x6def answering
+odd (1). Rebuilt + flashing. We are now DEEP in device USE with the REAL client (caps 0/2/5 real, past all lock
+faults); each uncharacterised crafted-object slot is a clean PAC fault naming pc+disc -> sign it + sensible return.
+NEXT: boot -> sel 9 proceeds; next PAC fault names the next slot, toward WS creating a real Metal device.
+*** (prior) cont26h: real type-5 client open (rc=0) + real caps HOLD; stop intercepting sel 5/7/9/16/256/258 ***
 cont26g's self+0x840 hook fix was WRONG (install log never fired -> IOGPU+0x840 already non-NULL). Static trace:
 F (0xaa5f1cc, the NULL-lock deref) is called from 0xaa78614 with F.arg0 = [[P+0x48]+0x148] -- a DEEP sub-object
 whose +0x840 lock is NULL. That lock is created by orig's own device init, which we SKIPPED by intercepting the

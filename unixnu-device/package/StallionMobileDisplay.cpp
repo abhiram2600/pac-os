@@ -608,6 +608,21 @@ stallion_make_gpu_stub_object (void)
 		if (i == 39) {
 			fn = (const void *) &stallion_x_slot39;
 			disc = 0xcaaf;
+		} else if (i == 40) {
+			/*
+			 * cont26i: during sel 9's orig handler (now reaching orig since we
+			 * stopped intercepting -- cont26h), code at 0xaa88e80 does
+			 * O->vt[307] -> our crafted slot-307 object (x19), then calls
+			 * x19->vt[40] (byte 0x140, disc 0x6def)(x19, O, ...). The result
+			 * gates success: `tbnz w0,#0` -- bit0 SET -> the function returns
+			 * x19 (our object) as success; bit0 CLEAR -> it destroys x19 and
+			 * returns 0. Our builder signed slot 40 with disc 0 -> blraa PAC
+			 * fault (0xaa88efc). Sign slot 40 with 0x6def and answer ODD (1,
+			 * reusing stallion_x_slot39) so the call authenticates and the
+			 * handler keeps our object.
+			 */
+			fn = (const void *) &stallion_x_slot39;
+			disc = 0x6def;
 		} else if (i == 5) {
 			fn = (const void *) &stallion_x_dtor;
 			disc = 0x3a87;
