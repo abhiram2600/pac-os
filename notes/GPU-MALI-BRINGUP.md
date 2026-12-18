@@ -27309,3 +27309,16 @@ driver. This de-risks the PanVK port massively:
 NEXT: design + write component (A)'s IOUserClient in StallionMobileDisplay.cpp (externalMethods for alloc/mmap/
 vm_bind/submit/query over the stallion_mali_* functions), then a userspace probe to test it boot-by-boot.
 Caps milestone stands; device clean, baseline 276d8520.
+
+## 2026-12-17: cxmali-A1 -- component (A) feasibility probe: is the Mali MMIO accessible LATE (at client time)?
+Confirmed the user-client infrastructure exists: StallionAcceleratorClient (IOUserClient) with externalMethod
+(currently answers zeros) + clientMemoryForType + newUserClient (type<0x50 -> a client); userspace IOServiceOpen
+of the published StallionAccelerator reaches it. Component (A) = add Mali ops (alloc/map/vm_bind/submit/query)
+as externalMethods wrapping the stallion_mali_* primitives. gMali is a persistent static MMIO global (0x1F000000).
+BEFORE wiring the ops, the key feasibility question: is the Mali hardware still powered/mapped LATE (when a
+client call runs), not just at early init? Added a one-shot probe in the VBL timer (gTicks>300, ~5s in): read
+Mali GPU_ID (offset 0, always-on) + GPU_STATUS via gMali and log "cxmali-A1: late GPU_ID ...". If it logs
+0xb8a21030 late, the Mali MMIO is usable from a user-client -> component (A) is viable; if it faults/reads 0,
+the Mali is power-gated post-init and (A) must re-power it first. Payload-only on the stable cxsw base; building.
+This is the first EXECUTABLE step of the renderer port (cron-tick-sized, via our pipeline, no meson). Caps
+milestone stands; baseline 276d8520.

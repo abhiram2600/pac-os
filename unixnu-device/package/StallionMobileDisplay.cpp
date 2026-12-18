@@ -4874,6 +4874,30 @@ stallion_swap_begin_gated (void *self)
 		          gShown, gDropped, gStalled, gLastLit);
 		stallion_log_text (line);
 	}
+	/*
+	 * cxmali-A1: feasibility probe for the GPU user-client (component A of the
+	 * Mali PanVK port). Read the Mali GPU_ID register (offset 0, always-on part,
+	 * safe even if cores are power-gated) LATE -- here in the VBL timer, long
+	 * after early init -- to confirm the Mali MMIO stays accessible at the time
+	 * a userspace client call would run. GPU_ID 0xb8a21030 read late = the
+	 * stallion_mali_* primitives are callable from a user-client (component A
+	 * viable). One-shot so a (power-gated) fault, if any, happens once.
+	 */
+	{
+		static bool maliProbed = false;
+
+		if (!maliProbed && gMali != nullptr && gTicks > 300) {
+			maliProbed = true;
+			char ml[140];
+			uint32_t gpuid = *(gMali + 0x0 / 4);
+			uint32_t status = *(gMali + 0x34 / 4);
+
+			snprintf (ml, sizeof (ml),
+			          "cxmali-A1: late GPU_ID %#x GPU_STATUS %#x (Mali MMIO accessible at client time)",
+			          gpuid, status);
+			stallion_log_text (ml);
+		}
+	}
 	return gVBL->setTimeoutMS (16);
 }
 
