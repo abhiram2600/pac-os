@@ -16,7 +16,15 @@ walk IODeviceTree->disp0, register IOServiceFirstMatch for IOMobileFramebuffer, 
 external/primary), OPEN the shim, and "call selector 88 on IOMobileFramebufferUserClient".
 NEXT: (1) RE-ENABLE the watchmatch tracers (find why they fire 0 now -- diff the current patch series/boot-arg
 parsing vs the Dec-12 build; the strings are compiled so it is a runtime gate, maybe proc_selfname / a cap / an
-early-return). With them on we see WS full flow after it opens the shim. (2) The real target: why WS never
+ early-return). With them on we see WS full flow after it opens the shim.
+cont29n refinement: the match tracer (0034) and the WORKING who: tracer (0029) use IDENTICAL PE_parse_boot_argn
+gating, and who: fires -- so boot-args parse and watchmatch is available. Yet WS provably opened the shim and the
+open tracer (0036, in is_io_service_open_extended) did NOT fire -> its hook SITE is not executed on this xnu (the
+patch applied to a moved/renamed/dead location). So do NOT chase Apple tracer sites; instead ADD OUR OWN logging
+in the SHIM externalMethod dispatch (code we control) to log EVERY selector WS calls on the shim after it opens
+it -- that reliably shows WS post-setup flow and the LAST thing before it stalls (Dec-12 WS called selector 88 on
+IOMobileFramebufferUserClient right before presenting; see if current WS reaches that). Entry: our shim method
+dispatch / stallion_shim_swap_submit and the swap_* gated handlers. (2) The real target: why WS never
 submits the FIRST swap after opening+querying the shim -- likely it waits for the surface/display to be marked
 LIT/ON/SCANOUT (our "lit 0") or for selector-88-style scanout-enable. ForSheng: CoreAnimation waits for a
 powerstate/hotplug signal before it swaps. Re-check our hotplug(1)+powerstate_notify actually reach THIS WS
