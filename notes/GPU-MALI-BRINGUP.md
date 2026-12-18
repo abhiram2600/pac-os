@@ -27455,3 +27455,29 @@ Then component A: extend StallionAcceleratorClient::externalMethod to answer tho
 proven stallion_mali_* primitives. (A and B share NativeMaliABI.h as the contract.)
 Host toolchain + shim are all in scratchpad/ (mesa-check, darwin-shim); shim is in-repo. Caps milestone stands;
 device clean/idle (Android); baseline 276d8520; no boot needed for host-side PanVK work.
+
+## 2026-12-17 (cont 3): component-B skeleton written + COMPILES (NativeMaliABI.h + xf86drm_darwin.c)
+Authored the Darwin backend in-repo (unixnu-device/mesa-darwin/shim/):
+  * NativeMaliABI.h (60 lines) -- the A<->B contract: selector == panthor ioctl id (0..17, mirrored enum),
+    wire struct == the drm_panthor_* arg from drm-uapi/panthor_drm.h VERBATIM (compiles unchanged on macOS),
+    in-place (all IOWR). Records the OBJ_ARRAY pointer wrinkle (VM_BIND/GROUP_SUBMIT/BO_SYNC embed user ptrs
+    -> component A/B must flatten; chosen approach (a): pack arrays after head + rewrite ptr->offset).
+  * xf86drm_darwin.c (138 lines) -- drm* bodies: mali_conn() = IOServiceGetMatchingService("StallionAccelerator")
+    + IOServiceOpen(type 0 -> StallionAcceleratorClient); drmGetVersion -> name "panthor" 1.5 (so pan_kmod picks
+    the CSF backend); drmGetDevice2 fabricates a render-node drmDevice; drmIoctl decodes BSD _IOWR (cmd nr =
+    req&0xff, size = IOCPARM_LEN) -> selector = nr-0x40 -> IOConnectCallStructMethod(conn, selector, arg, sz,
+    arg, &outsz); prime/dmabuf -> ENOSYS; drmSyncobj* -> host placeholder table (waits succeed now; real impl
+    ties handle->Mali queue seqno).
+COMPILE-VERIFIED: `cc -c xf86drm_darwin.c -I<shim> -I mesa-check/include` -> xf86drm_darwin.o clean (links IOKit).
+GOTCHA recorded: macOS drm.h pulls <sys/ioccom.h> (BSD encoding), NOT Linux asm/ioctl.h -- so there is no
+_IOC_NR/_IOC_SIZE; decode with (req&0xff) and IOCPARM_LEN. (BSD IOCPARM_MASK=0x1fff caps param at 8191B; all
+panthor head structs are small -- bulk data is behind OBJ_ARRAY ptrs -- so OK.)
+
+### Remaining for a linkable libvulkan_panfrost.dylib
+  1. Add xf86drm_darwin.c (+ shim dir) to the panfrost meson build so the dylib links (replaces libdrm dep).
+  2. Flatten OBJ_ARRAY args in drmIoctl for VM_BIND(3)/GROUP_SUBMIT(9)/BO_SYNC(15) per the NativeMaliABI wrinkle.
+  3. Component A: StallionAcceleratorClient::externalMethod answers selectors 0..16 via stallion_mali_*
+     (DEV_QUERY->identify, VM_*->address_space/walk/as_flush, BO_CREATE->ask_for_memory, BO_MMAP_OFFSET->map,
+     GROUP_SUBMIT->try_mcu/doorbell, TILER_HEAP_*->ask_for_memory).
+  4. metal2vulkan bridge + package NativeMaliMetal.bundle (PacMetal.m principal = PanVK MTLDevice).
+Caps milestone stands; device clean/idle (Android); baseline 276d8520.
