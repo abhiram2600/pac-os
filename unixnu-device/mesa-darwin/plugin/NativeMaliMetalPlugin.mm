@@ -47,14 +47,14 @@
 @interface _MTLDevice : NSObject
 @end
 #endif
-@interface NativeMaliMetalDeviceBase : NSObject   // only a lock object for the published mode's one-time setup
+@interface PacPrincipalDeviceBase : NSObject   // only a lock object for the published mode's one-time setup
 @end
-@implementation NativeMaliMetalDeviceBase
+@implementation PacPrincipalDeviceBase
 @end
 #if TARGET_OS_OSX
-@interface NativeMaliMetalDevice : IOGPUMetalDevice
+@interface PacPrincipalDevice : IOGPUMetalDevice
 #else
-@interface NativeMaliMetalDevice : _MTLDevice
+@interface PacPrincipalDevice : _MTLDevice
 #endif
 - (id)initWithAcceleratorPort:(unsigned)port;
 @end
@@ -323,7 +323,7 @@ static void quartzCoreBundleReport() {
 static id deviceForPort(unsigned port) {
     static id device;
     static bool tried;
-    @synchronized([NativeMaliMetalDeviceBase class]) {
+    @synchronized([PacPrincipalDeviceBase class]) {
         if (tried) return device;
         tried = true;
         exceptiondiag::start(); // the throw site of an uncaught exception, for the kernel's THROW row (ExceptionDiag.h)
@@ -703,7 +703,7 @@ static id deviceForPort(unsigned port) {
 }
 }  // namespace publish
 
-@implementation NativeMaliMetalDevice
+@implementation PacPrincipalDevice
 - (id)initWithAcceleratorPort:(unsigned)port {
 #if TARGET_OS_OSX
     // The registered device is the frontend's object, not this one: IOGPUMetalDevice's own initializer would open an IOGPU user client.

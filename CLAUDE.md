@@ -1,6 +1,16 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
+*** CONVERGENCE (2026-12-17 cont15): the PanVK plugin bypasses the on-device caps wall. *** The full PanVK
+stack is BUILT (arm64e libvulkan_panfrost.dylib + metal2vulkan bridge + signed NativeMaliMetal.bundle, principal
+PacPrincipalDevice). The on-device frontier was stuck at the ZERO-CAPS device-creation wall (L6573: PacMetal.m's
+PacDevice calls IOGPUMetalDevice's caps-opening init). Our PanVK plugin's initWithAcceleratorPort: does [super init]
+instead and returns the real native_bridge_metal_open (PanVK) device -> BYPASSES that wall. Convergence delivery:
+fold NativeMaliMetal.bundle into addon-gpu.bin (make-addon.py) + trust-append cdhash + payload + reflash (baseline
+276d8520; driver UNCHANGED -- it already advertises NativeMaliMetal/PacPrincipalDevice). NEXT = THE FLASH (first
+device feedback on the PanVK path). Build recipe: unixnu-device/mesa-darwin/build-panfrost-metal-plugin.sh +
+build-panvk-macos27.sh. See notes/GPU-MALI-BRINGUP.md cont15.
+
 GPU PORT STATE (2026-12-17): PanVK (Mesa panfrost CSF) is the renderer path. ENTIRE PanVK stack now COMPILES
 on macOS (lib libpanfrost_lib.a built 289KB; kmod pan_kmod.c+panthor_kmod.c clean; vulkan driver files clean;
 driver target = libvulkan_panfrost.dylib) using a Darwin libdrm shim: unixnu-device/mesa-darwin/shim/xf86drm.h.

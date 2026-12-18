@@ -27849,3 +27849,43 @@ The panfrost Metal plugin bundle is assembled. Option A (reuse ForSheng's Adreno
      pan_kmod_dev_create -> OUR DEV_QUERY/VM_* selectors fire on StallionAcceleratorClient. Watch pstore for
      "mali-abi:" logs + whether Metal device creation proceeds.
 Device clean/idle (Android); baseline 276d8520; host-side only this tick (bundle in scratchpad).
+
+## 2026-12-17 (cont 15): *** RECONCILIATION -- PanVK plugin CONVERGES with the on-device path, BYPASSES the caps wall ***
+Re-read the authoritative CLAUDE.md on-device history (I had drifted into building the translator stack in
+isolation). The true frontier:
+  * On-device delivery = PacMetal.m disk bundle folded into addon-gpu.bin by make-addon.py (GPUBundles/ ->
+    /Library/GPUBundles), loaded past LV via the trust cache (stallion-gpu.trustcache). THIS WORKS in baseline
+    276d8520 (the addon loads; Metal reaches device creation).
+  * CAPS phase SOLVED (L6573): all 6 IOGPUDeviceUserClient config selectors pass; Metal enters device creation.
+  * CURRENT on-device WALL (L6573, GPU-3caps8): PacMetal.m's PacDevice subclasses IOGPUMetalDevice, so its init
+    calls IOGPUMetalDevice's initializer -> builds internal device state from our ZERO/fake caps -> derefs
+    garbage (data abort @0xaa5262c). i.e. zero-caps device-creation wall.
+  * *** KEY: the PanVK plugin (NativeMaliMetalPlugin.mm, Adreno-derived) does NOT hit that wall. Its
+    initWithAcceleratorPort: does `[super init]` (NOT IOGPUMetalDevice's caps-opening initializer, L707-717:
+    "IOGPUMetalDevice's own initializer WOULD open an IOGPU user client") and returns the REAL device created by
+    native_bridge_metal_open (the metal2vulkan->PanVK Vulkan-backed Metal device). So it provides a self-contained
+    Metal device WITHOUT the IOGPU caps fabrication -> bypasses the GPU-3caps8 zero-caps wall entirely. ***
+  So my PanVK stack is NOT a disconnected parallel -- it is a BETTER device delivery that sidesteps the exact
+  on-device blocker. Convergence is favorable.
+### CONVERGENCE (readied this tick):
+  * Rebuilt NativeMaliMetal.bundle with NSPrincipalClass=PacPrincipalDevice (sed the .mm's class; bundle/path/
+    publish stay NativeMaliMetal). Driver already advertises MetalPluginName="NativeMaliMetal" +
+    MetalPluginClassName="PacPrincipalDevice" (StallionMobileDisplay.cpp L4326-4328) -> ZERO driver change. The
+    class still subclasses IOGPUMetalDevice (registerAcceleratorService requirement) but its init bypasses caps.
+  * Bundle verified (arm64e, signed 4K, NSPrincipalClass=PacPrincipalDevice). Carries our arm64e PanVK ICD as
+    libvulkan_freedreno.dylib (weak imports self-bound) + the arm64e metal2vulkan bridge in the exe.
+### NEXT tick -- THE FLASH (first real device feedback on the PanVK path):
+  1. Fold the bundle into addon-gpu.bin: make-addon.py OUT --from <baseline addon> GPUBundles/NativeMaliMetal.bundle/...=<bundle files>.
+  2. trust-append the bundle's + inner dylib's cdhashes to stallion-gpu.trustcache (trust-append-category.py /
+     UniXNU trust-append-module.py). Extract cdhashes via codesign -dvvv.
+  3. Rebuild data-seed if it carries the bundle; `unixnu payload` reusing the baseline authapfs kernel (do NOT
+     run `unixnu kernel`) with new addon+trust -> payload.img.
+  4. CAREFUL reflash (baseline 276d8520 cache+vroot+root-policies unchanged; new payload->macosroot), read-back
+     verified; flashboot.sh; waitlog poller.
+  5. EXPECT: getMetalPluginClassForService -> PacPrincipalDevice (our bundle) -> initWithAcceleratorPort: ->
+     [super init] + native_bridge_metal_open(libvulkan_freedreno.dylib=PanVK) -> vkCreateInstance ->
+     pan_kmod_dev_create -> OUR DEV_QUERY/VM_* selectors (StallionAcceleratorClient, cont6/7) -> a real Metal
+     device in MTLCopyAllDevices -> SkyLight no longer "No suitable Metal devices" -> composited frames.
+     Watch pstore for: plugin load, "mali-abi:" selector logs, native_bridge_metal problems, device creation.
+Device clean/idle (Android, baseline 276d8520); host-side only this tick. KERNEL already has the panthor
+selectors (cont7, kernel.macho cc8742d6) -- but confirm the flashed baseline kernel matches / rebuild+flash if not.
