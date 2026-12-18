@@ -28208,3 +28208,39 @@ Static RE of reg2 (the client-registration call that fails on our hollow service
   (next boot: log it, or getProperty-dump) so the service can carry it. All on the real-device ladder.
 Device clean/idle (Android, 276d8520 intact). This tick: static RE only (no boot); reg2's failure conditions
 now precisely mapped -- a concrete sharpening of the real-device frontier.
+
+## 2026-12-18 (cont 25): ForSheng consult (mandated) -- its FIRST PIXELS are SOFTWARE-COMPOSITED, not a real Metal device
+Read macOS-ForSheng/docs/history/status-before-panic-qr.md (~1880-1960). ForSheng hit the SAME wall
+(WSSystemCanCompositeWithMetal once-block -> "No suitable Metal devices present after 30s" -> SIGABRT) and got
+its FIRST FRAME via the SOFTWARE COMPOSITOR, NOT a working Metal device:
+  1. Forced the Metal-capability once-block to return "no device" cleanly (dispatch_once completes, PACIBSP/
+     AUTIBSP preserved) -> unblocks the 30s wait -> reaches activate_compositor_sw (software compositor).
+  2. WindowServer then entered SLCADisplay::render_update / UpdateDisplays / display-timer paths.
+  3. Next wall = IOSurface pixel format: "Unimplemented pixel format" @WSCompositeDestinationCreateWithIOSurface
+     +0x1cc; the format was RGhA (0x52476841), unsupported. Forced framebuffer_pixel_format to select BGRA
+     (0x42475241) -> IOSurfaceGetPixelFormat returns BGRA -> past the branch -> "QEMU取得原版WindowServer第一帧"
+     (got WindowServer's FIRST FRAME), software-composited, GOP-copied, frame count 1.
+  4. ForSheng's Metal device (NativeAdrenoMetalPlugin via IOGPUMetalDevice + NativeBridge + Turnip + GPU user
+     client) is the GOAL but is NOT how they got first pixels. "单独复制显示驱动不能补齐该链路" (copying the
+     display driver alone doesn't complete the Metal chain). So the REAL Metal device is HARD for BOTH ports;
+     ForSheng's first pixels are SW-composited.
+### RECONCILIATION with our state:
+  * Our cxsw path already did the EQUIVALENT: cleared the "No suitable Metal devices" abort, WindowServer stable,
+    composited frames to the panel (the 2026-12-12 LANDMARK), with the AFBC->linear-BGRA iosurf hook == ForSheng's
+    BGRA pixel-format fix. So the SOFTWARE-COMPOSITOR first-pixels path is VALIDATED on our port too.
+  * Our earlier "NO CompositorSW on 27.3" conclusion (board.toml fbmetal=0 abort) looks at least PARTLY wrong:
+    cxsw CLEARED the abort and got composited frames, and ForSheng shows 25F71 SkyLight retains CompositorSW +
+    activate_compositor_sw. WORTH REVISITING whether 26C5035r also has a usable activate_compositor_sw path
+    (cxsw may already be using it) -- a cleaner near-term VISIBLE-pixels route than the deep real-device grind.
+  * The user's DECISION (CLAUDE.md L6329) is the full-OS login screen via the Mali CSF Metal backend (GPU route);
+    the login UI content is GPU-gated (apps render via Metal), so the SW compositor gives a composited surface but
+    not the full login UI. => PanVK (renderer) + the real IOGPU device (reg2/IOGPUFamily singleton @0x85b4ff8) IS
+    the committed path for the full UI; it is deep, and ForSheng confirms the Metal device is hard for both ports.
+### STRATEGIC takeaways:
+  (a) The real-device reg2 gate (singleton @0x85b4ff8 populated by real IOGPU registration + service property) is
+      the deep remaining GPU work; ForSheng hasn't cracked the real Metal device either.
+  (b) The SW-compositor path (ForSheng's + our cxsw) is the validated route to composited/visible pixels; if a
+      visible milestone is wanted sooner, restore/confirm the cxsw composited-frame state (no GPU-caps crash).
+  (c) ForSheng's Metal device uses the SAME shape as ours (IOGPUMetalDevice + NativeBridge/bridge + GPU user
+      client) -- our PanVK plugin mirrors it; the gap is identical (a WS-accepted Metal device).
+Device clean/idle (Android, 276d8520 intact). Static/consult tick (no boot).
