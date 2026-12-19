@@ -10,6 +10,13 @@ CONCLUSION: the "install is slow, just needs more time" hypothesis is CONCLUSIVE
 DEADLOCKED/stuck -- loginwindow is up but never draws a login UI even after 40 min. The install/session never
 completes because it is deadlocked, not time-limited. This hardens cont28: the blocker is a real deadlock in the
 first-install/session on the RAM-backed Data volume.
+cont29w refinement (no-boot analysis of the 40-min log): the system is NOT frozen -- process count grew 99->151
+and processes keep spawning through 2350s -- but the late activity is peripheral DAEMONS CRASH-LOOPING
+(bluetoothd 1113->1147 and cupsd respawning with climbing PIDs in ~1 min, expected with no BT/printer hardware).
+The MAIN install/session (loginwindow + "Installer Progre") never advances while those churn. So the deadlock is
+in the first-install/session flow itself, not a slow or frozen whole-system -- consistent with the install
+needing to persist across its own reboots, which the re-seeded RAM Data volume cannot (cont28). Peripheral daemon
+crash-loops are NOT the blocker. No new safe lever; still user-gated.
 So the GPU/display pipeline is DONE (cont29u) and the content blocker is a confirmed DEADLOCK requiring user-gated
 work: (1) PERSISTENT Data storage (device-risky, prior factory reset -- must NOT attempt autonomously), or (2)
 deep-userspace RE of WHY loginwindow/the installer is stuck (poorly observable from the kernel; likely needs the
