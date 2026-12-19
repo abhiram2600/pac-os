@@ -2,8 +2,8 @@ BOOTATTEMPT build 05:24:16 Dec  3 2026
 PAC-OS trace: SecEntry reached
 BOOTATTEMPT build 05:24:16 Dec  3 2026
 sec: vector table installed
-dram: page 0x8F0000000 held 73E7C48C 360E4142 on entry (something else owned it)
-KERNELLOG: no log at 0x8858B4000, it now holds 088145F9 14410091
+dram: page 0x8F0000000 held 6B00031F 540003C0 on entry (something else owned it)
+KERNELLOG: no log at 0x8858B4000, it now holds F85F01A9 F65702A9
 sync A: entry, before any of our MMIO
 sync A: clean
 fdt: x0=0x8A000000 magic=0xD00DFEED size=472281 VALID
@@ -87,7 +87,7 @@ disp: TRIG_CON now 0x00003061 (unmasked)
 disp: after the latch and trigger
 disp: display bring-up clean
 disp: before  frames=3 te=0x027C027C
-disp: dma fetching on 8664 of 20000 samples, enable=0x40000004
+disp: dma fetching on 8662 of 20000 samples, enable=0x40000004
 disp: after   frames=33 te=0x029A029A
 disp: VERDICT frames+30 dma_busy=1 int_pend=0x00000000
 disp: OUR PIXELS ARE ON THE PANEL (we drew where it is fetching)
@@ -229,7 +229,7 @@ bsd_init: calling net_init_run
 
 bsd_init: calling inittodr
 
-watchdog: fed every 15 seconds for the next 480, then left to reset this phone
+watchdog: fed every 15 seconds for the next 2400, then left to reset this phone
 who: at 0 s WindowServer is gone and loginwindow is gone
 storage: Apple's storage family is loaded and matching
 policy 0: volume 84581E99-85BE-4957-AC53-2947E887B3E4, 3538432 blocks, image 40d8282e...
@@ -247,11 +247,11 @@ kext: com.apple.iokit.IOGPUFamily load answered 0
 kext: com.apple.iokit.IOGraphicsFamily load answered 0
 kext: com.apple.driver.AppleDisplayManager load answered 0
 kext: com.apple.driver.AppleMobileDispT605X-DCP load answered 0
-mobile display: AppleARMWatchdogTimer metaclass held 0, now 0x6cce9d7007fba378
-mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0xbf8083f007fbb4b8
-mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0xb0d6187007fba5f0
+mobile display: AppleARMWatchdogTimer metaclass held 0, now 0xc9a8b17007fba378
+mobile display: AppleARMWatchdogTimerHibernateHandler metaclass held 0, now 0x1da4e0f007fbb4b8
+mobile display: AppleARMWatchdogTimerFunctionExpireWatchdog metaclass held 0, now 0x4eb3f3f007fba5f0
 mobile display: repaired 3 of 219 classes
-mobile display: IOMobileFramebuffer metaclass held 0xbcd88a7008620cb0, now 0x91bbaaf00861ffa8
+mobile display: IOMobileFramebuffer metaclass held 0xcd98ae7008620cb0, now 0xb5f63f700861ffa8
 mobile display: IOMobileFramebufferLegacy at 0xfffffff00cc2cdf0: already known
 mobile display: IOMobileFramebuffer at 0xfffffff00cc288d0: already known
 mobile display: AppleARMIODevice at 0xfffffff00cb10c00: already known
@@ -276,90 +276,90 @@ mobile display:   its personality is kept for the sampler
 mobile display:   candidate 5 is AppleM2ScalerCSCDriver
 mobile display:   candidate 6 is IOMobileFramebufferShim
 mobile display:   candidate 7 is AppleBringUpPMGR
-stub #1 depth 4 at 0xfffffff6be988000
-stub #2 depth 4 at 0xfffffff6be98c000
-stub #3 depth 3 at 0xfffffff6be985000
-stub #4 depth 4 at 0xfffffff6be997000
-stub #5 depth 4 at 0xfffffff6be99a000
-stub #6 depth 3 at 0xfffffff6be994000
-stub #7 depth 2 at 0xfffffff6be983000
-stub #8 depth 4 at 0xfffffff6be9a7000
-stub #9 depth 4 at 0xfffffff6be9ab000
-stub #10 depth 3 at 0xfffffff6be9a4000
-stub #11 depth 4 at 0xfffffff6be9b3000
-stub #12 depth 4 at 0xfffffff6be9b8000
-stub #13 depth 3 at 0xfffffff6be9b0000
-stub #14 depth 2 at 0xfffffff6be9a1000
-stub #15 depth 1 at 0xfffffff6be97f000
-stub #16 depth 0 at 0xfffffff6be97c000
+stub #1 depth 4 at 0xfffffff46c141000
+stub #2 depth 4 at 0xfffffff46c145000
+stub #3 depth 3 at 0xfffffff46c13f000
+stub #4 depth 4 at 0xfffffff46c14f000
+stub #5 depth 4 at 0xfffffff46c153000
+stub #6 depth 3 at 0xfffffff46c14c000
+stub #7 depth 2 at 0xfffffff46c13d000
+stub #8 depth 4 at 0xfffffff46c15f000
+stub #9 depth 4 at 0xfffffff46c164000
+stub #10 depth 3 at 0xfffffff46c15d000
+stub #11 depth 4 at 0xfffffff46c16c000
+stub #12 depth 4 at 0xfffffff46c16f000
+stub #13 depth 3 at 0xfffffff46c16a000
+stub #14 depth 2 at 0xfffffff46c15b000
+stub #15 depth 1 at 0xfffffff46c13b000
+stub #16 depth 0 at 0xfffffff46c139000
 renderer: slot 278 returns a crafted object
-stub #17 depth 4 at 0xfffffff6be9ce000
-stub #18 depth 4 at 0xfffffff6be9d3000
-stub #19 depth 3 at 0xfffffff6be9cb000
-stub #20 depth 4 at 0xfffffff6be9dc000
-stub #21 depth 4 at 0xfffffff6be9df000
-stub #22 depth 3 at 0xfffffff6be9d8000
-stub #23 depth 2 at 0xfffffff6be9c7000
-stub #24 depth 4 at 0xfffffff6be9ef000
-stub #25 depth 4 at 0xfffffff6be9f4000
-stub #26 depth 3 at 0xfffffff6be9e9000
-stub #27 depth 4 at 0xfffffff6be9fb000
-stub #28 depth 4 at 0xfffffff6be9ff000
-stub #29 depth 3 at 0xfffffff6be9f8000
-stub #30 depth 2 at 0xfffffff6be9e7000
-stub #31 depth 1 at 0xfffffff6be9c5000
-stub #32 depth 0 at 0xfffffff6be9c2000
+stub #17 depth 4 at 0xfffffff46c182000
+stub #18 depth 4 at 0xfffffff46c185000
+stub #19 depth 3 at 0xfffffff46c180000
+stub #20 depth 4 at 0xfffffff46c18d000
+stub #21 depth 4 at 0xfffffff46c192000
+stub #22 depth 3 at 0xfffffff46c18a000
+stub #23 depth 2 at 0xfffffff46c17d000
+stub #24 depth 4 at 0xfffffff46c1a1000
+stub #25 depth 4 at 0xfffffff46c1a4000
+stub #26 depth 3 at 0xfffffff46c19d000
+stub #27 depth 4 at 0xfffffff46c1ab000
+stub #28 depth 4 at 0xfffffff46c1af000
+stub #29 depth 3 at 0xfffffff46c1a9000
+stub #30 depth 2 at 0xfffffff46c19a000
+stub #31 depth 1 at 0xfffffff46c17b000
+stub #32 depth 0 at 0xfffffff46c178000
 renderer: slot 301 returns a crafted object
-stub #33 depth 4 at 0xfffffff6bea10000
-stub #34 depth 4 at 0xfffffff6bea13000
-stub #35 depth 3 at 0xfffffff6bea0d000
-stub #36 depth 4 at 0xfffffff6bea1b000
-stub #37 depth 4 at 0xfffffff6bea1f000
-stub #38 depth 3 at 0xfffffff6bea18000
-stub #39 depth 2 at 0xfffffff6bea0a000
-stub #40 depth 4 at 0xfffffff6bea2b000
-stub #41 depth 4 at 0xfffffff6bea2e000
-stub #42 depth 3 at 0xfffffff6bea29000
-stub #43 depth 4 at 0xfffffff6bea37000
-stub #44 depth 4 at 0xfffffff6bea3a000
-stub #45 depth 3 at 0xfffffff6bea33000
-stub #46 depth 2 at 0xfffffff6bea26000
-stub #47 depth 1 at 0xfffffff6bea08000
-stub #48 depth 0 at 0xfffffff6bea06000
+stub #33 depth 4 at 0xfffffff46c1c4000
+stub #34 depth 4 at 0xfffffff46c1c8000
+stub #35 depth 3 at 0xfffffff46c1c1000
+stub #36 depth 4 at 0xfffffff46c1cf000
+stub #37 depth 4 at 0xfffffff46c1d3000
+stub #38 depth 3 at 0xfffffff46c1cd000
+stub #39 depth 2 at 0xfffffff46c1bd000
+stub #40 depth 4 at 0xfffffff46c1de000
+stub #41 depth 4 at 0xfffffff46c1e2000
+stub #42 depth 3 at 0xfffffff46c1dc000
+stub #43 depth 4 at 0xfffffff46c1e9000
+stub #44 depth 4 at 0xfffffff46c1ed000
+stub #45 depth 3 at 0xfffffff46c1e7000
+stub #46 depth 2 at 0xfffffff46c1d9000
+stub #47 depth 1 at 0xfffffff46c1bb000
+stub #48 depth 0 at 0xfffffff46c1b8000
 renderer: slot 274 returns a crafted object
-stub #49 depth 4 at 0xfffffff6bea4d000
-stub #50 depth 4 at 0xfffffff6bea50000
-stub #51 depth 3 at 0xfffffff6bea4b000
-stub #52 depth 4 at 0xfffffff6bea57000
-stub #53 depth 4 at 0xfffffff6bea5a000
-stub #54 depth 3 at 0xfffffff6bea54000
-stub #55 depth 2 at 0xfffffff6bea48000
-stub #56 depth 4 at 0xfffffff6bea66000
-stub #57 depth 4 at 0xfffffff6bea69000
-stub #58 depth 3 at 0xfffffff6bea63000
-stub #59 depth 4 at 0xfffffff6bea72000
-stub #60 depth 4 at 0xfffffff6bea76000
-stub #61 depth 3 at 0xfffffff6bea70000
-stub #62 depth 2 at 0xfffffff6bea60000
-stub #63 depth 1 at 0xfffffff6bea45000
-stub #64 depth 0 at 0xfffffff6bea42000
+stub #49 depth 4 at 0xfffffff46c1ff000
+stub #50 depth 4 at 0xfffffff46c203000
+stub #51 depth 3 at 0xfffffff46c1fd000
+stub #52 depth 4 at 0xfffffff46c20d000
+stub #53 depth 4 at 0xfffffff46c210000
+stub #54 depth 3 at 0xfffffff46c209000
+stub #55 depth 2 at 0xfffffff46c1fb000
+stub #56 depth 4 at 0xfffffff46c21a000
+stub #57 depth 4 at 0xfffffff46c21e000
+stub #58 depth 3 at 0xfffffff46c218000
+stub #59 depth 4 at 0xfffffff46c224000
+stub #60 depth 4 at 0xfffffff46c228000
+stub #61 depth 3 at 0xfffffff46c222000
+stub #62 depth 2 at 0xfffffff46c216000
+stub #63 depth 1 at 0xfffffff46c1f9000
+stub #64 depth 0 at 0xfffffff46c1f7000
 renderer: slot 293 returns a crafted object
-stub #65 depth 4 at 0xfffffff6bea89000
-stub #66 depth 4 at 0xfffffff6bea8c000
-stub #67 depth 3 at 0xfffffff6bea85000
-stub #68 depth 4 at 0xfffffff6bea94000
-stub #69 depth 4 at 0xfffffff6bea98000
-stub #70 depth 3 at 0xfffffff6bea91000
-stub #71 depth 2 at 0xfffffff6bea82000
-stub #72 depth 4 at 0xfffffff6beaa3000
-stub #73 depth 4 at 0xfffffff6beaa8000
-stub #74 depth 3 at 0xfffffff6beaa1000
-stub #75 depth 4 at 0xfffffff6beaae000
-stub #76 depth 4 at 0xfffffff6beab1000
-stub #77 depth 3 at 0xfffffff6beaac000
-stub #78 depth 2 at 0xfffffff6bea9e000
-stub #79 depth 1 at 0xfffffff6bea80000
-stub #80 depth 4 at 0xfffffff6beac3000
+stub #65 depth 4 at 0xfffffff46c239000
+stub #66 depth 4 at 0xfffffff46c23d000
+stub #67 depth 3 at 0xfffffff46c236000
+stub #68 depth 4 at 0xfffffff46c246000
+stub #69 depth 4 at 0xfffffff46c24b000
+stub #70 depth 3 at 0xfffffff46c242000
+stub #71 depth 2 at 0xfffffff46c234000
+stub #72 depth 4 at 0xfffffff46c257000
+stub #73 depth 4 at 0xfffffff46c25a000
+stub #74 depth 3 at 0xfffffff46c254000
+stub #75 depth 4 at 0xfffffff46c260000
+stub #76 depth 4 at 0xfffffff46c264000
+stub #77 depth 3 at 0xfffffff46c25e000
+stub #78 depth 2 at 0xfffffff46c252000
+stub #79 depth 1 at 0xfffffff46c232000
+stub #80 depth 4 at 0xfffffff46c274000
 renderer: slot 305 returns a crafted object
 renderer: slot 307 returns a crafted object
 gpu: G3D_STATUS 0x1 EMBEDDED_G3D_STATUS 0x1
@@ -378,23 +378,23 @@ gpu: csf_config 0, sysc_alloc0 0x506, pbha0 0
 gpu: coherency features 0x1, enable held 0, now 0x1f
 gpu: the reserved region at 0xfb600000 held 0 and behaves as memory
 gpu: 256 pages of page table in the reserved low region, level 0 at 0xfb600000
-gpu: a page below 4 GB was granted at 0x88f8d8000
-gpu: the run at 0x8c000000 is empty for 4 of 64 blocks of 64 KB, so 256 KB
-gpu: low 0x8d8ea000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8e5ce000 holds 0f057ac7 430f0aa1 2e413150 35303632 302e3530 1f123530
-gpu: low 0x8f396000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8f456000 holds cc836375 d503233f d10103ff a9017bfd f90013f5 a9034ff4
-gpu: low 0x8c000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8d000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
+gpu: a page below 4 GB was granted at 0x88f907000
+gpu: the run at 0x8c000000 is empty for 0 of 64 blocks of 64 KB, so 0 KB
+gpu: low 0x8d8ea000 holds 0379095e 00040002 fff7ffff 00000000 0d8eae28 ffffff80
+gpu: low 0x8e5ce000 holds c2d6d000 0000007c c2d6e000 0000007c 04619c00 ffffff80
+gpu: low 0x8f396000 holds ffffffff ffffffff e9f145c0 ffffffed 1c55f000 ffffff80
+gpu: low 0x8f456000 holds 0f4be180 ffffff80 0f4be7c0 ffffff80 0f4bef80 ffffff80
+gpu: low 0x8c000000 holds 1bdc0018 ffffff80 1bdc0024 ffffff80 1bdc0054 ffffff80
+gpu: low 0x8d000000 holds 000001e4 00000000 2521df00 ffffff80 071f6800 ffffff80
 gpu: low 0x8e000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
-gpu: low 0x8f000000 holds 00000001 00000000 00000003 00000000 00000005 00000000
+gpu: low 0x8f000000 holds 00400008 00000002 00000000 00000000 3f51a0e0 ffffff89
 gpu: low 0x90000000 holds 41524150 30323033 000106b0 00000008 00000003 004c4c50
-gpu: low 0x98000000 holds 00000000 04003000 04007000 0200000c 0200000c 02000014
+gpu: low 0x98000000 holds 180009d8 ffffff80 18000968 ffffff80 e547d2df ffffffed
 gpu: low 0xa0000000 holds 30425641 01000000 00000000 00000000 40020000 00000000
-gpu: low 0xc0000000 holds 00000001 00000000 000006fd 000b1ccc 000b2280 00000001
+gpu: low 0xc0000000 holds 6e657473 15007265 56746573 6f646e65 65705372 69666963
 gpu: low 0xe0000000 holds 00000000 00000000 00000000 00000000 00000000 00000000
 gpu: low 0xf0000000 holds 4d504336 4d505053 746e6f43 536c6f72 65746174 70616e53
-gpu: low 0xfe000000 holds 65467974 72757461 654d3965 49654772 456c706d 30534e52
+gpu: low 0xfe000000 holds 00008000 00000000 00004020 00000000 00004000 00000000
 disk: the loader carried a 109 KiB addon
 gpu: firmware 0x2080000, 299008 bytes, entries to 0x318
 gpu: 768 pages for the firmware in the reserved low region at 0xfb700000
@@ -494,7 +494,7 @@ gpu: the clock from the top at 0x600 held 00000000, now 00000010 after 0 us
 gpu: the clock from the top at 0x610 held 00000000, now 00000010 after 0 us
 gpu: the clock from the top at 0x620 held 00000000, now 00000010 after 0 us
 gpu: dividers 0xb 0 0x2 0 0 0
-gpu: the cycle counter went 0x9caef8 to 0x9cb136 in a millisecond, so the GPU is clocked and ticking
+gpu: the cycle counter went 0x9c4c38 to 0x9c4e76 in a millisecond, so the GPU is clocked and ticking
 gpu: letting the coprocessor go, with AUTO as the driver does
 gpu: MCU_CONTROL reads back 0x2
 gpu: mcu 0x1 before the doorbell
@@ -558,25 +558,25 @@ gpu:   level 1 slot   0 of the table at 0xfb601000 holds 0xfb602403
 gpu:   level 2 slot  56 of the table at 0xfb602000 holds 0xfb60d403
 gpu:   level 3 slot 257 of the table at 0xfb60d000 holds 0x400000fb806457
 gpu: the cursors hold insert 0x40 extract-init 0, extract 0x40, CS_ACTIVE 0x1
-gpu: step 0 REQ_RESOURCE [COMPUTE] at 0x40: extract 0x48 of 0x48 after 140 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+gpu: step 0 REQ_RESOURCE [COMPUTE] at 0x40: extract 0x48 of 0x48 after 130 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 gpu: step 1 opcode 28 at 0x48: extract 0x50 of 0x50 after 50 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 gpu: step 2 MOVE32 r0x3e, 0 at 0x50: extract 0x58 of 0x58 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 gpu: step 3 MOVE32 r0x3f, 0 at 0x58: extract 0x60 of 0x60 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
-gpu: step 4 MOVE48 r0x50, scratch at 0x60: extract 0x68 of 0x68 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+gpu: step 4 MOVE48 r0x50, scratch at 0x60: extract 0x68 of 0x68 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 gpu: step 5 MOVE32 r0x54, 0xc0ffee11 at 0x68: extract 0x70 of 0x70 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 gpu: step 6 SYNC_SET32 at 0x70: extract 0x78 of 0x78 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
-gpu: step 7 MOVE48 r0x56, scratch+8 at 0x78: extract 0x80 of 0x80 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
-gpu: step 8 MOVE32 r0x5a, 0xfeedface at 0x80: extract 0x88 of 0x88 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+gpu: step 7 MOVE48 r0x56, scratch+8 at 0x78: extract 0x80 of 0x80 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+gpu: step 8 MOVE32 r0x5a, 0xfeedface at 0x80: extract 0x88 of 0x88 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 gpu: step 9 STORE_MULTIPLE at 0x88: extract 0x90 of 0x90 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 gpu: step 10 a plain NOP at 0x90: extract 0x98 of 0x98 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
-gpu: step 11 FLUSH_CACHE2 L2+LSC at 0x98: extract 0xa0 of 0xa0 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
-gpu: step 12 a NOP after the flush at 0xa0: extract 0xa8 of 0xa8 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
-gpu: step 13 MOVE32 r0x5c, 1 at 0xa8: extract 0xb0 of 0xb0 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
-gpu: step 14 SYNC_WAIT32 scratch > 1, impossible at 0xb0: extract 0xb8 of 0xb8 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
-gpu: step 15 a NOP after the impossible wait at 0xb8: extract 0xc0 of 0xc0 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+gpu: step 11 FLUSH_CACHE2 L2+LSC at 0x98: extract 0xa0 of 0xa0 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+gpu: step 12 a NOP after the flush at 0xa0: extract 0xa8 of 0xa8 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+gpu: step 13 MOVE32 r0x5c, 1 at 0xa8: extract 0xb0 of 0xb0 after 30 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+gpu: step 14 SYNC_WAIT32 scratch > 1, impossible at 0xb0: extract 0xb8 of 0xb8 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
+gpu: step 15 a NOP after the impossible wait at 0xb8: extract 0xc0 of 0xc0 after 40 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch 00000000 00000000 -- accepted
 gpu: the whole program in one go: extract 0x110 of 0x110 after 60 us, cmd ptr 0, resource 0, fault 0, blocked 0, mmu 0xff0000, AS1 fault 0 at 0, scratch c0ffee11 feedface
 gpu: address space 1 flushed in 10 us, status 0, fault 0 at 0, mmu irq now 0xff0000
-gpu: painted 4121 instructions to 0x50000000: extract 0x82c8 of 0x82c8 after 1100 us, fault 0, mmu 0xff0000, AS1 fault 0 at 0, frame 0xfac00000 (1080x2424 row 4320) holds ffff00ff ffff00ff ffff00ff -- THE GPU DREW ON THE SCREEN
+gpu: painted 4121 instructions to 0x50000000: extract 0x82c8 of 0x82c8 after 1120 us, fault 0, mmu 0xff0000, AS1 fault 0 at 0, frame 0xfac00000 (1080x2424 row 4320) holds ffff00ff ffff00ff ffff00ff -- THE GPU DREW ON THE SCREEN
 gpu: after the staircase and a cache clean, extract 0x82c8, scratch c0ffee11 feedface -- THE GPU WROTE TO MEMORY
 gpu: eight nops at a zeroed head: insert 0x40, extract 0x82c8 after 0 us, program counter 0, fault 0 fatal 0 -- THE GPU RAN THEM
 gpu: group 0 at 0: 00000000 04003000 04007000 00006700 00006700 00000008 0000000c 00000000
@@ -586,7 +586,7 @@ gpu: group 0 at 0x60: 04007400 0007105f 04003580 04007500 0007105f 04003600 0400
 gpu: group 0 at 0x80: 04003680 04007700 0007105f 04003700 04007800 0007105f 04003780 04007900
 gpu: the configuration update asked 0x200 and answered 0x200 after 20 us -- the firmware reread its settings
 gpu: after 9 ms the cores ready are 0 of 0x1110055, tilers 0x1, level 2 0
-gpu: the cycle counter is now 0xb33dac, 1477750 ticks since the release
+gpu: the cycle counter is now 0xb2d21d, 1475495 ticks since the release
 gpu: after 1 ms: mcu 0x1 GLB_VERSION 0x2080000 gpu irq 0x600 status 0x1 fault 0 at 0
 gpu: the protection unit's fault status is 0
 gpu: mcu 0x1 (enabled) gpu irq 0x600 mmu irq 0xff0000 fault 0 at 0 extra 0
@@ -639,7 +639,7 @@ mobile display: start_hardware -- the firmware already lit the panel
 mobile display: the timing is 1080x2424 at 60, shape 5
 mobile display: the mode was set
 mobile display: one mode published, and it is the panel's own
-mobile display: scanout 1080x2424 row 4320 depth 32 at 0xfffffffa5380e000
+mobile display: scanout 1080x2424 row 4320 depth 32 at 0xfffffff965267000
 mobile display: the frame clock is running
 mobile display: power asked: system 1, windowserver 1
 mobile display: on
@@ -649,7 +649,7 @@ mobile display: the registry holds 0 services matching IOMobileFramebufferLegacy
 mobile display: the registry holds 1 services matching IOFramebuffer
 mobile display: this object calls itself IOMobileFramebufferLegacy and casts: IOMobileFramebuffer yes, legacy yes, IOFramebuffer no, IOService yes
 UFS: kernel sees version 3.0, enable 1, status 0000010f, capabilities 1383ff1f
-UFS: request list installed at 0x88e0d0000
+UFS: request list installed at 0x88e0d1000
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790
@@ -772,7 +772,7 @@ IOAVDisplayConnection: 22 slots were pure
 IOAVDisplayConnectionManager: slot 272 is pure
 IOAVDisplayConnectionManager: slot 273 is pure
 IOAVDisplayConnectionManager: 2 slots were pure
-panel: the display manager at 0xfffffff4587e9500 now offers a name from slot 56 and a watched slot 279
+panel: the display manager at 0xfffffff3389b6500 now offers a name from slot 56 and a watched slot 279
 panel: the connection has a 300-slot table with our name at 0x888
 panel: the manager holds 0 shims; [0] 0 [1] 0 [2] 0
 panel: the display manager was given one connection
@@ -812,7 +812,7 @@ panel: connection name method called (call 7) -> disp0
 panel: connection name method called (call 8) -> disp0
 panel: get_displays_and_mapping_set after the shim answered 0, displays 1, paired 0, count -1
 busy: holding the registry busy for 45 seconds so the root volume is registered before anything waits on it
-slot: 0xb88 entered (1) with 0x20006 0xfffffff7ced60008 0xfffffff624bdb380 0x0
+slot: 0xb88 entered (1) with 0x20006 0xfffffff819ef0008 0xfffffff29f340d80 0x0
 slot: 0xb88 entered (2) with 0x6000 0x2080 0xfffffff00c8bc000 0xfffffff00c8bc080
 panel: the shim was asked something and said no (1)
 panel: the shim was asked something and said no (2)
@@ -820,13 +820,13 @@ panel: the shim was asked something and said no (3)
 panel: the shim was asked something and said no (4)
 panel: getPlatformExtDisplayLimits answered 1 with generous limits (AED should now be functional)
 mobile display: re-sent power-ON notification to WindowServer (periodic, post-start)
-panel: eight seconds in, the manager at 0xfffffff4587e9500 holds 1 shims, and libkern counts 1 of its class
-panel: our shim is 0xfffffff7ced60000, the manager holds 0xfffffff7ced60000, its table is 0xfffffff6bf0af010, slot 517 strips to 0xfffffff00c25cf84 and our gate is 0xfffffff00c25cf84
-panel: the manager's lock at +0x440 is 0xfffffff6bf166680 and it was free
+panel: eight seconds in, the manager at 0xfffffff3389b6500 holds 1 shims, and libkern counts 1 of its class
+panel: our shim is 0xfffffff819ef0000, the manager holds 0xfffffff819ef0000, its table is 0xfffffff46c885810, slot 517 strips to 0xfffffff00c25cf84 and our gate is 0xfffffff00c25cf84
+panel: the manager's lock at +0x440 is 0xfffffff46c93da60 and it was free
 panel: calling the shim's gate the way Apple does
 panel: the shim's pairing gate was asked
 panel: the gate answered 1
-panel: the manager holds 1 shims; [0] 0xfffffff7ced60000 [1] 0 [2] 0
+panel: the manager holds 1 shims; [0] 0xfffffff819ef0000 [1] 0 [2] 0
 panel: the display manager was given one connection
 panel: connection name method called (call 9) -> disp0
 panel: shim name method wrote "disp0" (size 8, call 1)
@@ -838,13 +838,13 @@ panel: the display manager was given one connection
 panel: the mapping answered 0 with 4 non-zero words, the first at 0
 panel: mapping [0..7] 00000101 00000100 73696400 00003070 00000000 00000000 00000000 00000000
 panel: mapping [0..] 00000101 00000100 73696400 00003070
-clock: the root service at 0xfffffff624df5f60 is active with 2 children; asking IOKit to match it again
+clock: the root service at 0xfffffff3d25fa240 is active with 2 children; asking IOKit to match it again
 mobile display: re-sent power-ON notification to WindowServer (periodic, post-start)
 clock: after matching it has 2 children and the registry holds 0 IOTimeSyncClockManager
 clock:   a child calls itself IOTimeSyncClockManager and is active
 clock: publishing the clock manager, which was started but never registered
-clock:   a child calls itself IOTimeSyncDaemonService and is active
 mobile display: re-sent power-ON notification to WindowServer (periodic, post-start)
+clock:   a child calls itself IOTimeSyncDaemonService and is active
 who: at 30 s WindowServer is gone and loginwindow is gone
 panel: at 15 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
 clock: the registry now holds 1 IOTimeSyncClockManager
@@ -908,6 +908,13 @@ panel: at 60 s the registry holds 1 named disp0,t605x
 panel: at 60 s the display manager's personality selects 1
 who: at 90 s WindowServer is gone and loginwindow is gone
 panel: at 75 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+who: at 105 s WindowServer is gone and loginwindow is gone
+fresh: centaurid(31) xpcproxy(32) UserEventAgent(33) logd(34) xpcproxy(36) xpcproxy(37) xpcproxy(38) xpcproxy(39) xpcproxy(40) xpcproxy(41) xpcproxy(42) xpcproxy(43) xpcproxy(44) xpcproxy(45) xpcproxy(46)
+fresh: xpcproxy(47) xpcproxy(48) xpcproxy(49) xpcproxy(50) xpcproxy(51) xpcproxy(52) xpcproxy(53) keybagd(54) xpcproxy(55) xpcproxy(56) xpcproxy(57) watchdogd(58) ManagedClient(59) xpcproxy(60) xpcproxy(61)
+fresh: xpcproxy(62) xpcproxy(63) diskarbitrationd(64) Installer Progre(65) xpcproxy(66) xpcproxy(67) xpcproxy(68) xpcproxy(69) xpcproxy(70) xpcproxy(71) xprotectd(72) xpcproxy(73) xpcproxy(74) apsd(75) xpcproxy(76)
+fresh: xpcproxy(77) xpcproxy(78) xpcproxy(79) dynamic_pager(80) xpcproxy(81) xpcproxy(82) xpcproxy(83) autofsd(84) xpcproxy(85) xpcproxy(86) xpcproxy(87) xpcproxy(88) xpcproxy(89) xpcproxy(90) xpcproxy(91)
+fresh: xpcproxy(92) xpcproxy(93) xpcproxy(94) xpcproxy(95) xpcproxy(96) xpcproxy(97) notifyd(98) sandboxd(99) corebrightnessd(100) xpcproxy(101)
+panel: at 90 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
 renderer: IOGPU newUserClient type=122 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=125 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=128 rc=0xe00002c7 client=0
@@ -923,16 +930,6 @@ renderer: IOGPU newUserClient type=101 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=102 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=103 rc=0xe00002c7 client=0
 renderer: IOGPU newUserClient type=104 rc=0xe00002c7 client=0
-who: 1 WindowServer alive: 106 0 0 0
-who: at 105 s WindowServer is up and loginwindow is gone
-who: their pids are 106 and 0
-fresh: centaurid(31) xpcproxy(32) UserEventAgent(33) logd(34) wifiFirmwareLoad(36) fseventsd(37) xpcproxy(38) xpcproxy(39) xpcproxy(40) xpcproxy(41) IOMFB_FDR_Loader(42) xpcproxy(43) xpcproxy(44) configd(45)
-fresh: xpcproxy(46) powerd(47) xpcproxy(48) UpdateSettingsTo(49) amfid(50) DumpPanic(51) remoted(52) mount_nfs(53) keybagd(54) xpcproxy(55) xpcproxy(56) ifcstart(57) watchdogd(58) ManagedClient(59) warmd(60)
-fresh: mds(61) xpcproxy(62) kernelmanagerd(63) diskarbitrationd(64) Installer Progre(65) pfctl(66) xpcproxy(67) syslogd(68) xpcproxy(69) thermalmonitord(70) xpcproxy(71) xprotectd(72) opendirectoryd(73)
-fresh: xpcproxy(74) apsd(75) xpcproxy(76) xpcproxy(77) xpcproxy(78) securityd(79) xpcproxy(81) xpcproxy(82) CSCSupportd(83) autofsd(84) dasd(85) corerepaird(86) scsid(87) xpcproxy(88) AppleCredentialM(89)
-fresh: xpcproxy(90) logind(91) xpcproxy(92) KernelEventAgent(93) xpcproxy(94) xpcproxy(95) smb-sync-prefere(96) bluetoothd(97) notifyd(98) sandboxd(99) corebrightnessd(100) xpcproxy(101) tccd(102) dirhelper(103)
-fresh: logd_helper(104) WindowServer(106) watchdogd(107) watchdogd(108)
-panel: at 90 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
 panel: the shim was asked whether it had finished starting, and said yes
 colour: slot 0x9e0 set (1)
 colour: slot 0x9e0 set (2)
@@ -944,119 +941,148 @@ x: slot-274 obj vt[4] called, ret 0xfffffff00aa59614
 x: slot-274 obj vt[62] called, ret 0xfffffff00c152478
 x: slot-274 obj vt[72] called, ret 0xfffffff00c152570
 pure: slot 293 was asked for, ret 0xfffffff00aa7831c
-renderer: IOGPU newUserClient type=1048581 rc=0x0 client=0xfffffff4f1a52db0
+renderer: IOGPU newUserClient type=1048581 rc=0x0 client=0xfffffff338aa4a20
 renderer: IOGPU user client externalMethod hooked
 renderer: IOGPU externalMethod selector 2
 emargs s2 +00 00000002 00000002 00000000 00000000 00000000 00000000 00000000 00000000
-emargs s2 +20 5990e970 fffffff4 00000000 00000000 5990e974 fffffff4 00000000 00000000
-emargs s2 +40 00000000 00000000 52228a40 fffffffa 00000000 00000000 bf6da810 fffffff6
+emargs s2 +20 d2390e70 fffffff3 00000000 00000000 d2390e74 fffffff3 00000000 00000000
+emargs s2 +40 00000000 00000000 fb568a40 fffffffb 00000000 00000000 6ce41810 fffffff4
 emargs s2 +60 00000218 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 emrc s2 orig=0x0
-caps s2 rc=0x0 structOut=0xfffffff6bf6da810 sz=536 scalarOut=0xfffffffa52228a40 cnt=0
+caps s2 rc=0x0 structOut=0xfffffff46ce41810 sz=536 scalarOut=0xfffffffbfb568a40 cnt=0
 capsout s2 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 capsout s2 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 renderer: IOGPU externalMethod selector 0
 emargs s0 +00 00000002 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-emargs s0 +20 5990e970 fffffff4 00000000 00000000 5990e974 fffffff4 00000000 00000000
-emargs s0 +40 00000000 00000000 52228a40 fffffffa 00000000 00000000 bf6d9010 fffffff6
+emargs s0 +20 d2426d70 fffffff3 00000000 00000000 d2426d74 fffffff3 00000000 00000000
+emargs s0 +40 00000000 00000000 fb568a40 fffffffb 00000000 00000000 6ce40010 fffffff4
 emargs s0 +60 00000040 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 emrc s0 orig=0x0
-caps s0 rc=0x0 structOut=0xfffffff6bf6d9010 sz=64 scalarOut=0xfffffffa52228a40 cnt=0
+caps s0 rc=0x0 structOut=0xfffffff46ce40010 sz=64 scalarOut=0xfffffffbfb568a40 cnt=0
 capsout s0 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000001 00000000
 capsout s0 +20 55556000 00000000 40000000 00000000 00000000 00000000 00000000 00000000
 renderer: IOGPU externalMethod selector 5
 emargs s5 +00 00000002 00000005 00000000 00000000 00000000 00000000 00000000 00000000
-emargs s5 +20 59911970 fffffff4 00000000 00000000 59911974 fffffff4 00000000 00000000
-emargs s5 +40 00000000 00000000 52228a40 fffffffa 00000000 00000000 bf6da810 fffffff6
+emargs s5 +20 d238f470 fffffff3 00000000 00000000 d238f474 fffffff3 00000000 00000000
+emargs s5 +40 00000000 00000000 fb568a40 fffffffb 00000000 00000000 6ce41810 fffffff4
 emargs s5 +60 00000020 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 emrc s5 orig=0x0
-caps s5 rc=0x0 structOut=0xfffffff6bf6da810 sz=32 scalarOut=0xfffffffa52228a40 cnt=0
-capsout s5 +00 00000002 00000000 00e6c000 00000001 00e64000 00000001 00001000 00000000
+caps s5 rc=0x0 structOut=0xfffffff46ce41810 sz=32 scalarOut=0xfffffffbfb568a40 cnt=0
+capsout s5 +00 00000002 00000000 00450000 00000001 00448000 00000001 00001000 00000000
 renderer: IOGPU externalMethod selector 258
 emrc s258 orig=0xe00002c7
-caps s258 rc=0xe00002c7 structOut=0xfffffff6bf6d9010 sz=456 scalarOut=0xfffffff9103d0a40 cnt=0
+caps s258 rc=0xe00002c7 structOut=0xfffffff46ce41810 sz=456 scalarOut=0xfffffffbfb718a40 cnt=0
 capsout s258 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 capsout s258 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 route1: GPU-2c forced cfg sel rc=0 (probe)
 renderer: IOGPU externalMethod selector 256
 emrc s256 orig=0xe00002c7
-caps s256 rc=0xe00002c7 structOut=0xfffffff6bf6da810 sz=152 scalarOut=0xfffffff9103d0a40 cnt=0
+caps s256 rc=0xe00002c7 structOut=0xfffffff46ce40010 sz=152 scalarOut=0xfffffffbfb718a40 cnt=0
 capsout s256 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 capsout s256 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 route1: GPU-2c forced cfg sel rc=0 (probe)
 renderer: IOGPU externalMethod selector 9
 emargs s9 +00 00000002 00000009 00000000 00000000 00000000 00000000 00000000 00000000
-emargs s9 +20 bf5a1d10 fffffff6 00000000 00000000 bf5a1d14 fffffff6 00000068 00000000
-emargs s9 +40 00000000 00000000 103d0a40 fffffff9 00000000 00000000 bf6d9010 fffffff6
+emargs s9 +20 6cd55510 fffffff4 00000000 00000000 6cd55514 fffffff4 00000068 00000000
+emargs s9 +40 00000000 00000000 fb718a40 fffffffb 00000000 00000000 6ce41810 fffffff4
 emargs s9 +60 00000058 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 pure: slot 307 was asked for, ret 0xfffffff00aa88ec4
 pure: slot 305 was asked for, ret 0xfffffff00aa88a0c
 emrc s9 orig=0x0
-caps s9 rc=0x0 structOut=0xfffffff6bf6d9010 sz=88 scalarOut=0xfffffff9103d0a40 cnt=0
-capsout s9 +00 00000000 00000000 00e71000 00000001 beb31000 fffffff6 00000000 00000000
+caps s9 rc=0x0 structOut=0xfffffff46ce41810 sz=88 scalarOut=0xfffffffbfb718a40 cnt=0
+capsout s9 +00 00000000 00000000 00455000 00000001 6c2df000 fffffff4 00000000 00000000
 capsout s9 +20 00000000 00000001 00010000 00000000 00000000 00000000 00000000 00000000
 renderer: IOGPU externalMethod selector 261
 renderer: IOGPU externalMethod selector 263
 renderer: IOGPU newUserClient type=83 rc=0xe00002c7 client=0
-panel: capabilities entering, call 1
-panel: capabilities asked by WindowServer on 0xfffffff4587e9500 -- answered 0, reply 00000000
-who: 1 WindowServer alive: 106 0 0 0
+who: 1 WindowServer alive: 108 0 0 0
 who: at 120 s WindowServer is up and loginwindow is up
-who: their pids are 106 and 113
-fresh: aslmanager(109) fskitd(110) powerexperienced(111) cfprefsd(112) loginwindow(113) runningboardd(114) trustd(118) ospredictiond(119) coreservicesd(120) securityd_system(121) digest-service(122) automount(123)
-fresh: PowerUIAgent(126) containermanager(128) xpcproxy(129) ReportCrash(130) fsck_apfs(132) airportd(133) kextload(134) nehelper(135) systemkeychain(136) bash(137) xpcproxy(138) fsck_apfs(139) fsck_apfs(140)
-fresh: xpcproxy(141) authd(142) triald_system(143) clocksyncd(144) watchdogd(146) kextload(147) xpcproxy(148) bash(149) syspolicyd(150) xpcproxy(151)
-census at 2 min: launchd xpcproxy UserEventAgent logd wifiFirmwareLoad fseventsd xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy configd endpointsecurity powerd xpcproxy UpdateSettingsTo amfid
-census: DumpPanic remoted keybagd xpcproxy xpcproxy ifcstart watchdogd ManagedClient warmd mds xpcproxy kernelmanagerd diskarbitrationd Installer Progre coreduetd syslogd xpcproxy thermalmonitord
-census: contextstored xprotectd opendirectoryd xpcproxy apsd launchservicesd timed usbmuxd securityd xpcproxy xpcproxy autofsd dasd corerepaird distnoted AppleCredentialM xpcproxy logind xpcproxy
-census: KernelEventAgent xpcproxy xpcproxy smb-sync-prefere bluetoothd notifyd sandboxd corebrightnessd xpcproxy tccd dirhelper logd_helper WindowServer watchdogd aslmanager fskitd powerexperienced
-census: cfprefsd loginwindow runningboardd trustd ospredictiond coreservicesd securityd_system digest-service automount PowerUIAgent containermanager xpcproxy ReportCrash fsck_apfs airportd kextload
-census: nehelper systemkeychain bash xpcproxy fsck_apfs fsck_apfs xpcproxy authd triald_system clocksyncd watchdogd kextload xpcproxy bash syspolicyd xpcproxy
-census: 104 processes
+who: their pids are 108 and 110
+fresh: tccd(102) dirhelper(103) cfprefsd(105) watchdogd(106) WindowServer(108) aslmanager(109) loginwindow(110) runningboardd(111) powerexperienced(112) logd_helper(113) fskitd(114) ospredictiond(118)
+fresh: coreservicesd(119) securityd_system(120) digest-service(121) xpcproxy(122) PowerUIAgent(123) automount(124) ReportCrash(125) cupsd(129) kextload(131) xpcproxy(132) containermanager(133) airportd(134)
+fresh: systemkeychain(135) nehelper(136) bash(137) fsck_apfs(138) fsck_apfs(139) xpcproxy(140) diskarbitrationd(141) triald_system(142) xpcproxy(143)
+census at 2 min: launchd centaurid xpcproxy UserEventAgent logd wifiFirmwareLoad fseventsd xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy xpcproxy configd endpointsecurity powerd xpcproxy
+census: UpdateSettingsTo amfid DumpPanic remoted keybagd xpcproxy xpcproxy ifcstart watchdogd ManagedClient warmd mds xpcproxy kernelmanagerd diskarbitrationd Installer Progre xpcproxy syslogd
+census: xpcproxy thermalmonitord contextstored xprotectd opendirectoryd xpcproxy apsd launchservicesd xpcproxy xpcproxy securityd xpcproxy xpcproxy CSCSupportd autofsd dasd corerepaird xpcproxy
+census: AppleCredentialM xpcproxy logind xpcproxy KernelEventAgent xpcproxy xpcproxy smb-sync-prefere bluetoothd notifyd sandboxd corebrightnessd xpcproxy tccd dirhelper cfprefsd watchdogd
+census: WindowServer aslmanager loginwindow runningboardd powerexperienced logd_helper fskitd ospredictiond coreservicesd securityd_system digest-service xpcproxy PowerUIAgent automount ReportCrash
+census: cupsd kextload xpcproxy containermanager airportd systemkeychain nehelper bash fsck_apfs fsck_apfs xpcproxy diskarbitrationd triald_system xpcproxy
+census: 99 processes
 panel: at 105 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
-renderer: IOGPU newUserClient type=1048581 rc=0x0 client=0xfffffff4f1a53930
+keystore: selector 142 answered -536870201
+panel: capabilities entering, call 1
+panel: capabilities asked by WindowServer on 0xfffffff3389b6500 -- answered 0, reply 00000000
+mobile display: watchdogd opens it, type 0
+mobile display: that open answered 0x0
+slot: 0x910 entered (1) with 0x0 0xfffffffbfb4088a0 0xfffffff00861e380 0x65
+panel: WINDOWSERVER ASKED US HOW BIG THE PANEL IS
+slot: 0x898 entered (1) with 0xfffffff205a52000 0xfffffffbfb4088a0 0xfffffff00861e380 0x65
+page: 0x898 arg 1 +0x00 0861d828 afdec3f0 00020003 00000000 9f176fa0 fffffff2 a0c487b8 fffffff2
+page: 0x898 arg 1 +0x20 a0c48718 fffffff2 38cf1d40 fffffff3 19ef0000 fffffff8 00000001 00000000
+page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+slot: 0x8d8 entered (1), handed back swap id 1
+slot: 0xa20 entered (1) with 0x1 0xfffffff46c886230 0xfffffff00861e380 0x65 0xfffffff205a52000
+swapfind: the user client at 0xfffffff819ef0000 holds current 0 and queued 0
+swapfind: our shim at 0xfffffff819ef0000 holds current 0 and queued 0
+present: asked to show a swap with no surface made yet
+slot: 0xb88 entered (3) with 0x0 0x8 0xfffffff00bba2a8a 0x10
+slot: 0xb88 entered (4) with 0x0 0x0 0xfffffff00bba2a8a 0x10
+slot: 0x910 entered (2) with 0x0 0xf69009700bb59d54 0xfffffffab0210970 0x10
+renderer: IOGPU newUserClient type=105 rc=0xe00002c7 client=0
+renderer: IOGPU newUserClient type=101 rc=0xe00002c7 client=0
+renderer: IOGPU newUserClient type=102 rc=0xe00002c7 client=0
+renderer: IOGPU newUserClient type=103 rc=0xe00002c7 client=0
+renderer: IOGPU newUserClient type=104 rc=0xe00002c7 client=0
+renderer: IOGPU newUserClient type=1048581 rc=0x0 client=0xfffffff338aa4fe0
 renderer: IOGPU user client externalMethod hooked
 renderer: IOGPU externalMethod selector 2
 emrc s2 orig=0x0
-caps s2 rc=0x0 structOut=0xfffffff6bf7ad010 sz=536 scalarOut=0xfffffffa51b58a40 cnt=0
+caps s2 rc=0x0 structOut=0xfffffff46cfc3810 sz=536 scalarOut=0xfffffffbfb4b8a40 cnt=0
 capsout s2 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 capsout s2 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 renderer: IOGPU externalMethod selector 0
 emrc s0 orig=0x0
-caps s0 rc=0x0 structOut=0xfffffff6bf7ae810 sz=64 scalarOut=0xfffffffa51b58a40 cnt=0
+caps s0 rc=0x0 structOut=0xfffffff46cfc2010 sz=64 scalarOut=0xfffffffbfb4b8a40 cnt=0
 capsout s0 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000001 00000000
 capsout s0 +20 55556000 00000000 40000000 00000000 00000000 00000000 00000000 00000000
 renderer: IOGPU externalMethod selector 5
 emrc s5 orig=0x0
-caps s5 rc=0x0 structOut=0xfffffff6bf7ad010 sz=32 scalarOut=0xfffffffa51b58a40 cnt=0
-capsout s5 +00 00000004 00000000 05041000 00000001 05b21000 00000001 00001000 00000000
+caps s5 rc=0x0 structOut=0xfffffff46cfc3810 sz=32 scalarOut=0xfffffffbfb4b8a40 cnt=0
+capsout s5 +00 00000004 00000000 00450000 00000001 00448000 00000001 00001000 00000000
 renderer: IOGPU externalMethod selector 258
 emrc s258 orig=0xe00002c7
-caps s258 rc=0xe00002c7 structOut=0xfffffff6bf7ad010 sz=456 scalarOut=0xfffffffa52098a40 cnt=0
+caps s258 rc=0xe00002c7 structOut=0xfffffff46cfc3810 sz=456 scalarOut=0xfffffffbfb4b8a40 cnt=0
 capsout s258 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 capsout s258 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 route1: GPU-2c forced cfg sel rc=0 (probe)
 renderer: IOGPU externalMethod selector 256
 emrc s256 orig=0xe00002c7
-caps s256 rc=0xe00002c7 structOut=0xfffffff6bf7ae810 sz=152 scalarOut=0xfffffffa52098a40 cnt=0
+caps s256 rc=0xe00002c7 structOut=0xfffffff46cfc2010 sz=152 scalarOut=0xfffffffbfb4b8a40 cnt=0
 capsout s256 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 capsout s256 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 route1: GPU-2c forced cfg sel rc=0 (probe)
 renderer: IOGPU externalMethod selector 9
 emrc s9 orig=0x0
-caps s9 rc=0x0 structOut=0xfffffff6bf7ad010 sz=88 scalarOut=0xfffffffa52098a40 cnt=0
-capsout s9 +00 00000000 00000000 05b29000 00000001 beb31000 fffffff6 00000000 00000000
+caps s9 rc=0x0 structOut=0xfffffff46cfc3810 sz=88 scalarOut=0xfffffffbfb4b8a40 cnt=0
+capsout s9 +00 00000000 00000000 00455000 00000001 6c2df000 fffffff4 00000000 00000000
 capsout s9 +20 00000000 00000001 00010000 00000000 00000000 00000000 00000000 00000000
 renderer: IOGPU externalMethod selector 261
 renderer: IOGPU externalMethod selector 263
-panel: capabilities entering, call 2
-panel: capabilities asked by WindowServer on 0xfffffff4587e9500 -- answered 0, reply 00000000
-who: 1 WindowServer alive: 166 0 0 0
+renderer: IOGPU newUserClient type=83 rc=0xe00002c7 client=0
+panel: FRAME (1) record=0xfffffff46cc13814 swapID=0 mask=0x0
+panel:   layer0 surf=0 dst=(0,0 0x0)
+panel:   layer1 surf=0 dst=(0,0 0x0)
+panel:   layer2 surf=0 dst=(0,0 0x0)
+panel:   layer3 surf=0 dst=(0,0 0x0)
+mobile display: a swap finished
+panel: the shim was asked something and said no (5)
+who: 1 WindowServer alive: 108 0 0 0
 who: at 135 s WindowServer is up and loginwindow is up
-who: their pids are 166 and 113
-fresh: lsd(152) com.apple.Driver(153) ReportCrashServi(154) mDNSResponder(156) biomed(157) cloudd(158) systemstatusd(159) eligibilityd(160) colorsync.displa(161) mobileassetd(163) mdmclient(165) WindowServer(166)
-fresh: ReportCrashServi(168) digest-service(169) bash(175) xpcproxy(177) watchdogd(178)
-panel: at 120 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 0
+who: their pids are 108 and 110
+fresh: kmutil(144) ReportCrashServi(146) findmydeviced(147) mobileassetd(157) lsd(161) clocksyncd(163) biomed(165) hidd(166) authd(168) backupd(169) coresymbolicatio(176) watchdogd(179) watchdogd(180)
+fresh: ReportCrashServi(181)
+panel: at 120 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
 panel: at 120 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 120 s the registry holds 1 matching IOMobileFramebufferLegacy
 panel: at 120 s the registry holds 1 matching AppleDisplayManager
@@ -1069,164 +1095,60 @@ panel: at 120 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 120 s the registry holds 1 named dispmgr
 panel: at 120 s the registry holds 1 named disp0,t605x
 panel: at 120 s the display manager's personality selects 1
-renderer: IOGPU newUserClient type=1048581 rc=0x0 client=0xfffffff6bdbf52f0
+renderer: IOGPU newUserClient type=1048581 rc=0x0 client=0xfffffff338aa52c0
 renderer: IOGPU user client externalMethod hooked
 renderer: IOGPU externalMethod selector 2
 emrc s2 orig=0x0
-caps s2 rc=0x0 structOut=0xfffffff6bf7ad010 sz=536 scalarOut=0xfffffffa52028a40 cnt=0
+caps s2 rc=0x0 structOut=0xfffffff46cfc2010 sz=536 scalarOut=0xfffffffbfb768a40 cnt=0
 capsout s2 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 capsout s2 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 renderer: IOGPU externalMethod selector 0
 emrc s0 orig=0x0
-caps s0 rc=0x0 structOut=0xfffffff6bf7ad010 sz=64 scalarOut=0xfffffffa52028a40 cnt=0
+caps s0 rc=0x0 structOut=0xfffffff46cfc2010 sz=64 scalarOut=0xfffffffbfb768a40 cnt=0
 capsout s0 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000001 00000000
 capsout s0 +20 55556000 00000000 40000000 00000000 00000000 00000000 00000000 00000000
 renderer: IOGPU externalMethod selector 5
 emrc s5 orig=0x0
-caps s5 rc=0x0 structOut=0xfffffff6bf7ad010 sz=32 scalarOut=0xfffffffa52028a40 cnt=0
-capsout s5 +00 00000006 00000000 051f9000 00000001 051f1000 00000001 00001000 00000000
+caps s5 rc=0x0 structOut=0xfffffff46cfc2010 sz=32 scalarOut=0xfffffffbfb768a40 cnt=0
+capsout s5 +00 00000006 00000000 05cc9000 00000001 05cc1000 00000001 00001000 00000000
 renderer: IOGPU externalMethod selector 258
 emrc s258 orig=0xe00002c7
-caps s258 rc=0xe00002c7 structOut=0xfffffff6bf7ad010 sz=456 scalarOut=0xfffffffa52028a40 cnt=0
+caps s258 rc=0xe00002c7 structOut=0xfffffff46cfc2010 sz=456 scalarOut=0xfffffffbfb768a40 cnt=0
 capsout s258 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 capsout s258 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 route1: GPU-2c forced cfg sel rc=0 (probe)
 renderer: IOGPU externalMethod selector 256
 emrc s256 orig=0xe00002c7
-caps s256 rc=0xe00002c7 structOut=0xfffffff6bf7ad010 sz=152 scalarOut=0xfffffffa52028a40 cnt=0
+caps s256 rc=0xe00002c7 structOut=0xfffffff46cfc2010 sz=152 scalarOut=0xfffffffbfb768a40 cnt=0
 capsout s256 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 capsout s256 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
 route1: GPU-2c forced cfg sel rc=0 (probe)
 renderer: IOGPU externalMethod selector 9
 emrc s9 orig=0x0
-caps s9 rc=0x0 structOut=0xfffffff6bf7ad010 sz=88 scalarOut=0xfffffffa52028a40 cnt=0
-capsout s9 +00 00000000 00000000 05ae1000 00000001 beb31000 fffffff6 00000000 00000000
-capsout s9 +20 00000000 00000001 00010000 00000000 00000000 00000000 00000000 00000000
-renderer: IOGPU externalMethod selector 261
-renderer: IOGPU externalMethod selector 263
-mobile display: watchdogd opens it, type 0
-mobile display: that open answered 0x0
-slot: 0x910 entered (1) with 0x0 0xfffffffa51ff88a0 0xfffffff00861e380 0x65
-panel: WINDOWSERVER ASKED US HOW BIG THE PANEL IS
-slot: 0x898 entered (1) with 0xfffffff58aebb000 0xfffffffa51ff88a0 0xfffffff00861e380 0x65
-page: 0x898 arg 1 +0x00 0861d828 8a83c7f0 00020003 00000000 f1c9fc20 fffffff4 581db0b0 fffffff4
-page: 0x898 arg 1 +0x20 581db8f8 fffffff4 58226700 fffffff4 ced60000 fffffff7 00000001 00000000
-page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-slot: 0x8d8 entered (1), handed back swap id 1
-slot: 0xa20 entered (1) with 0x1 0xfffffff6bf0afa30 0xfffffff00861e380 0x65 0xfffffff58aebb000
-swapfind: the user client at 0xfffffff7ced60000 holds current 0 and queued 0
-swapfind: our shim at 0xfffffff7ced60000 holds current 0 and queued 0
-present: asked to show a swap with no surface made yet
-slot: 0xb88 entered (3) with 0x0 0x8 0xfffffff00bba2a8a 0x10
-slot: 0xb88 entered (4) with 0x0 0x0 0xfffffff00bba2a8a 0x10
-slot: 0x910 entered (2) with 0x0 0xedc271700bb59d54 0xfffffff910144970 0x10
-renderer: IOGPU newUserClient type=105 rc=0xe00002c7 client=0
-renderer: IOGPU newUserClient type=101 rc=0xe00002c7 client=0
-renderer: IOGPU newUserClient type=102 rc=0xe00002c7 client=0
-renderer: IOGPU newUserClient type=103 rc=0xe00002c7 client=0
-renderer: IOGPU newUserClient type=104 rc=0xe00002c7 client=0
-renderer: IOGPU newUserClient type=1048581 rc=0x0 client=0xfffffff6bdbf5460
-renderer: IOGPU user client externalMethod hooked
-renderer: IOGPU externalMethod selector 2
-emrc s2 orig=0x0
-caps s2 rc=0x0 structOut=0xfffffff6bfa7c810 sz=536 scalarOut=0xfffffffa51af8a40 cnt=0
-capsout s2 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-capsout s2 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-renderer: IOGPU externalMethod selector 0
-emrc s0 orig=0x0
-caps s0 rc=0x0 structOut=0xfffffff6bfa7c810 sz=64 scalarOut=0xfffffffa51af8a40 cnt=0
-capsout s0 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000001 00000000
-capsout s0 +20 55556000 00000000 40000000 00000000 00000000 00000000 00000000 00000000
-renderer: IOGPU externalMethod selector 5
-emrc s5 orig=0x0
-caps s5 rc=0x0 structOut=0xfffffff6bfa7c810 sz=32 scalarOut=0xfffffffa51af8a40 cnt=0
-capsout s5 +00 00000008 00000000 00e6c000 00000001 00e64000 00000001 00001000 00000000
-renderer: IOGPU externalMethod selector 258
-emrc s258 orig=0xe00002c7
-caps s258 rc=0xe00002c7 structOut=0xfffffff6bfa7c810 sz=456 scalarOut=0xfffffffa51af8a40 cnt=0
-capsout s258 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-capsout s258 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-route1: GPU-2c forced cfg sel rc=0 (probe)
-renderer: IOGPU externalMethod selector 256
-emrc s256 orig=0xe00002c7
-caps s256 rc=0xe00002c7 structOut=0xfffffff6bfa7c810 sz=152 scalarOut=0xfffffffa51af8a40 cnt=0
-capsout s256 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-capsout s256 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-route1: GPU-2c forced cfg sel rc=0 (probe)
-renderer: IOGPU externalMethod selector 9
-emrc s9 orig=0x0
-caps s9 rc=0x0 structOut=0xfffffff6bfa7c810 sz=88 scalarOut=0xfffffffa51af8a40 cnt=0
-capsout s9 +00 00000000 00000000 00e71000 00000001 beb31000 fffffff6 00000000 00000000
-capsout s9 +20 00000000 00000001 00010000 00000000 00000000 00000000 00000000 00000000
-renderer: IOGPU externalMethod selector 261
-renderer: IOGPU externalMethod selector 263
-renderer: IOGPU newUserClient type=83 rc=0xe00002c7 client=0
-panel: FRAME (1) record=0xfffffff6bf953014 swapID=0 mask=0x0
-panel:   layer0 surf=0 dst=(0,0 0x0)
-panel:   layer1 surf=0 dst=(0,0 0x0)
-panel:   layer2 surf=0 dst=(0,0 0x0)
-panel:   layer3 surf=0 dst=(0,0 0x0)
-mobile display: a swap finished
-panel: the shim was asked something and said no (5)
-panel: capabilities entering, call 3
-panel: capabilities asked by WindowServer on 0xfffffff4587e9500 -- answered 0, reply 00000000
-renderer: IOGPU newUserClient type=1048581 rc=0x0 client=0xfffffff6bdbf55d0
-renderer: IOGPU user client externalMethod hooked
-renderer: IOGPU externalMethod selector 2
-emrc s2 orig=0x0
-caps s2 rc=0x0 structOut=0xfffffff6bfa7c810 sz=536 scalarOut=0xfffffffa51e28a40 cnt=0
-capsout s2 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-capsout s2 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-renderer: IOGPU externalMethod selector 0
-emrc s0 orig=0x0
-caps s0 rc=0x0 structOut=0xfffffff6bfa7c810 sz=64 scalarOut=0xfffffffa51e28a40 cnt=0
-capsout s0 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000001 00000000
-capsout s0 +20 55556000 00000000 40000000 00000000 00000000 00000000 00000000 00000000
-renderer: IOGPU externalMethod selector 5
-emrc s5 orig=0x0
-caps s5 rc=0x0 structOut=0xfffffff6bfa7c810 sz=32 scalarOut=0xfffffffa51e28a40 cnt=0
-capsout s5 +00 0000000a 00000000 0528d000 00000001 05285000 00000001 00001000 00000000
-renderer: IOGPU externalMethod selector 258
-emrc s258 orig=0xe00002c7
-caps s258 rc=0xe00002c7 structOut=0xfffffff6bfa7c810 sz=456 scalarOut=0xfffffffa51c18a40 cnt=0
-capsout s258 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-capsout s258 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-route1: GPU-2c forced cfg sel rc=0 (probe)
-renderer: IOGPU externalMethod selector 256
-emrc s256 orig=0xe00002c7
-caps s256 rc=0xe00002c7 structOut=0xfffffff6bfa7c810 sz=152 scalarOut=0xfffffffa51c18a40 cnt=0
-capsout s256 +00 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-capsout s256 +20 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-route1: GPU-2c forced cfg sel rc=0 (probe)
-renderer: IOGPU externalMethod selector 9
-emrc s9 orig=0x0
-caps s9 rc=0x0 structOut=0xfffffff6bfa7c810 sz=88 scalarOut=0xfffffffa51c18a40 cnt=0
-capsout s9 +00 00000000 00000000 0542f000 00000001 beb31000 fffffff6 00000000 00000000
+caps s9 rc=0x0 structOut=0xfffffff46cfc2010 sz=88 scalarOut=0xfffffffbfb768a40 cnt=0
+capsout s9 +00 00000000 00000000 05ccd000 00000001 6c2df000 fffffff4 00000000 00000000
 capsout s9 +20 00000000 00000001 00010000 00000000 00000000 00000000 00000000 00000000
 renderer: IOGPU externalMethod selector 261
 renderer: IOGPU externalMethod selector 263
 keystore: selector 142 answered -536870201
-who: at 150 s WindowServer is gone and loginwindow is up
-who: their pids are 0 and 113
-fresh: backupd(179) makequeues(180) ReportCrashServi(185) ManagedClient(188) WirelessRadioMan(191) mDNSResponderHel(192) kernelmanager_he(195) backgroundtaskma(197) watchdogd(199) watchdogd(200)
-fresh: ReportCrashServi(201) digest-service(203) ReportCrashServi(204) findmybeaconingd(205) nsurlsessiond(206) suhelperd(208) bluetoothd(209)
+who: 1 WindowServer alive: 188 0 0 0
+who: at 150 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: syspolicyd(182) systemstatusd(183) eligibilityd(184) xpcproxy(185) colorsync.displa(186) mDNSResponder(187) WindowServer(188) WirelessRadioMan(189) ReportCrashServi(190) findmybeaconingd(191)
+fresh: mDNSResponderHel(192) xpcproxy(193) cloudd(194) kernelmanager_he(195) digest-service(196) mdmclient(197) ManagedClient(198)
 panel: at 135 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 165 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: cupsd(210) WindowServer(211) coresymbolicatio(212) digest-service(213) tzlinkd(214) xpcproxy(216)
+who: their pids are 188 and 110
+fresh: bluetoothd(199) makequeues(200) nsurlsessiond(201) writeconfig(202) backgroundtaskma(203) digest-service(204)
 panel: at 150 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 180 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: xpcproxy(217) watchdogd(218)
+who: their pids are 188 and 110
 panel: at 165 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-panel: the display manager was given one connection
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 195 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: xpcproxy(219)
+who: their pids are 188 and 110
 panel: at 180 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
 panel: at 180 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 180 s the registry holds 1 matching IOMobileFramebufferLegacy
@@ -1240,32 +1162,26 @@ panel: at 180 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 180 s the registry holds 1 named dispmgr
 panel: at 180 s the registry holds 1 named disp0,t605x
 panel: at 180 s the display manager's personality selects 1
-who: 1 WindowServer alive: 211 0 0 0
+keystore: selector 142 answered -536870201
+who: 1 WindowServer alive: 188 0 0 0
 who: at 210 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: digest-service(220) xpcproxy(221) distnoted(223) distnoted(224) amsdstat(225) bash(226) apfsd(227) sysextd(228)
+who: their pids are 188 and 110
+fresh: suhelperd(205) bluetoothd(206) digest-service(208) tzlinkd(209) xpcproxy(210) xpcproxy(211) sysextd(212)
 panel: at 195 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 225 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: distnoted(229) com.apple.geod(230) searchpartyd(231) secinitd(232) tailspind(233) countryd(234) com.apple.CodeSi(236) digest-service(237) com.apple.cmio.v(238) UVCAssistant(240) bluetoothd(241)
-fresh: coreaudiod(242) distnoted(244) com.apple.audio.(247) AudioComponentRe(248) com.apple.audio.(249) cfprefsd(250) trustd(251) containermanager(252) sh(253) audiomxd(254) modelcatalogd(256)
+who: their pids are 188 and 110
+fresh: com.apple.CodeSi(213) com.apple.cmio.v(214) xpcproxy(216) xpcproxy(217) countryd(218) modelcatalogd(220) searchpartyd(221) bluetoothd(222) apfsd(223) tailspind(224) softwareupdated(225) digest-service(226)
 panel: at 210 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-keystore: selector 142 answered -536870201
-keystore: selector 142 answered -536870201
-keystore: selector 142 answered -536870201
-keystore: selector 142 answered -536870201
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 240 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: AirPlayXPCHelper(257) digest-service(258) distnoted(259) storagekitd(261) bluetoothd(263) socketfilterfw(266) chmod(267)
+who: their pids are 188 and 110
+fresh: distnoted(227) secinitd(228) cfprefsd(229) trustd(230) bluetoothd(231) bash(233) UVCAssistant(234) socketfilterfw(235) bash(236) xpcproxy(237) com.apple.Mobile(238) digest-service(239) bash(240)
 panel: at 225 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-keystore: selector 78 answered -536870201
-keystore: selector 78 answered -536870201
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 255 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: digest-service(269) xpcproxy(272)
+who: their pids are 188 and 110
+fresh: storagekitd(241) digest-service(247) chmod(248)
 panel: at 240 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
 panel: at 240 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 240 s the registry holds 1 matching IOMobileFramebufferLegacy
@@ -1279,25 +1195,38 @@ panel: at 240 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 240 s the registry holds 1 named dispmgr
 panel: at 240 s the registry holds 1 named disp0,t605x
 panel: at 240 s the display manager's personality selects 1
-who: 1 WindowServer alive: 211 0 0 0
+keystore: selector 78 answered -536870201
+keystore: selector 78 answered -536870201
+who: 1 WindowServer alive: 188 0 0 0
 who: at 270 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: digest-service(280) bash(285)
+who: their pids are 188 and 110
+fresh: digest-service(255) bash(257)
 panel: at 255 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 285 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: digest-service(289) bash(295)
+who: their pids are 188 and 110
+fresh: xpcproxy(258) bash(263)
 panel: at 270 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 300 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: digest-service(306) bash(307)
+who: their pids are 188 and 110
+fresh: bind_unix_socket(277) containermanager(278) digest-service(279) plutil(280) xpcproxy(281)
 panel: at 285 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+slot: 0x910 entered (3) with 0x0 0xfffffffbfb0388a0 0xfffffff00861e380 0x65
+slot: 0x898 entered (2) with 0xfffffff205a53000 0xfffffffbfb0388a0 0xfffffff00861e380 0x65
+page: 0x898 arg 1 +0x00 0861d828 58dd8570 00020003 00000000 9f17a460 fffffff2 a0cdba38 fffffff2
+page: 0x898 arg 1 +0x20 a0cdba60 fffffff2 38cf43c0 fffffff3 19ef0000 fffffff8 00000001 00000000
+page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+slot: 0x8d8 entered (2), handed back swap id 1
+slot: 0xa20 entered (2) with 0x1 0xfffffff46c886230 0xfffffff00861e380 0x65 0xfffffff205a53000
+swapfind: the user client at 0xfffffff819ef0000 holds current 0 and queued 0
+swapfind: our shim at 0xfffffff819ef0000 holds current 0 and queued 0
+present: asked to show a swap with no surface made yet
+who: 1 WindowServer alive: 188 0 0 0
 who: at 315 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: digest-service(315)
+who: their pids are 188 and 110
+fresh: osanalyticshelpe(283) bind_unix_socket(286) bluetoothd(287) bash(298) sample(299) head(300)
 panel: at 300 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
 panel: at 300 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 300 s the registry holds 1 matching IOMobileFramebufferLegacy
@@ -1311,36 +1240,25 @@ panel: at 300 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 300 s the registry holds 1 named dispmgr
 panel: at 300 s the registry holds 1 named disp0,t605x
 panel: at 300 s the display manager's personality selects 1
-slot: 0x910 entered (3) with 0x0 0xfffffffa51b588a0 0xfffffff00861e380 0x65
-slot: 0x898 entered (2) with 0xfffffff58aeb4000 0xfffffffa51b588a0 0xfffffff00861e380 0x65
-page: 0x898 arg 1 +0x00 0861d828 b5b96ef0 00020003 00000000 f1c9e6a0 fffffff4 59c12a60 fffffff4
-page: 0x898 arg 1 +0x20 59c15420 fffffff4 58224980 fffffff4 ced60000 fffffff7 00000001 00000000
-page: 0x898 arg 1 +0x40 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-page: 0x898 arg 1 +0x60 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-slot: 0x8d8 entered (2), handed back swap id 1
-slot: 0xa20 entered (2) with 0x1 0xfffffff6bf0afa30 0xfffffff00861e380 0x65 0xfffffff58aeb4000
-swapfind: the user client at 0xfffffff7ced60000 holds current 0 and queued 0
-swapfind: our shim at 0xfffffff7ced60000 holds current 0 and queued 0
-present: asked to show a swap with no surface made yet
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 330 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: bind_unix_socket(343)
+who: their pids are 188 and 110
+fresh: appinstalld(302) bluetoothd(303) distnoted(307) com.apple.Mobile(308) coreaudiod(315) distnoted(317) com.apple.audio.(320) AudioComponentRe(321) com.apple.audio.(322)
 panel: at 315 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 345 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: SharePointManage(353)
+who: their pids are 188 and 110
+fresh: SharePointManage(324) audiomxd(325) bash(326) log(327) grep(328) tail(329) digest-service(333) AirPlayXPCHelper(335) chmod(336) xpcproxy(337) xpcproxy(338)
 panel: at 330 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 360 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: perl(357) softwareupdated(362) AppIntentsLiveEn(367) digest-service(369) xpcproxy(370)
+who: their pids are 188 and 110
+fresh: distnoted(340) AppIntentsLiveEn(342) bash(344) bash(345) head(346) bash(347) ps(348) grep(349) head(350) awk(351) digest-service(354) bluetoothd(357)
 panel: at 345 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 375 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: com.apple.Mobile(375) certtool(376) ManagedClient(380) digest-service(381) bluetoothd(382)
+who: their pids are 188 and 110
+fresh: digest-service(364) bluetoothd(366) cupsd(368) bash(370)
 panel: at 360 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
 panel: at 360 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 360 s the registry holds 1 matching IOMobileFramebufferLegacy
@@ -1354,25 +1272,25 @@ panel: at 360 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 360 s the registry holds 1 named dispmgr
 panel: at 360 s the registry holds 1 named disp0,t605x
 panel: at 360 s the display manager's personality selects 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 390 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: bluetoothd(385) appinstalld(391) com.apple.Mobile(392) distnoted(393) digest-service(394)
+who: their pids are 188 and 110
+fresh: bluetoothd(375) digest-service(380)
 panel: at 375 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 405 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: certtool(398) digest-service(402) bluetoothd(405)
+who: their pids are 188 and 110
+fresh: perl(387) bash(395) sample(396) head(397) bluetoothd(399) date(400)
 panel: at 390 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 420 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: ManagedClient(407) bluetoothd(413) lkdc_acl(414)
+who: their pids are 188 and 110
+fresh: certtool(402) bluetoothd(408) bash(409) log(410) head(411) digest-service(413)
 panel: at 405 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 435 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: bluetoothd(418) hod-admin(422) digest-service(423)
+who: their pids are 188 and 110
+fresh: digest-service(435) bash(436) ps(445) grep(446) head(447) cupsd(448) certtool(449) bluetoothd(450)
 panel: at 420 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
 panel: at 420 s the registry holds 2 matching IOMobileFramebuffer
 panel: at 420 s the registry holds 1 matching IOMobileFramebufferLegacy
@@ -1386,16 +1304,1051 @@ panel: at 420 s the registry holds 1 matching IOTimeSyncClockManager
 panel: at 420 s the registry holds 1 named dispmgr
 panel: at 420 s the registry holds 1 named disp0,t605x
 panel: at 420 s the display manager's personality selects 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 450 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: digest-service(427) bluetoothd(433)
+who: their pids are 188 and 110
+fresh: bluetoothd(455)
 panel: at 435 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
-who: 1 WindowServer alive: 211 0 0 0
+who: 1 WindowServer alive: 188 0 0 0
 who: at 465 s WindowServer is up and loginwindow is up
-who: their pids are 211 and 113
-fresh: cloudtelemetryd(436) rpcsvchost(437) bluetoothd(438) ManagedClient(442)
+who: their pids are 188 and 110
+fresh: bluetoothd(459) digest-service(461) lkdc_acl(462)
 panel: at 450 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 480 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bash(466) log(467) grep(468) digest-service(470) ManagedClient(472) newsyslog(473) bluetoothd(474) hod-admin(475)
+panel: at 465 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 495 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(522) cupsd(523) digest-service(524)
+panel: at 480 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 480 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 480 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 480 s the registry holds 1 matching AppleDisplayManager
+panel: at 480 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 480 s the registry holds 4 matching AppleARMIODevice
+panel: at 480 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 480 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 480 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 480 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 480 s the registry holds 1 named dispmgr
+panel: at 480 s the registry holds 1 named disp0,t605x
+panel: at 480 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 510 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(527)
+panel: at 495 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 525 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: rpcsvchost(531) bluetoothd(534)
+panel: at 510 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 540 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(537) vsdbutil(539) mount(540) launchctl(541) mount_apfs(542)
+panel: at 525 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 555 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: vsdbutil(553) mount(556) bluetoothd(557)
+panel: at 540 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 540 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 540 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 540 s the registry holds 1 matching AppleDisplayManager
+panel: at 540 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 540 s the registry holds 4 matching AppleARMIODevice
+panel: at 540 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 540 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 540 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 540 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 540 s the registry holds 1 named dispmgr
+panel: at 540 s the registry holds 1 named disp0,t605x
+panel: at 540 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 570 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(559) bluetoothd(566)
+panel: at 555 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 585 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(570)
+panel: at 570 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 600 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(573) cloudtelemetryd(574) bluetoothd(578)
+census at 10 min: launchd smd UserEventAgent logd fseventsd mediaremoted uarpd XProtect systemstats accessoryupdater uarpassetmanager configd endpointsecurity powerd IOMFB_bics_daemo amfid remoted
+census: keybagd softwareupdated corespeechd_syst warmd mds iconservicesd kernelmanagerd diskarbitrationd Installer Progre coreduetd syslogd ionodecache thermalmonitord contextstored xprotectd
+census: opendirectoryd appstored apsd launchservicesd timed usbmuxd securityd locationd nesessionmanager autofsd dasd corerepaird distnoted AppleCredentialM PerfPowerService logind revisiond
+census: KernelEventAgent usermanagerd notifyd sandboxd corebrightnessd com.apple.cmio.r tccd dirhelper cfprefsd watchdogd aslmanager loginwindow runningboardd powerexperienced logd_helper fskitd
+census: ospredictiond coreservicesd securityd_system trustd PowerUIAgent automount ReportCrash kextload analyticsd containermanager airportd nehelper symptomsd triald_system distnoted kmutil
+census: findmydeviced mobileassetd lsd clocksyncd biomed hidd authd backupd coresymbolicatio syspolicyd systemstatusd eligibilityd distnoted colorsync.displa mDNSResponder WindowServer
+census: WirelessRadioMan findmybeaconingd mDNSResponderHel com.apple.Driver cloudd kernelmanager_he mdmclient nsurlsessiond writeconfig backgroundtaskma suhelperd tzlinkd backupd-helper distnoted
+census: sysextd com.apple.CodeSi com.apple.cmio.v com.apple.geod distnoted countryd modelcatalogd searchpartyd apfsd tailspind softwareupdated distnoted secinitd cfprefsd trustd UVCAssistant
+census: socketfilterfw com.apple.Mobile storagekitd diskmanagementst containermanager diagnosticservic osanalyticshelpe appinstalld distnoted com.apple.Mobile coreaudiod distnoted com.apple.audio.
+census: AudioComponentRe com.apple.audio. audiomxd AirPlayXPCHelper distnoted AppIntentsLiveEn rpcsvchost cupsd xpcproxy cloudtelemetryd bluetoothd
+census: 151 processes
+panel: at 585 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 615 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(581)
+panel: at 600 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 600 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 600 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 600 s the registry holds 1 matching AppleDisplayManager
+panel: at 600 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 600 s the registry holds 4 matching AppleARMIODevice
+panel: at 600 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 600 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 600 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 600 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 600 s the registry holds 1 named dispmgr
+panel: at 600 s the registry holds 1 named disp0,t605x
+panel: at 600 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 630 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(584) bluetoothd(586) automount(588) kextload(589) kmutil(591)
+panel: at 615 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 645 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: ASPCarryLog(593) xpcproxy(594) assetsubscriptio(597) bluetoothd(598)
+panel: at 630 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 660 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: ManagedClient(600) bluetoothd(602)
+panel: at 645 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 675 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(608)
+panel: at 660 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 660 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 660 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 660 s the registry holds 1 matching AppleDisplayManager
+panel: at 660 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 660 s the registry holds 4 matching AppleARMIODevice
+panel: at 660 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 660 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 660 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 660 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 660 s the registry holds 1 named dispmgr
+panel: at 660 s the registry holds 1 named disp0,t605x
+panel: at 660 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 690 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(610) cupsd(611) bluetoothd(613) ManagedClient(615)
+panel: at 675 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 705 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(617)
+panel: at 690 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 720 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(620) bluetoothd(625)
+panel: at 705 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 735 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(628)
+panel: at 720 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 720 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 720 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 720 s the registry holds 1 matching AppleDisplayManager
+panel: at 720 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 720 s the registry holds 4 matching AppleARMIODevice
+panel: at 720 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 720 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 720 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 720 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 720 s the registry holds 1 named dispmgr
+panel: at 720 s the registry holds 1 named disp0,t605x
+panel: at 720 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 750 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(631) bluetoothd(632) xpcproxy(635)
+panel: at 735 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 765 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(639) bluetoothd(640)
+panel: at 750 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 780 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(643) remotemanagement(644) distnoted(645) SecuritySubscrib(646) InteractiveLegac(648) ScreenSharingSub(649) ManagedClient(650) LegacyProfilesSu(651)
+panel: at 765 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 795 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(656)
+panel: at 780 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 780 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 780 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 780 s the registry holds 1 matching AppleDisplayManager
+panel: at 780 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 780 s the registry holds 4 matching AppleARMIODevice
+panel: at 780 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 780 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 780 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 780 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 780 s the registry holds 1 named dispmgr
+panel: at 780 s the registry holds 1 named disp0,t605x
+panel: at 780 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 810 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(658) bluetoothd(660)
+panel: at 795 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 825 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(663)
+panel: at 810 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 840 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(669) bluetoothd(671)
+panel: at 825 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 855 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(673) bluetoothd(675)
+panel: at 840 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 840 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 840 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 840 s the registry holds 1 matching AppleDisplayManager
+panel: at 840 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 840 s the registry holds 4 matching AppleARMIODevice
+panel: at 840 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 840 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 840 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 840 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 840 s the registry holds 1 named dispmgr
+panel: at 840 s the registry holds 1 named disp0,t605x
+panel: at 840 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 870 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(680) bluetoothd(682)
+panel: at 855 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 885 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(685)
+panel: at 870 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 900 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(689)
+panel: at 885 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 915 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(695)
+panel: at 900 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 900 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 900 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 900 s the registry holds 1 matching AppleDisplayManager
+panel: at 900 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 900 s the registry holds 4 matching AppleARMIODevice
+panel: at 900 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 900 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 900 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 900 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 900 s the registry holds 1 named dispmgr
+panel: at 900 s the registry holds 1 named disp0,t605x
+panel: at 900 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 930 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(698) bluetoothd(699)
+panel: at 915 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 945 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(702) bluetoothd(703)
+panel: at 930 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 960 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(709)
+panel: at 945 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 975 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(712)
+panel: at 960 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 960 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 960 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 960 s the registry holds 1 matching AppleDisplayManager
+panel: at 960 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 960 s the registry holds 4 matching AppleARMIODevice
+panel: at 960 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 960 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 960 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 960 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 960 s the registry holds 1 named dispmgr
+panel: at 960 s the registry holds 1 named disp0,t605x
+panel: at 960 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 990 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(718) bluetoothd(720)
+panel: at 975 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1005 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(723)
+panel: at 990 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1020 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(725) bluetoothd(727)
+panel: at 1005 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1035 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(729) bluetoothd(732)
+panel: at 1020 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1020 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1020 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1020 s the registry holds 1 matching AppleDisplayManager
+panel: at 1020 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1020 s the registry holds 4 matching AppleARMIODevice
+panel: at 1020 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1020 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1020 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1020 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1020 s the registry holds 1 named dispmgr
+panel: at 1020 s the registry holds 1 named disp0,t605x
+panel: at 1020 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1050 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(733) bluetoothd(735) cupsd(736)
+panel: at 1035 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1065 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(738) bluetoothd(739)
+panel: at 1050 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1080 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(743) bluetoothd(744)
+panel: at 1065 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1095 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(746) bluetoothd(747)
+panel: at 1080 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1080 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1080 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1080 s the registry holds 1 matching AppleDisplayManager
+panel: at 1080 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1080 s the registry holds 4 matching AppleARMIODevice
+panel: at 1080 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1080 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1080 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1080 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1080 s the registry holds 1 named dispmgr
+panel: at 1080 s the registry holds 1 named disp0,t605x
+panel: at 1080 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1110 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(751) cupsd(752) bluetoothd(753)
+panel: at 1095 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1125 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(755) bluetoothd(756)
+panel: at 1110 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1140 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(759) xpcproxy(761) xpcproxy(762)
+panel: at 1125 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1155 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: distnoted(765) xpcproxy(766) bluetoothd(768)
+panel: at 1140 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1140 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1140 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1140 s the registry holds 1 matching AppleDisplayManager
+panel: at 1140 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1140 s the registry holds 4 matching AppleARMIODevice
+panel: at 1140 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1140 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1140 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1140 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1140 s the registry holds 1 named dispmgr
+panel: at 1140 s the registry holds 1 named disp0,t605x
+panel: at 1140 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1170 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(770) bluetoothd(771) cupsd(772)
+panel: at 1155 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1185 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(774) xpcproxy(775)
+panel: at 1170 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1200 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(780) xpcproxy(781)
+panel: at 1185 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1215 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(783) xpcproxy(784)
+panel: at 1200 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1200 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1200 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1200 s the registry holds 1 matching AppleDisplayManager
+panel: at 1200 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1200 s the registry holds 4 matching AppleARMIODevice
+panel: at 1200 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1200 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1200 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1200 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1200 s the registry holds 1 named dispmgr
+panel: at 1200 s the registry holds 1 named disp0,t605x
+panel: at 1200 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1230 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(788) cupsd(789) bluetoothd(790)
+panel: at 1215 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1245 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(792) bluetoothd(793)
+panel: at 1230 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1260 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(795) bluetoothd(796)
+panel: at 1245 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1275 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(801) xpcproxy(803)
+panel: at 1260 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1260 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1260 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1260 s the registry holds 1 matching AppleDisplayManager
+panel: at 1260 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1260 s the registry holds 4 matching AppleARMIODevice
+panel: at 1260 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1260 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1260 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1260 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1260 s the registry holds 1 named dispmgr
+panel: at 1260 s the registry holds 1 named disp0,t605x
+panel: at 1260 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1290 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(805) xpcproxy(806) cupsd(807)
+panel: at 1275 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1305 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(810) bluetoothd(812)
+panel: at 1290 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1320 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(814) xpcproxy(815)
+panel: at 1305 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1335 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(817) xpcproxy(818)
+panel: at 1320 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1320 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1320 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1320 s the registry holds 1 matching AppleDisplayManager
+panel: at 1320 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1320 s the registry holds 4 matching AppleARMIODevice
+panel: at 1320 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1320 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1320 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1320 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1320 s the registry holds 1 named dispmgr
+panel: at 1320 s the registry holds 1 named disp0,t605x
+panel: at 1320 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1350 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(821) bluetoothd(823)
+panel: at 1335 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1365 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(824) bluetoothd(827) xpcproxy(828) xpcproxy(830)
+panel: at 1350 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1380 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(831) xpcproxy(832)
+panel: at 1365 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1395 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(837) xpcproxy(839)
+panel: at 1380 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1380 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1380 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1380 s the registry holds 1 matching AppleDisplayManager
+panel: at 1380 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1380 s the registry holds 4 matching AppleARMIODevice
+panel: at 1380 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1380 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1380 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1380 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1380 s the registry holds 1 named dispmgr
+panel: at 1380 s the registry holds 1 named disp0,t605x
+panel: at 1380 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1410 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(840) xpcproxy(842)
+panel: at 1395 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1425 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(843) xpcproxy(846) bluetoothd(848)
+panel: at 1410 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1440 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(851) xpcproxy(852)
+panel: at 1425 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1455 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(854) xpcproxy(855)
+panel: at 1440 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1440 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1440 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1440 s the registry holds 1 matching AppleDisplayManager
+panel: at 1440 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1440 s the registry holds 4 matching AppleARMIODevice
+panel: at 1440 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1440 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1440 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1440 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1440 s the registry holds 1 named dispmgr
+panel: at 1440 s the registry holds 1 named disp0,t605x
+panel: at 1440 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1470 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(860) xpcproxy(861)
+panel: at 1455 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1485 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(862) bluetoothd(864) xpcproxy(865)
+panel: at 1470 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1500 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(867) xpcproxy(869)
+panel: at 1485 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1515 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(872) bluetoothd(873)
+panel: at 1500 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1500 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1500 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1500 s the registry holds 1 matching AppleDisplayManager
+panel: at 1500 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1500 s the registry holds 4 matching AppleARMIODevice
+panel: at 1500 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1500 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1500 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1500 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1500 s the registry holds 1 named dispmgr
+panel: at 1500 s the registry holds 1 named disp0,t605x
+panel: at 1500 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1530 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(875) bluetoothd(876)
+panel: at 1515 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1545 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(881) xpcproxy(882) bluetoothd(884)
+panel: at 1530 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1560 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(885) bluetoothd(887)
+panel: at 1545 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1575 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(890) xpcproxy(891) xpcproxy(893)
+panel: at 1560 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1560 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1560 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1560 s the registry holds 1 matching AppleDisplayManager
+panel: at 1560 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1560 s the registry holds 4 matching AppleARMIODevice
+panel: at 1560 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1560 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1560 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1560 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1560 s the registry holds 1 named dispmgr
+panel: at 1560 s the registry holds 1 named disp0,t605x
+panel: at 1560 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1590 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(896) bluetoothd(897)
+panel: at 1575 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1605 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(900) bluetoothd(901)
+panel: at 1590 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1620 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(906) bluetoothd(907)
+panel: at 1605 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1635 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(909) bluetoothd(910)
+panel: at 1620 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1620 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1620 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1620 s the registry holds 1 matching AppleDisplayManager
+panel: at 1620 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1620 s the registry holds 4 matching AppleARMIODevice
+panel: at 1620 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1620 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1620 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1620 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1620 s the registry holds 1 named dispmgr
+panel: at 1620 s the registry holds 1 named disp0,t605x
+panel: at 1620 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1650 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(913) xpcproxy(915)
+panel: at 1635 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1665 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(918) xpcproxy(919) bluetoothd(920)
+panel: at 1650 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1680 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(924) xpcproxy(925)
+panel: at 1665 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1695 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(927) xpcproxy(928)
+panel: at 1680 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1680 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1680 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1680 s the registry holds 1 matching AppleDisplayManager
+panel: at 1680 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1680 s the registry holds 4 matching AppleARMIODevice
+panel: at 1680 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1680 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1680 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1680 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1680 s the registry holds 1 named dispmgr
+panel: at 1680 s the registry holds 1 named disp0,t605x
+panel: at 1680 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1710 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(931) bluetoothd(933)
+panel: at 1695 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1725 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(936) bluetoothd(937) xpcproxy(938)
+panel: at 1710 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1740 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(941) bluetoothd(943)
+panel: at 1725 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1755 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(946) xpcproxy(947)
+panel: at 1740 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1740 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1740 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1740 s the registry holds 1 matching AppleDisplayManager
+panel: at 1740 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1740 s the registry holds 4 matching AppleARMIODevice
+panel: at 1740 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1740 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1740 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1740 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1740 s the registry holds 1 named dispmgr
+panel: at 1740 s the registry holds 1 named disp0,t605x
+panel: at 1740 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1770 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(949) xpcproxy(950) xpcproxy(952)
+panel: at 1755 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1785 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(956) bluetoothd(957)
+panel: at 1770 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1800 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: distnoted(960) bluetoothd(961) xpcproxy(963)
+panel: at 1785 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1815 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(965) xpcproxy(966)
+panel: at 1800 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1800 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1800 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1800 s the registry holds 1 matching AppleDisplayManager
+panel: at 1800 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1800 s the registry holds 4 matching AppleARMIODevice
+panel: at 1800 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1800 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1800 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1800 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1800 s the registry holds 1 named dispmgr
+panel: at 1800 s the registry holds 1 named disp0,t605x
+panel: at 1800 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1830 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(971) xpcproxy(972)
+panel: at 1815 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1845 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(974) cupsd(975) xpcproxy(976)
+panel: at 1830 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1860 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(981) bluetoothd(982)
+panel: at 1845 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1875 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(985) xpcproxy(986)
+panel: at 1860 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1860 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1860 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1860 s the registry holds 1 matching AppleDisplayManager
+panel: at 1860 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1860 s the registry holds 4 matching AppleARMIODevice
+panel: at 1860 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1860 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1860 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1860 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1860 s the registry holds 1 named dispmgr
+panel: at 1860 s the registry holds 1 named disp0,t605x
+panel: at 1860 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1890 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(988) xpcproxy(989)
+panel: at 1875 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1905 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(994) bluetoothd(995) xpcproxy(996)
+panel: at 1890 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1920 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(998) xpcproxy(999)
+panel: at 1905 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1935 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1001)
+panel: at 1920 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1920 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1920 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1920 s the registry holds 1 matching AppleDisplayManager
+panel: at 1920 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1920 s the registry holds 4 matching AppleARMIODevice
+panel: at 1920 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1920 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1920 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1920 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1920 s the registry holds 1 named dispmgr
+panel: at 1920 s the registry holds 1 named disp0,t605x
+panel: at 1920 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1950 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: systemmigrationd(1006) iconservicesagen(1008) xpcproxy(1009) bluetoothd(1011) xpcproxy(1012)
+panel: at 1935 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1965 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1015) cupsd(1016)
+panel: at 1950 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1980 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(1021) bluetoothd(1022)
+panel: at 1965 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 1995 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1025)
+panel: at 1980 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 1980 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 1980 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 1980 s the registry holds 1 matching AppleDisplayManager
+panel: at 1980 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 1980 s the registry holds 4 matching AppleARMIODevice
+panel: at 1980 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 1980 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 1980 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 1980 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 1980 s the registry holds 1 named dispmgr
+panel: at 1980 s the registry holds 1 named disp0,t605x
+panel: at 1980 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2010 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1028) xpcproxy(1030)
+panel: at 1995 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2025 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(1033) bluetoothd(1034) cupsd(1035)
+panel: at 2010 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2040 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1038)
+panel: at 2025 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2055 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: peakpowermanager(1041) xpcproxy(1044)
+panel: at 2040 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 2040 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 2040 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 2040 s the registry holds 1 matching AppleDisplayManager
+panel: at 2040 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 2040 s the registry holds 4 matching AppleARMIODevice
+panel: at 2040 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 2040 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 2040 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 2040 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 2040 s the registry holds 1 named dispmgr
+panel: at 2040 s the registry holds 1 named disp0,t605x
+panel: at 2040 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2070 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(1047) bluetoothd(1049)
+panel: at 2055 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2085 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: deviceconfigurat(1051) bluetoothd(1053) xpcproxy(1054) cupsd(1055)
+panel: at 2070 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2100 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(1058) bluetoothd(1060)
+panel: at 2085 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2115 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1063)
+panel: at 2100 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 2100 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 2100 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 2100 s the registry holds 1 matching AppleDisplayManager
+panel: at 2100 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 2100 s the registry holds 4 matching AppleARMIODevice
+panel: at 2100 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 2100 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 2100 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 2100 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 2100 s the registry holds 1 named dispmgr
+panel: at 2100 s the registry holds 1 named disp0,t605x
+panel: at 2100 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2130 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1066) xpcproxy(1068)
+panel: at 2115 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2145 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1072)
+panel: at 2130 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2160 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(1073) bluetoothd(1076) xpcproxy(1078)
+panel: at 2145 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2175 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(1081) bluetoothd(1082)
+panel: at 2160 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 2160 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 2160 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 2160 s the registry holds 1 matching AppleDisplayManager
+panel: at 2160 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 2160 s the registry holds 4 matching AppleARMIODevice
+panel: at 2160 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 2160 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 2160 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 2160 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 2160 s the registry holds 1 named dispmgr
+panel: at 2160 s the registry holds 1 named disp0,t605x
+panel: at 2160 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2190 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1085) xpcproxy(1087) xpcproxy(1088)
+panel: at 2175 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2205 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1090) xpcproxy(1091)
+panel: at 2190 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2220 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(1093) bluetoothd(1097)
+panel: at 2205 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2235 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1100) xpcproxy(1101)
+panel: at 2220 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 2220 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 2220 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 2220 s the registry holds 1 matching AppleDisplayManager
+panel: at 2220 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 2220 s the registry holds 4 matching AppleARMIODevice
+panel: at 2220 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 2220 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 2220 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 2220 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 2220 s the registry holds 1 named dispmgr
+panel: at 2220 s the registry holds 1 named disp0,t605x
+panel: at 2220 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2250 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1103)
+panel: at 2235 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2265 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1109) xpcproxy(1110)
+panel: at 2250 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2280 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(1112) bluetoothd(1113)
+panel: at 2265 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2295 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(1118) bluetoothd(1120) xpcproxy(1121)
+panel: at 2280 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 2280 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 2280 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 2280 s the registry holds 1 matching AppleDisplayManager
+panel: at 2280 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 2280 s the registry holds 4 matching AppleARMIODevice
+panel: at 2280 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 2280 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 2280 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 2280 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 2280 s the registry holds 1 named dispmgr
+panel: at 2280 s the registry holds 1 named disp0,t605x
+panel: at 2280 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2310 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: xpcproxy(1123) bluetoothd(1124)
+panel: at 2295 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2325 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1127)
+panel: at 2310 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2340 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: cupsd(1132) xpcproxy(1133) bluetoothd(1135)
+panel: at 2325 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2355 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1138)
+panel: at 2340 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+panel: at 2340 s the registry holds 2 matching IOMobileFramebuffer
+panel: at 2340 s the registry holds 1 matching IOMobileFramebufferLegacy
+panel: at 2340 s the registry holds 1 matching AppleDisplayManager
+panel: at 2340 s the registry holds 1 matching IOMobileFramebufferShim
+panel: at 2340 s the registry holds 4 matching AppleARMIODevice
+panel: at 2340 s the registry holds 0 matching AppleDisplayManagerUserClient
+panel: at 2340 s the registry holds 0 matching IOAVDisplayConnection
+panel: at 2340 s the registry holds 1 matching IOTimeSyncRootService
+panel: at 2340 s the registry holds 1 matching IOTimeSyncClockManager
+panel: at 2340 s the registry holds 1 named dispmgr
+panel: at 2340 s the registry holds 1 named disp0,t605x
+panel: at 2340 s the display manager's personality selects 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2370 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1141) xpcproxy(1143)
+panel: at 2355 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
+who: 1 WindowServer alive: 188 0 0 0
+who: at 2385 s WindowServer is up and loginwindow is up
+who: their pids are 188 and 110
+fresh: bluetoothd(1147)
+panel: at 2370 s the pixels sum to 0x4a384967b (unchanged) with 23 distinct values; swaps begun 0 shown 0 dropped 0 stalled 0 done 1
 UFS: table has 35 entries of 128 bytes at sector 2
 UFS: entry 1 is "persist" at sector 6
 UFS: entry 9 is "trusty_userdata" at sector 102790

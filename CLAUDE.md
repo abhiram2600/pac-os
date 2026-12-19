@@ -1,7 +1,23 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
-*** cont29v: SAFE non-storage experiment FLASHED+BOOTING (runs ~40 MIN). Extended wdfeed 8->40 min so the RAM macOS install/login gets time to reach a UI. cont28 concluded "install never completes" BEFORE the display worked -- so it could never SEE a UI even if one appeared; the display works NOW, so if the install/login reaches a UI in a longer window, WS will composite it and we present it = frames. NOT the risky storage path. This boot is long: self-checks should let it pass (poller running, phone in macOS ~40min). ***
+*** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
+cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
+loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
+("panel: FRAME (1) swapID=0 mask=0x0") and then IDLED for the entire 40 minutes -- no frame 2, no non-empty mask,
+no real layer, panel unchanged, 0 lit, 0 panics. So macOS composites NOTHING for 40 minutes straight.
+CONCLUSION: the "install is slow, just needs more time" hypothesis is CONCLUSIVELY RULED OUT. macOS is genuinely
+DEADLOCKED/stuck -- loginwindow is up but never draws a login UI even after 40 min. The install/session never
+completes because it is deadlocked, not time-limited. This hardens cont28: the blocker is a real deadlock in the
+first-install/session on the RAM-backed Data volume.
+So the GPU/display pipeline is DONE (cont29u) and the content blocker is a confirmed DEADLOCK requiring user-gated
+work: (1) PERSISTENT Data storage (device-risky, prior factory reset -- must NOT attempt autonomously), or (2)
+deep-userspace RE of WHY loginwindow/the installer is stuck (poorly observable from the kernel; likely needs the
+install to persist across its reboots, which the RAM volume cannot). Reverted board.toml wdfeed 40->8 (long
+windows do not help; faster future boots). NOT re-flashed -- HOLDING. Build b05667aa stable; b45af15 fallback.
+FUTURE SELF-CHECKS: display done, content blocker is a user-gated deadlock -- HOLD for user steer; do not re-grind
+or attempt risky storage.
+*** (prior) cont29v: SAFE non-storage experiment FLASHED+BOOTING (runs ~40 MIN). Extended wdfeed 8->40 min so the RAM macOS install/login gets time to reach a UI. cont28 concluded "install never completes" BEFORE the display worked -- so it could never SEE a UI even if one appeared; the display works NOW, so if the install/login reaches a UI in a longer window, WS will composite it and we present it = frames. NOT the risky storage path. This boot is long: self-checks should let it pass (poller running, phone in macOS ~40min). ***
 Reconsidered the hold: extending the firmware-watchdog feed (wdfeed=<minutes>, board.toml; StallionWatchdog.cpp)
 is SAFE and in-domain -- it only gives the existing RAM install more time, NOT persistent storage (the risky,
 user-gated part). Current wdfeed=8 cuts the boot at ~8 min; the board comment notes daemons were "still appearing

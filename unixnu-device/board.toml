@@ -254,7 +254,7 @@ kernel_args = ["use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0",
 # being asked now are answered in the first sixty seconds, and every one of
 # them cost thirty-seven minutes of waiting to collect. Ten is enough for
 # anything the registry probe asks, and three times as many answers in a day.
-                "wdfeed=40",
+                "wdfeed=8",
 #
 # The experiment that is expected to panic: build the display class
 # WindowServer wants, which this board cannot yet supply nine of the methods
