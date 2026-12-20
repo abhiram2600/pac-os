@@ -138,3 +138,15 @@ Deep + security-sensitive; GPU-independent; the clear next frontier.
 Device left on the auto-login build (completed install persisted); reflash GPU-only build if a clean state is
 wanted. The unified log (loginwindow's exact auth error) would confirm keystore but needs System-volume uuidtext
 to symbolicate (not done).
+
+### cont31 -- blocker CONFIRMED by elimination = keystore/keybag auth (not config)
+Verified on the completed auto-login install (offline, rw+noowners read of dslocal): test.plist exists
+(uid 501, home /Users/test), ShadowHashData VALIDATES password 'test', /private/etc/kcpassword decodes to
+'test' (match), /Users/test home fully populated incl .skipbuddy, .AppleSetupDone present, 133 dslocal
+accounts, install complete, GPU presents frames. EVERY auto-login component is correct, yet loginwindow
+does not log in. By elimination the ONLY remaining failure is the authentication / session-creation step =
+the keybag/keystore (AppleKeyStore/AKS), which can't serve on a board with no Secure Enclave (cont28b).
+(Couldn't read loginwindow's exact error: the host's macOS 15.5 `log` tool can't parse 27.3 tracev3; hard
+limit.) So the SOLE remaining wall to a macOS desktop = a software keybag/AKS so loginwindow can
+authenticate the auto-login user. Entry points: unixnu-device/package/KeyStoreProbe.cpp + the native_aks_*
+hooks + AppleKeyStoreState selectors 78/142 (+ a keybag create/load). Deep, security-sensitive, GPU-indep.
