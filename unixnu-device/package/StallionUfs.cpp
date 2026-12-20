@@ -264,6 +264,11 @@ bool transportOnce (bool writing, uint64_t lba, uint32_t sectors, uint32_t *outc
 	descriptor[3] = 0;               // task tag: our only slot
 	putBigEndian32 (descriptor + 12, bytes);
 	descriptor[16] = writing ? 0x2A : 0x28;   // WRITE(10) or READ(10)
+	// cont30c: FUA (Force Unit Access, CDB byte 1 bit 3) on writes, so the
+	// data is committed to NAND rather than sitting in the device's volatile
+	// write cache -- boot2 found a cached-only write gone after the watchdog
+	// reset. Reads leave this zero.
+	descriptor[16 + 1] = writing ? 0x08 : 0x00;
 	descriptor[16 + 2] = uint8_t (lba >> 24);
 	descriptor[16 + 3] = uint8_t (lba >> 16);
 	descriptor[16 + 4] = uint8_t (lba >> 8);
