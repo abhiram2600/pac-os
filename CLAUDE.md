@@ -123,6 +123,15 @@ to confirm the plateau (expect ~171k again). If confirmed, options (all hard/unc
 CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
 macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
 on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
+*** cont30m IN FLIGHT: REGRESSION-BISECT boot. Reverted ONLY StallionMobileDisplay.cpp to the landmark
+(gpu-landmark-stable-ws); kept current board.toml (fbmetal=2, no -v, wdfeed=30). Rebuilt (payload sha
+22c54b79..), flashed+verified to macosroot, booting; waitlog poller running (ID b4p3xs2be). TEST: does the
+cont26y type-5 Metal device + sel 9 + frames (pixels CHANGE) RETURN with the landmark display code? If YES =>
+cont29's StallionMobileDisplay.cpp changes caused the GPU regression (bisect which hunk next, then re-apply the
+display fixes without breaking type-5). If NO (still inert, no type-5/plugin) => regression is elsewhere (board.
+toml -v removal? on-device SystemOS/cache?) or cont26y 'frames' was overstated. NEXT self-check w/ poller done:
+offline-capture the Data, grep uefi log for emrc/sel 9/type-5/plugin: + panel pixels CHANGED vs static. Working
+tree has StallionMobileDisplay.cpp reverted (NOT committed) -- restore to HEAD after the test.
 *** cont30j IN FLIGHT: booting the CURRENT fbmetal=2 build (advertises NativeMaliMetal/PacPrincipalDevice)
 to pin its ACTUAL WS Metal symptom -- the captured AGXG19PDevice familyName crash is from an earlier
 DEFAULT-branch boot (advertised AGXMetalG19P), NOT necessarily the current build. flashboot done; waitlog.sh
