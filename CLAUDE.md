@@ -123,6 +123,24 @@ to confirm the plateau (expect ~171k again). If confirmed, options (all hard/unc
 CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
 macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
 on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
+*** cont30e PLATEAU CONFIRMED (cycle3, log 23:11): replayed 170411 -> 171149 -> 171892 = steady +~740 pages/30-min
+cycle (idle/housekeeping, not install progress). The install STALLED at ~660 MB; still Installer Progre, no UI, 0
+panics. ***
+STORAGE ROUTE OUTCOME: the persistent-Data-storage work the user authorized is COMPLETE and PROVEN (stallion_ufs_
+write+FUA durable; Data-volume page-store+bitmap persistence; 171k pages / ~660 MB of real macOS install writes
+survive reboots, 0 panics, no boot regression, all bounded safely inside macosroot). It got the install FAR past
+cont29w's empty deadlock. BUT a deeper, non-storage wall remains and persistence alone does not clear it.
+LIKELY ROOT CAUSE (new, important observation): 'Installer Progre' runs on EVERY boot -- we always boot the IPSW
+installer/restore images (the SHNGROOT OS/SystemOS/App windows ARE the restore images), and the system never
+transitions to booting an INSTALLED macOS. So the installer writes Data, finishes its copy, and waits for a
+phase transition (a reboot into the installed system / Setup) that never happens because our boot path always
+re-enters the installer. Persisting Data does not change WHICH root we boot. This is a boot/restore-architecture
+problem, not a storage one.
+NEXT (boot-architecture, no more cycling -- the plateau is confirmed): understand how macOS restore transitions
+from the installer to the installed OS, and whether our setup must (a) boot a DIFFERENT root once Data marks the
+install done (e.g. the installed SystemOS, or clear an 'in installer' condition), or (b) the installer needs a
+clean reboot it can drive. Consult ForSheng docs (install_macos26_ufs_root.py, test_install_macos26_ufs_root.py)
+for how they complete a restore -> installed boot. This is likely the true remaining blocker to a desktop.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
