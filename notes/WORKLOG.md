@@ -341,3 +341,15 @@ HONEST STATE: two hard paths to a visible GUI -- (a) enable+finish the PanVK Met
 or (b) force SkyLight software compositing + copy to our (working) framebuffer scanout, as ForSheng did for first
 pixels. Both are deep, multi-session, and unproven for a full desktop. login/keychain were downstream. Deliverable
 visibly TODAY: macOS kernel boot text (-v). A desktop is a genuine research frontier, not a quick fix.
+
+### cont33c -- BOTH GUI paths are documented walls on 27.3 (honest final assessment)
+Checked the project's own cxsw records (GPU-MALI-BRINGUP ~25459-25704). The software-compositor path was
+pursued extensively: Patch A removes the "No suitable Metal devices" abort and activate_compositor_sw runs,
+BUT the result (25548/25573): "display fully up + SW compositor active, yet WS renders NO swap" -- no frames.
+WS exit is SIGTERM-driven; compositor-start is the real wall. So software compositing on 26C5035r does NOT
+produce visible frames either. Combined with cont33 (Metal-on-Mali/PanVK deep + plugin blocked by WS library
+validation), BOTH visible-GUI routes are UNSOLVED WALLS on 27.3. Even ForSheng (leading port) is stuck at the
+same compositor wall. => A visible macOS GUI/desktop is a genuine unsolved research frontier on this version,
+not a quick fix via any known path. The honest deliverable today is macOS kernel BOOT TEXT (-v) -- real proof
+it runs. I will not churn into documented dead-ends or overclaim. The deep paths (finish PanVK, or crack the
+SW-compositor render_update/swap wall) are multi-session research with no guaranteed success.
