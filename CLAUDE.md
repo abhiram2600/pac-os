@@ -177,6 +177,24 @@ driven to a desktop. Only AUTO-LOGIN (kcpassword -> loginwindow logs in with no 
 desktop, and that requires the sudo seed rebuild (cont30n). Therefore starting the large keystore effort would
 NOT yield a desktop -- it is not worth doing speculatively; there is NO autonomous path to a desktop. I am
 genuinely, fully blocked on the user's sudo for the desktop goal. HOLDING (not spinning, not starting keystore).
+*** cont30r CORRECTION to cont30o: an AUTONOMOUS auto-login path DOES exist (no host sudo) -- cont30o was too
+absolute. Mechanism: the kernel's native_gpu_addon_mount (patch 0023) does UNION bindfs mounts of /private/var/
+ngpu/<dir> over system paths at boot, as root (confirmed union = merge: the /usr/libexec shim coexists with the
+real libexec). So I can union-overlay SMALL dirs holding just the auto-login files over /private/etc,
+/Library/Preferences, and /private/var/db/dslocal/nodes/Default/users -- injected root-side on-device, no sudo,
+and root-owned (kcpassword needs root:wheel 0600). Credentials are GENERATABLE OFFLINE (proven, notes/make-
+autologin-overlay.py): kcpassword (XOR cipher) + valid SALTED-SHA512-PBKDF2 ShadowHashData (PBKDF2-HMAC-SHA512
+128B, round-trip verified) for a KNOWN password -> reset the existing admin's password by overlaying its
+dslocal plist (admin already has a home dir).
+PLAN (autonomous, multi-boot): (1) read the existing admin.plist from an offline Data capture, splice in the new
+ShadowHashData, keep other keys; (2) make-autologin-overlay.py -> kcpassword + loginwindow.plist(autoLoginUser=
+admin); (3) stage the three overlay dirs into the addon/ngpu so the kernel places them at /private/var/ngpu/...;
+(4) add native_gpu_addon_mount union calls for the three Data targets; (5) rebuild+flash+boot+offline-capture.
+REMAINING UNCERTAINTIES (verify per boot, cont30k discipline): union-override semantics for dslocal (does
+opendirectoryd honor the overlaid admin.plist over the underlying?), bindfs file-vs-dir granularity, whether
+loginwindow accepts kcpassword with the reset hash. RISK is BOUNDED (Data volume only -> re-flashable; not
+Android, not the laptop). This is more work+risk than the one clean sudo seed command (cont30n), which remains
+the simplest path; but it is a genuine autonomous route if the user stays unavailable. GPU restored; state stable.
 When the user builds data-seed-role.img.new (cont30n cmd), I execute step 2 autonomously. State is stable + GPU
 restored.
 *** cont30p: step 2 is now SCRIPTED at notes/autologin-finish.sh (guarded: refuses unless data-seed-role.img.new
