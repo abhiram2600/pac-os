@@ -265,3 +265,19 @@ securityd/loginwindow Error messages -> the exact first-login keychain/keybag fa
 This is the gating diagnostic for the deep final phase; the fix after it is securityd first-login keychain
 (likely our aks wrap/unwrap round-trip in NativeKeyStoreEvents.cpp). HOLDING for a go-ahead on this deep
 phase; spec recorded so it's immediately actionable.
+
+### cont31j -- reading the exact error needs the dyld-cache DSC (deep); per-binary uuidtext insufficient
+Built + ran a per-binary uuidtext generator (loginwindow/opendirectoryd/securityd_system/coreauthd __TEXT
+-> uuidtext, single entry). Result on re-parse: most securityd/opendirectoryd messages are "Unknown shared
+string message" (1763) = they reference SHARED-CACHE library format strings (the DSC), not the main-exe
+uuidtext; only ~490 are the exe's own UUIDText (and those still failed -- my single-entry range_start=0 is
+the wrong offset convention; real Apple uuidtext uses multiple ranges at file offsets like 159312, ver 2.1).
+So to READ securityd/loginwindow's exact first-login error, I need the dyld shared cache DSC extracted into
+the parser's dsc/ format -- a substantial tooling effort (dsc.rs format; the OS cache is in 141-22233-021.dmg
+/ a cryptex). per-binary uuidtext alone is insufficient.
+HONEST LIMIT for autonomous diagnosis: the exact-error path requires DSC generation (deep), and the fix
+beyond (securityd first-login keychain / our aks wrap-unwrap round-trip in NativeKeyStoreEvents.cpp) is also
+deep. Tooling built this session: tracev3 parser (/tmp/mul), per-binary uuidtext generator (approach in
+cont31i/j), offline-capture recipe. Alternative to DSC: blind-fix the prime suspect -- our software
+aks_wrap_key/unwrap_key (selectors 10/11) correctness for securityd's login-keychain round-trip -- and boot-
+test (no exact error needed, but a guess). Both are deep phases; holding for a go-ahead / fresh focused effort.
