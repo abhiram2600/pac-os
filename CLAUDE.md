@@ -45,6 +45,19 @@ That confirms flash persistence across reboot. Then: wire the Data volume to a w
 (seed it from data-seed-role.img, back reads/writes with stallion_ufs_read/write), so the macOS install's Data
 writes survive reboots and the install can complete -> desktop. Remember to drop ufswtest=1 from board.toml once
 persistence is confirmed.
+*** cont30c PERSISTENCE PROVEN (2026-12-19): FUA was the fix. 2-boot test with the FUA build (77689f28): retest-
+boot1 wrote counter 1 (FUA), retest-boot2 read "UFS wtest: PERSISTED -- last boot's write survived, counter was 1"
+then wrote 2. So stallion_ufs_write + FUA (WRITE(10) CDB byte1 bit3) COMMITS TO NAND and survives the watchdog
+reset, writing only unused free space at macosroot-relative 20 GiB, 0 panics, 0 errors. The persistent-flash-write
+foundation is DONE -- this is what the whole desktop path needed. ***
+NEXT (cont30d): wire the real Data volume to a WRITABLE flash window at macosroot-relative 20 GiB so the macOS
+install's writes persist across its reboots and it can complete -> desktop. Drop ufswtest=1 from board.toml (the
+self-test is proven; keep the code). Architecture decision pending -- investigate how NativeRamBlock currently sets
+up the Data volume (sparse RAM seeded from data-seed-role.img, --gib 3 = 3 GiB logical) and choose: (A) make the
+Data volume a flash window at 20 GiB, kernel-seed it from the sparse seed on first boot then serve reads/writes
+from flash; or (B) keep the RAM base + persist only CHANGED pages to a flash descriptor (ForSheng ufsOverlayIO in
+UniXNU/drivers/NativeUfs/RootWindowOverlay.h). (B) avoids expanding 3 GiB to flash and is the designed overlay.
+All writes stay bounded inside macosroot; validate with read-back + a reboot before trusting the install onto it.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
