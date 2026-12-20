@@ -38,6 +38,13 @@ and re-reads it next boot to confirm it PERSISTED. All LBAs = partitionFirst + r
 (bounded to macosroot). This proves the write path + flash persistence with ZERO risk (writing only unused space).
 Only after that passes do we wire the Data volume to a flash window there. Writing is gated behind a boot-arg so it
 never fires unless asked.
+cont30b BOOT1 RESULT (log 19:19, build 8e8a5b77, ufswtest=1): WRITE PATH WORKS. "UFS wtest: no prior pattern (first run)" then "UFS wtest: wrote + read-back OK this boot, counter now 1". stallion_ufs_write wrote a sector at macosroot-relative 20 GiB and read it back correctly SAME boot. No UFS errors,
+0 panics. BOOT2 now in flight (re-flashed the boot image only; the macosroot payload + the 20 GiB test sector are
+untouched by flashboot) -- expect "UFS wtest: PERSISTED -- last boot's write survived, counter was 1" + write 2.
+That confirms flash persistence across reboot. Then: wire the Data volume to a writable flash window at ~20 GiB
+(seed it from data-seed-role.img, back reads/writes with stallion_ufs_read/write), so the macOS install's Data
+writes survive reboots and the install can complete -> desktop. Remember to drop ufswtest=1 from board.toml once
+persistence is confirmed.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
