@@ -192,3 +192,17 @@ can't parse 27.3 tracev3. Network is up -> building Mandiant macos-UnifiedLogs (
 parser) to read loginwindow's auto-login error from the captured /private/var/db/diagnostics. May need the
 OS dyld-cache uuidtext/dsc (from 141-22233-021.dmg) to symbolicate system-binary messages. KEPT: keystore
 78/142 benign-success edit (real gain). This is the diagnostic enabler for the final login-keybag fix.
+
+### cont31e -- tracev3 parser WORKS (new capability) but needs OS dsc for message text
+Built Mandiant macos-UnifiedLogs: /tmp/mul/examples/target/release/unifiedlog_iterator
+(--mode log-archive --input <dir with Persist/ + timesync/ + uuidtext/> --output x.jsonl). Parsed the
+captured 27.3 logs (10M+ entries) -- gives subsystem/category/pid/log_type, BUT message text = "Failed to
+get string message from UUIDText" because os_log FORMAT STRINGS live in the OS dyld shared cache (the `dsc/`),
+which isn't in my archive (it's on the System volume / 141-22233-021.dmg). So I can see WHICH subsystems
+error (securityd busy, SkyLight/coredata errors; bluetooth/coremedia firmware noise dominates) but not the
+exact loginwindow message. To get message text: extract the OS dyld-cache dsc (e.g. via the OS dmg + a dsc
+generator / per-binary extract of loginwindow+securityd) and add it to the archive's dsc/ dir. TOOLING now
+exists + is reusable. The remaining fix (software keybag/keychain for first-login) is deep macOS internals.
+STATE: desktop is ONE subsystem away -- loginwindow first-login/keychain/keybag. Everything else proven:
+GPU frames, install completes+persists, auto-login config correct, keystore selectors 78/142 fixed. The
+keystore edit lives in UniXNU/drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp (78+142 benign-success).
