@@ -29190,3 +29190,40 @@ VM-ROUTE FEASIBILITY (cont30g) -- BLOCKED on this host, needs a user decision:
 STATE FOR FUTURE SELF-CHECKS: display DONE; persistence DONE + PROVEN (stable checkpoint). Do NOT run more on-
 device install cycles (plateau is confirmed and the architecture precludes completion). Do NOT start a host VM
 install (host too old for a 27.3 guest + insufficient disk). HOLD for the user's VM/root decision above.
+
+----------------------------------------------------------------------------------------------------
+## cont30h/i (post-storage): FIRST READ OF THE ACTUAL WS CRASH -- reconciles the 12-16 "inert" state
+Persistence (built this session for the desktop goal) also unlocked OFFLINE CAPTURE of the on-device
+logs: pulled the persisted Data page-store from flash (Android dd macosroot@20GiB), reconstructed the
+live 3GiB Data image on the Mac (seed DBRDISK1 + 172235 dirty flash pages), hdiutil-mounted APFS
+read-only. Read /Library/Logs/DiagnosticReports + /var/log. THE REAL DESKTOP BLOCKER, finally visible:
+
+  WindowServer CRASH-LOOPS (SIGABRT), ~13 crashes in 2 min, ALL identical:
+    SkyLight activate_compositor_default -> __WSSystemCanCompositeWithMetal
+    -> Metal MTLCopyAllDevicesWithObserver -> MTLRegisterDevices
+    -> -[MTLIOAccelService initWithAcceleratorPort:deviceClass:]
+    -> -[AGXG19PDevice initWithAcceleratorPort:]
+    -> -[AGXG19FamilyDevice initWithAcceleratorPort:simultaneousInstances:]
+    -> -[AGXG19PDevice familyName] -> abort()
+  watchdogd crashes IDENTICALLY (any MTLCopyAllDevices caller). Our NativeMaliMetal/PacMetal is NOT in
+  WS's loaded images; the only GPU Metal driver loaded is Apple's cache-resident AGXMetalG19P.
+
+RECONCILES THE TIMELINE: 12-16 had WS INERT (0 swaps, NO crash) because it had no CoreDisplay display,
+so WS never reached the Metal-compositor step. cont29 fixed display discovery (WS opens our FB shim,
+submits a swap). THAT advance is exactly what now lets WS proceed to activate_compositor_default ->
+MTLCopyAllDevices -> and CRASH in AGXG19PDevice familyName. So the familyName abort is the NEXT blocker,
+newly reached post-cont29, and was invisible until this capture. ALSO corrects the "GPU route COMPLETE /
+WS composites via our Mali device" belief: the FB/swap shim works, but the Metal COMPOSITOR aborts.
+
+Also from the capture: the macOS INSTALL COMPLETES (.AppleSetupDone + /Users/admin + install-history
+recorded) -- install/setup/account are NOT blockers; the ~171k-page "plateau" was just the installed
+system idling while WS crash-loops. (cont28 keystore-blocks-install theory = WRONG.)
+
+WHY the crash bypasses our swizzle: PacMetal swizzles AGXPrincipalDevice's getMetalPluginClassForService
+path (initWithAcceleratorPort:options: etc.) but MTLCopyAllDevices constructs the concrete AGXG19PDevice
+DIRECTLY and aborts in familyName BEFORE that path. familyName is NOT swizzled.
+NEXT: get the exact familyName abort reason (disasm AGXMetalG19P familyName from the OS dyld cache, or
+symbolicate the unified log with System-volume uuidtext), then neutralize the enumeration abort so
+MTLCopyAllDevices returns a usable device (swizzle familyName + the AGXG19PDevice/AGXG19FamilyDevice
+init, or redirect concrete-device construction to our principal). Confirm on the current build via a
+fresh boot + offline recapture (compare .ips timestamps/count). Evidence: notes/evidence/.
