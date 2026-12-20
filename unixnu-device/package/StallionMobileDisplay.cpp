@@ -174,10 +174,6 @@ uint32_t stallion_shim_name (void *self, char *buffer, uint32_t size);
 uint32_t stallion_shim_gate (void *self);
 uint32_t stallion_shim_started (void *self);
 uint32_t stallion_shim_no (void *self);
-uint32_t stallion_shim_ext_limits (void *self, uint64_t *bw_single,
-                                   uint64_t *bw_double, uint64_t *bw_limited,
-                                   uint32_t *w_single, uint32_t *w_double,
-                                   uint32_t *w_limit);
 uint32_t stallion_shim_color_remap (void *self, uint32_t *mode);
 uint32_t stallion_shim_display_size (void *self, uint32_t *wide,
                                     uint32_t *high);
@@ -2685,28 +2681,7 @@ stallion_display_sample (void)
 									{ 0xfa8, 0x6674 },      // is_j575d
 									{ 0xf60, 0x447a },      // is_dw_supported
 									{ 0xf30, 0x8244 },      // is_external
-									// cont29t: the swap-info dispatch
-									// (swap_info_notify_dispatch_gated @0xac2e8a0,
-									// invoked by our stallion_swap_done) walks the
-									// request list at self+0x2058 and calls self
-									// vt[0xd68] (slot 429, disc 0xa688) per request
-									// then tail-calls self vt[0xd70] (slot 430, disc
-									// 0x6516). Unwired on our shim -> the cont29s
-									// swap-done PANICKED (PAC IA fault @0xac2e948).
-									// Answer both benign so the dispatch completes
-									// and WS is not torn down after frame 1 -- then
-									// we can see whether WS submits frame 2+ (and
-									// whether it carries real layers or stays empty).
-									{ 0xd68, 0xa688 },      // swap-info per-request notify
-									{ 0xd70, 0x6516 },      // swap-info dispatch tail
-									// 0xf28 getPlatformExtDisplayLimits is NO
-									// LONGER a plain no -- answering 0 made
-									// shim_service_match clear +0xa6 and print
-									// "AED will not be functional", so the manager
-									// never paired. It now gets its own handler
-									// (stallion_shim_ext_limits) wired below the
-									// loop, which returns 1 + fills the six limit
-									// out-ptrs. (cont29d)
+									{ 0xf28, 0x51cb },      // getPlatformExtDisplayLimits
 								};
 
 								/*
@@ -3602,35 +3577,6 @@ stallion_display_sample (void)
 											ptrauth_blend_discriminator (
 												slot, plain[i].diversity));
 								}
-								/*
-								 * cont29d: the one answer the whole desktop
-								 * waits on. shim_service_match (RE'd at
-								 * 0xfffffff00911e5ac) takes is_external==0 ->
-								 * the INT path -> calls getPlatformExtDisplayLimits
-								 * at vptr+0xf28 (blend 0x51cb) with SIX out-ptrs
-								 * (x1..x6 -> manager+0x4b0,0x4b8,0x4c0 u64 and
-								 * +0x4c8,0x4cc,0x4d0 u32 = max_bw_single/double/
-								 * limited, max_w_single/double/limit) and checks
-								 * w0 bit0: 1 => sets manager+0xa6 "functional"=1
-								 * and pairs; 0 => clears +0xa6 and prints "AED
-								 * will not be functional". stallion_shim_no gave 0.
-								 * Our handler returns 1 and fills generous limits,
-								 * WITHOUT calling Apple's real method (which hangs
-								 * on our bare shim -- the reason it was stubbed).
-								 */
-								{
-									uint64_t *const slot =
-										&shim_table[2 + 0xf28 / 8];
-
-									*slot = (uint64_t)
-										ptrauth_sign_unauthenticated (
-											ptrauth_strip (
-												(const void *)&stallion_shim_ext_limits,
-												ptrauth_key_asia),
-											ptrauth_key_asia,
-											ptrauth_blend_discriminator (
-												slot, 0x51cb));
-								}
 								__asm__ volatile ("dsb sy" ::: "memory");
 								/*
 								 * The registry entry the pipeline reads
@@ -3687,112 +3633,11 @@ stallion_display_sample (void)
 
 								gShimObject = (void *)shim;
 								gShimTable = shim_table;
-								/*
-								 * cont29r: WindowServer reads primary/external/dfr/
-								 * AppleTV on the SHIM (Dec-12 opens-tracer) before it
-								 * chooses the main composite target. We set
-								 * primary/external on the display object, but WS
-								 * reads the SHIM -- if the shim answers not-primary,
-								 * WS composites the real UI to a virtual main display
-								 * and swaps BLANK placeholders to ours (cont29r:
-								 * swap id 1 but 0 pixels lit). Set them on the shim
-								 * itself so WS treats ours as the primary built-in.
-								 */
-								shim->setProperty ("primary", 1ULL, 32);
-								shim->setProperty ("external", false);
-								shim->setProperty ("dfr", false);
-								shim->setProperty ("AppleTV", false);
-								stallion_log_text ("panel: shim marked primary=1 "
-								                   "external=0 dfr=0 AppleTV=0");
-								/*
-								 * cont29i: give the shim a TILING MANAGER at
-								 * +0x8798. AppleDisplayManager::newUserClient
-								 * (RE'd cont29h) reads *(shim+0x8798); if NULL it
-								 * logs "Tiling manager is null" and returns NO
-								 * user client, so WindowServer never gets a
-								 * display -> swaps begun 0 -> colour bars. The
-								 * object needs only: a vptr that authenticates
-								 * data-key-A with blend(obj,0xcda1) (newUserClient
-								 * does ldr x16,[x0]; autda x16, blend(x0,0xcda1)),
-								 * and a vt slot 0x140 (=slot 40) signed disc
-								 * 0xf000 that can be called (it calls
-								 * tilingMgr->vt[0x140](manager); the return is
-								 * IGNORED -- all paths set w23=0).
-								 * stallion_make_gpu_stub_object(0xf000,0) is
-								 * exactly that: vptr signed key_asda/0xcda1, slot
-								 * 40 = stallion_x_slot39 (returns 1) signed with
-								 * the passed disc 0xf000. The shim is Apple's real
-								 * IOMobileFramebufferShim instance, so +0x8798 is a
-								 * genuine field (newUserClient reads it) and the
-								 * write is in-bounds -- same as the +0x198 write
-								 * just above.
-								 */
-								{
-									uint64_t tmgr =
-										stallion_make_gpu_stub_object (0xf000, 0);
-
-									if (tmgr != 0) {
-										/*
-										 * cont29j: the tiling manager is a real
-										 * subsystem, not just a null check. After
-										 * newUserClient clears "Tiling manager is
-										 * null", a function @0xfffffff009817668
-										 * (reached via base+0x8000, tmgr at
-										 * base+0x8798) calls the tiling manager on
-										 * slots 0x168/0x178/0x180 with discs
-										 * 0x24fb/0xda4c/0x90ca -- our IOGPU-tuned
-										 * stub signs those slots with different
-										 * discs -> PAC panic (cont29i: IA-key fail
-										 * branching to x9 @0x9817788). Re-sign just
-										 * those slots on THIS object (not the shared
-										 * builder, which the IOGPU stubs need). The
-										 * caller gates on the returns: 0x180 (slot
-										 * 48) MUST be non-zero (cbz w0 -> skip), so
-										 * answer it with stallion_x_slot39 (returns
-										 * 1); 0x168/0x178 feed cmp/ccmp -- answer 0
-										 * (stallion_x_other) for now, adjust if a
-										 * later boot shows it matters.
-										 */
-										uint64_t *vts = (uint64_t *)
-											ptrauth_strip (*(void **)tmgr,
-											               ptrauth_key_asda);
-										struct { unsigned idx; const void *fn;
-										         uint16_t disc; } tsl[] = {
-											{ 45, (const void *)&stallion_x_other,  0x24fb }, // 0x168
-											{ 47, (const void *)&stallion_x_other,  0xda4c }, // 0x178
-											{ 48, (const void *)&stallion_x_slot39, 0x90ca }, // 0x180 (nonzero)
-										};
-										for (unsigned t = 0;
-										     t < sizeof (tsl) / sizeof (tsl[0]);
-										     t++) {
-											uint64_t *s = &vts[tsl[t].idx];
-											*s = (uint64_t)
-												ptrauth_sign_unauthenticated (
-												ptrauth_strip (tsl[t].fn,
-												               ptrauth_key_asia),
-												ptrauth_key_asia,
-												ptrauth_blend_discriminator (
-												s, tsl[t].disc));
-										}
-										*(uint64_t *)((uint8_t *)shim + 0x8798) =
-											tmgr;
-										__asm__ volatile ("dsb sy" ::: "memory");
-										stallion_log_text ("panel: the shim now has "
-										                   "a tiling manager at "
-										                   "+0x8798 (slots 0x168/"
-										                   "0x178/0x180 re-signed)");
-									} else {
-										stallion_log_text ("panel: could not build "
-										                   "a tiling manager stub");
-									}
-								}
 								stallion_log_text ("panel: the shim now answers "
 								                   "its pairing gate at 0x1028, "
 								                   "its name at 0x888, its start "
-								                   "gate at 0x900, getPlatformExt"
-								                   "DisplayLimits (0xf28) success, "
-								                   "and a plain no to 0xfa8/0xf60/"
-								                   "0xf30");
+								                   "gate at 0x900 and a plain no "
+								                   "to 0xfa8, 0xf60, 0xf30 and 0xf28");
 
 								thread_t holding = THREAD_NULL;
 
@@ -5286,11 +5131,6 @@ stallion_clean_queue (void *self)
 	return at<void *> (self, kSwapQueueFirst) != nullptr;
 }
 
-// cont29q: forward-declared inside the anonymous namespace (same scope as the
-// definition near stallion_power_state_change) so the VBL tick's call binds to
-// that definition, not a differently-scoped symbol.
-void stallion_notify_power_on (void *self);
-
 IOReturn
 stallion_swap_begin_gated (void *self)
 {
@@ -5330,20 +5170,6 @@ stallion_swap_begin_gated (void *self)
 	 * console on the first copy.
 	 */
 	stallion_scanout_ws_composite ();
-
-	/*
-	 * cont29q: deliver the display's power-ON notification periodically.
-	 * CoreAnimation waits for the power-ON notification before its FIRST swap
-	 * (ForSheng), but our one-shot fired at start -- before WindowServer existed
-	 * (WS starts ~120s) -- and the power path (slot 419) is never re-invoked
-	 * because we pre-forced the power words, so WS never received it. Re-send it
-	 * every ~5s (300 x 16ms) so WS gets it once it is up and registered as an
-	 * observer. stallion_notify_power_on is defined with stallion_power_state_
-	 * change (where the slot 322 constant lives).
-	 */
-	if (gTicks != 0 && gTicks % 300 == 0) {
-		stallion_notify_power_on (self);
-	}
 
 	/*
 	 * While no frame has arrived, prove the rest of the path.
@@ -5446,64 +5272,18 @@ stallion_power_state_change (void *self)
 		          at<uint32_t> (self, kAPIPowerState));
 		stallion_log_text (line);
 	}
-	void (*notify) (void *, bool, bool) =
-		inherited<void (*)(void *, bool, bool)> (kSlotPowerStateNotify);
 	if (on == gDisplayOn) {
-		/*
-		 * cont29p: CoreAnimation waits for the display's power-ON notification
-		 * before it submits its FIRST swap (ForSheng: "each change goes to
-		 * WindowServer as a power state notification, which CoreAnimation waits
-		 * for before it swaps"). We PRE-FORCE both power words on at start
-		 * (before WindowServer exists), so WindowServer's own later
-		 * setAPIPowerState(on) lands here as on==gDisplayOn -- a no-op that
-		 * never re-sent the notification -- and CA waits forever (swaps begun 0,
-		 * our colour bars). Unlike ForSheng, which lets WS drive the 0->1 change
-		 * and so notifies naturally, we must RE-SEND "on" every time the power
-		 * path runs while on, so WS's request gets the signal. These calls are
-		 * power-state transitions (not per-frame), so re-notifying is cheap.
-		 */
-		if (on && notify != nullptr) {
-			if (gSeenPower < 8) {
-				stallion_log_text ("mobile display: re-sending power-ON "
-				                   "notification (CA waits for it before swap)");
-			}
-			notify (self, true, on);
-		}
 		return kIOReturnSuccess;
 	}
 	gDisplayOn = on;
 	at<uint32_t> (self, kHardwarePowered) = on ? 1 : 0;
 	stallion_log_text (on ? "mobile display: on" : "mobile display: off");
+	void (*notify) (void *, bool, bool) =
+		inherited<void (*)(void *, bool, bool)> (kSlotPowerStateNotify);
 	if (notify != nullptr) {
 		notify (self, true, on);
 	}
 	return kIOReturnSuccess;
-}
-
-/*
- * cont29q: re-send the power-ON notification to WindowServer's display observer.
- * Called from the VBL tick every ~5s so CoreAnimation receives the power-ON
- * signal it waits for before the first swap, at a time (post-120s) when WS is
- * actually up and registered -- our start-time one-shot fired before WS existed.
- */
-void
-stallion_notify_power_on (void *self)
-{
-	static unsigned said = 0;
-
-	gDisplayOn = true;
-	at<uint32_t> (self, kSystemPowerState) = 1;
-	at<uint32_t> (self, kAPIPowerState) = 1;
-	at<uint32_t> (self, kHardwarePowered) = 1;
-	void (*notify) (void *, bool, bool) =
-		inherited<void (*)(void *, bool, bool)> (kSlotPowerStateNotify);
-	if (notify != nullptr) {
-		notify (self, true, true);
-		if (said++ < 6) {
-			stallion_log_text ("mobile display: re-sent power-ON notification "
-			                   "to WindowServer (periodic, post-start)");
-		}
-	}
 }
 
 static IOPMPowerState gPowerStates[2] = {
@@ -7470,42 +7250,6 @@ stallion_shim_no (void *self)
 }
 
 /*
- * getPlatformExtDisplayLimits, the answer AppleDisplayManager needs before it
- * will declare itself functional and pair a display (cont29d).
- *
- * shim_service_match calls this on the shim (vptr+0xf28) once is_external has
- * answered 0 -- the internal-display path -- with six pointers into its own
- * struct, and treats bit 0 of the return as success. Answering 0 (as the plain
- * stub did) made it clear its +0xa6 "functional" flag, print "AED will not be
- * functional", and never pair -> swaps begun 0 -> the panel kept our colour
- * bars. We answer 1 and fill the six limits with generous values (bandwidth far
- * above the panel's 157 Mpx/s need, widths well past its 1080). We do NOT call
- * Apple's real method: on our hand-built shim it reaches a DCP endpoint we do
- * not have and hangs, which is exactly why these slots were stubbed to "no".
- */
-uint32_t
-stallion_shim_ext_limits (void *self, uint64_t *bw_single, uint64_t *bw_double,
-                          uint64_t *bw_limited, uint32_t *w_single,
-                          uint32_t *w_double, uint32_t *w_limit)
-{
-	static bool said = false;
-
-	(void)self;
-	if (bw_single != nullptr)  *bw_single  = 0xffffffffULL;
-	if (bw_double != nullptr)  *bw_double  = 0xffffffffULL;
-	if (bw_limited != nullptr) *bw_limited = 0xffffffffULL;
-	if (w_single != nullptr)   *w_single   = 16384;
-	if (w_double != nullptr)   *w_double   = 16384;
-	if (w_limit != nullptr)    *w_limit    = 16384;
-	if (!said) {
-		said = true;
-		stallion_log_text ("panel: getPlatformExtDisplayLimits answered 1 with "
-		                   "generous limits (AED should now be functional)");
-	}
-	return 1;
-}
-
-/*
  * A frame, submitted to us.
  *
  * The record is 2096 bytes and its layout is not known here, so the honest
@@ -7572,22 +7316,6 @@ stallion_shim_swap_submit (void *self, void *record, void *client,
 			}
 		}
 		stallion_present_swap_layers (record, said);
-		/*
-		 * cont29s: TELL WindowServer the swap finished. We present the frame
-		 * but never notified swap-done -- so CoreAnimation, which waits to be
-		 * told the last swap completed before submitting the next (ForSheng:
-		 * "a board that leaves the notify methods empty gets a few frames and
-		 * then nothing"), stalled after frame 1 (the log shows ONE empty swap,
-		 * swap_done fired 0x, WS re-submitting the same id). Dispatch swap-done
-		 * for this swapID via the family's swap-info path (the add_notification
-		 * requests WS registered), so WS advances and keeps submitting -- the
-		 * later frames carry the real UI once macOS composites it.
-		 */
-		{
-			const uint32_t swapid = *(const uint32_t *)
-				((const uint8_t *)record + 0xd8);
-			stallion_swap_done (self, swapid, nullptr, nullptr, 0);
-		}
 	} else if (said <= 3) {
 		stallion_log_text ("panel: a frame was submitted with no record");
 	}
@@ -9164,23 +8892,7 @@ stallion_shim_name (void *self, char *buffer, uint32_t size)
 		at++;
 	}
 	buffer[at] = 0;
-	// cont29e DIAGNOSTIC: log every call with the buffer written, not once.
-	// disp_matches_shim strcmps the connection's name against THIS; the real
-	// match loop's calls were hidden by the old said-once guard, so we could
-	// not see why the compare failed (paired 0). Capped so it cannot flood.
-	{
-		static unsigned said = 0;
-
-		if (said < 12) {
-			char line[96];
-
-			said++;
-			snprintf (line, sizeof (line),
-			          "panel: shim name method wrote \"%s\" (size %u, call %u)",
-			          buffer, size, said);
-			stallion_log_text (line);
-		}
-	}
+	stallion_log_text ("panel: the shim answered the pairing with \"disp0\"");
 	return 0;
 }
 
@@ -9197,24 +8909,10 @@ stallion_manager_name (void *self)
 	static bool said = false;
 
 	(void)self;
-	// cont29e DIAGNOSTIC: count calls (was said-once). If the real match loop
-	// uses OUR connection, this fires more than the single manual-exercise call
-	// and confirms the connection side returns "disp0"; if it stays at 1, the
-	// manager matched a DIFFERENT connection object (not ours) -> that is why
-	// disp_matches_shim's strcmp fails and paired stays 0.
-	{
-		static unsigned n = 0;
-
-		if (n < 12) {
-			char line[80];
-
-			n++;
-			snprintf (line, sizeof (line),
-			          "panel: connection name method called (call %u) -> disp0", n);
-			stallion_log_text (line);
-		}
+	if (!said) {
+		said = true;
+		stallion_log_text ("panel: the connection was asked for its name");
 	}
-	(void)said;
 	return "disp0";
 }
 
