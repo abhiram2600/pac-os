@@ -123,6 +123,17 @@ to confirm the plateau (expect ~171k again). If confirmed, options (all hard/unc
 CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
 macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
 on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
+*** cont30z IN FLIGHT -- THE CLEAN PATH (user's question unlocked it): the user's prior auto-login seed was still
+on disk at data-seed-role.img.autologin-bak (Dec 18; autoLoginUser+kcpassword+ShadowHashData+skipbuddy present).
+I had MISSED it (was chasing sudo rebuilds + kernel patches). Staged it as .new, ran notes/autologin-finish.sh:
+swapped it in, rebuilt payload (sha d9afc7df, NO kernel patch 0041 -> no panic risk), RESET the persistence marker
+(so persistInit re-seeds FRESH from the auto-login seed, not replaying the old non-auto-login install), flashed+
+verified, booting. Poller bhd8uppkx. This is the first time ALL pieces combine: auto-login seed + working
+persistence (install completes+persists) + restored GPU (frames). cont28's auto-login failed only because those
+two were missing; both now fixed. EXPECT: fresh install from the seed -> skip-setup -> auto-login 'test' ->
+macOS DESKTOP composited by the Mali GPU (panel pixels CHANGING beyond the static bg + richer content). NEXT w/
+poller done: pstore who:/panel, then offline-capture to confirm a logged-in session / desktop. If it reaches a
+desktop this is the goal. If not, read how far loginwindow got.
 *** cont30y AUTONOMOUS AUTO-LOGIN: DEFINITIVELY STOPPED after a thorough good-faith effort (4 boots, 3 mechanisms).
 cont30x bisect result: the kernel direct-write STILL PANICS (same PAC IB-key @0xc081870) even WITHOUT the dslocal
 write -- so the panic is the /private/etc write or the patch codegen itself, NOT dslocal. Summary of the path:
