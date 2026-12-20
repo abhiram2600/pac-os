@@ -141,6 +141,26 @@ from the installer to the installed OS, and whether our setup must (a) boot a DI
 install done (e.g. the installed SystemOS, or clear an 'in installer' condition), or (b) the installer needs a
 clean reboot it can drive. Consult ForSheng docs (install_macos26_ufs_root.py, test_install_macos26_ufs_root.py)
 for how they complete a restore -> installed boot. This is likely the true remaining blocker to a desktop.
+*** cont30f ARCHITECTURAL REFRAME (from ForSheng scripts -- HIGH VALUE, survive compaction): ForSheng NEVER runs
+the macOS Installer on-device. Its root image (macOS-ForSheng/scripts/prepare_macos26_ufs_root.py +
+install_macos26_ufs_root.py) wraps a 'read_only_qemu_input' = an already-INSTALLED 25F71 BaseSystem raw disk
+prepared by running macOS in QEMU ON THE HOST, then flashed read-only to macosroot. The phone boots an INSTALLED
+system and only personalizes Data on first boot. WE run the live on-device Installer (Installer Progre every boot),
+which is the WRONG architecture: it stalls in userspace (plateau ~171k pages) regardless of storage/keystore fixes
+because macOS first-install on this board can't complete (no Secure Enclave keybag; no clean installer->installed
+phase transition; our OS windows are read-only so there is no writable OS target). PERSISTENCE (this session) was
+necessary groundwork but cannot by itself clear this -- it persists Data, not the missing installed-OS transition.
+THE DESKTOP PATH, restated clearly, is one of:
+  (1) PREPARED ROOT (ForSheng's proven design): run our build (26C5035r / 141-22233-021.dmg) through macOS
+      virtualization on THIS Apple-Silicon host to produce an already-installed+first-boot-done root, capture it
+      read-only, wrap as our SHNGROOT OS/SystemOS/App windows. Sidesteps the on-device Installer entirely. Large
+      new HOST-side subproject (Virtualization.framework / QEMU, IPSW restore, skip-setup+auto-login, disk capture).
+  (2) CAPTURE a POST-INSTALL seed by completing the install once somewhere persistent (our flash persistence could
+      host it, but the install must first COMPLETE -- which is the very thing that stalls on-device).
+Both are large/host-side and beyond the authorized on-device storage route (now DONE+proven). (1) is the one the
+Snapdragon port actually uses, so it is the recommended direction. NOTE: cont28 already showed a test:test+
+auto-login+skip-setup DATA seed did NOT help (install never completes to use it); the fix must be a prepared OS
+root, not a Data seed. No more on-device install cycles -- they only re-confirm the plateau.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
