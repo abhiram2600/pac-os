@@ -1,6 +1,28 @@
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
+*** cont30a: USER AUTHORIZED the persistent-Data-storage route (the desktop path). Implemented stallion_ufs_write (the UFS WRITE(10) command) -- the transport (transportOnce) ALREADY supported writing (descriptor[16]=0x2A), it was just never called. SAFE so far (unwired, nothing calls it). NEXT = map macosroot layout read-only on-device, then make the Data volume a WRITABLE flash window INSIDE macosroot (contained, never Android), validate with read-back. DEVICE-RISK: prior factory reset -- bound every write to macosroot, read-back verify, one step at a time. ***
+Goal (cont29u/w): GPU/display pipeline PROVEN COMPLETE; the ONLY blocker to a visible desktop is content -- macOS
+deadlocks in first-install because the Data volume is RAM-backed and resets every boot. User chose the persistent
+storage route to fix it. Plan, now concrete and more tractable than STORAGE-PLAN.md implied:
+  - StallionUfs.cpp transportOnce(writing,...) already builds WRITE(10) (0x2A) + the data-out direction + one-
+    region-per-sector; stallion_ufs_read is the read mirror. ADDED stallion_ufs_write (copy source INTO
+    gTransport.area+kData, then transportOnce(true,...)). Built bd087b41, compiles. NOT wired to anything yet.
+  - macosroot (GPT name, sda35, ~64 GiB) layout per NativeRamBlock::start: [partitionFirst .. +kFirmwareReserveBytes
+    = payload/kernel] then regionFirst = partitionFirst+reserve holds a "SHNGROOT" header + read-only image windows
+    (OS/SystemOS/App cryptex). The Data volume is currently a SPARSE RAM disk (pages in memory, lost on reboot).
+  - PERSIST PLAN: back the Data volume by a WRITABLE flash window inside macosroot (past the images region, or a
+    reserved Data window), reading via stallion_ufs_read and writing via stallion_ufs_write, so Data survives
+    reboot and the macOS install can complete across its reboots.
+NEXT STEPS (do in order, each gated on the prior):
+  1. READ-ONLY on-device recon (adb+root, Android): dump the GPT, find macosroot first/last sector + size; inspect
+     macosroot to see where the payload ends, whether SHNGROOT images are provisioned, and find FREE space for a
+     Data window. Confirm macosroot is the macOS partition, far from Android system/userdata. NO writes.
+  2. Pick a safe Data window (offset+size) wholly inside macosroot, past everything in use. Record exact LBAs.
+  3. Wire NativeRamBlock Data volume to that writable flash window (stallion_ufs_read/write), bounded to macosroot.
+  4. Build, flash payload, boot ONCE, and VALIDATE: write a test pattern to the Data window via the kernel, read it
+     back, reboot, confirm it persisted -- BEFORE trusting macOS to install onto it. Stop on any surprise.
+Build bd087b41 (adds the write command, unwired). b05667aa = prior stable display landmark; b45af15 fallback.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit

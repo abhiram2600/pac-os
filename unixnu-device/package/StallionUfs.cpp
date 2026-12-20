@@ -396,6 +396,60 @@ stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination)
 }
 
 /*
+ * Write sectors from a caller's buffer to the disk.
+ *
+ * The exact mirror of stallion_ufs_read: the transport (transportOnce) already
+ * builds a WRITE(10) when told to write (descriptor[16]=0x2A, direction bits),
+ * it was simply never called that way. Each chunk is copied INTO this driver's
+ * transfer area first -- the reverse of the read, which copies out afterward --
+ * then the command is issued. One region per sector is handled by transportOnce.
+ *
+ * SAFETY: the caller is responsible for bounding `lba` to a window that is safe
+ * to overwrite (the macOS Data region inside macosroot, never a partition the
+ * firmware or Android owns). This function trusts the LBA it is given.
+ */
+extern "C" int
+stallion_ufs_write (uint64_t lba, uint32_t sectors, const void *source)
+{
+	char line[200];
+
+	if (!source || !sectors) {
+		return 0;
+	}
+	if (!transportStart (line, sizeof (line))) {
+		return 0;
+	}
+
+	const uint8_t *in = reinterpret_cast<const uint8_t *> (source);
+
+	IOLockLock (gTransport.lock);
+	while (sectors) {
+		const uint32_t chunk = sectors > uint32_t (kDataSectors) ? uint32_t (kDataSectors) : sectors;
+		uint32_t outcome = 0;
+		uint32_t scsiStatus = 0;
+		uint32_t shortBy = 0;
+		unsigned microseconds = 0;
+
+		// Into the transfer area before the command (read copies out after).
+		memcpy (gTransport.area + kData, in, chunk * size_t (kSectorBytes));
+
+		if (!transportOnce (true, lba, chunk, &outcome, &scsiStatus, &shortBy, &microseconds)) {
+			snprintf (line, sizeof (line),
+			          "UFS: write of %u sectors at %llu failed, outcome %u, status %02x, short by %u",
+			          chunk, (unsigned long long)lba, outcome, scsiStatus, shortBy);
+			report (line);
+			IOLockUnlock (gTransport.lock);
+			return 0;
+		}
+		in += chunk * size_t (kSectorBytes);
+		lba += chunk;
+		sectors -= chunk;
+	}
+	IOLockUnlock (gTransport.lock);
+	return 1;
+}
+
+/*
  * Find a partition by name.
  *
  * The root volume has to be read from somewhere, and the only thing that
