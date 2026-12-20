@@ -123,6 +123,21 @@ to confirm the plateau (expect ~171k again). If confirmed, options (all hard/unc
 CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
 macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
 on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
+*** cont30y AUTONOMOUS AUTO-LOGIN: DEFINITIVELY STOPPED after a thorough good-faith effort (4 boots, 3 mechanisms).
+cont30x bisect result: the kernel direct-write STILL PANICS (same PAC IB-key @0xc081870) even WITHOUT the dslocal
+write -- so the panic is the /private/etc write or the patch codegen itself, NOT dslocal. Summary of the path:
+  - mount (cont30u): native_gpu_addon_mount broken on this board (ENOENT).
+  - kernel direct-write all 3 (cont30v): PAC panic @0xc081870 early (after IOMobileFramebufferLegacy).
+  - bisect, no dslocal (cont30x): SAME panic -> not dslocal; it's /private/etc write or patch codegen.
+  - userspace copy (watchdogd): ruled out -- opendirectoryd starts before watchdogd, too late to reset the pw.
+CONCLUSION: autonomous auto-login requires an early kernel write to system paths, which panics reproducibly here;
+fixing it is an open-ended kernel-PAC debug with uncertain payoff. This is a low-EV grind (cont30k/cont30s/cont30w
+lesson). Device RESTORED to the GPU-working build (0041 out of series, pre-autologin addon, reflashed+verified).
+THE CLEAN + RELIABLE path to a desktop remains the user's ONE sudo seed command (cont30n) -> notes/autologin-
+finish.sh. Kept for reference (out of series): patch 0041, notes/make-autologin-overlay.py, scratchpad overlays.
+I will not spend more boots on the panic bisect without an explicit user go-ahead -- it is the wrong trade vs sudo.
+STANDING STATE: GPU works (real Mali Metal device, frames on panel); install completes+persists; offline-capture
+tooling proven; the ONLY gap to a desktop is auto-login, cleanly done by the sudo seed.
 *** cont30x BISECT boot in flight (poller bv4der1s2): patch 0041 IN + addon writes ONLY loginwindow (Library/->
 /Library/Preferences, base/proven-safe path) + kcpassword (sysetc/->/private/etc); NO admin.plist (dsusers/->
 dslocal). Purpose: isolate the cont30v PANIC (PAC IB-key while returning @0xc081870). If this BOOTS -> the panic
