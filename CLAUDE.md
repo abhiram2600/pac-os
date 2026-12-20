@@ -123,6 +123,18 @@ to confirm the plateau (expect ~171k again). If confirmed, options (all hard/unc
 CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
 macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
 on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
+*** cont30x BISECT boot in flight (poller bv4der1s2): patch 0041 IN + addon writes ONLY loginwindow (Library/->
+/Library/Preferences, base/proven-safe path) + kcpassword (sysetc/->/private/etc); NO admin.plist (dsusers/->
+dslocal). Purpose: isolate the cont30v PANIC (PAC IB-key while returning @0xc081870). If this BOOTS -> the panic
+is specifically the DSLOCAL write (overwriting admin.plist early). If it PANICS -> the panic is the /private/etc
+write or the Library write or the patch itself. (Diagnostic only -- without the dslocal reset, auto-login won't
+take; password unknown.) payload sha ba4cd964.
+WHY kernel write is mandatory (cont30x finding): opendirectoryd (pid~112) starts BEFORE watchdogd (~187), so a
+userspace copy from our root shim would be too late to reset the password before opendirectoryd reads dslocal.
+The dslocal overwrite must happen in native_gpu_addon_install (early exec, pre-launchd-daemons) = the kernel
+patch. No userspace shortcut.
+NEXT w/ poller done: grep pstore for panic vs who:WindowServer-up. If boots -> dslocal write is the panic; decide
+if it can be made safe or if autonomous auto-login is blocked there. If panics -> narrow further.
 *** cont30w AUTONOMOUS AUTO-LOGIN: STOPPED after 2 board-specific walls; device restored to the GPU-working build.
 Attempt 1 (cont30u, bindfs mount): native_gpu_addon_mount is broken here (source lookup ENOENT) -> overlays
 unpacked to /private/var/ngpu but never mounted -> loginwindow saw old prefs -> no auto-login.
