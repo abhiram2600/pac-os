@@ -90,3 +90,12 @@ the dirty flash pages, `hdiutil attach -readonly` + `diskutil mount readOnly` th
   swapped seed, rebuilt payload (sha d9afc7df), reset persistence marker (re-seed fresh), flashed+
   verified, booting. First time auto-login seed + working persistence + restored GPU are COMBINED.
   Poller bhd8uppkx in flight. Expect: fresh install → skip-setup → auto-login test → macOS DESKTOP.
+
+### cont30z boot 1 result (auto-login seed, fresh re-seed)
+No panic. "Data persistence initialised (fresh)" -> marker reset worked, re-seeded from the auto-login
+seed. "Installer Progre" running = FRESH first-boot install from the auto-login seed (the old non-auto-
+login install was discarded by the re-seed). At 1785s: install still in progress, loginwindow up (pid 112,
+not auto-logged-in yet), WindowServer up (193), GPU 2 frames, panel static bg. The install needs several
+boot cycles to COMPLETE (persistence carries progress forward, like the old install did cont30e); THEN
+auto-login should fire. NEXT: cycle boots (NO re-seed -- continue from persisted state) until the install
+completes + loginwindow auto-logs 'test' -> desktop. Boot 2 launched.
