@@ -161,3 +161,13 @@ CANDIDATE FIX: add `case 142` (and 78) to the benign-success group (scalarOutput
 and boot-test whether loginwindow then auto-logs in. Gating: is NativeKeyStoreEvents.cpp compiled from
 source in our build, or linked as a prebuilt .a? (checking). Risk: kernel-change panic (keep it minimal;
 only add switch cases). This is the concrete, tractable next step on the confirmed keystore blocker.
+
+### cont31c IN FLIGHT -- keystore selectors 78/142 -> benign success (poller b6xlorust)
+Edited UniXNU/drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp: added case 78 + case 142 to the benign-
+success group (scalarOutputCount=0, kIOReturnSuccess). Rebuild recompiled the driver (keystore .o
+6012758d->a7c3c614; "component-AppleKeyStoreState" built). Flashed payload sha 4a11b8b4 (NO marker reset ->
+keep the COMPLETED auto-login install; loginwindow just retries auto-login with the fixed keystore). EXPECT:
+keystore 142/78 now succeed -> loginwindow authenticates 'test' -> macOS DESKTOP (panel pixels CHANGING
+beyond static bg, user session). NEXT w/ poller: grep keystore selector results (142 should be 0 now),
+who: session, panel. If desktop -> GOAL. If still loginwindow -> 142/78 need outputs or more selectors;
+read which keystore selectors fail next.
