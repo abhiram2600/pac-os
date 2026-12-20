@@ -183,3 +183,12 @@ loginwindow policy/service wait. KEEP the keystore edit (UniXNU/drivers/AppleKey
 NativeKeyStoreEvents.cpp: 78+142 benign-success). NEXT: check login keychain offline; ultimately need to
 READ loginwindow's unified log (host `log` can't parse 27.3 tracev3 -> need a 3rd-party tracev3 parser, e.g.
 macos-unifiedlogs).
+
+### cont31d -- login keychain absent (never logged in); building a tracev3 parser to read loginwindow's error
+/Users/test/Library/Keychains does NOT exist -> the login keychain is created at FIRST login, which has
+never succeeded -> consistent with loginwindow's first-login/keybag flow failing (keychain creation needs a
+working keybag). Can't pinpoint the exact failing op without loginwindow's unified log; host `log` (15.5)
+can't parse 27.3 tracev3. Network is up -> building Mandiant macos-UnifiedLogs (version-agnostic tracev3
+parser) to read loginwindow's auto-login error from the captured /private/var/db/diagnostics. May need the
+OS dyld-cache uuidtext/dsc (from 141-22233-021.dmg) to symbolicate system-binary messages. KEPT: keystore
+78/142 benign-success edit (real gain). This is the diagnostic enabler for the final login-keybag fix.
