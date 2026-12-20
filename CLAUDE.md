@@ -23,6 +23,21 @@ NEXT STEPS (do in order, each gated on the prior):
   4. Build, flash payload, boot ONCE, and VALIDATE: write a test pattern to the Data window via the kernel, read it
      back, reboot, confirm it persisted -- BEFORE trusting macOS to install onto it. Stop on any surprise.
 Build bd087b41 (adds the write command, unwired). b05667aa = prior stable display landmark; b45af15 fallback.
+cont30b LAYOUT MAPPED (read-only, on-device, 2026-12-19): macosroot = sda35, EXACTLY 64 GiB
+(68719476736 B), sitting AFTER userdata(sda34)/super(sda33) -- the dedicated macOS partition; writing within the
+by-name/macosroot symlink is bounded to sda35 and cannot touch Android data (the prior factory reset was a raw
+/dev/block/sda write at a bad offset). Layout within macosroot: [0 .. 256MiB]=payload/kernel (MTOO..., 192MiB used);
+[256MiB .. 17.87GB]=SHNGROOT images region (OS 14.49GB, SystemOS 2.92GB, App 0.05GB, +3 vroot hash tables ~0.14GB;
+max image end = 17,871,306,752 B = 17.87GB absolute); [17.87GB .. 64GiB]=FREE, ~50.8 GB unused. So the Data window
+goes in the free space, well past 17.87GB, wholly inside macosroot. Chosen SAFE test offset: 20 GiB into macosroot
+(relative byte 21474836480 = relative 4096-sector 5242880), which is >2 GiB past the last image and ~44 GiB before
+the end -- huge margins.
+cont30b NEXT = SAFEST-FIRST write validation BEFORE any real wiring: a one-shot kernel self-test that writes a known
+pattern via stallion_ufs_write to a sector at macosroot-relative 20 GiB (UNUSED free space), reads it back same boot,
+and re-reads it next boot to confirm it PERSISTED. All LBAs = partitionFirst + relative, asserted < partitionLast
+(bounded to macosroot). This proves the write path + flash persistence with ZERO risk (writing only unused space).
+Only after that passes do we wire the Data volume to a flash window there. Writing is gated behind a boot-arg so it
+never fires unless asked.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
