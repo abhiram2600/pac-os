@@ -75,7 +75,7 @@ def main():
                 mode = 0o755 if file.stat().st_mode & 0o111 else 0o644
                 add('%s/%s' % (name.rstrip('/'), file.relative_to(src)), mode, file.read_bytes())
         else:
-            mode = 0o755 if src.stat().st_mode & 0o111 else 0o644
+            mode = src.stat().st_mode & 0o777
             add(name, mode, src.read_bytes())
 
     body = b''

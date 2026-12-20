@@ -215,6 +215,7 @@ kernel_args = ["use_contiguous_hint=0", "sched_preemption_disable_debug_mode=0",
 # fails is the measurement. Restoring one line switches back.
                 "fbmetal=2",
                 "aks=1",
+                "autologin=1",
 #
 # watchdogd is the next thing to die -- on SIGTRAP, which makes the kernel
 # panic, because its launchd job asks for a panic when it crashes twice. It is
