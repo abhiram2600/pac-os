@@ -72,6 +72,16 @@ Thread partitionFirst into the Data NativeRamBlock instance; modify serve() (wri
 Validate: install writes persist across a reboot (check the install advances past where it deadlocked). Keep the
 self-test code; set ufswtest back off. Milestone so far: persistent flash writes PROVEN (cont30c); now make the
 Data volume use them.
+cont30d IMPLEMENTED + VALIDATION BOOT in flight (build 8b46783d): NativeRamBlock now has persistInit (sets up a
+marker + dirty-bitmap + direct-mapped page store at macosroot-relative 20 GiB, bounded inside macosroot via an
+assert, and replays persisted pages onto the seed on boot) and persistRange (serve()'s write path FUA-writes each
+touched 4096-page to pageStore+I and sets the dirty bit). ufswtest=1 removed (collided with the marker). FIRST boot
+should log 'Data persistence initialised (fresh)' and macOS should boot to WS+loginwindow unchanged (no regression),
+0 panics; later boots log 'Data persistence ON -- replayed N changed pages'. WATCH: no regression + persistence
+messages this boot; then the real test over several boots is whether the macOS install now PROGRESSES past where it
+deadlocked (cont29w) because its Data writes survive reboots. wdfeed=8 for this quick check; bump it for the
+install-progress runs. RISK note: FUA writes run under the Data `gate` -- if heavy Data I/O causes storage
+timeouts/errors, batch the bitmap or move persistence off the serve thread.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
