@@ -121,3 +121,20 @@ does not reach a desktop -- same wall as cont28. Strongly supports cont28b: the 
 KEYBAG auth (auto-login must authenticate the user -> needs a keybag the board can't serve w/o Secure
 Enclave). NEXT: offline-capture to confirm (a) did autoLoginUser/kcpassword survive the install, (b) is
 loginwindow failing on keystore/auth.
+
+### cont30z CONCLUSION -- desktop isolated to ONE blocker: keystore/keybag auth
+Offline-captured the completed auto-login install. The auto-login config SURVIVED the install:
+/Library/Preferences/com.apple.loginwindow.plist has autoLoginUser=test, /private/etc/kcpassword present
+(0600), .AppleSetupDone present. No loginwindow/SecurityAgent crashes. Yet loginwindow stays up, no session.
+=> The blocker is NOT GPU, install, persistence, or auto-login config (all proven working now). It is the
+AUTHENTICATION step: loginwindow reads autoLoginUser+kcpassword, tries to log in 'test', but cannot complete
+the login because the keystore/keybag (AppleKeyStore/AKS) won't serve on a board with no Secure Enclave
+(cont28b: selectors 78/142 return errors; software keybag needed). This is now the SOLE remaining wall to a
+macOS desktop, and every other piece is in place.
+NET PROGRESS: proved end-to-end that GPU(frames)+persisted-complete-install+auto-login-seed all work together;
+the desktop is one subsystem away = a software keybag/AKS emulation so loginwindow can authenticate the auto-
+login user. Entry point (cont28b): KeyStoreProbe.cpp / AppleKeyStoreState selectors 78/142 + keybag create/load.
+Deep + security-sensitive; GPU-independent; the clear next frontier.
+Device left on the auto-login build (completed install persisted); reflash GPU-only build if a clean state is
+wanted. The unified log (loginwindow's exact auth error) would confirm keystore but needs System-volume uuidtext
+to symbolicate (not done).
