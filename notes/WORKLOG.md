@@ -327,3 +327,17 @@ multi-month+, possibly not feasible soon. There is no macOS software-compositing
 (board.toml note). So login/keychain/auto-login were all DOWNSTREAM; the true blocker to a visible desktop is
 GPU rendering (Apple Metal on Mali). This is the honest reframe after chasing login.
 WHAT IS DELIVERABLE VISIBLY TODAY: macOS kernel boot TEXT (-v), not the GUI. The GUI is the deep GPU-driver mountain.
+
+### cont33b -- refine cont33 (not just Metal->Mali; software-compositing path exists; leading port also stuck)
+cont33 was too absolute. Checked mesa-darwin + the ForSheng consult notes:
+ - NativeMaliMetalPlugin.mm (848 lines) IS a real Metal-on-Panfrost/PanVK bridge, but currently returns nil
+   (disabled/diagnostic) -- "No device is registered, so the original software rendering keeps running."
+ - ForSheng (Snapdragon/Adreno, the leading port) got its FIRST PIXELS via SOFTWARE COMPOSITING + GOP copy,
+   NOT a real Metal device (GPU-MALI notes ~28212-28226). So a software path exists; my "no software fallback"
+   was overstated (may be version/config-specific; board.toml fbmetal=0 abort was one data point).
+ - BUT even ForSheng is STUCK at the same wall: WindowServer crashes / only boot-progress/diagnostic text,
+   NO working desktop (notes ~28534). So a real macOS DESKTOP on non-Apple-GPU HW is unachieved anywhere yet.
+HONEST STATE: two hard paths to a visible GUI -- (a) enable+finish the PanVK Metal->Mali renderer (built, disabled),
+or (b) force SkyLight software compositing + copy to our (working) framebuffer scanout, as ForSheng did for first
+pixels. Both are deep, multi-session, and unproven for a full desktop. login/keychain were downstream. Deliverable
+visibly TODAY: macOS kernel boot text (-v). A desktop is a genuine research frontier, not a quick fix.
