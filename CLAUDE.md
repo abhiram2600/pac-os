@@ -123,6 +123,23 @@ to confirm the plateau (expect ~171k again). If confirmed, options (all hard/unc
 CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
 macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
 on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
+*** cont30w AUTONOMOUS AUTO-LOGIN: STOPPED after 2 board-specific walls; device restored to the GPU-working build.
+Attempt 1 (cont30u, bindfs mount): native_gpu_addon_mount is broken here (source lookup ENOENT) -> overlays
+unpacked to /private/var/ngpu but never mounted -> loginwindow saw old prefs -> no auto-login.
+Attempt 2 (cont30v, direct-write patch 0041): KERNEL PANIC early -- 'PAC failure from kernel with IB key while
+returning at pc 0xfffffff00c081870, lr 0xfffffff00c26441c' (x2=0x840), right after 'display: IOMobileFramebuffer
+Legacy would not allocate', repeating (watchdog loop). The build compiled but panics; cause not isolated (stripped
+kernel; would need more boots to bisect the unpack-loop prefix change vs an interaction with writing admin.plist/
+kcpassword to real paths). payload sha b7e83708 = BAD.
+DECISION (good judgment over blind grind): STOP. Two failed boots + a panic to avoid ONE sudo command is a poor
+tradeoff (the cont30k/cont30s lesson). Restored the clean GPU-working build (dropped 0041 from series, pre-
+autologin addon), rebuilt payload sha bba252ab, flashed+verified -- device boots the GPU-working build again (2
+frames, static bg). Kept for reference (NOT in series): patches/xnu/0041-autologin-overlay.patch (direct-write,
+panics), notes/make-autologin-overlay.py, the overlay files + admin attributes in scratchpad. make-addon.py
+source-mode fix kept (harmless). board.toml autologin=1 already removed.
+THE CLEAN PATH to a desktop remains the user's ONE sudo command (cont30n) -> notes/autologin-finish.sh. The
+autonomous route is feasible in principle but keeps hitting board quirks; not worth more boots. GPU restored;
+install completes+persists; the ONLY gap to a desktop is auto-login, which the sudo seed does cleanly.
 *** cont30v IN FLIGHT: auto-login via DIRECT addon writes (poller b9na51ab7). cont30u (bindfs mount) FAILED --
 native_gpu_addon_mount is broken on this board (renderer: 'extensions stage 1 status 2' = source lookup ENOENT);
 the overlay files unpacked to /private/var/ngpu but the mounts never applied, so loginwindow saw the old prefs
