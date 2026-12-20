@@ -281,3 +281,18 @@ deep. Tooling built this session: tracev3 parser (/tmp/mul), per-binary uuidtext
 cont31i/j), offline-capture recipe. Alternative to DSC: blind-fix the prime suspect -- our software
 aks_wrap_key/unwrap_key (selectors 10/11) correctness for securityd's login-keychain round-trip -- and boot-
 test (no exact error needed, but a guess). Both are deep phases; holding for a go-ahead / fresh focused effort.
+
+### cont32 -- VISIBLE-SCREEN diagnosis + no-auto-login test (user frustrated: no visible macOS)
+User looked at the phone: UniXNU boot picker, color bars (our GPU paint), then a BLACK box, no macOS.
+DIAGNOSIS from the pstore log of the boot: display geometry is CORRECT (fb w=1080 h=2424; "connection
+answered capabilities 1080x2424"; "THE GPU DREW ON THE SCREEN"; scanout 1080x2424). WindowServer's displayed
+IOSurface is 1080x2424 but **lit 0** (wslit id 1 1080x2424 lit 0) = full-screen surface with ZERO pixels
+drawn -> BLACK. No loginwindow/securityd CRASH reports (only stale WindowServer/watchdogd). loginwindow
+RESPAWNS (112->146). So: macOS reaches WindowServer+loginwindow, but loginwindow (with auto-login ON) loops
+on the failed login and never DRAWS its UI -> black. The earlier "512x512" was Metal-internal, a red herring;
+the display is full-size and correct.
+TEST cont32 (flashed, viewing): removed autoLoginUser (addon writes Library/Preferences/com.apple.loginwindow.
+plist = {GuestEnabled:false} via the base library_file direct-write -- NO kernel patch, no panic risk; keystore
+78/142 fix kept). HYPOTHESIS: without auto-login, loginwindow draws the real login screen (wallpaper + Test
+tile) = visible macOS. payload sha d6cb9910. If it renders -> first visibly-recognizable macOS on the panel.
+If still black -> loginwindow fails before drawing even the login UI (deeper); dig next.
