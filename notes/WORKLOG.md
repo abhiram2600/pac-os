@@ -309,3 +309,21 @@ HONEST visible option delivered: boot -v vc-text=1 so the macOS kernel/Darwin bo
 (via the simple framebuffer path that works) -- real proof macOS runs on the phone, though it goes black at
 WindowServer. Not the GUI. The GUI needs the Metal rendering backend (deep, uncertain, the central 2-month
 challenge).
+
+### cont33 -- THE REAL CORE BLOCKER (corrects the whole "login is the last step" framing)
+Verbose boot confirmed: -v vc-text=1 renders the macOS kernel boot TEXT on the panel (4 distinct values =
+text console) -- real proof macOS boots on the Pixel. But the GUI is black, and the reason is fundamental,
+not login/keychain:
+PacMetal's device methods (pac_new_render_pipeline / pac_new_compute_pipeline / pac_new_queue_with_descriptor,
+PacMetal.m ~640-700) DELEGATE via objc_msgSendSuper to Apple's real IOGPUMetalDevice. So macOS Metal generates
+GPU command buffers + SHADERS in APPLE's GPU ISA (AGX). This board's GPU is MALI (Tensor G4, completely
+different architecture) -- it cannot execute Apple AGX GPU commands. So WindowServer "presents" frames (swaps
+shown 2) but the Mali GPU renders NOTHING into them -> lit 0 -> black GUI. Our direct kernel framebuffer fill
+(colour bars / -v text) works because it's CPU->framebuffer, NOT the Metal/GPU path.
+=> The visible macOS GUI requires TRANSLATING Metal (AGX commands/shaders) to Mali -- i.e. a Metal-on-Panfrost/
+PanVK rendering driver (mesa-darwin/NativeMaliMetalPlugin.mm + build-panvk-*.sh is the started-but-nonfunctional
+work). That is a from-scratch GPU driver / Metal translation layer -- one of the hardest porting problems,
+multi-month+, possibly not feasible soon. There is no macOS software-compositing fallback on this release
+(board.toml note). So login/keychain/auto-login were all DOWNSTREAM; the true blocker to a visible desktop is
+GPU rendering (Apple Metal on Mali). This is the honest reframe after chasing login.
+WHAT IS DELIVERABLE VISIBLY TODAY: macOS kernel boot TEXT (-v), not the GUI. The GUI is the deep GPU-driver mountain.
