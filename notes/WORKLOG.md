@@ -171,3 +171,15 @@ keystore 142/78 now succeed -> loginwindow authenticates 'test' -> macOS DESKTOP
 beyond static bg, user session). NEXT w/ poller: grep keystore selector results (142 should be 0 now),
 who: session, panel. If desktop -> GOAL. If still loginwindow -> 142/78 need outputs or more selectors;
 read which keystore selectors fail next.
+
+### cont31c result -- keystore 142/78 FIXED but auto-login STILL blocked
+No more "keystore: selector" failures (was 142 x4 at -536870201; now zero). So the keystore selectors are
+no longer failing -- real improvement, keep the edit. BUT loginwindow still up, no auto-login, panel static
+(2 frames), install complete (replay 182667). So keystore selectors were NOT the (sole) auto-login blocker
+(cont28b's "loginwindow likely tolerates them" was right). Remaining blocker is deeper in loginwindow's
+userspace auto-login logic, NOT visible in the pstore/kernel log. Suspects left: login keychain can't be
+created/unlocked (needs a real keybag, not just AKS selector bookkeeping); a SecureToken requirement; or a
+loginwindow policy/service wait. KEEP the keystore edit (UniXNU/drivers/AppleKeyStoreState/
+NativeKeyStoreEvents.cpp: 78+142 benign-success). NEXT: check login keychain offline; ultimately need to
+READ loginwindow's unified log (host `log` can't parse 27.3 tracev3 -> need a 3rd-party tracev3 parser, e.g.
+macos-unifiedlogs).
