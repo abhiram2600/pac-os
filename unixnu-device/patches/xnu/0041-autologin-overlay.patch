@@ -1,54 +1,36 @@
-Auto-login overlay: reset admin password + kcpassword + loginwindow prefs
+Auto-login overlay via direct addon writes (sysetc/ and dsusers/ prefixes)
 
-A desktop needs auto-login (no input device to drive a login screen). Union-mount
-three small addon overlays root-side at boot over the Data volume, gated on autologin=1:
-the dslocal users dir (admin.plist with a known-password ShadowHashData), /private/etc
-(kcpassword), and /Library/Preferences (loginwindow.plist with autoLoginUser). MNT_UNION
-keeps every other entry visible. The three sequential mounts reuse scratch offset 0xa00.
+The bindfs addon-mount path fails on this board (source lookup ENOENT), but the
+addon's direct file write (native_gpu_addon_write, kernel context) works and already
+places files under /private/var/ngpu. Extend its target-path routing so an addon entry
+named sysetc/NAME is written to /private/etc/NAME and dsusers/NAME to the dslocal users
+dir, both with the kernel's context (root), overwriting if different. With entries for
+dsusers/admin.plist (a known-password ShadowHashData), sysetc/kcpassword, and the
+existing Library/Preferences/com.apple.loginwindow.plist (autoLoginUser), the first boot
+auto-logs in -- no login screen to drive on an input-less board. Reversible: rebuild the
+addon without these entries, or re-seed.
 
---- a/bsd/kern/kern_exec.c	2026-12-20 07:53:47
-+++ b/bsd/kern/kern_exec.c	2026-12-20 07:53:47
-@@ -8284,6 +8284,12 @@
- volatile int native_gpu_addon2_status = -1;
- volatile int native_gpu_addon3_stage = 0;
- volatile int native_gpu_addon3_status = -1;
-+volatile int native_autologin_users_stage = 0;
-+volatile int native_autologin_users_status = -1;
-+volatile int native_autologin_etc_stage = 0;
-+volatile int native_autologin_etc_status = -1;
-+volatile int native_autologin_prefs_stage = 0;
-+volatile int native_autologin_prefs_status = -1;
- static void
- native_gpu_addon_mount(proc_t p, user_addr_t scratch, user_addr_t offset, const char *source, size_t source_size,
-     const char *point, size_t point_size, const char *visible, const char *own, volatile int *stage, volatile int *status)
-@@ -8856,6 +8862,30 @@
- 	    "7570.iPadOS_17_Flat_Background-1024w-1366h@2x~ipad.ca/assets/J120.HEIC",
- 	    "/Library/Wallpaper/Collections/iPadOS_17~ipad.wallpaperCollection/Wallpapers/7570.iPadOS_17_Flat-1024w-1366h@2x~ipad.wallpaper/"
- 	    "7570.iPadOS_17_Flat_Background-1024w-1366h@2x~ipad.ca/J120.png", &native_gpu_addon3_stage, &native_gpu_addon3_status);
-+	uint32_t autologin = 0;
-+	if (PE_parse_boot_argn("autologin", &autologin, sizeof(autologin)) && autologin == 1) {
-+		static const char al_users_source[] = "/private/var/ngpu/autologin-users",
-+		    al_users_point[] = "/private/var/db/dslocal/nodes/Default/users";
-+		native_gpu_addon_mount(p, scratch, 0xa00, al_users_source, sizeof(al_users_source),
-+		    al_users_point, sizeof(al_users_point),
-+		    "/private/var/db/dslocal/nodes/Default/users/root.plist",
-+		    "/private/var/db/dslocal/nodes/Default/users/admin.plist",
-+		    &native_autologin_users_stage, &native_autologin_users_status);
-+		static const char al_etc_source[] = "/private/var/ngpu/autologin-etc", al_etc_point[] = "/private/etc";
-+		native_gpu_addon_mount(p, scratch, 0xa00, al_etc_source, sizeof(al_etc_source),
-+		    al_etc_point, sizeof(al_etc_point), "/private/etc/hosts", "/private/etc/kcpassword",
-+		    &native_autologin_etc_stage, &native_autologin_etc_status);
-+		static const char al_prefs_source[] = "/private/var/ngpu/autologin-prefs", al_prefs_point[] = "/Library/Preferences";
-+		native_gpu_addon_mount(p, scratch, 0xa00, al_prefs_source, sizeof(al_prefs_source),
-+		    al_prefs_point, sizeof(al_prefs_point),
-+		    "/Library/Preferences/com.apple.loginwindow.plist",
-+		    "/Library/Preferences/com.apple.loginwindow.plist",
-+		    &native_autologin_prefs_stage, &native_autologin_prefs_status);
-+		printf("owner Data: autologin users %d/%d etc %d/%d prefs %d/%d\n",
-+		    native_autologin_users_stage, native_autologin_users_status,
-+		    native_autologin_etc_stage, native_autologin_etc_status,
-+		    native_autologin_prefs_stage, native_autologin_prefs_status);
-+	}
- 	native_cryptex_os_view(p, scratch);
- 	native_gestalt_cache_drop(p, scratch);
- 	native_ls_store_drop(p, scratch);
+--- a/bsd/kern/kern_exec.c	2026-12-20 08:37:10
++++ b/bsd/kern/kern_exec.c	2026-12-20 08:37:10
+@@ -8642,10 +8642,19 @@
+ 		 * server's driver directory Audio/Plug-Ins/HAL). Both are written with the kernel's context, so a protected file can be
+ 		 * replaced on a later boot. */
+ 		const bool bundle_file = !strncmp(name, "GPUBundles/", sizeof("GPUBundles/") - 1);
++		const bool etc_file = !strncmp(name, "sysetc/", sizeof("sysetc/") - 1);
++		const bool dsusers_file = !strncmp(name, "dsusers/", sizeof("dsusers/") - 1);
+ 		const bool library_file = bundle_file || !strncmp(name, "Library/", sizeof("Library/") - 1) ||
+ 		    !strncmp(name, "Applications/", sizeof("Applications/") - 1);
+-		snprintf(path, sizeof(path), bundle_file ? "/Library/%s" : library_file ? "/%s" : "/private/var/ngpu/%s", name);
+-		vfs_context_t file_ctx = library_file ? vfs_context_kernel() : ctx;
++		const bool owner_file = library_file || etc_file || dsusers_file;
++		if (etc_file) {
++			snprintf(path, sizeof(path), "/private/etc/%s", name + sizeof("sysetc/") - 1);
++		} else if (dsusers_file) {
++			snprintf(path, sizeof(path), "/private/var/db/dslocal/nodes/Default/users/%s", name + sizeof("dsusers/") - 1);
++		} else {
++			snprintf(path, sizeof(path), bundle_file ? "/Library/%s" : library_file ? "/%s" : "/private/var/ngpu/%s", name);
++		}
++		vfs_context_t file_ctx = owner_file ? vfs_context_kernel() : ctx;
+ #else
+ 		snprintf(path, sizeof(path), "/private/var/ngpu/%s", name);
+ 		vfs_context_t file_ctx = ctx;
