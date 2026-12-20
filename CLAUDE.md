@@ -123,6 +123,13 @@ to confirm the plateau (expect ~171k again). If confirmed, options (all hard/unc
 CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
 macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
 on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
+*** cont30j IN FLIGHT: booting the CURRENT fbmetal=2 build (advertises NativeMaliMetal/PacPrincipalDevice)
+to pin its ACTUAL WS Metal symptom -- the captured AGXG19PDevice familyName crash is from an earlier
+DEFAULT-branch boot (advertised AGXMetalG19P), NOT necessarily the current build. flashboot done; waitlog.sh
+poller running (recovers to Android + reads pstore). NEXT self-check with poller done: pull persisted Data,
+reconstruct+mount, diff .ips vs stale set (scratchpad recon/stale_ips.txt) -> is it still AGXG19PDevice
+familyName, or 'no suitable Metal devices' (on-disk NativeMaliMetal not mapped), or something else? That
+decides the fix: cover familyName in the cache overlay (default+pm.dylib trampoline) vs fix bundle loading.
 *** cont30e PLATEAU CONFIRMED (cycle3, log 23:11): replayed 170411 -> 171149 -> 171892 = steady +~740 pages/30-min
 cycle (idle/housekeeping, not install progress). The install STALLED at ~660 MB; still Installer Progre, no UI, 0
 panics. ***
