@@ -383,3 +383,28 @@ Metal-rendered content may still not draw). But it is REAL visible macOS GUI pix
 NEXT STEPS: (1) pick the base (adapt DroidVMDisplay.cpp -> stallion, or GopFramebuffer); (2) re-derive the
 IOMobileFramebufferLegacy swap offsets for 26C5035r (kernel.macho.a2s); (3) compile it as a matched kext so WS
 opens IT not the shim; (4) wire Patch A (SW compositor) + the CPU scanout copy; (5) remove the fake shim.
+
+### cont34b -- committed-path groundwork done; precise next steps for the real-Legacy framebuffer
+Scoped the implementation. DroidVMDisplay.cpp (full real IOMFBLegacy subclass, 702 lines) is DORMANT (kc265,
+not built). StallionMobileDisplay.cpp (current, built) hand-constructs a real-Legacy via IOService::IOService
+(OSMetaClass const*) [not OSDefineMetaClassAndStructors], start_hardware works ("the firmware already lit the
+panel"), but it is NOT matched by WS: IOServiceMatching uses metaCast over the metaclass chain; our instance
+isn't in the matching catalog + IODisplay won't allocate (IOGraphicsFamily returns 0). So WS opens the shim ->
+no composite -> SIGTERM/relaunch. ABI header: unixnu-device/package/IOMobileFramebufferABI.h (declares
+IOMobileFramebufferLegacy for subclassing). Build compiles real kexts via build-arm-driver.py (AppleKeyStoreState).
+CONCRETE NEXT STEPS (iterative, need boots):
+ 1. FINDABILITY: determine why the hand-built real-Legacy isn't matched -- (a) is its metaclass the REAL
+    IOMobileFramebufferLegacy metaclass (so metaCast walks ...->IOMobileFramebuffer)? verify the OSMetaClass ptr
+    passed at construction; (b) registry-0 may be partly async timing (registerService queues matching, notes
+    L1434) -- recheck later in boot; (c) the SHIM competes (two framebuffers) -- try removing/deferring the shim
+    so only the real Legacy is present.
+ 2. IODISPLAY: fix stallion_display_attach -- allocClassWithName("IODisplay") returns NULL even after loading
+    IOGraphicsFamily (metaclass not registered). ForSheng synthesizes EDID -> loads IOGraphicsFamily -> attaches
+    IODisplay (NativeLegacyDisplay.cpp in GopFramebuffer is the template). WS needs an IODisplay/CGDisplay.
+ 3. SWAP OFFSETS: re-derive kCurrentSwap/kSwapQueueFirst/kSwapMainSurface(~+2752) for 26C5035r (DroidVMDisplay's
+    are kc265); IOMFBLegacy vtable slots start_hardware+0xcd8 / swap_begin_gated+0xce8 / hotPlug_notify+0xc00.
+ 4. SW COMPOSITOR: wire Patch A (remove the "No suitable Metal devices" abort -> activate_compositor_sw) + Patch
+    B (dest BGRA). scratchpad reseal_sw.py / cxsw.dmg from the 12-16 work are references.
+ 5. Boot-test iteratively: goal = WS matches the real Legacy -> gets a ready display + IODisplay -> composites in
+    software -> swap_begin_gated CPU-copies to the GOP/boot framebuffer -> FIRST VISIBLE macOS frame.
+This is a genuine multi-session driver effort (the committed at-any-cost GUI path); the self-check loop continues it.
