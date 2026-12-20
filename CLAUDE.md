@@ -161,6 +161,20 @@ Both are large/host-side and beyond the authorized on-device storage route (now 
 Snapdragon port actually uses, so it is the recommended direction. NOTE: cont28 already showed a test:test+
 auto-login+skip-setup DATA seed did NOT help (install never completes to use it); the fix must be a prepared OS
 root, not a Data seed. No more on-device install cycles -- they only re-confirm the plateau.
+*** cont30g VM-ROUTE FEASIBILITY (user chose 'build prepared root in a host VM'; recon found HARD blockers -- do
+NOT start an install that can't fit): HOST = macOS 15.5 (24F74), Apple Silicon. GUEST target = macOS 27.3
+(26C5035r). (1) Apple Virtualization.framework cannot run a guest NEWER than the host, so a 15.5 Mac cannot boot a
+27.3 VF guest at all -- the VZ path is out on this host. (ForSheng used QEMU for exactly this reason; their
+QEMU-Apple-Silicon-macOS pipeline is large + build-specific: prepare_qemu_isc.py, config/macos26-recovery-root.json,
+ISC seeds -- not a quick port.) (2) DISK: only 40 GiB free on /System/Volumes/Data (91% full). A macOS install VM
+needs restore image (~15GB) + installed-system disk (~30GB) + scratch >> 40GiB; starting it would fill the disk to
+100% and fail. (3) We have only the EXTRACTED ipsw components (UniXNU/out/ipsw/26C5035r/: 141-22233-021.dmg 14.5GB
+main OS, 141-22145 2.9GB, 141-22106 54MB, DeviceTree, kernelcache, trustcaches), NO packaged .ipsw (VZMacOSRestore
+needs .ipsw), and NO VM tooling (tart/vftool/UTM/QEMU) installed. CONCLUSION: the prepared-root route is BLOCKED on
+this host by (a) host macOS too old for a 27.3 VF guest and (b) insufficient disk -- both outside what I can fix
+autonomously/safely. Needs a USER decision: free ~25+ GiB AND accept a QEMU pipeline build, OR run the VM capture on
+a Mac whose macOS >= 27.3 with ample disk, OR hand over an already-installed 26C5035r root / VM disk to wrap. Until
+then: persistence route DONE+proven is the stable checkpoint; no on-device install cycles (plateau confirmed).
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
