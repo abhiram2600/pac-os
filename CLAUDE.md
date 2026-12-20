@@ -150,6 +150,31 @@ init) -- to our pm.dylib, so MTLCopyAllDevices returns OUR working device instea
 (notes 12-15) struggled with PAC faults, reseal offsets, and AGXG19PDevice not being loaded at hook time; the NEW
 leverage is the offline log/crash capture (reconstruct persisted Data -> mount on host) to SEE exactly how far each
 boot gets. Capture recipe proven twice. Phone safe on Android; persistence region intact.
+*** cont30k CORRECTION (read the FULL GPU history, notes line 24216): my cont30i/j 'fix = cover familyName in
+the cache overlay' is a KNOWN DEAD END. The 12-16 HONEST CORE CONCLUSION already proved it: there is NO overlay
+tweak that makes Apple's AGXG19* device init produce a working device on Mali -- it fundamentally needs Apple
+GPU hardware (memory heaps, DART, command ring). The familyName abort is Apple's AGX init failing on no-HW;
+pristine init returns nil (-> WSSystemCanCompositeWithMetal 30s abort), and FORCING past the bail (skip family
+init / fake init) gives a half-initialized device that either SIGSEGVs in IOGPUResourceCreate (derefs device
++0x34, unpopulated) or never registers -> still 0 swaps. ForSheng (Snapdragon, ahead on display) is stuck at
+the IDENTICAL WSSystemCanCompositeWithMetal wall.
+THE REAL REMAINING WORK (singular, precisely defined, LARGE = 'the mountain'): IMPLEMENT OUR OWN MTLDevice
+backend -- an MTLDevice/MTLDeviceSPI-conforming object whose resource/heap alloc (back IOGPUMetalResource with
+real DRAM we control), command queue, encoders, and present are ours (CPU/software scanout for FIRST pixels,
+eventually Mali) -- RETURNED from our cache-overlay init so it registers in MTLCopyAllDevices and SkyLight's
+compositor can use it. The cache overlay (cxinj) is the right INJECTION mechanism (cache-resident => bypasses
+WindowServer library validation that refuses our on-disk NativeMaliMetal dylib, cont30j); what it returns must
+be OUR device, NOT Apple's AGX (dead end). cont26 (12-18) was climbing this: let the real IOGPU client init run,
+advanced through externalMethod selectors, hit crafted-slot PAC faults -- i.e. building the device graph.
+MY cont29/cont30 ACTUAL CONTRIBUTIONS (not a shortcut around the mountain): (1) persistent flash-backed Data +
+the OFFLINE CAPTURE recipe (reconstruct persisted Data from flash -> mount APFS on host -> read crash .ips/logs)
+= we can now SEE exactly how far each boot gets / why WS aborts, instead of guessing from the kernel log --
+a real tool for climbing the mountain; (2) proved the macOS install COMPLETES (not a blocker); (3) pinned the
+current fbmetal=2 symptom: WS stays up but inert, our plugin NOT loaded (library validation) -> the on-disk
+plugin route is out; the cache-overlay-returning-our-own-device route is the one. NO shortcut found; the backend
+implementation remains the work. Entry points: PacMetal.m PacDevice (our MTLDevice object) + its command queue/
+resource/present; mesa-darwin/NativeMaliMetalPlugin.mm (Panfrost backing); the IOGPU kernel resource backend
+(allocate real DRAM, return resource handle+mapping) so IOGPUMetalResource is real memory.
 *** cont30e PLATEAU CONFIRMED (cycle3, log 23:11): replayed 170411 -> 171149 -> 171892 = steady +~740 pages/30-min
 cycle (idle/housekeeping, not install progress). The install STALLED at ~660 MB; still Installer Progre, no UI, 0
 panics. ***

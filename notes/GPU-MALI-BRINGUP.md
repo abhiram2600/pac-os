@@ -29227,3 +29227,18 @@ symbolicate the unified log with System-volume uuidtext), then neutralize the en
 MTLCopyAllDevices returns a usable device (swizzle familyName + the AGXG19PDevice/AGXG19FamilyDevice
 init, or redirect concrete-device construction to our principal). Confirm on the current build via a
 fresh boot + offline recapture (compare .ips timestamps/count). Evidence: notes/evidence/.
+
+----------------------------------------------------------------------------------------------------
+## cont30k: CORRECTION to cont30h/i/j -- the familyName abort is the KNOWN dead end, not a new fix
+Re-read the full history. The cont30h capture (WS SIGABRT in AGXG19PDevice familyName) is exactly the
+12-16 "pristine AGXG19PDevice init fails on no-HW" case (notes line ~24209). The HONEST CORE CONCLUSION
+(line 24216) stands: NO overlay tweak makes Apple's AGX device init work on Mali; the only path is to
+IMPLEMENT OUR OWN MTLDevice backend, returned from the cache overlay (cache-resident -> bypasses the
+WindowServer library validation that refuses our on-disk plugin, confirmed cont30j). Covering familyName
+would just lead to the half-init / IOGPUResourceCreate +0x34 SIGSEGV / no-registration dead ends already
+mapped. ForSheng is stuck at the same WSSystemCanCompositeWithMetal wall.
+Net of cont29/cont30: added persistent Data + an OFFLINE log/crash CAPTURE recipe (big diagnostic win --
+can now see how far each boot gets), proved the install completes, and pinned the current fbmetal=2 symptom
+(WS inert, our plugin not loaded). No shortcut around the backend mountain. The work remains: our own
+MTLDevice (resource/heap/queue/present) backed by memory we control (CPU scanout first), injected via the
+cache overlay so MTLCopyAllDevices returns it and the compositor uses it.
