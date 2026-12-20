@@ -179,6 +179,12 @@ NOT yield a desktop -- it is not worth doing speculatively; there is NO autonomo
 genuinely, fully blocked on the user's sudo for the desktop goal. HOLDING (not spinning, not starting keystore).
 When the user builds data-seed-role.img.new (cont30n cmd), I execute step 2 autonomously. State is stable + GPU
 restored.
+*** cont30p: step 2 is now SCRIPTED at notes/autologin-finish.sh (guarded: refuses unless data-seed-role.img.new
+exists + phone on Android). It swaps in the new seed, rebuilds the payload, ZEROES the persistence marker at page
+5242880 (so persistInit re-seeds with the NEW auto-login install, not replaying the old one), flashes+verifies
+the payload, and boots. On the next self-check: if data-seed-role.img.new EXISTS -> run `bash notes/autologin-
+finish.sh` then `bash notes/waitlog.sh` (background) -> after poller, offline-capture + check pixels CHANGE/richer
+content = desktop. If it does NOT exist -> still blocked on user sudo; hold.
 *** cont30j IN FLIGHT: booting the CURRENT fbmetal=2 build (advertises NativeMaliMetal/PacPrincipalDevice)
 to pin its ACTUAL WS Metal symptom -- the captured AGXG19PDevice familyName crash is from an earlier
 DEFAULT-branch boot (advertised AGXMetalG19P), NOT necessarily the current build. flashboot done; waitlog.sh
