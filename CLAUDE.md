@@ -130,6 +130,26 @@ poller running (recovers to Android + reads pstore). NEXT self-check with poller
 reconstruct+mount, diff .ips vs stale set (scratchpad recon/stale_ips.txt) -> is it still AGXG19PDevice
 familyName, or 'no suitable Metal devices' (on-disk NativeMaliMetal not mapped), or something else? That
 decides the fix: cover familyName in the cache overlay (default+pm.dylib trampoline) vs fix bundle loading.
+*** cont30j RESULT (fresh fbmetal=2 boot, offline-recaptured; ran to 1785s): BOTH Metal failure modes now
+mapped with real logs. CURRENT fbmetal=2 build: WindowServer STAYS UP (stable pid 252, loginwindow up, NO
+crash) but does 0 swaps -- INERT. Our PacMetal plugin NEVER loads: zero plugin:/principal/initWithAccelerator/
+featureProfile lines in the pstore log this boot. NativeMaliMetal.bundle is present+staged (/System/Library/
+Extensions, Info.plist->2) and AGXAccelerator is spliced into the IOGPU chain, but WindowServer (a platform
+binary with LIBRARY VALIDATION) will not map our ad-hoc on-disk dylib -> MTLCopyAllDevices empty -> no compositor
+device -> 0 swaps. The 14 WS + 9 watchdogd AGX-familyName crash .ips are ALL STALE (persisted from earlier
+default-branch boots, fake-RTC 2026-11-24-0325x); this fbmetal=2 boot added none. DEFAULT branch (advertise
+cache-resident AGXMetalG19P): WS maps it fine but it's Apple's code -> aborts in AGXG19PDevice familyName during
+MTLCopyAllDevices enumeration. THE DILEMMA: on-disk plugin won't map (library validation); cache-resident Apple
+plugin crashes. RESOLUTION = the cache-overlay trampoline the code already intends (advertise AGXMetalG19P, but
+overlay its init IMP in the dyld cache to dlopen /var/pac/pm.dylib + run OUR device) -- cache-resident so it maps,
+our code so it doesn't crash. The familyName crash proves the current on-device cache is PRISTINE (or the overlay
+doesn't cover the path MTLCopyAllDevices takes: 1-arg initWithAcceleratorPort: -> AGXG19FamilyDevice init ->
+familyName). NEXT (the real fix, hard cache-blob work): build+flash a dyld-cache overlay (cxinj) that redirects
+the FULL AGXG19PDevice creation path -- the 1-arg initWithAcceleratorPort: AND familyName (and AGXG19FamilyDevice
+init) -- to our pm.dylib, so MTLCopyAllDevices returns OUR working device instead of aborting. Prior cxinj attempts
+(notes 12-15) struggled with PAC faults, reseal offsets, and AGXG19PDevice not being loaded at hook time; the NEW
+leverage is the offline log/crash capture (reconstruct persisted Data -> mount on host) to SEE exactly how far each
+boot gets. Capture recipe proven twice. Phone safe on Android; persistence region intact.
 *** cont30e PLATEAU CONFIRMED (cycle3, log 23:11): replayed 170411 -> 171149 -> 171892 = steady +~740 pages/30-min
 cycle (idle/housekeeping, not install progress). The install STALLED at ~660 MB; still Installer Progre, no UI, 0
 panics. ***
