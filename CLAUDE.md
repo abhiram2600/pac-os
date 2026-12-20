@@ -195,6 +195,18 @@ opendirectoryd honor the overlaid admin.plist over the underlying?), bindfs file
 loginwindow accepts kcpassword with the reset hash. RISK is BOUNDED (Data volume only -> re-flashable; not
 Android, not the laptop). This is more work+risk than the one clean sudo seed command (cont30n), which remains
 the simplest path; but it is a genuine autonomous route if the user stays unavailable. GPU restored; state stable.
+*** cont30s JUDGMENT (after scoping the autonomous build): FEASIBLE but a POOR TRADEOFF -- not grinding it.
+Verified the pieces work: credential gen offline (cont30r), union-bindfs mechanism (cont30r), and dslocal IS
+readable offline via a read-WRITE noowners mount + chmod +x on the 0600 Default dir (the plain noowners mount
+presents files as mine but the dslocal dirs are mode 0600/no-exec, blocking traversal until chmod'd on a throwaway
+rw image copy). So the autonomous path is genuinely doable. BUT fully building it = reimplementing make-macos-
+data-seed.py's auto-login (read+splice admin's dslocal ShadowHashData OR construct a full fresh user+home), ADD
+kernel native_gpu_addon_mount union calls for 3 Data paths, a staging step, and SEVERAL test boots against
+uncertain semantics (opendirectoryd honoring an overlaid/constructed user, union override, home-dir perms). That
+is hours of work + multiple boots + real breakage risk, all to avoid ONE sudo command the responsive user can run
+with the purpose-built tool (cont30n). Per the cont30k lesson (don't burn effort on uncertain/complex paths) this
+is the wrong tradeoff; NOT pursuing it unless the user confirms they cannot run sudo. The one clean step remains:
+user runs the cont30n seed command -> I finish via notes/autologin-finish.sh. GPU restored; state stable; holding.
 When the user builds data-seed-role.img.new (cont30n cmd), I execute step 2 autonomously. State is stable + GPU
 restored.
 *** cont30p: step 2 is now SCRIPTED at notes/autologin-finish.sh (guarded: refuses unless data-seed-role.img.new
