@@ -113,3 +113,11 @@ up, no auto-login, GPU 2 frames. Past the old ~171k plateau, still growing. Cycl
 when replay plateaus (install done), does loginwindow auto-log 'test' -> desktop, or stay at loginwindow
 like the old non-auto-login install? If it stays, offline-capture to verify the auto-login config (kcpassword/
 autoLoginUser/admin pw=test) actually landed in the installed Data.
+
+### cont30z boot 4 -- install COMPLETE (plateau) but STILL no auto-login
+replay 181799 -> 182551 (+752 = plateaued; install done). loginwindow STILL up, no auto-login, panel
+static (2 frames). So auto-login seed + persistence + completed install + GPU all combined, and it STILL
+does not reach a desktop -- same wall as cont28. Strongly supports cont28b: the final blocker is KEYSTORE/
+KEYBAG auth (auto-login must authenticate the user -> needs a keybag the board can't serve w/o Secure
+Enclave). NEXT: offline-capture to confirm (a) did autoLoginUser/kcpassword survive the install, (b) is
+loginwindow failing on keystore/auth.
