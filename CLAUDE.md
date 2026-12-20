@@ -170,6 +170,15 @@ TURNKEY PLAN (user runs step 1; I do the rest autonomously):
      after all (cont30 keystore route) OR a further login gate; the offline-capture will show which.
 If the user declines sudo: the autonomous alternative is keystore/keybag emulation (KeyStoreProbe.cpp + AppleKey
 StoreState selectors 78/142) -- larger, security-sensitive, uncertain value (cont28b: maybe tolerated). Phone safe.
+*** cont30o DECISIVE: AUTO-LOGIN (sudo-gated) is MANDATORY for a desktop; keystore is NOT an autonomous
+alternative. The board has NO INPUT DEVICE (cont27b). So even if keystore/keybag emulation made loginwindow
+render the login screen with the account tile, there is no way to TYPE the password -> the login screen can't be
+driven to a desktop. Only AUTO-LOGIN (kcpassword -> loginwindow logs in with no user interaction) reaches a
+desktop, and that requires the sudo seed rebuild (cont30n). Therefore starting the large keystore effort would
+NOT yield a desktop -- it is not worth doing speculatively; there is NO autonomous path to a desktop. I am
+genuinely, fully blocked on the user's sudo for the desktop goal. HOLDING (not spinning, not starting keystore).
+When the user builds data-seed-role.img.new (cont30n cmd), I execute step 2 autonomously. State is stable + GPU
+restored.
 *** cont30j IN FLIGHT: booting the CURRENT fbmetal=2 build (advertises NativeMaliMetal/PacPrincipalDevice)
 to pin its ACTUAL WS Metal symptom -- the captured AGXG19PDevice familyName crash is from an earlier
 DEFAULT-branch boot (advertised AGXMetalG19P), NOT necessarily the current build. flashboot done; waitlog.sh
