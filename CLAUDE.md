@@ -150,6 +150,26 @@ THE DESKTOP PATH, now concrete and mostly-built: (restored GPU) + (completed per
   (b) keystore/keybag software emulation so the login UI renders (larger, security-sensitive).
 (a) is the smaller, likely-sufficient step. VERIFY each change with the offline-capture recipe (pixels CHANGE +
 richer content = desktop). Working tree clean (revert committed). Phone safe on Android.
+*** cont30n AUTO-LOGIN is the most promising desktop step + is sudo-gated (confirmed make-macos-data-seed.py
+needs root: preserves Data-template owners root/_windowserver, sets kcpassword root:wheel 0600, writes dslocal
+shadow hash; and auto-login needs a KNOWN password -- the existing admin's is unrecorded). WHY it is worth it
+NOW: cont28's auto-login attempt failed for TWO reasons both since FIXED -- install didn't complete (persistence
+fixes it) and GPU wasn't presenting (restored cont30m). cont28b judged keystore 'probably tolerated', so auto-
+login may now reach a DESKTOP.
+TURNKEY PLAN (user runs step 1; I do the rest autonomously):
+  1. USER (sudo): python3.11 /Users/abhiram/Documents/pac/UniXNU/scripts/make-macos-data-seed.py \
+       /Users/abhiram/Documents/pac/UniXNU/out/ipsw/26C5035r/141-22233-021.dmg \
+       /Users/abhiram/Documents/pac/UniXNU/out/stallion/macos-27.3-26C5035r/stallion_macos/data-seed-role.img.new \
+       --gib 3 --skip-setup --user test:test --auto-login --real-name Test \
+       --volume-uuid 395294DD-6817-458A-A1C7-7D25D00ADEDF
+  2. ME: back up old data-seed-role.img; swap in .new; rebuild payload (rebuild.sh); RESET the persistence marker
+     (zero 4KiB at macosroot-relative 20 GiB = page 5242880, so persistInit RE-SEEDS with the new auto-login seed
+     instead of replaying the old non-auto-login install); flash payload+verify; flashboot; poller; offline-capture.
+  3. EXPECT: loginwindow reads kcpassword -> auto-logs test -> macOS DESKTOP composited by the restored Mali Metal
+     device (pixels CHANGE beyond the static background; richer content). If still static -> keystore IS required
+     after all (cont30 keystore route) OR a further login gate; the offline-capture will show which.
+If the user declines sudo: the autonomous alternative is keystore/keybag emulation (KeyStoreProbe.cpp + AppleKey
+StoreState selectors 78/142) -- larger, security-sensitive, uncertain value (cont28b: maybe tolerated). Phone safe.
 *** cont30j IN FLIGHT: booting the CURRENT fbmetal=2 build (advertises NativeMaliMetal/PacPrincipalDevice)
 to pin its ACTUAL WS Metal symptom -- the captured AGXG19PDevice familyName crash is from an earlier
 DEFAULT-branch boot (advertised AGXMetalG19P), NOT necessarily the current build. flashboot done; waitlog.sh
