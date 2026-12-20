@@ -1,0 +1,147 @@
+{"app_name":"watchdogd","timestamp":"2026-11-24 03:26:48.00 -0800","app_version":"","slice_uuid":"105a7633-3987-3f22-a912-3660dfb196eb","build_version":"","platform":1,"share_with_app_devs":1,"is_first_party":1,"bug_type":"309","os_version":"macOS 27.3 (26C5035r)","roots_installed":0,"incident_id":"9D8527CF-06C8-475C-A2D4-5E84E38DD260","name":"watchdogd"}
+{
+  "uptime" : 210,
+  "procRole" : "Unspecified",
+  "version" : 2,
+  "userID" : 0,
+  "deployVersion" : 210,
+  "modelCode" : "Mac17,11",
+  "coalitionID" : 57,
+  "osVersion" : {
+    "train" : "macOS 27.3",
+    "build" : "26C5035r",
+    "releaseType" : "User"
+  },
+  "captureTime" : "2026-11-24 03:25:22.7140 -0800",
+  "codeSigningMonitor" : 0,
+  "incident" : "9D8527CF-06C8-475C-A2D4-5E84E38DD260",
+  "pid" : 230,
+  "translated" : false,
+  "cpuType" : "ARM-64",
+  "procLaunch" : "2026-11-24 03:24:47.7085 -0800",
+  "procStartAbsTime" : 4534543562,
+  "procExitAbsTime" : 4541347096,
+  "procName" : "watchdogd",
+  "procPath" : "\/Volumes\/VOLUME\/watchdogd",
+  "parentProc" : "Exited process",
+  "parentPid" : 97,
+  "coalitionName" : "com.apple.watchdogd",
+  "crashReporterKey" : "084002E5-4BD1-7AAE-F864-B506F87334CE",
+  "developerMode" : 1,
+  "responsiblePid" : 97,
+  "codeSigningID" : "watchdogd-55554944105a763339873f22a9123660dfb196eb",
+  "codeSigningTeamID" : "",
+  "codeSigningFlags" : 570499585,
+  "codeSigningValidationCategory" : 1,
+  "codeSigningTrustLevel" : 4294967295,
+  "codeSigningAuxiliaryInfo" : 0,
+  "instructionByteStream" : {"beforePC":"fyMD1f17v6n9AwCR69\/\/l78DAJH9e8Go\/w9f1sADX9YQKYDSARAA1A==","atPC":"AwEAVH8jA9X9e7+p\/QMAkeDf\/5e\/AwCR\/XvBqP8PX9bAA1\/WcAqA0g=="},
+  "bootSessionUUID" : "AD330507-BA03-4D81-B0C7-5FACF46A4550",
+  "sip" : "disabled",
+  "exception" : {"codes":"0x0000000000000000, 0x0000000000000000","rawCodes":[0,0],"type":"EXC_CRASH","signal":"SIGABRT"},
+  "termination" : {"flags":0,"code":6,"namespace":"SIGNAL","indicator":"Abort trap: 6","byProc":"watchdogd","byPid":230},
+  "asi" : {"libsystem_c.dylib":["crashed on child side of fork pre-exec"]},
+  "extMods" : {"caller":{"thread_create":0,"thread_set_state":0,"task_for_pid":0},"system":{"thread_create":0,"thread_set_state":0,"task_for_pid":122},"targeted":{"thread_create":0,"thread_set_state":0,"task_for_pid":0},"warnings":0},
+  "faultingThread" : 0,
+  "threads" : [{"triggered":true,"id":1391,"threadState":{"x":[{"value":0},{"value":0},{"value":0},{"value":0},{"value":1},{"value":0},{"value":0},{"value":1027},{"value":2796346769483041873},{"value":2796346776255300369},{"value":2},{"value":4294967293},{"value":0},{"value":0},{"value":0},{"value":0},{"value":328},{"value":8335634640},{"value":0},{"value":6},{"value":515},{"value":8528629792,"symbolLocation":224,"symbol":"_main_thread"},{"value":0},{"value":8528691896,"symbolLocation":304,"symbol":"__sF"},{"value":505112189920},{"value":1064},{"value":4321139456},{"value":0},{"value":10765934592,"symbolLocation":416,"symbol":"AGX::EndOfTileProgramVariant<AGX::HAL400::Encoders, AGX::HAL400::Classes>::enumerateUberKeys()::uberKeys"}],"flavor":"ARM_THREAD_STATE64","lr":{"value":6696294752},"cpsr":{"value":1073741824},"fp":{"value":6154329200},"sp":{"value":6154329168},"esr":{"value":1442840704,"description":"(Syscall)"},"pc":{"value":6696048208,"matchesCrashFrame":1},"far":{"value":0}},"queue":"com.Metal.DeviceDispatch","frames":[{"imageOffset":38480,"symbol":"__pthread_kill","symbolLocation":8,"imageIndex":1},{"imageOffset":26976,"symbol":"pthread_kill","symbolLocation":296,"imageIndex":2},{"imageOffset":505004,"symbol":"abort","symbolLocation":148,"imageIndex":3},{"imageOffset":3731368,"symbol":"-[AGXG19PDevice familyName]","symbolLocation":76,"imageIndex":4},{"imageOffset":3675640,"symbol":"-[AGXG19FamilyDevice initWithAcceleratorPort:simultaneousInstances:]","symbolLocation":15416,"imageIndex":4},{"imageOffset":3731252,"symbol":"-[AGXG19PDevice initWithAcceleratorPort:]","symbolLocation":52,"imageIndex":4},{"imageOffset":1873932,"symbol":"-[MTLIOAccelService initWithAcceleratorPort:deviceClass:]","symbolLocation":492,"imageIndex":5},{"imageOffset":1872496,"symbol":"-[MTLIOAccelServiceGlobalContext registerService:deviceClass:]","symbolLocation":156,"imageIndex":5},{"imageOffset":112032,"symbol":"_dispatch_client_callout","symbolLocation":16,"imageIndex":6},{"imageOffset":70800,"symbol":"_dispatch_lane_barrier_sync_invoke_and_complete","symbolLocation":56,"imageIndex":6},{"imageOffset":1872736,"symbol":"-[MTLIOAccelServiceGlobalContext processPendingCreateIOAccelServiceRequests]","symbolLocation":184,"imageIndex":5},{"imageOffset":1874628,"symbol":"MTLRegisterDevices","symbolLocation":116,"imageIndex":5},{"imageOffset":6208,"symbol":"MTLCopyAllDevices","symbolLocation":24,"imageIndex":5},{"imageOffset":19632,"symbol":"ask_metal","symbolLocation":784,"imageIndex":0},{"imageOffset":4012,"symbol":"ask_metal_for_a_device","symbolLocation":36,"imageIndex":0},{"imageOffset":2748,"symbol":"main","symbolLocation":980,"imageIndex":0},{"imageOffset":204688,"symbol":"start","symbolLocation":6652,"imageIndex":7}]},{"id":1398,"frames":[],"threadState":{"x":[{"value":6154874880},{"value":6147},{"value":6154338304},{"value":6154873728},{"value":5128196},{"value":1},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0},{"value":0}],"flavor":"ARM_THREAD_STATE64","lr":{"value":0},"cpsr":{"value":0},"fp":{"value":0},"sp":{"value":6154873712},"esr":{"value":1442840704,"description":"(Syscall)"},"pc":{"value":6696275132},"far":{"value":0}}}],
+  "usedImages" : [
+  {
+    "source" : "P",
+    "arch" : "arm64",
+    "base" : 4312551424,
+    "size" : 32768,
+    "uuid" : "105a7633-3987-3f22-a912-3660dfb196eb",
+    "path" : "\/Volumes\/VOLUME\/watchdogd",
+    "name" : "watchdogd"
+  },
+  {
+    "source" : "P",
+    "arch" : "arm64e",
+    "base" : 6696009728,
+    "size" : 256772,
+    "uuid" : "780a6c1f-be02-34cc-84dd-00e05f61c89b",
+    "path" : "\/usr\/lib\/system\/libsystem_kernel.dylib",
+    "name" : "libsystem_kernel.dylib"
+  },
+  {
+    "source" : "P",
+    "arch" : "arm64e",
+    "base" : 6696267776,
+    "size" : 51372,
+    "uuid" : "37f8fd20-72d4-385d-8d3c-d21cda4dd94b",
+    "path" : "\/usr\/lib\/system\/libsystem_pthread.dylib",
+    "name" : "libsystem_pthread.dylib"
+  },
+  {
+    "source" : "P",
+    "arch" : "arm64e",
+    "base" : 6696394752,
+    "size" : 535812,
+    "uuid" : "251fff3d-e78e-3a76-8b5c-c6c7cdd1593f",
+    "path" : "\/usr\/lib\/system\/libsystem_c.dylib",
+    "name" : "libsystem_c.dylib"
+  },
+  {
+    "source" : "P",
+    "arch" : "arm64e",
+    "base" : 10250248192,
+    "CFBundleShortVersionString" : "363.3.1",
+    "CFBundleIdentifier" : "com.apple.AGXMetalG19P",
+    "size" : 15737136,
+    "uuid" : "b8cae2fe-dd20-39c1-bfbe-84d4ccdca144",
+    "path" : "\/System\/Library\/Extensions\/AGXMetalG19P.bundle\/Contents\/MacOS\/AGXMetalG19P",
+    "name" : "AGXMetalG19P",
+    "CFBundleVersion" : "363.3.1"
+  },
+  {
+    "source" : "P",
+    "arch" : "arm64e",
+    "base" : 7026978816,
+    "CFBundleShortVersionString" : "384.5",
+    "CFBundleIdentifier" : "com.apple.Metal",
+    "size" : 2646936,
+    "uuid" : "62a7aa51-d7e6-35ca-9ee5-070f24e66a60",
+    "path" : "\/System\/Library\/Frameworks\/Metal.framework\/Versions\/A\/Metal",
+    "name" : "Metal",
+    "CFBundleVersion" : "384.5"
+  },
+  {
+    "source" : "P",
+    "arch" : "arm64e",
+    "base" : 6780207104,
+    "size" : 287200,
+    "uuid" : "435a06f9-1bc8-3282-8663-b6418c44a05e",
+    "path" : "\/usr\/lib\/system\/libdispatch.dylib",
+    "name" : "libdispatch.dylib"
+  },
+  {
+    "source" : "P",
+    "arch" : "arm64e",
+    "base" : 6695219200,
+    "size" : 787524,
+    "uuid" : "89265d97-89cf-39b6-84dd-143f4ff14088",
+    "path" : "\/usr\/lib\/dyld",
+    "name" : "dyld"
+  },
+  {
+    "size" : 0,
+    "source" : "A",
+    "base" : 0,
+    "uuid" : "00000000-0000-0000-0000-000000000000"
+  }
+],
+  "sharedCache" : {
+  "base" : 6690471936,
+  "size" : 7718993920,
+  "uuid" : "8b1e17c6-72d6-3017-91a4-916022e3612e"
+},
+  "vmSummary" : "ReadOnly portion of Libraries: Total=1.9G resident=0K(0%) swapped_out_or_unallocated=1.9G(100%)\nWritable regions: Total=94.3M written=195K(0%) resident=195K(0%) swapped_out=0K(0%) unallocated=94.1M(100%)\n\n                                VIRTUAL   REGION \nREGION TYPE                        SIZE    COUNT (non-coalesced) \n===========                     =======  ======= \nActivity Tracing                   256K        1 \nDispatch Continuations            64.0M        1 \nIOAccelerator                       32K        1 \nIOAccelerator (graphics)            64K        1 \nIOKit                                8K        2 \nMalloc                            21.2M        9 \nMalloc Guard Page                    8K        2 \nOS Alloc Once                        8K        1 \nStack                             8708K        2 \nStack Guard                       56.0M        2 \nUntagged                             4K        1 \n__AUTH                            1232K      130 \n__AUTH_CONST                      16.2M      306 \n__DATA                            3881K      276 \n__DATA_CONST                      18.2M      305 \n__DATA_DIRTY                      1240K      309 \n__FONT_DATA                        2352        1 \n__LINKEDIT                         1.6G        3 \n__OBJC_RO                        118.9M        1 \n__OBJC_RW                         2755K        1 \n__TEXT                           290.1M      370 \n__TPRO_CONST                       132K        4 \nmapped file                       34.5M        3 \npage table in kernel               195K        1 \nshared memory                      600K        6 \n===========                     =======  ======= \nTOTAL                              2.2G     1739 \n",
+  "legacyInfo" : {
+  "threadTriggered" : {
+    "queue" : "com.Metal.DeviceDispatch"
+  }
+},
+  "logWritingSignature" : "61086d727d6f604319536bdd11764b8b2397d181",
+  "roots_installed" : 0,
+  "bug_type" : "309"
+}

@@ -175,6 +175,37 @@ this host by (a) host macOS too old for a 27.3 VF guest and (b) insufficient dis
 autonomously/safely. Needs a USER decision: free ~25+ GiB AND accept a QEMU pipeline build, OR run the VM capture on
 a Mac whose macOS >= 27.3 with ample disk, OR hand over an already-installed 26C5035r root / VM disk to wrap. Until
 then: persistence route DONE+proven is the stable checkpoint; no on-device install cycles (plateau confirmed).
+*** cont30h BREAKTHROUGH + MAJOR CORRECTION (offline-captured on-device logs via the persistence I built --
+NO host VM needed): I pulled the persisted Data page-store from flash (Android: dd macosroot @20GiB: marker +
+bitmap + 172235 dirty pages ~690MB), reconstructed the live 3GiB Data image on THIS Mac (seed DBRDISK1 6032
+resident pages OVERLAID with the 172235 dirty flash pages), and hdiutil-mounted the APFS Data volume read-only
+(disk16s1 Data, UUID 395294DD..., 662MB used, mounts CLEAN -> reconstruction is byte-correct). Repro script +
+evidence in scratchpad recon/ and notes/evidence/. FINDINGS overturn long-held beliefs:
+  1. The macOS INSTALL ACTUALLY COMPLETES. install.log: 'Recorded item in install history database: macOS 27.3'
+     + 'Successfully wrote install history'. .AppleSetupDone EXISTS; /Users/admin home EXISTS. So setup/account/
+     install are NOT the blocker (cont28's keystore-blocks-install theory was WRONG; the plateau is just the
+     installed system idling, not a stuck install).
+  2. *** THE REAL DESKTOP BLOCKER = WindowServer CRASH-LOOPS in Apple's Metal driver. *** ~13 WindowServer-*.ips
+     crash reports in a 2-min window, ALL identical: SIGABRT abort() in
+     AGXMetalG19P -[AGXG19PDevice familyName] <- initWithAcceleratorPort: <- Metal MTLRegisterDevices <-
+     MTLCopyAllDevicesWithObserver <- SkyLight __WSSystemCanCompositeWithMetal <- activate_compositor_default.
+     watchdogd crashes the SAME way => EVERY Metal client aborts.
+  3. *** Our NativeMaliMetal plugin is NOT in WindowServer's loaded images AT ALL. *** The ONLY GPU Metal driver
+     loaded is Apple's built-in AGXMetalG19P (G19P = an Apple-Silicon GPU family shipped in the 26C5035r dyld
+     cache). Metal selects AGXMetalG19P, inits a device against our accelerator port, can't resolve a family
+     name (not real Apple GPU HW) -> abort -> WS dies -> no compositor -> one empty framebuffer frame then the
+     crash-loop (THIS is why the panel shows one empty frame then 'idle' -- NOT 'macOS has no UI content').
+  => 'GPU route COMPLETE / WS composites via our Mali Metal device' was WRONG. The display/IOMobileFramebuffer
+     SHIM works (swap pipeline), but the Metal COMPOSITOR never survives. This is squarely in the GPU domain.
+NEXT (the real path to a desktop, all phone-side/in-domain -- NO host VM, supersedes the cont30f/g VM route as
+the priority): make Metal use a WORKING device instead of aborting. Either (A) get WindowServer/Metal to load our
+NativeMaliMetal plugin as the Metal device (why is it not even enumerated? MTLRegisterDevices picks AGXMetalG19P
+by the accelerator's deviceClass/gpu-family -- our kext likely advertises a G19P-ish AGXAccelerator so Apple's
+userspace driver binds instead of ours), or (B) stop AGXMetalG19P from matching/aborting (make familyName/
+init succeed, or prevent its selection) so our plugin wins. Pull the unified log (/var/db/diagnostics tracev3)
+for the exact AGX assertion + whether our plugin was ever considered. Entry points: our GPU kext's IOAccelerator/
+AGXAccelerator matching + MetalPluginName/deviceClass properties; NativeMaliMetal Info.plist CFBundleIdentifier
+vs what Metal looks up for G19P.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
