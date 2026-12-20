@@ -1,0 +1,92 @@
+# PAC-OS Worklog
+
+A chronological log of work done + a prominent inventory of artifacts/files, so nothing is
+forgotten across context compaction. Append as you go. (CLAUDE.md = authoritative state;
+GPU-MALI-BRINGUP.md = deep GPU record; this = plain running journal + file inventory.)
+
+Goal: macOS 27.3 (26C5035r) rendering a usable **desktop** on the Pixel 10a (stallion, Tensor G4 /
+Mali-G715) screen.
+
+---
+
+## ⭐ ARTIFACT / FILE INVENTORY (check here FIRST before rebuilding anything)
+
+Seed images — `UniXNU/out/stallion/macos-27.3-26C5035r/stallion_macos/`:
+- `data-seed-role.img` — the ACTIVE seed baked into the payload by rebuild.sh (`--data-ramdisk`).
+- `data-seed-role.img.autologin-bak` — ★ the USER'S AUTO-LOGIN SEED (test:test, --skip-setup,
+  --auto-login): has autoLoginUser + kcpassword + ShadowHashData + .skipbuddy. **Use this for a
+  desktop** — no sudo rebuild needed. (As of cont30z it is staged + flashed.)
+- `data-seed-role.img.landmark-bak` — first-install seed (no auto-login), the old landmark seed.
+- `data-seed-role.img.prewdata-bak` — autologin-finish.sh's backup of whatever was active before it ran.
+- `data-seed.img` — older/other seed.
+- To build a NEW auto-login seed (only if the bak is lost): `sudo python3.11 UniXNU/scripts/
+  make-macos-data-seed.py <OS.dmg> <out .new> --gib 3 --skip-setup --user test:test --auto-login
+  --real-name Test --volume-uuid 395294DD-6817-458A-A1C7-7D25D00ADEDF` (needs sudo: preserves owners).
+
+OS image: `UniXNU/out/ipsw/26C5035r/141-22233-021.dmg` (14.5 GB, the OS cryptex). Data volume UUID
+395294DD-6817-458A-A1C7-7D25D00ADEDF. admin account: uid 501, home /Users/admin, password set by the
+seed (test = known only in the autologin seed; the plain seed's admin pw is unrecorded).
+
+Build / boot:
+- `notes/rebuild.sh` — kernel + authapfs_patch + payload (bakes trustcache + addon + data-seed).
+- `notes/flashboot.sh` — fastboot flash Mu-stallion.img + reboot (boots macOS).
+- `notes/waitlog.sh` — poller: waits for the watchdog reset, restores stock boot → Android, reads
+  pstore → notes/uefi-debug-log.txt. Run in background; `ps ax | grep -c "[w]aitlog.sh"` = in-flight.
+- `notes/autologin-finish.sh` — swap data-seed-role.img.new in → rebuild → reset persistence marker →
+  flash+verify payload → boot. (Used in cont30z with the autologin seed.)
+- Payload flash by hand: `adb push payload.img /data/local/tmp/ ; su dd of=/dev/block/by-name/macosroot
+  bs=4M conv=fsync` then read-back sha verify. Payload region = macosroot[0..192MB]; persistence region
+  at macosroot +20 GiB (page 5242880); SHNGROOT OS/SystemOS images at 256MiB..17.87GB (untouched by
+  payload-only flashes). Only macosroot (sda35) is touched — never Android, never the laptop.
+
+GPU / kernel bits:
+- `unixnu-device/patches/xnu/0041-autologin-overlay.patch` — KEPT OUT OF SERIES (it kernel-PANICs,
+  cont30v/x). Direct-write approach to inject auto-login files from the kernel. Do not re-add without
+  fixing the PAC panic @0xc081870.
+- `unixnu-device/patches/xnu/series` — patch list. 0041 is NOT in it (reverted).
+- `notes/addon-gpu.bin` — the GPU addon (NativeMaliMetal bundle + firmware + shims). Backup:
+  `notes/addon-gpu.bin.pre-autologin-bak`.
+- git tag `gpu-landmark-stable-ws` (356f2004) — the cont26y working-GPU kernel (real Mali Metal device,
+  frames). HEAD's StallionMobileDisplay.cpp was reverted to this (cont30m) after cont29's rework
+  regressed the GPU.
+- Offline-capture scratchpad: the session scratchpad `recon/` holds pulled bitmaps/pagestores,
+  reconstructed data*.img, admin.plist.orig, overlay/ files, notes/make-autologin-overlay.py.
+
+Offline-capture recipe (read the phone's live macOS Data on the Mac, no VM): pull the persisted Data
+page-store from flash (Android: `dd if=macosroot bs=4096 skip=5242881 count=24` = dirty bitmap;
+`skip=5242905 count=<last+1>` = page-store), reconstruct the 3 GiB image = seed (DBRDISK1) overlaid with
+the dirty flash pages, `hdiutil attach -readonly` + `diskutil mount readOnly` the Data volume (UUID
+395294DD). dslocal is mode 0600 → read it via `mount_apfs -o rw,noowners` on a throwaway copy + chmod +x.
+
+---
+
+## CHRONOLOGICAL LOG
+
+### Established before this journal (from CLAUDE.md / GPU-MALI-BRINGUP.md)
+- GPU route reached a LANDMARK (cont26y, tag gpu-landmark-stable-ws): real Mali IOGPU/Metal device,
+  WindowServer + loginwindow stable, FRAMES shown, panel pixels changed. Via the crafted-slot IOGPU
+  device-graph (sel 0/2/5/9/261/263), NOT Apple's AGX (that's a dead end — needs real Apple GPU HW).
+- Content was a static background; full login UI gated on keystore/auth or auto-login. No input device
+  on the board ⇒ auto-login is MANDATORY for a desktop.
+
+### This session (cont29→cont30)
+- Built persistent flash-backed Data (stallion_ufs_write + FUA; page-store+bitmap at macosroot+20GiB;
+  persistInit replays dirty pages onto the fresh seed each boot). Proven across reboots, 0 panics.
+- Discovered the OFFLINE-CAPTURE technique (reconstruct persisted Data → mount on Mac). First real
+  visibility into the phone's macOS logs/crashes.
+- Found: the macOS INSTALL COMPLETES (.AppleSetupDone + /Users/admin + install-history recorded) —
+  not a blocker. The ~171k-page "plateau" was just the installed system idling.
+- Found + diagnosed the real blocker at the time: WindowServer was crash-looping in Apple's AGXMetalG19P
+  familyName (reached only after cont29's display fix). Then realized the GPU had REGRESSED from cont26y.
+- cont30m: reverted StallionMobileDisplay.cpp to the landmark → GPU WORKS AGAIN (2 frames, pixels
+  change). cont29's display rework (getPlatformExtDisplayLimits=1 / AED-functional) was the regression.
+- cont30n–cont30t: scoped auto-login. No input device ⇒ auto-login mandatory. Explored an autonomous
+  (no-sudo) injection.
+- cont30u–cont30y: autonomous auto-login attempts ALL hit walls — kernel bind-mount broken (ENOENT);
+  kernel direct-write patch 0041 kernel-PANICs (PAC @0xc081870, even without the dslocal write); a
+  userspace copy is too late (opendirectoryd starts before our shim). Stopped the grind (low EV).
+- cont30z: ★ the USER pointed out the auto-login seed should already exist. It did —
+  data-seed-role.img.autologin-bak. Staged it + ran autologin-finish.sh (no sudo, no kernel patch):
+  swapped seed, rebuilt payload (sha d9afc7df), reset persistence marker (re-seed fresh), flashed+
+  verified, booting. First time auto-login seed + working persistence + restored GPU are COMBINED.
+  Poller bhd8uppkx in flight. Expect: fresh install → skip-setup → auto-login test → macOS DESKTOP.

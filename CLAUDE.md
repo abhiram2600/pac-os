@@ -1,3 +1,4 @@
+*** READ notes/WORKLOG.md FIRST: chronological journal + ARTIFACT/FILE INVENTORY (seeds, backups, patches, scripts) -- check it before rebuilding anything, so existing artifacts (e.g. the auto-login seed) are not missed. ***
 # PAC-OS — read this first, every session
 
 <!-- GPU-PORT-STATE -->
