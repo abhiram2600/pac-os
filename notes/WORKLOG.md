@@ -106,3 +106,10 @@ completes + loginwindow auto-logs 'test' -> desktop. Boot 2 launched.
 Advancing like the old install (which completed ~171k pages, cont30e). Cycling boot 3 (no re-seed).
 KEY TEST pending: once this auto-login install COMPLETES, does loginwindow auto-log 'test' -> desktop?
 (cont28 tried the auto-login seed but the install never completed then; now persistence lets it complete.)
+
+### cont30z boot 3
+replay 127423 -> 181799 (+54k); install still running (Installer Progre + softwareupdated), loginwindow
+up, no auto-login, GPU 2 frames. Past the old ~171k plateau, still growing. Cycling boot 4. Decisive soon:
+when replay plateaus (install done), does loginwindow auto-log 'test' -> desktop, or stay at loginwindow
+like the old non-auto-login install? If it stays, offline-capture to verify the auto-login config (kcpassword/
+autoLoginUser/admin pw=test) actually landed in the installed Data.
