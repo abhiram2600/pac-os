@@ -123,6 +123,18 @@ to confirm the plateau (expect ~171k again). If confirmed, options (all hard/unc
 CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
 macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
 on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
+*** cont30v IN FLIGHT: auto-login via DIRECT addon writes (poller b9na51ab7). cont30u (bindfs mount) FAILED --
+native_gpu_addon_mount is broken on this board (renderer: 'extensions stage 1 status 2' = source lookup ENOENT);
+the overlay files unpacked to /private/var/ngpu but the mounts never applied, so loginwindow saw the old prefs
+(no auto-login). cont30v fix: patch 0041 now EXTENDS the addon unpacker's DIRECT-WRITE routing (the proven path
+that already writes /private/var/ngpu): addon entry sysetc/kcpassword -> /private/etc/kcpassword, dsusers/
+admin.plist -> dslocal users (reset pw 'test'), Library/Preferences/com.apple.loginwindow.plist -> /Library/
+Preferences (autoLoginUser=admin), all kernel-ctx + overwriting, written early (before opendirectoryd/loginwindow).
+payload sha b7e83708. EXPECT: loginwindow auto-logs admin -> DESKTOP (pixels change beyond static bg). NEXT self-
+check w/ poller done: offline-capture, verify the real admin.plist/kcpassword/loginwindow.plist on Data now hold
+my values (direct write persists, unlike the mount), + who:/panel for a desktop session. If still no auto-login
+despite the files being written to real paths -> opendirectoryd/loginwindow not honoring -> STOP autonomous grind
++ recommend the user's one sudo seed command (cont30n). Reversible: addon without these entries, or re-seed.
 *** cont30u IN FLIGHT: AUTONOMOUS AUTO-LOGIN boot (patch 0041 + autologin=1 + addon overlays). Flashed+verified
 payload sha 993feee7; did NOT reset the persistence marker (keep the COMPLETED install -- admin+home -- and just
 union my overlay on top). Poller bib7l3wy5 running. On boot the kernel should union-mount 3 overlays over the
