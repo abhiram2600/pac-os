@@ -353,3 +353,33 @@ same compositor wall. => A visible macOS GUI/desktop is a genuine unsolved resea
 not a quick fix via any known path. The honest deliverable today is macOS kernel BOOT TEXT (-v) -- real proof
 it runs. I will not churn into documented dead-ends or overclaim. The deep paths (finish PanVK, or crack the
 SW-compositor render_update/swap wall) are multi-session research with no guaranteed success.
+
+### cont34 -- COMMITTED PATH to visible GUI: real IOMobileFramebufferLegacy subclass kext + SW compositor
+User: drop the "today" deadline but DO NOT give up on a visible GUI (at any cost). Committing to the most
+tractable reference-proven route: SOFTWARE COMPOSITING to a real framebuffer (ForSheng's first-pixels method).
+ROOT CAUSE (from the project's own cxsw root-cause, GPU-MALI ~25673-25790): the SW compositor works (Patch A
+removes the Metal abort), but our display driver FAKES an IOMobileFramebufferLegacy via allocClassWithName +
+patched vtable -- it START()s but does NOT register in IOKit class matching (registry 0) and can't attach an
+IODisplay, so WindowServer falls back to our incomplete shim and never composites -> SIGTERM/relaunch loop.
+FIX (reference-proven): a PROPER IOMobileFramebufferLegacy SUBCLASS compiled as a real kext
+(OSDefineMetaClassAndStructors + IOKitPersonalities) so IOKit matches+registers it and IODisplay attaches;
+override start_hardware (start without a DCP), swap_begin_gated/clean_queue_gated (CPU-copy the swap's main
+IOSurface to the GOP/boot framebuffer, complete the swap); keep Patch A (SW compositor) + Patch B (dest BGRA).
+Then WS finds it -> composites in SOFTWARE (CPU, no Mali GPU) -> CPU-copy to scanout -> VISIBLE macOS frame.
+TEMPLATES IN-REPO (this is NOT from scratch):
+ - pac-os/unixnu-device/display/DroidVMDisplay.cpp : `class DroidVMDisplay : public IOMobileFramebufferLegacy`
+   with OSDefineMetaClassAndStructors; 16ms timer drains swaps + CPU-copies main IOSurface to GOP. Offsets are
+   for kc265 (another version) -- re-derive for 26C5035r.
+ - UniXNU/drivers/GopFramebuffer/ : NativeMobileDisplay:public IOMobileFramebuffer + NativeLegacyDisplay.cpp
+   (87KB) + NativeGOPPresenter (CPU + GPU copy modes). A full GOP display kext.
+ - macOS-ForSheng/platform/sheng/macos26/display/0001-native-gop-display.patch + gop_scanout.h (NativeGOPDisplay,
+   the 25F71 reference this blueprint came from).
+ - Build: real kexts compile via build-arm-driver.py (AppleKeyStoreState did). Our swap offsets reference:
+   cxsw rework ABI (GPU-MALI ~25689): IOMFBLegacy vtable slots start_hardware +0xcd8, swap_begin_gated +0xce8,
+   hotPlug_notify +0xc00; swap-request privates kCurrentSwap/kSwapQueueFirst/kSwapMainSurface(~+2752) to re-derive.
+HONEST SCOPE: deep, multi-session driver work; the FIRST visible result would be WindowServer's software-
+composited frame (likely a background + cursor, per ForSheng), NOT necessarily the full login UI (loginwindow's
+Metal-rendered content may still not draw). But it is REAL visible macOS GUI pixels -- the committed goal.
+NEXT STEPS: (1) pick the base (adapt DroidVMDisplay.cpp -> stallion, or GopFramebuffer); (2) re-derive the
+IOMobileFramebufferLegacy swap offsets for 26C5035r (kernel.macho.a2s); (3) compile it as a matched kext so WS
+opens IT not the shim; (4) wire Patch A (SW compositor) + the CPU scanout copy; (5) remove the fake shim.
