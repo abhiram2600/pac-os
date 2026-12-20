@@ -206,3 +206,18 @@ exists + is reusable. The remaining fix (software keybag/keychain for first-logi
 STATE: desktop is ONE subsystem away -- loginwindow first-login/keychain/keybag. Everything else proven:
 GPU frames, install completes+persists, auto-login config correct, keystore selectors 78/142 fixed. The
 keystore edit lives in UniXNU/drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp (78+142 benign-success).
+
+### cont31f -- symbolication needs uuidtext GENERATED from OS binaries (checkpoint)
+The OS volume ships NO /var/db/uuidtext (generated at runtime). So to give the tracev3 parser the format
+strings for loginwindow's error, I must GENERATE uuidtext files from the OS binaries' __TEXT,__os_log
+sections. Binaries present in 141-22233-021.dmg: /System/Library/CoreServices/loginwindow.app/.../loginwindow,
+/usr/libexec/opendirectoryd, securityd. That's a tooling sub-project (write a macho __os_log -> uuidtext
+generator keyed by LC_UUID; parser reads uuidtext/XX/YYYY). The os_log errors seen (metadata only) came from
+opendirectoryd (uuid 1A12F1D8) + securityd + SkyLight.
+HONEST CHECKPOINT after a very long push. Desktop = ONE subsystem away (loginwindow first-login keychain/
+keybag). Proven working: GPU frames, install completes+persists, auto-login config correct, keystore 78/142.
+REMAINING PATH (deep, multi-step): (1) generate uuidtext from OS binaries -> parser shows loginwindow's exact
+auth/keychain error; (2) extend the software keybag/keystore (NativeKeyStoreEvents.cpp) so securityd can
+create+unlock the login keychain on first login. Both are deep macOS-internals work. Tooling built + reusable:
+tracev3 parser at /tmp/mul (macos-UnifiedLogs); offline-capture recipe; keystore edit in NativeKeyStoreEvents.
+Captured logs/images in scratchpad recon/. Device on the auto-login build (completed install persisted).
