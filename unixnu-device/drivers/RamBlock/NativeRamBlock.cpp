@@ -64,6 +64,9 @@ extern "C" kern_return_t kernel_thread_start_priority (thread_continue_t, void *
 extern "C" {
 int stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination);
 int stallion_ufs_find_partition (const char *wanted, uint64_t *firstLba, uint64_t *lastLba);
+// cont30b: write-path + persistence self-test, gated behind boot-arg ufswtest=1,
+// writes only unused free space inside macosroot (bounded). See StallionUfs.cpp.
+void stallion_ufs_write_selftest (uint64_t partitionFirst, uint64_t partitionLast);
 void stallion_log_text (const char *text);
 int stallion_root_check_block (uint64_t windowByteBase, uint64_t blockIndex, const void *data);
 int stallion_root_bind (uint64_t imageBytes, uint64_t windowByteBase, uint64_t tableByteBase);
@@ -648,6 +651,10 @@ stallion_publish_root_windows (IOService *provider)
 		stallion_log_text ("disk: the partition carved for macOS is not on this device");
 		return false;
 	}
+
+	// cont30b: prove flash writes persist, into unused free space, before we
+	// ever back a real volume with them. No-op unless booted with ufswtest=1.
+	stallion_ufs_write_selftest (partitionFirst, partitionLast);
 
 	const uint64_t reserve = kFirmwareReserveBytes / kSectorBytes;
 	if ((partitionLast <= partitionFirst) || ((partitionLast - partitionFirst) <= reserve)) {

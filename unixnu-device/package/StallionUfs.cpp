@@ -450,6 +450,98 @@ stallion_ufs_write (uint64_t lba, uint32_t sectors, const void *source)
 }
 
 /*
+ * cont30b: prove the write path + flash persistence, with zero risk.
+ *
+ * Gated behind the boot-arg `ufswtest=1`. Writes to a sector at macosroot-
+ * relative 20 GiB -- UNUSED free space, >2 GiB past the last SHNGROOT image and
+ * ~44 GiB before the partition end -- so nothing important can be harmed. Every
+ * LBA is partitionFirst + relative and is asserted strictly inside
+ * [partitionFirst, partitionLast), so the write cannot leave macosroot (sda35),
+ * which sits after Android's userdata/super.
+ *
+ * The sector holds a magic + a counter. Each boot: read it, log whether last
+ * boot's write PERSISTED (magic + counter present), increment, write back, and
+ * read back to confirm the write took this boot. Seeing the counter advance
+ * across reboots is proof that stallion_ufs_write reaches flash and sticks.
+ */
+extern "C" void
+stallion_ufs_write_selftest (uint64_t partitionFirst, uint64_t partitionLast)
+{
+	char line[200];
+	unsigned enabled = 0;
+
+	if (!PE_parse_boot_argn ("ufswtest", &enabled, sizeof (enabled)) || enabled != 1) {
+		return;
+	}
+
+	// 20 GiB into macosroot, in 4096-byte sectors.
+	const uint64_t relativeSector = (20ULL << 30) / kSectorBytes;
+	const uint64_t lba = partitionFirst + relativeSector;
+
+	if (lba < partitionFirst || lba + 1 > partitionLast) {
+		report ("UFS wtest: refusing -- the test sector is not inside macosroot");
+		return;
+	}
+
+	static const char kMagic[12] = "STLN-PTEST!";   // 11 chars + NUL
+	uint8_t *sector = static_cast<uint8_t *> (IOMallocZero (kSectorBytes));
+	if (sector == nullptr) {
+		return;
+	}
+
+	if (!stallion_ufs_read (lba, 1, sector)) {
+		report ("UFS wtest: could not read the test sector");
+		IOFree (sector, kSectorBytes);
+		return;
+	}
+
+	uint64_t counter = 0;
+	const bool persisted = (memcmp (sector, kMagic, sizeof (kMagic)) == 0);
+	if (persisted) {
+		memcpy (&counter, sector + 16, 8);
+		snprintf (line, sizeof (line),
+		          "UFS wtest: PERSISTED -- last boot's write survived, counter was %llu",
+		          (unsigned long long)counter);
+	} else {
+		snprintf (line, sizeof (line),
+		          "UFS wtest: no prior pattern (first run or did not persist); first 8 bytes %02x%02x%02x%02x%02x%02x%02x%02x",
+		          sector[0], sector[1], sector[2], sector[3],
+		          sector[4], sector[5], sector[6], sector[7]);
+	}
+	report (line);
+
+	counter++;
+	memset (sector, 0, kSectorBytes);
+	memcpy (sector, kMagic, sizeof (kMagic));
+	memcpy (sector + 16, &counter, 8);
+
+	if (!stallion_ufs_write (lba, 1, sector)) {
+		report ("UFS wtest: WRITE FAILED");
+		IOFree (sector, kSectorBytes);
+		return;
+	}
+
+	uint8_t *check = static_cast<uint8_t *> (IOMallocZero (kSectorBytes));
+	if (check != nullptr) {
+		if (stallion_ufs_read (lba, 1, check) &&
+		    memcmp (check, kMagic, sizeof (kMagic)) == 0 &&
+		    memcmp (check + 16, &counter, 8) == 0) {
+			snprintf (line, sizeof (line),
+			          "UFS wtest: wrote + read-back OK this boot, counter now %llu "
+			          "(reboot with ufswtest=1 should report PERSISTED counter %llu)",
+			          (unsigned long long)counter, (unsigned long long)counter);
+		} else {
+			snprintf (line, sizeof (line),
+			          "UFS wtest: read-back MISMATCH after write (counter %llu)",
+			          (unsigned long long)counter);
+		}
+		report (line);
+		IOFree (check, kSectorBytes);
+	}
+	IOFree (sector, kSectorBytes);
+}
+
+/*
  * Find a partition by name.
  *
  * The root volume has to be read from somewhere, and the only thing that
