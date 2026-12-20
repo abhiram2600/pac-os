@@ -101,6 +101,16 @@ census/phase advances (Installer -> Setup -> login UI); (c) a 'panel: FRAME' wit
 gLastLit>0 = real UI composited = DESKTOP on the panel. NEXT: wdfeed=30 for substantial per-cycle progress;
 reflashing the payload keeps the persistence region (20 GiB, past the 256MiB payload); cycle boots and watch the
 signals. The persistence foundation is DONE and proven; this is now an install-completion endurance test.
+cont30e CYCLE 1 (wdfeed=30, log 21:51): replayed count GREW 120526 -> 170411 pages (~+200 MB) -- the install is
+ACCUMULATING persistent Data across reboots (resuming, not restarting) = persistence is working AND the install is
+advancing. 0 panics. Still Installer Progre + one empty FRAME (mask=0) + swaps begun 0 (no desktop yet); WS
+relaunched once (~150-180s) but recovered. So it needs MORE ~30-min resume cycles to reach Setup -> login UI ->
+desktop. ENDURANCE TEST procedure per cycle: flashboot (reflash boot image only; payload + persistence region +
+accumulated Data stay intact in macosroot), ~30-min boot, poller captures, then check: (1) 'replayed N' still
+growing (progress), (2) census/phase advancing past Installer, (3) a 'panel: FRAME mask!=0' / lit pixels = DESKTOP.
+Keep cycling until the install completes or stalls at a constant replay count (= a non-persistence blocker). Build
+8b46783d (wdfeed=30). Everything proven: persistent writes + Data persistence + install accumulating -- furthest
+the project has reached toward a visible macOS desktop.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
