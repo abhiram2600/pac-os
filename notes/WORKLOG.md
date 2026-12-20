@@ -99,3 +99,10 @@ not auto-logged-in yet), WindowServer up (193), GPU 2 frames, panel static bg. T
 boot cycles to COMPLETE (persistence carries progress forward, like the old install did cont30e); THEN
 auto-login should fire. NEXT: cycle boots (NO re-seed -- continue from persisted state) until the install
 completes + loginwindow auto-logs 'test' -> desktop. Boot 2 launched.
+
+### cont30z boot 2 (continue auto-login install)
+"Data persistence ON -- replayed 127423 changed pages" (boot1's writes persisted + continued). Install
+(softwareupdated) still running at 10 min; loginwindow up (146 procs), no auto-login yet, GPU 2 frames.
+Advancing like the old install (which completed ~171k pages, cont30e). Cycling boot 3 (no re-seed).
+KEY TEST pending: once this auto-login install COMPLETES, does loginwindow auto-log 'test' -> desktop?
+(cont28 tried the auto-login seed but the install never completed then; now persistence lets it complete.)
