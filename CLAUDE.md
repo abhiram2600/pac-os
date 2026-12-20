@@ -111,6 +111,18 @@ growing (progress), (2) census/phase advancing past Installer, (3) a 'panel: FRA
 Keep cycling until the install completes or stalls at a constant replay count (= a non-persistence blocker). Build
 8b46783d (wdfeed=30). Everything proven: persistent writes + Data persistence + install accumulating -- furthest
 the project has reached toward a visible macOS desktop.
+cont30e CYCLE 2 (log 22:29): replay count PLATEAUED -- 120526 -> 170411 -> 171149 (cycle2 added only ~738 pages).
+So the install wrote a ~660 MB burst across boot1+cycle1 then STALLED: cycle2 did almost no new writes, still
+Installer Progre, one empty FRAME (mask=0), 0 panics, WS relaunched once (pid 264). No reboot/complete/error in the
+kernel log; last activity is peripheral daemons crash-looping (bluetoothd). So persistence WORKS and got the
+install MUCH further (660 MB of real work persisted, vs the near-empty deadlock of cont29w), but it now stalls at a
+NON-persistence, USERSPACE blocker not visible in the kernel pmsg -- the installer reaches a point and idles. This
+is the same class of wall as cont29w (userspace install stall) but far deeper in.
+ASSESSMENT: persistence was necessary but not sufficient; a deeper userspace install stall remains. Running cycle3
+to confirm the plateau (expect ~171k again). If confirmed, options (all hard/uncertain): (a) the install may want a
+CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
+macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
+on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
