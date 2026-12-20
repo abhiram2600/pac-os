@@ -247,3 +247,21 @@ wrap/unwrap correctness (NativeKeyStoreEvents.cpp wrapKey/unwrapKey: software de
 if securityd stores a keychain key wrapped by our aks and can't round-trip it, first-login keychain fails.
 Next sub-project (deep): uuidtext generator -> exact error -> fix securityd's keychain path (likely wrap/
 unwrap semantics or a missing keybag-create op). Holding for go-ahead on this deep phase.
+
+### cont31i -- uuidtext generator spec (makes the exact-error step turnkey)
+macos-UnifiedLogs uuidtext format (src/uuidtext.rs): u32 signature 0x66778899; u32 major; u32 minor;
+u32 number_entries; then number_entries x {u32 range_start_offset, u32 entry_size}; then footer_data =
+the format-string bytes (concatenated per entry range); image_path null-terminated at the very end of
+footer_data. Lookup format_string(offset): find entry with range_start_offset <= offset < +entry_size;
+footer_pos = sum(prior entry_size) + (offset - range_start_offset); read C-string there.
+GENERATOR PLAN (turnkey): for each needed OS binary (securityd /usr/libexec/securityd? actually
+securityd_system (pid 121) + loginwindow /System/Library/CoreServices/loginwindow.app/.../loginwindow +
+opendirectoryd /usr/libexec/opendirectoryd, from 141-22233-021.dmg): read LC_UUID + __TEXT segment (vmaddr,
+fileoff, filesize). Emit uuidtext = signature,1,0, number_entries=1, {range_start_offset=0, entry_size=
+__TEXT filesize}, footer=__TEXT file bytes, image_path. Write to uuidtext/<UUID[:2]>/<UUID[2:]>. (If offset
+turns out to be vaddr-relative not __TEXT-start-relative, set range_start_offset=__TEXT vmaddr; try both.)
+Then re-run the parser (log-archive mode, --input <dir with Persist/ timesync/ uuidtext/>) and read the
+securityd/loginwindow Error messages -> the exact first-login keychain/keybag failure.
+This is the gating diagnostic for the deep final phase; the fix after it is securityd first-login keychain
+(likely our aks wrap/unwrap round-trip in NativeKeyStoreEvents.cpp). HOLDING for a go-ahead on this deep
+phase; spec recorded so it's immediately actionable.
