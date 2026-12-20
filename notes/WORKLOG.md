@@ -150,3 +150,14 @@ the keybag/keystore (AppleKeyStore/AKS), which can't serve on a board with no Se
 limit.) So the SOLE remaining wall to a macOS desktop = a software keybag/AKS so loginwindow can
 authenticate the auto-login user. Entry points: unixnu-device/package/KeyStoreProbe.cpp + the native_aks_*
 hooks + AppleKeyStoreState selectors 78/142 (+ a keybag create/load). Deep, security-sensitive, GPU-indep.
+
+### cont31b -- keystore blocker pinpointed to ONE unhandled selector (142)
+The keystore driver is OUR editable source: UniXNU/drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp
+(a software AKS: no keybag, software key-wrap, iOS-16.7 selector set). Its externalMethod switch handles
+0,4,5,9,12,13,26,27,55,101,102,160 (benign success), 14/7/17/35/10/11/23/40 (real answers); everything
+else hits `default: break;` -> kAksUnsupported (-536870201 = 0xe0000807). macOS 27.3 loginwindow calls
+selector 142 (4x in the auto-login boot), which is NOT in the set -> unsupported -> (hypothesis) login fails.
+CANDIDATE FIX: add `case 142` (and 78) to the benign-success group (scalarOutputCount=0, kIOReturnSuccess)
+and boot-test whether loginwindow then auto-logs in. Gating: is NativeKeyStoreEvents.cpp compiled from
+source in our build, or linked as a prebuilt .a? (checking). Risk: kernel-change panic (keep it minimal;
+only add switch cases). This is the concrete, tractable next step on the confirmed keystore blocker.
