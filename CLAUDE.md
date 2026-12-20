@@ -123,6 +123,16 @@ to confirm the plateau (expect ~171k again). If confirmed, options (all hard/unc
 CLEAN macOS-initiated reboot between phases that our abrupt watchdog reset does not satisfy -- investigate whether
 macOS requests a reboot and whether resume logic needs it; (b) deep userspace RE of what Installer/loginwindow wait
 on (poorly observable from kernel); (c) a post-install seed captured elsewhere. Persistence foundation DONE + proven.
+*** cont30u IN FLIGHT: AUTONOMOUS AUTO-LOGIN boot (patch 0041 + autologin=1 + addon overlays). Flashed+verified
+payload sha 993feee7; did NOT reset the persistence marker (keep the COMPLETED install -- admin+home -- and just
+union my overlay on top). Poller bib7l3wy5 running. On boot the kernel should union-mount 3 overlays over the
+Data volume: dslocal users (admin.plist w/ ShadowHashData for pw 'test'), /private/etc (kcpassword for 'test'),
+/Library/Preferences (loginwindow.plist autoLoginUser=admin). EXPECT in the pstore log: 'owner Data: autologin
+users s/st etc s/st prefs s/st' (stage 5 = mount+probes OK). Then loginwindow auto-logs admin -> DESKTOP via the
+restored Mali GPU. NEXT self-check w/ poller done: offline-capture, grep log for the autologin line + who:/panel
+(pixels CHANGING beyond static bg + richer content = desktop). KEY uncertainties to read: did opendirectoryd honor
+the union-overlaid admin.plist (pw accepted)? did the 3 mounts reach stage 5? If auto-login didn't take, the log
+stages/who: will say where. Risk bounded: autologin=1 off + reflash GPU-restored payload reverts.
 *** cont30m IN FLIGHT: REGRESSION-BISECT boot. Reverted ONLY StallionMobileDisplay.cpp to the landmark
 (gpu-landmark-stable-ws); kept current board.toml (fbmetal=2, no -v, wdfeed=30). Rebuilt (payload sha
 22c54b79..), flashed+verified to macosroot, booting; waitlog poller running (ID b4p3xs2be). TEST: does the
