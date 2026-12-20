@@ -29255,3 +29255,23 @@ the working build -> plugin-loading is a red herring; the type-5 IOGPU device + 
 NET: GPU route works AGAIN (2 frames, real Metal device) AND the install now completes+persists (cont30h)
 -- never combined before. Content is still the static background (login UI needs keystore/auth or auto-
 login). Desktop path: restored GPU + persistent install + auto-login seed (cont27) OR keystore emulation.
+
+----------------------------------------------------------------------------------------------------
+## cont30q: WHY cont29 regressed the GPU (static analysis of the diff; no boot) -- display-vs-Metal tension
+cont29's StallionMobileDisplay.cpp change that matters: it added stallion_shim_ext_limits wired to the
+shim's getPlatformExtDisplayLimits slot (vptr+0xf28), answering SUCCESS (1) with generous limits so
+AppleDisplayManager declares itself "functional" and PAIRS a display. The LANDMARK answered 0 ("no") ->
+AED non-functional -> paired 0 -- yet WS still reached the type-5 IOGPU/Metal device and presented 2
+frames (via the fallback path). HYPOTHESIS (well-supported, not yet boot-confirmed): making AED
+"functional" diverts WindowServer onto the REAL display-pairing path, which on this board needs DCP/
+display-controller endpoints we don't have, so WS stalls there and never reaches MTLCopyAllDevices/
+type-5 device creation -> 0 swaps (the cont30j symptom). The landmark's "AED non-functional" answer
+makes WS take a fallback that DOES reach the Metal device + frames.
+IMPLICATION: there is a tension -- (a) AED non-functional -> Metal device + frames (landmark/HEAD, 2
+frames, 512x512 surfaces), vs (b) AED functional + real display pairing (cont29) -> no Metal device.
+Full-resolution display via AED pairing is a MORE-AMBITIOUS path that must ALSO reach the type-5 Metal
+device (needs the missing DCP work) before it's a net win. For now HEAD (landmark, option a) is correct:
+it presents frames. Re-applying cont29's ext_limits in isolation would re-break the GPU. This matters
+only once there's real content to display (auto-login); until then HEAD's fallback path is the right one.
+Not boot-confirmed (would cost a cycle and does not advance the sudo-gated desktop goal); recorded as the
+targeted starting point for the eventual full-display work.
