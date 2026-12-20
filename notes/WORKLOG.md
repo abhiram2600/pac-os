@@ -233,3 +233,17 @@ HOLD POINT (asked the user twice re: the deep keybag phase). Desktop = one subsy
 keybag), all else proven. Two deep sub-projects remain: (1) uuidtext generator from OS __os_log sections ->
 read loginwindow's exact error; (2) extend NativeKeyStoreEvents software keybag so securityd can create+
 unlock the first-login keychain. Reusable tooling + locations in this file. Not grinding further unprompted.
+
+### cont31h -- REFRAME: keystore selectors all SUCCEED now; blocker is DOWNSTREAM (not more selectors)
+Important correction: after the 78/142 fix, the cont31c boot logged ZERO "keystore: selector ... answered"
+failures (native_aks_call only logs result!=0). So EVERY keystore selector loginwindow/securityd calls now
+SUCCEEDS, and login STILL fails (loginwindow respawns). Therefore the remaining blocker is NOT "implement
+more keybag selectors" -- it is DOWNSTREAM of keystore success: securityd creating/unlocking the first-login
+login keychain using the keystore's (successful) results, OR our software aks_wrap/unwrap (selectors 10/11)
+producing a blob securityd can't use, OR a non-keystore subsystem. This changes the next-step guidance:
+do NOT add keystore selectors; instead READ securityd's/loginwindow's exact error. That requires the uuidtext
+generator (static format strings from the OS binaries loginwindow/securityd/opendirectoryd -> parser). The
+wrap/unwrap correctness (NativeKeyStoreEvents.cpp wrapKey/unwrapKey: software deviceKey) is a prime suspect:
+if securityd stores a keychain key wrapped by our aks and can't round-trip it, first-login keychain fails.
+Next sub-project (deep): uuidtext generator -> exact error -> fix securityd's keychain path (likely wrap/
+unwrap semantics or a missing keybag-create op). Holding for go-ahead on this deep phase.
