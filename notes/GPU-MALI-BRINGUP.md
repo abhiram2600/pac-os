@@ -29150,3 +29150,43 @@ user-gated:
 STATE FOR FUTURE SELF-CHECKS: the display work is DONE. Do NOT re-grind the display path or attempt risky storage
 autonomously. HOLD for user steer on the cont28 content/desktop decision. If the user chooses a path, resume
 there. Build b05667aa (cont29t) is the stable landmark; b45af15 remains a safe fallback.
+
+----------------------------------------------------------------------------------------------------
+cont29-cont30 UPDATE (supersedes the "HOLD for user steer" tail above): the user AUTHORIZED the persistent-
+storage route, and it is now BUILT + PROVEN. The display/GPU work remains DONE; the desktop blocker moved.
+
+PERSISTENT DATA STORAGE -- DONE + PROVEN (cont29/cont30a-e):
+  - stallion_ufs_write (UFS WRITE(10)) + FUA bit (CDB byte1 bit3=0x08) => durable flash writes that survive a
+    watchdog reset. Bounded strictly inside macosroot (sda35); cannot touch Android.
+  - Data volume persistence: direct-mapped flash page-store + dirty bitmap + marker at macosroot-relative 20 GiB.
+    persistInit replays dirty pages onto the fresh RAM seed each boot; persistRange FUA-writes touched 4096-byte
+    pages on every serve() write. 0 panics, no boot regression, proven across reboots.
+  - RESULT: the macOS first-boot install advanced from near-empty to ~660 MB of PERSISTED Data (replay grew
+    120526 -> 170411 pages), i.e. far past the old empty deadlock.
+
+BUT the install PLATEAUED (cont30e): replay 170411 -> 171149 -> 171892 = steady +~740 pages/30-min cycle (idle
+housekeeping, not progress). Still "Installer Progre" every boot, no desktop UI, 0 panics. Persistence was
+NECESSARY but NOT SUFFICIENT.
+
+ROOT CAUSE -- ARCHITECTURAL (cont30f, from the ForSheng scripts): ForSheng NEVER runs the macOS Installer on-
+device. Its root (prepare_macos26_ufs_root.py / install_macos26_ufs_root.py) wraps a "read_only_qemu_input" =
+an already-INSTALLED BaseSystem prepared by running macOS in QEMU ON THE HOST, flashed read-only; the phone
+boots an installed system and only personalizes Data on first boot. WE run the live on-device Installer, which
+cannot complete here: no Secure Enclave keybag, no clean installer->installed phase transition, and our OS
+windows are READ-ONLY so there is no writable OS target to install to. So the on-device install can never
+finish by design -- more boot cycles only re-confirm the plateau.
+
+DESKTOP PATH NOW = prepare the root OFFLINE (ForSheng's method) or capture a completed post-install seed.
+
+VM-ROUTE FEASIBILITY (cont30g) -- BLOCKED on this host, needs a user decision:
+  - Host = macOS 15.5 (Apple Silicon); guest target = macOS 27.3 (26C5035r). Apple Virtualization.framework
+    cannot run a guest NEWER than the host => a 15.5 Mac cannot boot a 27.3 VF guest. (ForSheng used QEMU for
+    exactly this; their QEMU-Apple-Silicon pipeline is large + build-specific, not a quick port.)
+  - Disk: only ~40 GiB free; a macOS install VM needs well over that. Only extracted ipsw dmg components present
+    (no .ipsw), and no VM tooling installed.
+  - Needs the USER: a Mac on macOS 27.x+ with ~60 GiB free, OR an already-installed 26C5035r root/VM to wrap,
+    OR a commitment to port ForSheng's QEMU pipeline + free ~25+ GiB.
+
+STATE FOR FUTURE SELF-CHECKS: display DONE; persistence DONE + PROVEN (stable checkpoint). Do NOT run more on-
+device install cycles (plateau is confirmed and the architecture precludes completion). Do NOT start a host VM
+install (host too old for a 27.3 guest + insufficient disk). HOLD for the user's VM/root decision above.
