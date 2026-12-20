@@ -88,6 +88,19 @@ payload + persistence region at 20 GiB stay intact across flashboot) to confirm 
 persistence ON -- replayed N changed pages' with N>0 (= macOS's Data writes from boot1 persisted + replayed).
 Then multi-boot install-progress test (bump wdfeed for longer phases; reflashing the payload keeps the persistence
 region since it is past the 256MiB payload area).
+*** cont30d PERSISTENCE PROVEN END-TO-END (log 21:08): boot2 'Data persistence ON -- replayed 120526 changed pages
+from flash' (~470 MB of real macOS Data writes from boot1 survived the reboot + replayed), 0 panics, 0 UFS errors,
+WS up. So the macOS install's Data writes NOW SURVIVE REBOOTS. ***
+But in the short 8-min boots the install has not COMPLETED: boot2 still shows Installer Progre running, loginwindow
+up, one empty FRAME (mask=0), no desktop. The install does real work each boot (470 MB) and persists it; it needs
+LONGER boots and/or MORE resume cycles to finish. Theory: a macOS install reboots between phases; our watchdog
+reset + reflash-boot now acts as that reboot and the install RESUMES from persisted Data instead of restarting, so
+cycling should advance it toward SetupAssistant -> loginwindow-with-UI -> desktop. KEY progress signals per cycle:
+(a) boot2's writes add to the dirty set, so the NEXT boot's 'replayed N' should be > 120526 (accumulating); (b)
+census/phase advances (Installer -> Setup -> login UI); (c) a 'panel: FRAME' with mask!=0 / real layer surfaces +
+gLastLit>0 = real UI composited = DESKTOP on the panel. NEXT: wdfeed=30 for substantial per-cycle progress;
+reflashing the payload keeps the persistence region (20 GiB, past the 256MiB payload); cycle boots and watch the
+signals. The persistence foundation is DONE and proven; this is now an install-completion endurance test.
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
