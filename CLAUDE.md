@@ -206,6 +206,26 @@ init succeed, or prevent its selection) so our plugin wins. Pull the unified log
 for the exact AGX assertion + whether our plugin was ever considered. Entry points: our GPU kext's IOAccelerator/
 AGXAccelerator matching + MetalPluginName/deviceClass properties; NativeMaliMetal Info.plist CFBundleIdentifier
 vs what Metal looks up for G19P.
+*** cont30i MECHANISM (from PacMetal.m): our plugin does NOT ship a NativeMaliMetal.bundle class; it's a dyld-
+cache overlay that SWIZZLES Apple's real AGXPrincipalDevice (class_replaceMethod) so WindowServer's
+getMetalPluginClassForService returns the real AGX class carrying OUR method IMPs (avoids the objc/PAC fault
+that creating a new class caused). Swizzled selectors: initWithAcceleratorPort:options:, conformsToProtocol:,
+featureProfile (returns 8 = oldest AGX generation enum; 0 is invalid), methodSignatureForSelector:,
+forwardInvocation:, maxBufferLength, newCommandQueue/Sampler/DefaultLibrary/Library/RenderPipeline/
+ComputePipeline. NOT swizzled: *** familyName *** and the plain 1-arg initWithAcceleratorPort:. THE CAPTURED
+CRASH is in the ENUMERATION path, a DIFFERENT class: MTLCopyAllDevicesWithObserver -> MTLRegisterDevices ->
+MTLIOAccelService initWithAcceleratorPort:deviceClass: -> AGXG19PDevice initWithAcceleratorPort: ->
+AGXG19FamilyDevice initWithAcceleratorPort:simultaneousInstances: -> AGXG19PDevice familyName -> abort().
+So MTLCopyAllDevices (what SkyLight __WSSystemCanCompositeWithMetal calls to light the compositor) constructs
+Apple's concrete AGXG19PDevice directly and aborts in familyName (can't resolve a GPU family from our Mali
+accelerator's IORegistry props) BEFORE the getMetalPluginClassForService/AGXPrincipalDevice path runs. Our
+principal swizzle never gets a chance. watchdogd crashes identically (any MTLCopyAllDevices caller).
+FIX HYPOTHESIS: the overlay must also neutralize the enumeration abort -- swizzle familyName (and as needed the
+AGXG19FamilyDevice/AGXG19PDevice init) so MTLCopyAllDevices returns a usable device instead of aborting, OR
+redirect the concrete-device construction to our swizzled principal. Need: which class MTLRegisterDevices
+instantiates (AGXG19PDevice vs AGXPrincipalDevice relationship) + familyName's return (NSString family name).
+CAVEAT being resolved next: confirm this is the CURRENT build's symptom via a fresh boot+capture (persisted
+DiagnosticReports accumulate across boots; GPU plugin unchanged this session so it very likely is current).
 *** cont29w: wdfeed=40 experiment CONCLUSIVE -- macOS is DEADLOCKED, not slow. Full 40-min run (reached 2385s), WS+loginwindow up the WHOLE time, still ONE empty frame (mask=0) then idle forever, 0 UI, 0 panics. So "install just needs more time" is RULED OUT: the install/session genuinely deadlocks and never produces UI. Reverted wdfeed->8. The content/desktop blocker is a real deadlock = user-gated (persistent storage, risky) or deep-userspace RE. HOLDING. ***
 cont29v RESULT (log 18:31, 40-min window): the boot ran the full ~40 min (max timestamp 2385s), WindowServer AND
 loginwindow were up continuously from ~120s through 2385s, yet WS submitted exactly ONE frame via our swap_submit
