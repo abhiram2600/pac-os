@@ -63,6 +63,7 @@ extern "C" kern_return_t kernel_thread_start_priority (thread_continue_t, void *
 
 extern "C" {
 int stallion_ufs_read (uint64_t lba, uint32_t sectors, void *destination);
+int stallion_ufs_write (uint64_t lba, uint32_t sectors, const void *source);
 int stallion_ufs_find_partition (const char *wanted, uint64_t *firstLba, uint64_t *lastLba);
 // cont30b: write-path + persistence self-test, gated behind boot-arg ufswtest=1,
 // writes only unused free space inside macosroot (bounded). See StallionUfs.cpp.
@@ -125,9 +126,30 @@ class NativeRamBlock : public IOBlockStorageDevice {
 	bool          isSeed = false;
 	uint8_t       seedDigest[32] = {};
 
+	/*
+	 * cont30d: flash persistence for the Data volume. When set up, each written
+	 * 4096-byte page is also written to a direct-mapped page store on flash
+	 * (with FUA, proven durable in cont30c) and its bit is set in a dirty
+	 * bitmap; on boot the dirty pages are replayed over the fresh seed. All
+	 * flash LBAs are bounded strictly inside macosroot. persistBaseLba == 0
+	 * means persistence is off and the volume stays RAM-only (today's behaviour).
+	 */
+	uint64_t persistBaseLba = 0;     // marker sector LBA (partitionFirst + 20GiB/4096)
+	uint64_t pageStoreLba = 0;       // first page-store sector LBA
+	uint64_t pageCount = 0;          // logical / 4096
+	uint32_t bitmapSectors = 0;      // sectors the dirty bitmap occupies
+	uint8_t *dirty = nullptr;        // RAM copy of the dirty bitmap (bitmapSectors*4096)
+
 public:
 	void configure (uint64_t base, uint64_t length, const char *name);
 	bool configureSeed (const char *name);
+	// cont30d: set up flash persistence for the Data volume and replay any
+	// persisted pages onto the seed. Best-effort: on failure, logs and leaves
+	// the volume RAM-only. Call after configureSeed, before start().
+	void persistInit (uint64_t partitionFirst, uint64_t partitionLast);
+	// cont30d: persist the pages touched by a just-completed write of `bytes`
+	// starting at byte `offset` (offset/bytes in the seed's own 0-based space).
+	void persistRange (uint64_t offset, uint64_t bytes);
 	bool seedIdentity (uint64_t *bytes, uint8_t digest[32]) const
 	{
 		if (!isSeed || !seed.pages) {
@@ -399,6 +421,11 @@ NativeRamBlock::serve (IOMemoryDescriptor *buffer, UInt64 block, UInt64 count, U
 
 		IOLockLock (gate);
 		done = ramSparseIO (seed, writing, block * kBlockBytes, wantBytes, transfer, noMemory);
+		if (writing && done > 0) {
+			// cont30d: also push the touched pages to flash so they survive a
+			// reboot. Under `gate` so the page contents cannot change mid-write.
+			persistRange (block * kBlockBytes, done);
+		}
 		IOLockUnlock (gate);
 
 		*doneOut = done;
@@ -449,6 +476,147 @@ NativeRamBlock::serve (IOMemoryDescriptor *buffer, UInt64 block, UInt64 count, U
 
 	*doneOut = done;
 	return result;
+}
+
+/*
+ * cont30d: set up flash persistence for the Data volume, bounded inside
+ * macosroot, and replay any previously-persisted pages onto the fresh seed.
+ */
+void
+NativeRamBlock::persistInit (uint64_t partitionFirst, uint64_t partitionLast)
+{
+	char line[200];
+
+	if (!isSeed || !seed.pages || !seed.bytes) {
+		return;
+	}
+
+	const uint64_t base = partitionFirst + (20ULL << 30) / kSectorBytes;   // 20 GiB in
+	const uint64_t pages = seed.bytes / kSectorBytes;                      // 4096-byte pages
+	const uint64_t bmBytes = (pages + 7) / 8;
+	const uint32_t bmSectors = uint32_t ((bmBytes + kSectorBytes - 1) / kSectorBytes);
+	const uint64_t store = base + 1 + bmSectors;                           // after marker + bitmap
+	const uint64_t endExclusive = store + pages;
+
+	if (base < partitionFirst || endExclusive > partitionLast) {
+		stallion_log_text ("disk: Data persistence region would leave macosroot -- staying RAM-only");
+		return;
+	}
+
+	const uint64_t bmAllocBytes = uint64_t (bmSectors) * kSectorBytes;
+	uint8_t *bitmap = static_cast<uint8_t *> (IOMallocZero (bmAllocBytes));
+	uint8_t *marker = static_cast<uint8_t *> (IOMallocZero (kSectorBytes));
+	uint8_t *page = static_cast<uint8_t *> (IOMallocZero (kSectorBytes));
+
+	if (!bitmap || !marker || !page) {
+		if (bitmap) IOFree (bitmap, bmAllocBytes);
+		if (marker) IOFree (marker, kSectorBytes);
+		if (page) IOFree (page, kSectorBytes);
+		return;
+	}
+
+	static const char kMagic[24] = "STLN-DATA-PERSIST-V1";
+	bool initialized = false;
+	if (stallion_ufs_read (base, 1, marker) && memcmp (marker, kMagic, sizeof (kMagic)) == 0) {
+		uint64_t storedBytes = 0;
+		memcpy (&storedBytes, marker + 32, 8);
+		initialized = (storedBytes == seed.bytes);
+	}
+
+	bool ok = false;
+	if (initialized) {
+		if (stallion_ufs_read (base + 1, bmSectors, bitmap)) {
+			uint64_t restored = 0;
+			for (uint64_t i = 0; i < pages; i++) {
+				if (!(bitmap[i >> 3] & (1u << (i & 7)))) {
+					continue;
+				}
+				if (!stallion_ufs_read (store + i, 1, page)) {
+					continue;
+				}
+				uint8_t *dst = seed.pages[i];
+				if (dst == nullptr) {
+					dst = static_cast<uint8_t *> (IOMallocZero (kSectorBytes));
+					if (dst == nullptr) {
+						continue;
+					}
+					seed.pages[i] = dst;
+					seed.resident += kSectorBytes;
+				}
+				memcpy (dst, page, kSectorBytes);
+				restored++;
+			}
+			snprintf (line, sizeof (line),
+			          "disk: Data persistence ON -- replayed %llu changed pages from flash",
+			          (unsigned long long)restored);
+			stallion_log_text (line);
+			ok = true;
+		} else {
+			stallion_log_text ("disk: could not read the Data persistence bitmap -- staying RAM-only");
+		}
+	} else {
+		memset (marker, 0, kSectorBytes);
+		memcpy (marker, kMagic, sizeof (kMagic));
+		memcpy (marker + 32, &seed.bytes, 8);
+		memset (bitmap, 0, bmAllocBytes);
+		if (stallion_ufs_write (base + 1, bmSectors, bitmap) && stallion_ufs_write (base, 1, marker)) {
+			stallion_log_text ("disk: Data persistence initialised (fresh) -- writes will now survive reboot");
+			ok = true;
+		} else {
+			stallion_log_text ("disk: could not initialise the Data persistence region -- staying RAM-only");
+		}
+	}
+
+	if (ok) {
+		persistBaseLba = base;
+		pageStoreLba = store;
+		pageCount = pages;
+		bitmapSectors = bmSectors;
+		dirty = bitmap;
+		bitmap = nullptr;   // the device owns it now
+	}
+
+	if (bitmap) {
+		IOFree (bitmap, bmAllocBytes);
+	}
+	IOFree (marker, kSectorBytes);
+	IOFree (page, kSectorBytes);
+}
+
+/*
+ * cont30d: persist the 4096-byte pages a just-completed write touched. Each page
+ * goes to its direct-mapped flash slot (FUA, via stallion_ufs_write); the dirty
+ * bitmap sector is re-written only when a bit newly flips, so steady-state
+ * rewrites cost one page write, not a bitmap write too.
+ */
+void
+NativeRamBlock::persistRange (uint64_t offset, uint64_t bytes)
+{
+	if (persistBaseLba == 0 || dirty == nullptr || bytes == 0) {
+		return;
+	}
+
+	const uint64_t firstPage = offset / kSectorBytes;
+	const uint64_t lastPage = (offset + bytes - 1) / kSectorBytes;
+
+	for (uint64_t i = firstPage; i <= lastPage && i < pageCount; i++) {
+		const uint8_t *src = seed.pages[i];
+		if (src == nullptr) {
+			continue;
+		}
+		if (!stallion_ufs_write (pageStoreLba + i, 1, src)) {
+			stallion_log_text ("disk: a Data page failed to persist to flash");
+			continue;
+		}
+		const uint64_t byteIndex = i >> 3;
+		const uint8_t bit = uint8_t (1u << (i & 7));
+		if (!(dirty[byteIndex] & bit)) {
+			dirty[byteIndex] |= bit;
+			const uint64_t bmSector = byteIndex / kSectorBytes;
+			stallion_ufs_write (persistBaseLba + 1 + bmSector, 1,
+			                    dirty + bmSector * kSectorBytes);
+		}
+	}
 }
 
 namespace {
@@ -783,8 +951,14 @@ stallion_publish_root_windows (IOService *provider)
 		NativeRamBlock *data = OSTypeAlloc (NativeRamBlock);
 
 		if ((data != nullptr) && data->init (nullptr)) {
-			if (data->configureSeed ("Data") && data->attach (provider) &&
-			    data->start (provider)) {
+			const bool seeded = data->configureSeed ("Data");
+			if (seeded) {
+				// cont30d: back the Data volume with flash persistence (replays
+				// persisted pages onto the seed). Best-effort; falls back to
+				// RAM-only on failure. Done before start() publishes the disk.
+				data->persistInit (partitionFirst, partitionLast);
+			}
+			if (seeded && data->attach (provider) && data->start (provider)) {
 				published++;
 			} else {
 				data->detach (provider);
