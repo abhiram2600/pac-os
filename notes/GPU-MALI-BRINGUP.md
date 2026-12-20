@@ -29242,3 +29242,16 @@ can now see how far each boot gets), proved the install completes, and pinned th
 (WS inert, our plugin not loaded). No shortcut around the backend mountain. The work remains: our own
 MTLDevice (resource/heap/queue/present) backed by memory we control (CPU scanout first), injected via the
 cache overlay so MTLCopyAllDevices returns it and the compositor uses it.
+
+----------------------------------------------------------------------------------------------------
+## cont30m: GPU REGRESSION found + FIXED -- cont29 display rework broke the Metal device; reverted
+Regression-bisect boot (reverted ONLY StallionMobileDisplay.cpp to gpu-landmark-stable-ws, kept current
+board.toml): the cont26y working GPU RETURNED -- emrc s0/s2/s5 orig=0x0 (real caps), s9 orig=0x0, swaps
+SHOWN 2, panel pixels CHANGED (0x4a384967b boot-paint -> 0x3eac3aa20 composited), WS+loginwindow stable
+to 1785s, 0 panics. Current HEAD (cont29's 320-line display-pairing rework) gave 0 swaps / no emrc /
+static panel. => cont29 regressed the type-5 IOGPU/Metal device path. Reverted on main. Frames present
+even with paired=0, so cont29's pairing work was unnecessary for frames. Also: NO plugin: lines even in
+the working build -> plugin-loading is a red herring; the type-5 IOGPU device + sel-9 ladder drives frames.
+NET: GPU route works AGAIN (2 frames, real Metal device) AND the install now completes+persists (cont30h)
+-- never combined before. Content is still the static background (login UI needs keystore/auth or auto-
+login). Desktop path: restored GPU + persistent install + auto-login seed (cont27) OR keystore emulation.

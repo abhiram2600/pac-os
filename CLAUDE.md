@@ -132,6 +132,24 @@ display fixes without breaking type-5). If NO (still inert, no type-5/plugin) =>
 toml -v removal? on-device SystemOS/cache?) or cont26y 'frames' was overstated. NEXT self-check w/ poller done:
 offline-capture the Data, grep uefi log for emrc/sel 9/type-5/plugin: + panel pixels CHANGED vs static. Working
 tree has StallionMobileDisplay.cpp reverted (NOT committed) -- restore to HEAD after the test.
+*** cont30m RESULT -- CONFIRMED + GPU RESTORED (committed): reverting ONLY StallionMobileDisplay.cpp to the
+landmark brought back the cont26y working GPU: emrc s0/s2/s5 orig=0x0 (REAL caps, s5=00000002..00e24000),
+s9 orig=0x0, swaps SHOWN 2, panel pixels CHANGED 0x4a384967b->0x3eac3aa20 (21 distinct values), WS+loginwindow
+stable to 1785s, 0 panics. HEAD (cont29 display rework) gave 0 swaps / no emrc / static. => cont29's 320-line
+StallionMobileDisplay.cpp display-pairing rework REGRESSED the Metal device. Reverted it on main (frames present
+even with paired=0, so the pairing work was unnecessary for frames). Note: plugin: lines absent even in the
+WORKING build -> plugin-loading was a RED HERRING; the type-5 IOGPU device + sel-9 ladder is what drives frames
+(Apple's AGXMetalG19P uses our IOGPU device's real caps; no PacMetal plugin load needed).
+STATE NOW: GPU route = WORKING AGAIN (2 frames, real Metal device) AND the install completes+persists (cont30h)
+-- two pieces that were NEVER combined (GPU regressed when persistence/display work landed). Composited content
+is still the cont26z STATIC BACKGROUND (login UI blocked on keystore/auth; no auto-login configured, cont30h).
+THE DESKTOP PATH, now concrete and mostly-built: (restored GPU) + (completed persistent install) + ONE of:
+  (a) AUTO-LOGIN seed (cont27: make-macos-data-seed.py --skip-setup --user test:test --auto-login) so loginwindow
+      auto-logs straight to a DESKTOP -- cont28 tried this but the install never completed then; NOW it does
+      (persistence), so auto-login may finally reach a desktop. Seed rebuild needs sudo (USER-run).
+  (b) keystore/keybag software emulation so the login UI renders (larger, security-sensitive).
+(a) is the smaller, likely-sufficient step. VERIFY each change with the offline-capture recipe (pixels CHANGE +
+richer content = desktop). Working tree clean (revert committed). Phone safe on Android.
 *** cont30j IN FLIGHT: booting the CURRENT fbmetal=2 build (advertises NativeMaliMetal/PacPrincipalDevice)
 to pin its ACTUAL WS Metal symptom -- the captured AGXG19PDevice familyName crash is from an earlier
 DEFAULT-branch boot (advertised AGXMetalG19P), NOT necessarily the current build. flashboot done; waitlog.sh
