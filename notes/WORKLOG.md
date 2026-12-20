@@ -296,3 +296,16 @@ plist = {GuestEnabled:false} via the base library_file direct-write -- NO kernel
 78/142 fix kept). HYPOTHESIS: without auto-login, loginwindow draws the real login screen (wallpaper + Test
 tile) = visible macOS. payload sha d6cb9910. If it renders -> first visibly-recognizable macOS on the panel.
 If still black -> loginwindow fails before drawing even the login UI (deeper); dig next.
+
+### cont32 result -- no-auto-login STILL black; the real blocker is Metal RENDERING (deep core)
+Removed auto-login: STILL wslit id 1 1080x2424 lit 0 (black), 2 swaps shown but empty. So it is NOT auto-
+login -- loginwindow is up but draws NOTHING either way. The 21 "distinct values" on the panel are OUR
+colour-bar test paint, not macOS content. REFRAME: macOS GUI renders THROUGH Metal; our Metal device
+presents frames but does not actually RENDER content (produces black). Our DIRECT kernel GPU fill works
+("THE GPU DREW ON THE SCREEN" = yellow), but the full Metal render path yields black. This is the cont30k
+"implement the Metal device backend" mountain -- the deep unsolved core. A login screen/desktop is NOT
+reachable without real Metal rendering (command buffers/shaders/resources producing pixels).
+HONEST visible option delivered: boot -v vc-text=1 so the macOS kernel/Darwin boot TEXT renders on the panel
+(via the simple framebuffer path that works) -- real proof macOS runs on the phone, though it goes black at
+WindowServer. Not the GUI. The GUI needs the Metal rendering backend (deep, uncertain, the central 2-month
+challenge).
