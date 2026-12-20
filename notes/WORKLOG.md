@@ -221,3 +221,15 @@ auth/keychain error; (2) extend the software keybag/keystore (NativeKeyStoreEven
 create+unlock the login keychain on first login. Both are deep macOS-internals work. Tooling built + reusable:
 tracev3 parser at /tmp/mul (macos-UnifiedLogs); offline-capture recipe; keystore edit in NativeKeyStoreEvents.
 Captured logs/images in scratchpad recon/. Device on the auto-login build (completed install persisted).
+
+### cont31g -- loginwindow RESPAWNS during first-login; auth errors need the uuidtext generator
+Mined the parsed 27.3 log for readable (inline-%s) messages: the auth-relevant readable ones are launchd/
+runningboard bookkeeping, not loginwindow's auth decisions (those are static-format-string os_log -> still
+need generated uuidtext). SIGNAL: loginwindow spawns pid 112 (11:23:54) then RESPAWNS pid 146 (11:24:07) --
+it exits ~13s into the first-login attempt and relaunches (consistent with auto-login auth/keychain failing
+and loginwindow restarting). The exact failure remains in static-string entries (need uuidtext from the OS
+binaries loginwindow/securityd/opendirectoryd -- OS ships none at rest).
+HOLD POINT (asked the user twice re: the deep keybag phase). Desktop = one subsystem away (login keychain/
+keybag), all else proven. Two deep sub-projects remain: (1) uuidtext generator from OS __os_log sections ->
+read loginwindow's exact error; (2) extend NativeKeyStoreEvents software keybag so securityd can create+
+unlock the first-login keychain. Reusable tooling + locations in this file. Not grinding further unprompted.
