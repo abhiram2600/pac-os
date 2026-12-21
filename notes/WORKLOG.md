@@ -408,3 +408,43 @@ CONCRETE NEXT STEPS (iterative, need boots):
  5. Boot-test iteratively: goal = WS matches the real Legacy -> gets a ready display + IODisplay -> composites in
     software -> swap_begin_gated CPU-copies to the GOP/boot framebuffer -> FIRST VISIBLE macOS frame.
 This is a genuine multi-session driver effort (the committed at-any-cost GUI path); the self-check loop continues it.
+
+### cont35 -- EMPIRICAL STATE from today's boot log DISPROVES the cont34/34b plan; new real lever = fbshim=0
+Re-read notes/uefi-debug-log.txt (today 17:27, 1 boot, CURRENT driver built 01:21). The cont34/34b "committed
+path" is contradicted by the repo's own evidence. Corrected, empirical reality:
+ - macOS boots; **WindowServer (pid 225) AND loginwindow are UP and STABLE for 20+ min** -- NO SIGTERM/relaunch
+   loop. (cont34 claimed a shim-fallback SIGTERM loop -- that is stale.)
+ - **Our real IOMobileFramebufferLegacy IS matched**: registry holds 1 matching IOMobileFramebufferLegacy,
+   2 IOMobileFramebuffer, 1 AppleDisplayManager, 1 IOMobileFramebufferShim, 1 named dispmgr, 1 named disp0,t605x.
+   => cont34b "findability / not matchable" blocker is SOLVED by the existing enrol()+prepare_at() metaclass
+   surgery (registers the class name in libkern's kAllClassesDict, fixes metaclass vtable/name/superclass chain).
+   DO NOT re-chase findability.
+ - **THE blocker: WS opens IOMobileFramebufferShim (type 0), NOT the real Legacy.** Both framebuffers exist;
+   board.toml has fbshim=1 so the shim is built on purpose, and `AppleDisplayManager: service matched shim: 0,
+   fFbTotalCount=1` -- the manager tracked the SHIM. cxsw-e3 (defer real-Legacy registerService so the manager's
+   first-publish notification catches it first) was tried and FAILED: "cxsw-e3: real Legacy published after the
+   manager" is in the log, yet the manager still matched the shim. The shim has no working swap path =>
+   `swaps begun 0 shown 2 dropped 0 done 0`, pixels unchanged, 4 distinct values, `wslit: id 1 1080x2424 lit 0`.
+   The 4-value still image = exactly the bars/black box the user sees.
+ - WS also finds+opens AGXAccelerator (type 5) and AppleDisplayManager (type 0); AppleDisplayManagerUserClient=0.
+ - **No software-compositing path on 27.3 (board.toml's own finding): fbmetal=0 => SkyLight aborts "No suitable
+   Metal devices present after 30 seconds."** => cont34's "SW-composite + CPU-copy the composited IOSurface"
+   plan is a DEAD END as a standalone route. The Metal plugin is mandatory; our Metal plugin is a disk dylib and
+   WS will not map it (every GPU plugin on this build is an image INSIDE the dyld shared cache).
+NET: the display subclass + swap_begin_gated CPU-scanout machinery is DONE and correct; it just never runs because
+WS opens the shim, and even if it opened the real Legacy, SkyLight produces no swaps without a Metal compositor.
+TWO REAL LEVERS (both already partly scoped here):
+ A. Make WS open the REAL Legacy (it carries the swap queue + our swap_begin_gated CPU copy to the GOP scanout).
+    cxsw-e3 (defer) failed. UNTRIED next: **fbshim=0** -- don't build the shim at all, so the real Legacy is the
+    only IOMobileFramebuffer and the manager/WS must use it. RISK: the display manager increments fFbTotalCount on
+    the shim's publish notification; with no shim it may see 0 framebuffers and WS may get no display (worse) --
+    which is itself a definitive result. One board.toml line (fbshim=0) + one boot. Even a negative (real Legacy
+    opened, still 0 swaps) DEFINITIVELY proves "no swaps without Metal" and retires lever A.
+ B. Metal-plugin route (the only known GUI path on 27.3): get our Metal plugin MAPPED by WS (disk dylib -> into the
+    dyld shared cache; AGXMetal13_3 experiment in board.toml is set up to test disk-vs-cache) AND rendering on
+    Mali (PanVK). Deep / multi-month. This is the honest "visible desktop" frontier.
+NEXT (teed up, NOT yet booted -- respecting "leave booting today"): run lever A = set board.toml fbshim=0, boot
+once, grep the log for `opens IOMobileFramebufferLegacy` vs `opens IOMobileFramebufferShim`, fFbTotalCount, wslit,
+and `swaps begun`. If WS opens the real Legacy and swaps begin -> CPU scanout -> first pixels. If fFbTotalCount=0
+/ WS gets no display -> the manager needs the shim's publish shape; next is to make the real Legacy publish with
+the notification shape the manager counts (the +0x430/+0xb0 fields), not to restore the shim.
