@@ -533,3 +533,33 @@ NEXT (when booting is re-allowed): run the AGXMetal13_3 disk-vs-cache test (one 
 whether WS maps Apple's cache plugin. That isolates the plugin-map blocker, which is strictly upstream of swaps and
 therefore upstream of every pixel. Do NOT pour effort into manager-adoption until WS is issuing swaps. No boot this
 tick (leave booting today). This supersedes the cont34/35x "SW-compositor / manager-adoption first" framing.
+
+### cont37 -- FACTUAL CORRECTION of cont36 (it was WRONG) + reconcile with the Dec 18 GPU landmark
+Read the Dec 18 LANDMARK (GPU-MALI-BRINGUP cont26y..z5, tag gpu-landmark-stable-ws / 356f200) and re-examined
+TODAY'S boot log directly. cont36's central claim ("WS won't MAP our Metal plugin; no Metal compositor; swaps
+begun 0 = no frames; gate = disk-dylib-vs-dyld-cache") is FACTUALLY WRONG. The truth from today's own log:
+ - The Metal DEVICE IS CREATED and WORKS: `emrc s2/s0/s5 orig=0x0` (real caps), `caps s9 rc=0x0` (the landmark's
+   key device-object-graph selector), s258/s256 rc=0xe00002c7 (benign), `handed back swap id` x2, `present:
+   delivering swap-done` x2, `frames shown` x2, type 1048581 (Metal device client) opened, and ZERO "No suitable
+   Metal devices" aborts. WS + loginwindow stable. This is the SAME end-to-end state as the Dec 18 landmark.
+ - I misread "swaps begun 0 shown 2": 2 frames WERE presented (a static screen just begins no NEW swaps after).
+ - The plugin DOES load: NativeMaliMetal.bundle is canonical (/System/Library/Extensions), WS reads MetalPluginName
+   (NativeMaliMetal) + MetalPluginClassName (PacPrincipalDevice) and CREATES the device from it. The cont36 "disk
+   dylib won't map / run AGXMetal13_3 disk-vs-cache" next-step is MOOT -- RETRACT it.
+SO WHY IS THE SCREEN STILL NEAR-BLANK (the user's "black box")? Two real, independent reasons -- NOT "no Metal
+device" and NOT findability/adoption (both of those are downstream non-issues; the device already works):
+ (1) RENDERING forwards to AGX: PacMetal.m / PacPrincipalDevice "implements nothing and forwards everything" via
+     objc_msgSendSuper to Apple's IOGPUMetalDevice (= AGXPrincipalDevice). So the active Metal device emits Apple
+     AGX GPU commands, which the Mali GPU cannot execute. TRIVIAL content (a background clear = 4 distinct values)
+     appears; any non-trivial GPU rendering (login tiles, text, desktop) produces AGX the Mali can't run -> blank.
+     The real Metal->Mali translator is mesa-darwin/plugin/NativeMaliMetalPlugin.mm (PanVK, 848 lines) -- BUILT but
+     NOT the active plugin.
+ (2) CONTENT: macOS is in SETUP-ASSISTANT / fresh-install state (landmark saw `Installer Progre(65)` + no
+     provisioned account), so loginwindow renders only a minimal background, not a real login/desktop. Richer
+     content = userspace provisioning (the user's data-seed-role.img.autologin-bak auto-login seed + a completed
+     install on the now-persistent Data volume).
+HONEST STATUS: the GPU/Metal PLUMBING is DONE and was done on Dec 18 (device+caps+sel9+compose+present+frames+stable
+WS); the near-blank screen is NOT a plumbing failure. A RICH visible macOS GUI needs BOTH (1) PanVK rendering on
+Mali (so non-trivial frames aren't AGX-blank) AND (2) provisioned content past Setup Assistant. Both are deep. My
+cont34 (SW-compositor), cont35/35b/35c (findability/manager-adoption) and cont36 (plugin-map) were DETOURS/ERRORS
+off this; the accurate frontier is cont33's (AGX-delegation) + the content/provisioning phase. No boot this tick.
