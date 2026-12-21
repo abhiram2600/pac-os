@@ -571,3 +571,21 @@ toolchains) but NOT built: no mesa tree, no native mesa tools, arm64e SPIRV-Tool
 dylib, no signed PanVK bundle; the active addon is still AGX-forwarding PacMetal. Gating task = stand up the mesa
 cross-build (heavy external setup), then build+stage the PanVK bundle, then boot. See GPU-MALI-BRINGUP cont37b for
 the full step list. Not started unprompted (large external clone/toolchain build). No boot this tick.
+
+### cont38 -- PROVISIONING path chosen by user; boots re-enabled; continue-boot in flight
+User answered the fork: pursue PROVISIONING (drive macOS past Setup Assistant via the auto-login seed + a completed
+install on the persistent Data volume). Boots re-enabled.
+Pre-boot checks (offline/read-only): active seed data-seed-role.img == .autologin-bak == .new (same sha
+9613159416...) = the auto-login seed IS active; on-device persistence marker at macosroot-rel 20GiB is VALID
+("STLN-DATA-PERSIST-V1", 3 GiB logical) = a persisted auto-login Data volume already exists. Payload (auto-login)
+is already on macosroot (last boot 17:27 ran it: WS+loginwindow up, setup background). 
+Decision: CONTINUE the persisted install (do NOT reset the marker) to see whether it PROGRESSES across a boot cycle
+-- the key unknown (cont28 feared "first-install never completes"; cont30 built persistent Data to enable it). Did
+NOT re-flash the payload (unchanged); just flashboot (boots macOS, resumes persisted Data) + waitlog poller.
+IN FLIGHT: flashboot done; waitlog.sh running (will catch the ~30-min watchdog reset, restore Android, capture
+pstore -> uefi-debug-log.txt + bootloader-log.txt). Prev log snapshot saved to uefi-debug-log.prev-cont37.txt for
+comparison. NEXT (when the poller returns): compare to prev -- did Installer Progress advance past 65 / did setup
+steps complete / did auto-login fire / is the on-screen content richer than the 4-color setup background? If it
+progressed, cycle again (flashboot+waitlog) toward completion; if stuck at the same point, diagnose the stall
+(keystore/auth, or waiting to reboot-into-macOS) before more cycles. Honest caveat (told to user): even past setup,
+rich UI may render AGX-blank until PanVK (frontier #1) is in; a desktop wallpaper/menu bar might still show.
