@@ -507,3 +507,29 @@ only the shim -> the real Legacy's registerService isn't completing a first-publ
 Legacy's matching/publish; (c) both delivered + manager still adopts the shim -> the manager selects by order/
 property -> make the real Legacy win that selection. Each outcome names the exact next change. Keep the tree clean
 until then (no half-applied edits). No boot this tick (leave booting today); recorded so the next boot is well-formed.
+
+### cont36 -- CONVERGED diagnosis (supersedes cont35/35b/35c framing): the gate is WS won't map our Metal plugin
+After three ticks narrowing it from the log, the honest converged picture (all from today's fbmetal=2 boot):
+ - WindowServer + loginwindow are UP and STABLE; WS opened the framebuffer fine (not blocked on start).
+ - WS finds+opens our accelerator (AGXAccelerator, type 5) and READS MetalPluginName + MetalPluginClassName on
+   it -- then does NOTHING MORE: no "Metal compositor activated", no dylib map, no render line. So no Metal
+   compositor activates => SkyLight composites no frame => WS issues NO swap (swaps begun 0) => the panel stays on
+   the boot picker (4 distinct values, wslit lit 0). THIS is the current gate to ANY pixels.
+ - Manager-adoption (shim vs real Legacy) is REAL but DOWNSTREAM and NOT the current gate: it only matters once WS
+   is actually swapping frames. For the record it is already PROVEN (no new instrumentation needed -- RETRACT the
+   cont35c "log who the manager holds" experiment): the existing log shows "our shim is the object the manager
+   holds (both sides)" = gShimObject == manager+0xb0. WS opens the shim; watchdogd + IOMFB_bics_daemo open the real
+   Legacy. But with 0 swaps being issued at all, which framebuffer WS holds changes nothing visible yet.
+THE REAL CRITICAL PATH (lever B -- the only known GUI route on 27.3): get WindowServer to MAP our Metal plugin,
+then have it RENDER on Mali. board.toml already analyzes step 1: WS reads MetalPluginName but won't map our plugin
+because every GPU plugin on this build is an image INSIDE the dyld shared cache and ours is a DISK dylib
+(/System/Library/Extensions/NativeMaliMetal.bundle). The TEED-UP, WELL-DEFINED next boot experiment is ALREADY in
+board.toml: advertise Apple's cache-resident AGXMetal13_3 plugin name and see if WS maps IT:
+   - WS maps AGXMetal13_3 (cache) but not ours (disk) => disk-vs-cache IS the blocker => the work is getting our
+     plugin code INTO the dyld shared cache (cache injection -- see notes log-cacheinject-*-1212.txt attempts).
+   - WS maps neither => location is not the blocker => IOClassNameOverride (read right after the class name, unset
+     by us) is the next thread.
+NEXT (when booting is re-allowed): run the AGXMetal13_3 disk-vs-cache test (one board.toml switch + one boot), read
+whether WS maps Apple's cache plugin. That isolates the plugin-map blocker, which is strictly upstream of swaps and
+therefore upstream of every pixel. Do NOT pour effort into manager-adoption until WS is issuing swaps. No boot this
+tick (leave booting today). This supersedes the cont34/35x "SW-compositor / manager-adoption first" framing.
