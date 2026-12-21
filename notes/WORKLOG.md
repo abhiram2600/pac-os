@@ -477,3 +477,33 @@ Combined with board.toml's fbmetal=0 finding (no SW-compositing path; SkyLight a
 honest two frontiers remain: (A) get the manager to adopt+drive the real started Legacy AND have SkyLight produce
 swaps to it (still needs a compositor producing frames), (B) the Metal-plugin route (map our plugin from the dyld
 cache + render on Mali/PanVK). Neither is a quick win. I will not tee up fbshim=0 as if it were one.
+
+### cont35c -- manager-adoption scoped offline; the well-formed experiment for the NEXT allowed boot
+Offline analysis of the manager-adoption lever (why WS opens the dead shim, not our started real Legacy):
+ - Both the real Legacy and the shim are init'd with a NULL properties dict (init((OSDictionary*)nullptr)); the
+   shim ATTACHES AS A CHILD of the real Legacy (nub -> real Legacy -> shim). Both are IOMobileFramebuffer and both
+   are in the registry (2 matching IOMobileFramebuffer, 1 matching IOMobileFramebufferLegacy). Yet the manager
+   adopts only the shim (fFbTotalCount=1) and WS opens the shim CLASS specifically.
+ - The gating unknown is Apple's AppleDisplayManager first-publish NOTIFICATION PREDICATE (what dict it matches).
+   Reversing it by hand is costly: the only kernel image here (UniXNU/out/ipsw/26C5035r/kernelcache.decompressed,
+   124MB arm64e) is STRIPPED (nm=0), so finding AppleDisplayManager::start + its addMatchingNotification predicate
+   means string->metaclass->vtable->start RE from scratch. The project's OWN lesson (GPU-MALI-BRINGUP ~L10900:
+   "instrument[ing boots] has been more productive than any amount of further disassembly") says not to go there.
+WHY THIS LEVER IS NOT MOOT (despite the fbmetal=0 "no Metal device" wall): on the CURRENT fbmetal=2 boot SkyLight
+does NOT abort -- WS+loginwindow are stable -- it just makes no swaps because WS drives the dead (never-started)
+shim whose swap path no-ops. If WS instead drove the STARTED real Legacy, SkyLight's swaps would flow into our
+swap_begin_gated CPU-copy-to-scanout even if the composited content is blank (hollow Metal). That would move
+"swaps begun" off 0 and PROVE the pixel-delivery path end-to-end, cleanly separating "pixel delivery" (our part,
+testable) from "Metal renders real content" (PanVK, the hard multi-month part). So adoption is the gating,
+testable milestone.
+WELL-FORMED NEXT EXPERIMENT (implement + compile + ONE boot, when booting is re-allowed -- do NOT just flip a
+board arg): install OUR OWN first-publish matching notification on "IOMobileFramebuffer" at the moment the manager
+is built/started, and in its handler log EACH delivered service's class name + provider + key registry props
+(IOClass, the properties the shim personality would carry). This is the author's proven "instrument both sides of
+Apple's silence" method applied to adoption. Outcomes: (a) our notification delivers BOTH the Legacy and the shim
+-> the manager's predicate is narrower than IOMobileFramebuffer (a property/class the shim has, the Legacy lacks)
+-> add that property to the real Legacy's registry entry so the manager adopts IT; (b) our notification delivers
+only the shim -> the real Legacy's registerService isn't completing a first-publish (matching stuck) -> fix the
+Legacy's matching/publish; (c) both delivered + manager still adopts the shim -> the manager selects by order/
+property -> make the real Legacy win that selection. Each outcome names the exact next change. Keep the tree clean
+until then (no half-applied edits). No boot this tick (leave booting today); recorded so the next boot is well-formed.
