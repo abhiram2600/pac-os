@@ -448,3 +448,32 @@ once, grep the log for `opens IOMobileFramebufferLegacy` vs `opens IOMobileFrame
 and `swaps begun`. If WS opens the real Legacy and swaps begin -> CPU scanout -> first pixels. If fFbTotalCount=0
 / WS gets no display -> the manager needs the shim's publish shape; next is to make the real Legacy publish with
 the notification shape the manager counts (the +0x430/+0xb0 fields), not to restore the shim.
+
+### cont35b -- CORRECTION to cont35: fbshim=0 is NOT a promising untried lever (notes already show its outcome)
+Before teeing up fbshim=0 I checked the archive (GPU-MALI-BRINGUP.md "The manager held no shims, because
+registration is not delivery", ~L10830). The shim-less / zero-shim state was ALREADY observed, and the result is
+NOT "WS adopts the real Legacy":
+ - With ZERO shims the manager holds 0 and counts 0: `panel: the manager holds 0 shims; [0] 0 [1] 0 [2] 0`,
+   `IOMFB drivers 0`. The real Legacy's registerService SCHEDULES a matching notification but the manager never
+   adopts it as a framebuffer ("registration is not delivery" -- IOKit schedules the notification, it is not
+   delivered at the call). So fbshim=0 alone => the manager has NO framebuffer, WS gets no display. Not progress.
+ - With ONE shim the manager DOES count it (fFbTotalCount=1) but then Apple's `match_display_to_shim` BLOCKS
+   immediately after `match_display_to_shim starting` -- inside Apple's code, before our shim gate at +0x1028,
+   after getObject/safeMetaCast. The cause is the shim is "registered and deliberately not started", so Apple's
+   path waits on it forever. (With zero shims that same call runs to completion and dumps IOAVDisplayConnection.)
+SO THE REAL PROBLEM (accurate): the AppleDisplayManager only ADOPTS a framebuffer via its scheduled first-publish
+matching notification, and that notification is caught by the SHIM personality, not by our hand-built real Legacy
+(hand-built + attached + registerService'd, matched in the registry, but NOT delivered to the manager's
+notification). Two honest sub-problems, either of which unblocks it:
+ (1) ADOPTION: make the manager's first-publish notification actually DELIVER the real Legacy into its +0xb0 array
+     / +0x430 count -- i.e. the real Legacy must match the exact predicate the manager's notification uses (likely
+     a specific IOClass/IOProviderClass/property the shim personality carries and our Legacy does not). Then the
+     manager drives the real, STARTED Legacy (which has swap_begin_gated CPU-scanout) instead of the dead shim.
+ (2) SHIM-COMPLETES: make the shim actually start (so Apple's match_display_to_shim does not block on an unstarted
+     shim) -- but the shim has no real swap path, so even if it completes it yields no swaps. (1) is the right one.
+NET honest status: this is NOT a one-line/one-boot fix. It is the manager-adoption problem, bracketed by the author
+to "inside Apple's code, between getObject/safeMetaCast and the gate" -- a deep IOKit-matching/notification problem.
+Combined with board.toml's fbmetal=0 finding (no SW-compositing path; SkyLight aborts without a Metal device), the
+honest two frontiers remain: (A) get the manager to adopt+drive the real started Legacy AND have SkyLight produce
+swaps to it (still needs a compositor producing frames), (B) the Metal-plugin route (map our plugin from the dyld
+cache + render on Mali/PanVK). Neither is a quick win. I will not tee up fbshim=0 as if it were one.
