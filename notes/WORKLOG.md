@@ -563,3 +563,11 @@ WS); the near-blank screen is NOT a plumbing failure. A RICH visible macOS GUI n
 Mali (so non-trivial frames aren't AGX-blank) AND (2) provisioned content past Setup Assistant. Both are deep. My
 cont34 (SW-compositor), cont35/35b/35c (findability/manager-adoption) and cont36 (plugin-map) were DETOURS/ERRORS
 off this; the accurate frontier is cont33's (AGX-delegation) + the content/provisioning phase. No boot this tick.
+
+### cont37b -- PanVK frontier state recorded in GPU-MALI-BRINGUP
+Mapped frontier #1 (PanVK Metal->Mali renderer). The cross-compile pipeline is scaffolded (mesa-darwin/, Dec 17:
+build-panvk-macos27.sh + build-panfrost-metal-plugin.sh + stage-panvk-addon.sh, cross-files, patch, shims, Rust
+toolchains) but NOT built: no mesa tree, no native mesa tools, arm64e SPIRV-Tools dir empty -> no libvulkan_panfrost.
+dylib, no signed PanVK bundle; the active addon is still AGX-forwarding PacMetal. Gating task = stand up the mesa
+cross-build (heavy external setup), then build+stage the PanVK bundle, then boot. See GPU-MALI-BRINGUP cont37b for
+the full step list. Not started unprompted (large external clone/toolchain build). No boot this tick.

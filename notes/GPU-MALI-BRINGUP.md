@@ -29275,3 +29275,34 @@ it presents frames. Re-applying cont29's ext_limits in isolation would re-break 
 only once there's real content to display (auto-login); until then HEAD's fallback path is the right one.
 Not boot-confirmed (would cost a cycle and does not advance the sudo-gated desktop goal); recorded as the
 targeted starting point for the eventual full-display work.
+
+## 2026-12-20 cont37b -- PanVK (frontier #1) pipeline state: scaffolded, NOT built; the gating task is standing up the mesa cross-build
+Examined the PanVK renderer frontier (the only route to NON-trivial pixels, since the active PacPrincipalDevice/
+PacMetal.m forwards all rendering to Apple's IOGPUMetalDevice=AGX, which Mali cannot execute -- see cont37). The
+real Metal->Mali translator is a full Panfrost-Vulkan cross-compile to arm64e-macOS27:
+ PIPELINE (unixnu-device/mesa-darwin/, dated Dec 17):
+  - build-panvk-macos27.sh -> libvulkan_panfrost.dylib (PanVK Vulkan ICD), vulkan-drivers=panfrost, platforms=macos,
+    via meson cross (cross/pacos-macos27.cross + pacos-native.ini).
+  - build-panfrost-metal-plugin.sh -> the signed NativeMaliMetal.bundle (the metal2vulkan bridge; plugin source =
+    plugin/NativeMaliMetalPlugin.mm, the ForSheng/Adreno-derived PacPrincipalDevice: stage-1 default runs a user
+    GPU test then returns nil = SW rendering; "published" mode (a NativeMaliMetal.publish file beside the bundle)
+    registers a REAL native Metal device backed by the Vulkan ICD -> CARenderServer renders UI through it).
+  - stage-panvk-addon.sh -> folds the signed bundle into addon-gpu-panvk.bin + stallion-gpu-panvk.trustcache
+    (GPUBundles/ + addons/), for `unixnu payload`.
+ PREREQS ON THIS MACHINE (checked): PRESENT = Rust toolchains 1.98.0 + nightly-2026-11-03, cross/ files,
+  patches/panvk-darwin-build.patch, shim/ (xf86drm_darwin.c, wsi_darwin_stubs.c, panfrost_kmod_stub.c, NativeMaliABI.h,
+  sys/). MISSING = the mesa source tree (patched), the native host mesa tools (mesa_clc/vtn_bindgen2/panfrost_compile),
+  and arm64e SPIRV-Tools static libs (cross/arm64e-pkgconfig/lib is EMPTY). => NO libvulkan_panfrost.dylib has ever
+  been built; no signed PanVK bundle exists; the active GPU addon is the AGX-forwarding PacMetal, not PanVK.
+ CONCRETE NEXT STEPS for frontier #1 (deep, mostly offline build infra, then boots):
+  1. Stand up the mesa cross-build: clone mesa (external), apply patches/panvk-darwin-build.patch + shim/, build the
+     native host tools (mesa_clc/vtn_bindgen2/panfrost_compile), cross-build arm64e SPIRV-Tools static libs into
+     cross/arm64e-pkgconfig/lib, stage arm64e Rust std per the script header. [HEAVY external setup -- a large clone
+     + toolchain build; do with the user's awareness, not silently in a self-check tick.]
+  2. Run build-panvk-macos27.sh -> libvulkan_panfrost.dylib; then build-panfrost-metal-plugin.sh -> signed bundle;
+     then stage-panvk-addon.sh -> addon + trustcache; swap it in for the AGX-forwarding addon.
+  3. Boot: verify WS creates the Metal device from the PanVK bundle (published mode) and that non-trivial content
+     renders on Mali (not AGX-blank). This is the first chance at a RICH visible frame.
+ HONEST SCOPE: frontier #1 is a multi-session mesa/Vulkan port + boots; frontier #2 (provisioning past Setup
+ Assistant, via the user's auto-login seed + a completed install on the persistent Data volume) also needs boots.
+ Neither is a quick offline win; the GPU PLUMBING itself is done (cont37). No boot this tick.
