@@ -953,3 +953,17 @@ At 1770s: 2 frames shown, panel content advanced (4 -> 5 distinct values). Fresh
 watchdog reset at the normal ~30-min window. Conclusion: the WindowServer-load crash was entirely the Data-volume
 corruption -- a clean Data volume boots with no crash. NEXT: cycle boots without resetting the marker (the install
 progress persists) until install completes and auto-login fires -> desktop.
+
+### cont66 boot2-4 + strategic pivot -- stop running the macOS installer; pre-provision the Data volume
+Cycling the install hit a plateau: replayed-page trend across boots was 176387 -> 232181 (+218 MB) -> 232939
+(+3 MB) = the install stopped advancing (~910 MB written). No panic/EIO/corruption; WindowServer+loginwindow up
+but the panel stays a static installer background. The phase is first-boot finalize: detect-installed-roots reports
+"No cookie: .roots-installed" with Installer-Progress + bootinstalld + SecurityAgent running. This is the known
+installer->installed transition wall (cont29w/cont30e) -- a boot/restore-architecture issue, not storage.
+PIVOT: do not rely on the macOS installer/Setup Assistant at all. Instead pre-provision the Data volume so first
+boot skips install+setup and auto-logs in: create the login user directly in dslocal (XML, no auth-authority so no
+password check), write ~/Library/Preferences/com.apple.SetupAssistant.plist with the DidSee* keys set, touch
+/private/var/db/.AppleSetupDone, set kcpassword + loginwindow autoLoginUser, dark mode. These paths live on the
+Data volume (via firmlinks), so the plan is to BAKE this state into our Data seed (persistInit already re-seeds
+from it) -- no late userspace step (which is why earlier autologin attempts failed; they ran after opendirectoryd).
+NEXT: inspect the Data seed layout, bake in the provisioning, re-seed, boot-test for an auto-login desktop.
