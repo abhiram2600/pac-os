@@ -967,3 +967,12 @@ password check), write ~/Library/Preferences/com.apple.SetupAssistant.plist with
 Data volume (via firmlinks), so the plan is to BAKE this state into our Data seed (persistInit already re-seeds
 from it) -- no late userspace step (which is why earlier autologin attempts failed; they ran after opendirectoryd).
 NEXT: inspect the Data seed layout, bake in the provisioning, re-seed, boot-test for an auto-login desktop.
+
+### cont66 boot4 deeper -- not boot-architecture, not active-install; need userspace logs
+Confirmed we already boot the full "Macintosh HD" system volume directly with the system cryptex unioned over "/"
+(the right architecture), the cryptexes mount, and the first-boot root install is a no-op (deferred_install absent).
+The Data seed already carries the login user, autologin, kcpassword, shadow hash and skip-setup. Despite all that,
+loginwindow and the first-boot progress app never transition to the auto-login desktop (panel static). The reason
+isn't visible in the kernel log -- it needs the userspace logs (loginwindow / opendirectoryd / why autologin doesn't
+fire). NEXT: capture the now-idle Data volume read-only and read those logs, or use a boot-arg to route loginwindow's
+stderr into the captured log. Not cycling blindly further.
