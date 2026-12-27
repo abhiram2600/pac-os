@@ -75,13 +75,21 @@ def main():
         mnt = Path(scratch) / 'mnt'; mnt.mkdir()
         attached = plistlib.loads(run('hdiutil','attach','-imagekey','diskimage-class=CRawDiskImage',
                                       '-nomount','-nobrowse','-plist', str(raw)).encode())
-        store, _ = attached_devices(attached)
+        store, vol = attached_devices(attached)
         try:
-            vol = find_volume(store, cuuid)
-            if vol is None: sys.exit('seed container did not appear')
-            run('diskutil','mount','-mountPoint', str(mnt), vol)
-            up = mnt / 'private/var/db/dslocal/nodes/Default/users' / (a.user + '.plist')
-            if not up.exists(): sys.exit('user plist not found: ' + str(up))
+            # Use the APFS volume device straight from the attach result; diskutil's
+            # `apfs list` omits ContainerUUID on some macOS versions, so matching by it fails.
+            if vol is None: sys.exit('no APFS volume in the attached seed: ' + str([e.get('dev-entry') for e in attached['system-entities']]))
+            # Mount at the default point (/Volumes/<name>); a custom -mountPoint can be refused.
+            run('diskutil','mount', vol)
+            info = plistlib.loads(run('diskutil','info','-plist', vol).encode())
+            mp = Path(info['MountPoint'])
+            print('mounted', vol, 'at', mp, flush=True)
+            up = mp / 'private/var/db/dslocal/nodes/Default/users' / (a.user + '.plist')
+            if not up.exists():
+                here = sorted(p.name for p in (mp/'private/var/db/dslocal/nodes/Default/users').glob('*.plist')) if (mp/'private/var/db/dslocal/nodes/Default/users').exists() else '(users dir missing)'
+                run('diskutil','unmount', vol)
+                sys.exit('user plist not found: %s ; users present: %s' % (up, here))
             rec = plistlib.loads(up.read_bytes())
             removed = [k for k in ('authentication_authority','ShadowHashData','_writers_passwd') if k in rec]
             for k in removed: rec.pop(k, None)
