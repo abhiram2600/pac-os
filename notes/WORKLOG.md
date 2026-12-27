@@ -612,3 +612,13 @@ PLAN -- two tracks:
 ORDER: Track A first (self-contained renderer, buildable + testable offline), then Track B (kernel integration + boot
  bring-up: M0 power -> M1 CSF handshake -> ... -> PanVK device -> render). The GPU is a build/integration effort now,
  not an unsolved problem -- stop recommending Adreno hardware.
+
+### cont41 -- Track A (renderer build) STARTED; mesa clone in flight
+Build deps confirmed (meson 1.11.2, ninja, cmake, /opt/homebrew/opt/llvm, 91GB free; no mesa tree yet). Began Track A:
+building the PanVK (Mesa Vulkan for Valhall) renderer for Mali-G715.
+STEP 1 IN FLIGHT: cloning mesa -> ~/Documents/pac/mesa (background; log notes/mesa-clone.log). NEXT: build the host
+tools (mesa_clc / panfrost_compile / vtn_bindgen2), then cross-build src/panfrost/vulkan/libvulkan_panfrost.dylib
+(arm64e, using our mesa-darwin cross-file), then build the darwin-drm libdrm shim + the metal2vulkan bridge + the
+Mali Metal plugin. Then Track B (Mali CSF kernel driver -> stallion, zumapro power/clock).
+*** IN-FLIGHT NOTE for the self-check loop: a mesa clone/build may be running -- before picking up Track A, also
+check `ps ax | grep -E "[g]it clone.*mesa|[n]inja -C"`, not just waitlog; if a build is running, let the tick pass. ***
