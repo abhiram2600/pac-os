@@ -167,6 +167,8 @@ void *gShimObject;
 uint64_t *gShimTable;
 extern void *gShimObject;
 extern uint64_t *gShimTable;
+/* The Mali CSF driver's start entry (package/Mali.cpp): reads mali=N -> mali_start_level(N). */
+extern "C" void mali_start (void);
 uint32_t stallion_connection_name (void *self, char *buffer, uint32_t size);
 const char *stallion_manager_name (void *self);
 uint32_t stallion_one_pipe (void *self);
@@ -16809,7 +16811,7 @@ stallion_mobile_display_publish (IOService *platform)
 	/* Bring up the Mali CSF driver + its MaliService IOKit user client for the PanVK plugin's
 	 * darwin-drm backend. Self-gated by the mali=N boot-arg (mali=7 = CSF + MaliService, no
 	 * publishAccelerator); platform/GIC are up at this GPU bring-up point. */
-	{ extern "C" void mali_start (void); mali_start (); }
+	mali_start ();
 
 	uint64_t *ours = nullptr;
 	IOService *service = build (kIOMobileFramebufferLegacy, &ours);
