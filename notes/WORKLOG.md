@@ -998,3 +998,11 @@ addon write path (the same one that stages the GPU plugin), built a no-auth test
 no ShadowHashData), and added it to the addon. Rebuilt + flashed (no re-seed; the addon overwrites the user record
 before launchd each boot). Boot test in flight. Expect loginwindow to auto-log the user in without a keychain/keybag
 check -> desktop; if not, read the log and fall back to editing the seed directly.
+
+### cont66 autonomous no-auth attempt -- panicked; the fix must go in the seed (needs one sudo step)
+The boot-time addon-write route to inject the no-auth user panicked early (a kernel PAC failure when the addon write
+reaches the dslocal path -- the same class of panic a prior kernel-write attempt hit). So writing the user record from
+the kernel is a dead end. Reverted cleanly (dropped the patch, restored the previous addon, rebuilt + reflashed the
+known-good payload -- the phone is bootable again in the prior state). Conclusion: the no-auth user must be baked into
+the Data seed, which needs a one-time root mount (sudo). The tool for that is notes/seed-noauth-user.py. After it runs,
+rebuild + re-seed + boot should auto-log into the desktop. Every other piece (GPU, install, persistence) is in place.
