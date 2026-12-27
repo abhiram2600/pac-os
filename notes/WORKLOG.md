@@ -751,3 +751,14 @@ GPU bring-up, gated by a boot-arg). REMAINING for the first boot: swap our PanVK
 (replacing the old stub), repoint the advertised plugin class, set the boot-args, then rebuild + flash + boot-test.
 That first boot is the moment of truth (does the compositor load our plugin, create the Mali-backed device, and
 composite) and will need careful one-change-per-boot iteration, keeping the current working path as a fallback.
+
+### cont56 -- FINAL ASSEMBLY done; rebuild in flight toward the first PanVK boot
+All route-A wiring complete: Mali CSF driver linked, library-validation bypass built, GPU user-client grant
+(render server added), GPU-service start hook called, our PanVK plugin bundle swapped into the addon, both
+published-accelerator sites repointed to our plugin, and the boot-args set (mali=7, pac-mali-platform=1, fbmetal=2).
+IN FLIGHT: rebuild (kernel + authapfs + payload with the new addon) -- notes/rebuild-panvk.log. NEXT: flash the
+payload to macosroot (read-back verify) + flashboot + waitlog. FIRST TEST (moment of truth): does WindowServer load
+our Metal plugin (library-validation bypass), create the Mali-backed device, open the GPU service, and composite on
+Mali? Fallback kept: the previous addon (addon-gpu.bin.prepanvk-bak) + git revert of the accelerator repoints restore
+the prior working path. Expect iteration -- one change per boot from here.
+*** IN-FLIGHT GUARD for the loop: a rebuild/flash/boot may be running -- check `ps ax | grep -E "[u]nixnu|[r]ebuild|[f]lashboot|[w]aitlog"` before picking up; if so, let the tick pass. ***
