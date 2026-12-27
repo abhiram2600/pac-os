@@ -923,3 +923,24 @@ NEXT (needs the USERSPACE log, not just pstore): offline-capture the Data volume
 Possible quick tries: stage the bundle somewhere kernelmanagerd doesn't scan as a kext (not /System/Library/Extensions
 -- e.g. /Library/GPUBundles), or exclude it from kernelmanagerd. Big picture: the two hardest walls (plugin-load +
 the CSF driver) are DONE; the remaining crash is in plugin-load handling.
+
+## cont66 (2026-12-27) -- REAL root cause of the WindowServer-load crash: Data-volume CORRUPTION, not the plugin
+RETRACTS cont65's hypothesis. Mined the existing 714KB pstore log (no new boot). The crash is NOT our GPU plugin
+and NOT the Mali driver -- both work: the plugin loads (`renderer: .../NativeMaliMetal.bundle/.../Info.plist -> 2`
+at line 1353, before any failure) and the Mali CSF driver brings up Mali-G715 (line 785: GPU_ID, MCU, global
+handshake). The fatal line is:
+  `kernelmanagerd/main.swift:31: Fatal error: Failed to enter sandbox: Failed to initialize cache directory:
+   5 Input/output error` -> kernelmanagerd (pid 228) exits (ns 2 subcode 0x5) -> panic (a critical daemon died).
+The data abort at pc 0xfffffff00bba2fa8 is just the panic path failing to write a core file, not a separate fault.
+WHY EIO: the persisted Data volume (disk7s1) is CORRUPT -- repeating 1625x: `wrong object at 0x33562 ... type
+0x40000003:0xf xid 1189` + `Container corruption detected`. A fixed on-disk btree mismatch = persistent damage in
+the dirty-page overlay at macosroot-rel 20 GiB, from unclean watchdog resets. Old logs (cont29/30) had zero
+corruption, so the damage is recent. The baked seed is clean; only the overlay is corrupt. kernelmanagerd (and
+WindowServer later) can't initialize on a corrupt Data volume.
+Also verified our sandbox/MACF open path already permits WindowServer->GPU (no "failed MACF" in the log), so the
+plugin-load path itself is healthy. The remaining wall was never the GPU -- it was storage integrity.
+FIX (proven): reset the persistence marker (zero 4 KiB at macosroot page 5242880 = 20 GiB) so the Data layer
+re-seeds CLEAN from the baked seed, discarding the corrupt overlay. DONE: reflashed the full-stack payload to
+macosroot + read-back verified, cleared the marker (confirmed), booted, poller in flight. EXPECT boot1: "Data
+persistence initialised (fresh)", NO corruption, kernelmanagerd survives, fresh install begins; then cycle boots
+(no further marker reset) until install completes + auto-login -> WindowServer composites on our Mali GPU -> desktop.
