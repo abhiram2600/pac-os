@@ -800,3 +800,20 @@ our PanVK plugin via the LV-bypass (the key cont37 wall) -- a big result either 
 elsewhere (re-examine). Then fix mali_start_level separately (likely trim its early diagnostics: the clock probe +
 the 64MB memory-bandwidth test + the M2/M2b standalone GPU self-tests are reachable at level 7 but NOT needed for
 route A; they allocate/poke heavily early and are the prime crash suspects).
+
+### cont60 -- mali=0 STILL panics identically -> CSF execution ruled out; isolating Mali.cpp's presence
+mali=0 isolation boot: SAME PAC panic, SAME pc 0xfffffff00bb53814, SAME spot (right after StallionMobileDisplay's
+"IOMobileFramebufferLegacy would not allocate"). So mali_start_level EXECUTION is NOT the cause (it's gated off at
+mali=0). The library-validation bypass (0042) is confirmed innocent: it runs in ubc_cs_blob_add on EVERY binary
+load, and the boot reached storage+keystore+net+display (many loads) before dying -> it ran many times without
+panicking. The cause is a CONSTANT change. Prime suspect: Mali.cpp's PRESENCE -- its OSDefineMetaClassAndStructors
+(MaliClient:IOUserClient line 2351, MaliService:IOService line 2362) run a static metaclass registration at load,
+which likely collides with StallionMobileDisplay's hand-managed libkern class-dictionary machinery (enrol/prepare_at
+for IOMobileFramebuffer(Legacy)) -> the Legacy construction fails ("would not allocate") + a corrupted metaclass
+pointer -> PAC-fail-on-return. (Symbolicating pc 0xfffffff00bb53814 needs the binary a2s tool; deferred.)
+NEXT bisection boot (one change): REMOVE Mali.cpp from build-stallion-hooks.py SOURCES + remove the mali_start()
+call. Keep 0042 + our bundle + the accelerator repoints + boot-args. Outcomes: (a) boots to WS + our bundle loads
+(LV-bypass works) -> Mali.cpp presence CONFIRMED as the panic cause AND the key plugin-loading wall falls; (b) still
+panics -> re-bisect (bundle swap / repoints). Then the real fix: include Mali.cpp's IOKit classes WITHOUT corrupting
+StallionMobileDisplay's metaclass setup (register MaliService the way StallionMobileDisplay registers its own, or
+fix static-init ordering).
