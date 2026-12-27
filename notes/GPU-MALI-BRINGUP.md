@@ -29306,3 +29306,32 @@ real Metal->Mali translator is a full Panfrost-Vulkan cross-compile to arm64e-ma
  HONEST SCOPE: frontier #1 is a multi-session mesa/Vulkan port + boots; frontier #2 (provisioning past Setup
  Assistant, via the user's auto-login seed + a completed install on the persistent Data volume) also needs boots.
  Neither is a quick offline win; the GPU PLUMBING itself is done (cont37). No boot this tick.
+
+## 2026-12-27 cont40 -- phone recovered + Tensor G4 GPU hardware facts captured (go for the PanVK build)
+Phone was stuck on the colour-bar early-boot screen (power button captured by our firmware); recovered via the
+watchdog reset -> fastboot -> waitlog restored stock boot -> Android. Pulled the GPU facts from the live Tensor G4
+(root/magisk):
+ - GPU: Mali-G715, 7 cores (MC7), arch 11.8.10 r1p3, GPU_ID reg 0x0B080A02 / arch 0x000b080a, base 1f000000.mali,
+   DDK r54p2-00eac0, max 940 MHz. SoC = ZUMAPRO (Tensor G4).
+ - CSF firmware /vendor/firmware/mali_csffw-r54p2.bin (299008 B) sha256
+   be93bec3f63d9e4f85a1b5e9c7dd358bdb2e1021bf4590f0945b19c5f4174edc. This is the firmware the Valhall-CSF Mali driver
+   loads (make mali_csffw.inc from it). Staged at gpu-port/staging/mali_csffw-r54p2.bin (gitignored -- vendor blob).
+ - Platform (for the Mali power/clock/s2mpu glue the driver needs): ACPM 15440000.acpm, acpm_ipc 15110000.acpm_ipc,
+   acpm_log phys 0xd84c6000, s2mpu 1ee70000.s2mpu_s0_g3d (pkvm-s2mpu-v9).
+These confirm the GPU + firmware our PanVK + Valhall-CSF stack targets. NEXT: (1) stand up the renderer build (mesa +
+native tools + arm64e SPIRV-Tools -> libvulkan_panfrost.dylib), (2) write/adapt the Mali CSF power/clock/reset path
+for zumapro, (3) make mali_csffw.inc from our r54p2, (4) wire the CSF driver + darwin-drm + the Mali plugin into
+stallion, (5) boot-test GPU bring-up (M0 power -> M1 CSF handshake -> ... -> PanVK device -> render).
+
+## 2026-12-27 cont40b -- build plan: two tracks into OUR 27.3/stallion build
+GPU work splits into two tracks (we target macOS 27.3 / stallion; the renderer is largely macOS-version-independent):
+ TRACK A -- GPU userspace RENDERER (completes our scaffolded mesa-darwin build, cont37b): libvulkan_panfrost.dylib
+   (PanVK for Valhall, Panthor ioctls) + darwin-drm (libdrm shim over the Mali IOKit UC) + metal2vulkan bridge + a
+   Mali NativeMaliMetalPlugin. Prereqs = a mesa tree + native mesa tools (mesa_clc/vtn_bindgen2/panfrost_compile) +
+   arm64e SPIRV-Tools + Rust 1.98/nightly (toolchains present). Our mesa-darwin/ already has cross-files + shims.
+ TRACK B -- Mali CSF KERNEL driver into our stallion XNU 27.3: a Valhall-CSF driver (power/CSF-fw/queue/IOKit-UC +
+   PanVK Darwin backend), SoC power/clock/reset adapted for zumapro (mali 1f000000, acpm 15440000, s2mpu 1ee70000),
+   mali_csffw.inc from our r54p2, linked into our kernel. Keep stallion boot/display/UFS/persist.
+ORDER: Track A first (self-contained, offline-buildable), then Track B (kernel integration + boot bring-up).
+NEXT CONCRETE STEP: begin Track A -- stand up the mesa build (tree + native tools + arm64e SPIRV-Tools) and build
+libvulkan_panfrost.dylib. Heavy; drive it across self-check ticks.

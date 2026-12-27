@@ -589,3 +589,26 @@ steps complete / did auto-login fire / is the on-screen content richer than the 
 progressed, cycle again (flashboot+waitlog) toward completion; if stuck at the same point, diagnose the stall
 (keystore/auth, or waiting to reboot-into-macOS) before more cycles. Honest caveat (told to user): even past setup,
 rich UI may render AGX-blank until PanVK (frontier #1) is in; a desktop wallpaper/menu bar might still show.
+
+### cont39 -- CORRECTED STRATEGY: the Mali GPU route is viable; build + integrate the PanVK stack
+The Mali GPU is NOT an unsolved frontier -- a full macOS desktop on Mali-G715 (our exact GPU) is achievable with:
+PanVK + metal2vulkan + a dedicated IOKit Valhall-CSF Mali kernel driver + NativeMaliMetal.bundle, on our ForSheng/
+UniXNU/Mesa/Mu base. Our current Mali handling is ad-hoc (StallionMobileDisplay drives Mali + paints, but the ACTIVE
+plugin FORWARDS to AGX/Turnip = Adreno lineage), which is why only trivial content renders.
+PLAN -- two tracks:
+ TRACK A (first) GPU userspace RENDERER (version-independent; completes our scaffolded mesa-darwin build, cont37b):
+   - libvulkan_panfrost.dylib : PanVK (Mesa Vulkan) for Valhall, talking Panthor ioctls.
+   - darwin-drm : a userspace libdrm stand-in serving PanVK's Panthor ioctls + DRM syncobjs via the Mali IOKit UC.
+   - metal2vulkan bridge + a Mali NativeMaliMetalPlugin.mm : NativeBridgeMetalFrontend over metal2vulkan on PanVK ->
+     Mali-G715 via darwin-drm + the kernel Mali service. (Our current mesa-darwin/plugin/NativeMaliMetalPlugin.mm is
+     the Adreno/Turnip-lineage one and must be replaced with the Mali version.)
+   - mesa PanVK Darwin patch (Panthor ioctls via the shim; Valhall compiler) onto mesa; UniXNU/metal2vulkan updates.
+ TRACK B Mali CSF KERNEL driver into our stallion XNU 27.3:
+   - a Valhall-CSF driver: M0 power (PMU/clock/reset/GPU_ID/L2), M1 CSF firmware load + MCU + global-interface
+     handshake, M2 command queue + compute, M3 IOKit user client + PanVK Darwin backend.
+   - ADAPT the SoC power/clock/reset for zumapro (mali 1f000000, acpm 15440000, s2mpu 1ee70000); make mali_csffw.inc
+     from our r54p2 (staged, gpu-port/staging); link it into our kernel. KEEP our stallion boot/display/UFS/persist.
+   - a boot-arg to enable the GPU addon + WS Metal, analogous to our existing gpu-addon path.
+ORDER: Track A first (self-contained renderer, buildable + testable offline), then Track B (kernel integration + boot
+ bring-up: M0 power -> M1 CSF handshake -> ... -> PanVK device -> render). The GPU is a build/integration effort now,
+ not an unsolved problem -- stop recommending Adreno hardware.

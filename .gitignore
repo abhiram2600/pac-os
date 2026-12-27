@@ -4,3 +4,4 @@ firmware/Conf/
 *.pyc
 __pycache__/
 firmware/.venv/
+gpu-port/staging/*.bin
