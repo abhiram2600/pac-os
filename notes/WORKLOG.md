@@ -890,3 +890,15 @@ notes/stallion-gpu.trustcache (old backed up as .prepanvk-bak). Testing WITHOUT 
 mali=0: does WS now MAP our NativeMaliMetal.bundle because it's trusted? If yes -> the LV wall falls with NO kernel
 patch / NO panic. If no -> LV is truly separate and needs route B (cache trampoline). Trust cache is a local build
 input (not committed).
+
+### cont64 -- TRUST-CACHE WORKS: WS now engages our plugin (LV wall down, no kernel patch). Re-add the driver.
+Trust-cache boot (our bundle's cdhashes appended, NO 0042 patch, Mali still OUT, mali=0): WS behavior CHANGED vs the
+no-trust-cache boot. Before: WS read MetalPluginName + ignored it (stable, WS up to 1785s, near-blank). Now: WS
+ENGAGES the plugin -> WindowServer relaunch loop (gone/up cycling 75-135s), kernelmanagerd[204] exit panic, then a
+Kernel data abort (pc 0xfffffff00bba2fa8) -> nested panics -> reset. That crash is EXPECTED: the plugin loaded but
+Mali/MaliService is absent (kept out for isolation), so NativeMaliMetalDevice->native_bridge_metal_open->darwin-drm
+can't open MaliService -> hard failure. => The trust-cache made WS LOAD our plugin = the library-validation wall is
+DOWN, with NO kernel LV-bypass patch (0042 stays retired -- it only panicked). This is the cont37 wall finally falling.
+NEXT: re-add Mali.cpp to SOURCES + uncomment mali_start() + set mali=7 (provide the CSF driver + MaliService the
+plugin opens), keep the trust-cache, keep 0042 out. Then the plugin has its kernel service -> PanVK device -> render.
+(Mali.cpp presence was already proven safe -- cont61 removing it still panicked via 0042, which is now gone.)
