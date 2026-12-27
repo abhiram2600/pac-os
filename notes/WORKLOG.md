@@ -902,3 +902,24 @@ DOWN, with NO kernel LV-bypass patch (0042 stays retired -- it only panicked). T
 NEXT: re-add Mali.cpp to SOURCES + uncomment mali_start() + set mali=7 (provide the CSF driver + MaliService the
 plugin opens), keep the trust-cache, keep 0042 out. Then the plugin has its kernel service -> PanVK device -> render.
 (Mali.cpp presence was already proven safe -- cont61 removing it still panicked via 0042, which is now gone.)
+
+### cont65 -- MAJOR: LV wall DOWN + Mali CSF driver WORKS (GPU alive); new blocker = plugin-load crash
+Full-stack trust-cache boot (Mali in, mali=7, no 0042). TWO big wins:
+ 1. LV wall DOWN: WindowServer loads our (trust-cached) plugin -- no kernel LV-bypass patch.
+ 2. Mali CSF KERNEL DRIVER WORKS on our Tensor G4 (mali_start_level 7):
+    - gpu: GPU_ID 0xb8a21030 = Mali-G715 arch 11.8.10 product 2 version 1.3; L2/shader/tiler present read.
+    - CSF firmware loaded into MCU; MCU_CONTROL reads back 0x2; "mcu 0x1 (enabled)"; GLB_VERSION 0x2080000;
+      global-interface doorbell handshake succeeded. The Mali command processor is ALIVE under our driver.
+    This is the whole GPU-driver bring-up working end to end in-kernel -- a landmark.
+NEW BLOCKER: WS loads the plugin, then CRASHES -- "kernelmanagerd[228] exited (exit reason ns 2 subcode 0x5)" ->
+Kernel data abort pc 0xfffffff00bba2fa8 (SAME pc in the Mali-out trust-cache boot -> it's in the plugin-LOAD path,
+not MaliService) -> nested panic -> reset ~200s. swaps begun 0 shown 0 (no frames yet). So the plugin's load/init
+(or kernelmanagerd scanning our bundle in /System/Library/Extensions) faults the kernel.
+HYPOTHESIS: kernelmanagerd (the kext manager) scans /System/Library/Extensions, hits our ad-hoc NativeMaliMetal.bundle
+(trust-cached but maybe not shaped like a kext it expects) and exits -> panic. The reference used akita-mali-platform
+(platform-marking) which may have made kernelmanagerd tolerate it. OR the plugin's metal2vulkan/PanVK init faults.
+NEXT (needs the USERSPACE log, not just pstore): offline-capture the Data volume to read /tmp/nativemali-WindowServer.log
+(the plugin's own log) + the kernelmanagerd crash report, to see WHY it faults. OR symbolicate pc 0xfffffff00bba2fa8.
+Possible quick tries: stage the bundle somewhere kernelmanagerd doesn't scan as a kext (not /System/Library/Extensions
+-- e.g. /Library/GPUBundles), or exclude it from kernelmanagerd. Big picture: the two hardest walls (plugin-load +
+the CSF driver) are DONE; the remaining crash is in plugin-load handling.
