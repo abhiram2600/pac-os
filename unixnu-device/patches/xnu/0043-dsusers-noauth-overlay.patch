@@ -1,0 +1,33 @@
+Inject a no-auth dslocal user from the addon (dsusers/ prefix) for input-less auto-login
+
+native_gpu_addon_write already writes GPUBundles/ and Library/ addon entries to the Data
+volume with the kernel's (root) context, before launchd -- that is how the Metal plugin and
+the loginwindow autoLoginUser plist are staged. Add one more routing: an entry named
+dsusers/NAME is written to the dslocal users dir, so the addon can place a NO-AUTH user
+record (no authentication_authority, no ShadowHashData). With such a record, loginwindow's
+auto-login logs the user in without a password/keychain/keybag check -- the step that fails
+on this board (no Secure Enclave). Only the dsusers routing is added (no /private/etc path),
+reusing the proven library_file write context. Reversible: rebuild the addon without the
+dsusers/ entry, or re-seed.
+
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8636,10 +8636,16 @@
+ 		 * server's driver directory Audio/Plug-Ins/HAL). Both are written with the kernel's context, so a protected file can be
+ 		 * replaced on a later boot. */
+ 		const bool bundle_file = !strncmp(name, "GPUBundles/", sizeof("GPUBundles/") - 1);
++		const bool dsusers_file = !strncmp(name, "dsusers/", sizeof("dsusers/") - 1);
+ 		const bool library_file = bundle_file || !strncmp(name, "Library/", sizeof("Library/") - 1) ||
+ 		    !strncmp(name, "Applications/", sizeof("Applications/") - 1);
+-		snprintf(path, sizeof(path), bundle_file ? "/Library/%s" : library_file ? "/%s" : "/private/var/ngpu/%s", name);
+-		vfs_context_t file_ctx = library_file ? vfs_context_kernel() : ctx;
++		const bool owner_file = library_file || dsusers_file;
++		if (dsusers_file) {
++			snprintf(path, sizeof(path), "/private/var/db/dslocal/nodes/Default/users/%s", name + sizeof("dsusers/") - 1);
++		} else {
++			snprintf(path, sizeof(path), bundle_file ? "/Library/%s" : library_file ? "/%s" : "/private/var/ngpu/%s", name);
++		}
++		vfs_context_t file_ctx = owner_file ? vfs_context_kernel() : ctx;
+ #else
+ 		snprintf(path, sizeof(path), "/private/var/ngpu/%s", name);
+ 		vfs_context_t file_ctx = ctx;

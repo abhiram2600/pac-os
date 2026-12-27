@@ -989,3 +989,12 @@ persistence, auto-login config) already works, so this is the last piece.
 Tooling added: notes/seed-noauth-user.py -- strips those keys from the seed's user plist (same unpack/attach/repack
 shape as the seed role tool). It mounts the seed image, so it needs one sudo run; after that: rebuild, re-seed
 (marker reset), boot-test for the auto-login desktop.
+
+### cont66 autonomous no-auth attempt -- inject the no-auth user via the boot-time addon write
+Applied the no-auth-user fix without needing an interactive seed edit: inject the user record through the kernel's
+addon write, which runs before launchd (the right timing; earlier userspace attempts ran too late). Added a minimal
+kernel patch (0043) routing an addon entry named dsusers/NAME to the dslocal users dir using the already-proven
+addon write path (the same one that stages the GPU plugin), built a no-auth test.plist (no authentication_authority,
+no ShadowHashData), and added it to the addon. Rebuilt + flashed (no re-seed; the addon overwrites the user record
+before launchd each boot). Boot test in flight. Expect loginwindow to auto-log the user in without a keychain/keybag
+check -> desktop; if not, read the log and fall back to editing the seed directly.
