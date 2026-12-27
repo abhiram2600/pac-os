@@ -1022,3 +1022,12 @@ exhausted (the kernel-write route panics; the LaunchDaemon route is ineffective/
 approach -- bake the no-auth user into the Data seed -- needs one sudo-mounted edit (notes/seed-noauth-user.py);
 after that, rebuild + re-seed + boot should auto-log into the desktop. Restored the clean addon for that rebuild;
 the phone remains bootable in the prior state.
+
+### cont66 key analysis -- late no-auth can't work; the seed (early) is necessary and de-risked
+Reading the script's own log back off the flash (read-only) confirmed the LaunchDaemon ran and successfully stripped
+the password/auth keys from the login user -- so the fix mechanism works. But there was still no desktop, because
+auto-login only happens once, at the first loginwindow of the boot; our edit landed later, and restarting loginwindow
+just shows the (undrivable) login screen instead of re-running auto-login. The no-auth user therefore has to be in
+place before the first loginwindow -- i.e. baked into the Data seed from the start. That needs the one sudo-mounted
+seed edit; the autonomous early-write path panics. This de-risks the seed path: the edit itself is proven to apply;
+only its timing was wrong. After the seed edit: rebuild + fresh re-seed + boot should auto-log straight into the desktop.
