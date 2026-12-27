@@ -770,3 +770,19 @@ and a prelink overflow -- our now-reachable GPU driver's __TEXT didn't fit the p
 array) and counted against that hole, though it's GPU data, not CPU code. Fix: pin the firmware array to a data
 section, moving it out of the code region (which freed well over the needed space). Rebuild re-running toward the
 first boot.
+
+### cont58 -- FIRST PanVK BOOT in flight
+Payload (new PanVK stack) flashed to macosroot + read-back verified (sha d14b77fe...), persisted Data untouched.
+flashboot done; waitlog poller running. Prev log saved to uefi-debug-log.pre-panvk.txt for comparison.
+WHAT TO CHECK when the poller returns (notes/uefi-debug-log.txt):
+ - LV-bypass: "stallion: /System/Library/Extensions/NativeMaliMetal.bundle/... counts as platform code" (patch 0042
+   fired) + WS actually MAPS the bundle (no "No suitable Metal devices" abort, or the plugin's own log).
+ - CSF driver: mali_start_level(7) log -- "mali: Mali-G715 (zuma) bring-up", soft reset, L2, firmware/MCU handshake,
+   global interface; MaliService published.
+ - Device: WS reads MetalPluginName=NativeMaliMetal -> loads bundle -> NativeMaliMetalDevice initWithAcceleratorPort
+   -> native_bridge_metal_open(PanVK ICD) -> opens MaliService (grant: WindowServer) -> device created.
+ - Composite: swaps begun > 0 / frames shown / pixels CHANGED (vs the near-blank landmark) = Mali rendering.
+ - FAILURE MODES to distinguish: (a) bundle not mapped (LV-bypass didn't fire / AMFI cdhash reject) ; (b) mali_start
+   crash (CSF bring-up on this board) ; (c) MaliService open denied (grant) ; (d) device create nil (PanVK/darwin-drm
+   error) ; (e) WS composites but blank (PanVK renders nothing). Each names the next one-change-per-boot step.
+Fallback: addon-gpu.bin.prepanvk-bak + `git revert` the accelerator repoints + rebuild = restore the landmark.
