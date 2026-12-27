@@ -786,3 +786,17 @@ WHAT TO CHECK when the poller returns (notes/uefi-debug-log.txt):
    crash (CSF bring-up on this board) ; (c) MaliService open denied (grant) ; (d) device create nil (PanVK/darwin-drm
    error) ; (e) WS composites but blank (PanVK renders nothing). Each names the next one-change-per-boot step.
 Fallback: addon-gpu.bin.prepanvk-bak + `git revert` the accelerator repoints + rebuild = restore the landmark.
+
+### cont59 -- first PanVK boot PANICKED in the CSF bring-up; isolating with mali=0
+First PanVK boot: kernel PANIC "PAC failure from kernel with IB key while returning ... lr 0x0" during GPU/display
+bring-up -- logged right after "display: IOMobileFramebufferLegacy would not allocate", AFTER net init + keystore +
+storage all succeeded. Analysis: the library-validation bypass (patch 0042, runs in ubc_cs_blob_add for EVERY binary
+load) executed many times early WITHOUT panicking, so it is NOT the cause. The new code at this exact point is the
+mali_start() -> mali_start_level(7) CSF bring-up (the full Mali driver). That is the culprit (same PAC-fail-on-return
+class as the reverted auto-login patch 0041). WindowServer never came up; LV-bypass/plugin-load not reached.
+NEXT (one-change isolation boot): set mali=0 (skip the CSF bring-up) keeping the LV-bypass + our bundle + the
+advertise. Outcomes: (a) boots to WindowServer -> confirms mali_start_level is the crash AND tests whether WS loads
+our PanVK plugin via the LV-bypass (the key cont37 wall) -- a big result either way; (b) still panics -> the cause is
+elsewhere (re-examine). Then fix mali_start_level separately (likely trim its early diagnostics: the clock probe +
+the 64MB memory-bandwidth test + the M2/M2b standalone GPU self-tests are reachable at level 7 but NOT needed for
+route A; they allocate/poke heavily early and are the prime crash suspects).
