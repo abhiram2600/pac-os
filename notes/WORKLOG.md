@@ -698,3 +698,12 @@ at our PanVK plugin (replacing the AGX-forwarding stub), stage the plugin via th
 boot-args, re-derive the 27.3 compositor check.
 *** IN-FLIGHT GUARD for the loop: a kernel build may be running -- also check `ps ax | grep -E "[u]nixnu|[n]inja -C"`
 before picking up, not just waitlog; if a build is running, let the tick pass. ***
+
+### cont50 -- KERNEL LINKS CLEAN with the Mali CSF driver integrated
+Resolved the strict-warning dead-code snag ([[maybe_unused]] on the unused reference-SoC power/clock functions) and
+the kernel built end-to-end: the board-hooks archive now carries the Mali driver object and a fresh kernel.macho
+(145MB) was produced with it linked in. So BOTH halves of the GPU stack -- the userspace renderer and the kernel
+driver -- now compile and link for our target. The driver is linked but dormant (no start hook yet); nothing is
+flashed. REMAINING = the boot-tested wiring: add the start hook, repoint the published Metal accelerator at our PanVK
+plugin, stage the plugin via the gpu-addon, set the platform-code boot-args, re-derive the macOS-27.3 compositor
+check, then rebuild the payload, flash, and boot-test.
