@@ -880,3 +880,13 @@ NEXT (needs fresh, careful work -- NOT more guess-boots):
     its tooling (pm.dylib build + cache overlay) is murky/scratchpad-gone but reconstructable. Given the LV-bypass is
     a minefield on 27.3, route B may be the faster path to loading the PanVK plugin.
  3. Then re-add Mali.cpp (compiles+links fine; its presence is NOT a panic cause -- cont61) + mali=7 for the device.
+
+### cont63 -- NEW LEAD: trust-cache the bundle (what I missed) instead of the LV-bypass patch
+Realized the LV-bypass kernel patch may be unnecessary: the landmark loaded a disk dylib (pm.dylib) into WindowServer
+with NO LV-bypass because it was TRUST-CACHED, and the reference's staging trust-appends the plugin's cdhashes. I
+reused the OLD trust cache, which lacks our new PanVK bundle's hashes. FIX: appended our bundle's exe cdhash
+(6da0c577...) + libvulkan_panfrost.dylib cdhash (64985ccc...) to the trust cache via trust-append-module.py ->
+notes/stallion-gpu.trustcache (old backed up as .prepanvk-bak). Testing WITHOUT 0042 (still out of series), Mali out,
+mali=0: does WS now MAP our NativeMaliMetal.bundle because it's trusted? If yes -> the LV wall falls with NO kernel
+patch / NO panic. If no -> LV is truly separate and needs route B (cache trampoline). Trust cache is a local build
+input (not committed).
