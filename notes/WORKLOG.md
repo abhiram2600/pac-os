@@ -636,3 +636,13 @@ Mali driver needs:
 All of these match the known-good Mali-G715 Valhall-CSF configuration, so the kernel GPU driver ports to stallion
 with no hardware-value changes. Remaining deltas are only macOS-version-specific (27.3) and our own boot/platform
 (already working). This de-risks the whole GPU track: it's now a build + integration effort, not hardware RE.
+
+### cont43 -- renderer (Track A) build underway: mesa host tools compiling
+Full research of the known-good GPU stack absorbed (into the private working notes). mesa cloned @2648b20 + the
+PanVK/Darwin patch applied cleanly (33 files, 0 rejects). Resolved the libdrm dependency the Darwin patch adds by
+building a host drm shim + a libdrm.pc (pkg-config). Host mesa configure succeeded (LLVM 23, panfrost vulkan driver).
+IN FLIGHT: building the three host tools (mesa_clc, panfrost_compile, vtn_bindgen2) -- notes/mesa-host-build.log.
+NEXT when host tools finish: cross-build libvulkan_panfrost.dylib with our arm64e-apple-macos27 cross file
+(unixnu-device/mesa-darwin/cross/pacos-macos27.cross -- already targets 27.0), then build the metal2vulkan bridge +
+the Mali Metal plugin bundle. Then Track B (Mali CSF kernel driver into stallion -- all GPU hardware values confirmed
+identical, cont42, so it's mechanical). In-flight guard for the loop: `ps ax | grep -E "[n]inja -C"`.
