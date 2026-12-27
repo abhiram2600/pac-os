@@ -736,3 +736,9 @@ folder is marked platform code so library validation accepts it. Scoped to that 
 default boot unchanged. Dry-run applies cleanly against our XNU source. NEXT: a companion hook so the plugin can open
 the GPU user client, the GPU-service start hook, swap in our PanVK bundle, repoint the advertised class + boot-args,
 then flash and boot-test. Validating the patch compiles via a kernel build now (no boot).
+
+### cont54 -- LV-bypass patch builds clean into the kernel
+The kernel build applied patch 0042 and compiled/linked end-to-end (fresh kernel.macho, no errors). So the gating
+library-validation bypass is validated at build level, alongside the Mali CSF driver. Continuing route-A wiring:
+the companion GPU user-client open hook, the start hook, the bundle swap, the advertised-class repoint + boot-args,
+then flash + boot.
