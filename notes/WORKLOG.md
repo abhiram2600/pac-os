@@ -853,3 +853,30 @@ dylib/exe = a few MB -> tens-of-KB blobs; the dyld cache = GBs -> huge blob, exc
 PAC crash), no cache-marking (avoids the overflow). Testing this (Mali still OUT, mali=0) -- isolates the LV-bypass:
 does WS now MAP our NativeMaliMetal.bundle? If yes -> the cont37 wall falls; re-add Mali.cpp next for the device.
 Buildable fallback if this fails: the no-0042 state boots to WS (plugin unloaded).
+
+### cont62c -- size-scope didn't help (same round_page overflow); CONSOLIDATING the LV-bypass problem
+Size-scoped 0042 (<1MiB) boot: SAME "overflow detected @vm_param.h:453" (round_page), caller 0xfffffff00c352330 --
+same function as the broad version. So the overflow is NOT about blob size / the dyld cache; it is tied to marking
+CS_PLATFORM_BINARY at all, deterministically, in the display bring-up path. So the LV-bypass (route A) panics in TWO
+distinct ways on our XNU 27.3: path-lookup form -> PAC fail; flag-only form -> round_page overflow. I'm out of
+non-speculative fixes without symbolication, and the a2s/map.json tools did not resolve caller 0xfffffff00c352330.
+
+STATE: reverted 0042 from patches/xnu/series -> the build is BOOTABLE again (no-0042 reaches WindowServer, cont61,
+205KB log, WS up to 1785s; plugin unmapped = LV wall). Mali.cpp also still OUT of SOURCES. This is the known-good
+baseline. The patch file 0042 is KEPT for later. The bundle swap (addon-gpu.bin = our PanVK bundle) + the accelerator
+repoints + boot-args (mali=0, pac-mali-platform=1, fbmetal=2) remain but are harmless without 0042/Mali.
+
+PROVEN SO FAR (big): full GPU userspace stack built; GPU HW identical; Mali CSF driver compiles+links into our kernel;
+macOS boots fully with our changes (minus the LV-bypass); the SOLE remaining blocker to loading our PanVK plugin is
+WindowServer's library validation (the cont37 wall), and our LV-bypass attempts panic the kernel.
+
+NEXT (needs fresh, careful work -- NOT more guess-boots):
+ 1. SYMBOLICATE caller 0xfffffff00c352330 (the round_page overflow site) + the earlier PAC pc 0xfffffff00bb53814,
+    using the proper a2s reader (find/build the unixnu kernel-symbolicate tool; kernel.macho.a2s is the source;
+    kernel.map.json didn't cover the 0xfffffff00c... region). Knowing the function pinpoints why platform-marking
+    overflows -> a correct, minimal LV-bypass.
+ 2. OR reconsider ROUTE B (cache injection): the Dec-18 landmark loaded our plugin INTO WindowServer WITHOUT any
+    LV-bypass (code ran from the LV-exempt dyld cache). That path is proven and sidesteps this entire panic class;
+    its tooling (pm.dylib build + cache overlay) is murky/scratchpad-gone but reconstructable. Given the LV-bypass is
+    a minefield on 27.3, route B may be the faster path to loading the PanVK plugin.
+ 3. Then re-add Mali.cpp (compiles+links fine; its presence is NOT a panic cause -- cont61) + mali=7 for the device.
