@@ -622,3 +622,17 @@ tools (mesa_clc / panfrost_compile / vtn_bindgen2), then cross-build src/panfros
 Mali Metal plugin. Then Track B (Mali CSF kernel driver -> stallion, zumapro power/clock).
 *** IN-FLIGHT NOTE for the self-check loop: a mesa clone/build may be running -- before picking up Track A, also
 check `ps ax | grep -E "[g]it clone.*mesa|[n]inja -C"`, not just waitlog; if a build is running, let the tick pass. ***
+
+### cont42 -- probed Tensor G4 Mali GPU hardware; all values match the known-good Valhall-CSF config
+Read the live device tree (mali@1F000000) on our Tensor G4 to capture the exact hardware values the Valhall-CSF
+Mali driver needs:
+ - GPU register base 0x1F000000, map size 0x480000; compatible arm,malit6xx.
+ - L2 hash values (ASN_HASH0/1/2) = 0x0036db6d / 0x005b6db6 / 0 (programmed in GPU soft-reset so CSF start doesn't
+   bus-fault); COHERENCY_PROTOCOL=NONE.
+ - IRQs: JOB = SPI 347 (GIC INTID 379), MMU = SPI 348 (380), GPU = SPI 346 (378), all level-high.
+ - GPU power-domain status at PMU 0x15461c84 mask bit0 (PMU base 0x15460000); bootloader leaves the GPU powered
+   (it's up under Android), so no power bring-up needed.
+ - CSF firmware mali_csffw-r54p2.bin (staged).
+All of these match the known-good Mali-G715 Valhall-CSF configuration, so the kernel GPU driver ports to stallion
+with no hardware-value changes. Remaining deltas are only macOS-version-specific (27.3) and our own boot/platform
+(already working). This de-risks the whole GPU track: it's now a build + integration effort, not hardware RE.
