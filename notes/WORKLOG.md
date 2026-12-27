@@ -668,3 +668,13 @@ Built via our native UniXNU build-adreno-metal-bridge.py --target macos27 (valid
 revision). Now have BOTH halves of the renderer: the PanVK ICD (libvulkan_panfrost.dylib) + the metal2vulkan bridge
 static lib. NEXT: assemble the Metal plugin bundle (build-adreno-metal-plugin.py) linking the plugin + the bridge +
 the PAC boundary + embedding the PanVK dylib as the ICD, then wire it as the GPU addon + the kernel driver.
+
+### cont47 -- FULL RENDERER USERSPACE STACK BUILT (plugin bundle signed)
+Assembled and signed the Metal plugin bundle: an arm64e executable (11.6MB) with the PanVK renderer dylib embedded
+as its ICD. The link PAC-rewrote the bridge's indirect branches (4630+1248 routed, 0 left), bound 8137 weak imports
+into the dylib so the compositor can dlopen it, and passed strict codesign verification (principal class set, min OS
+27.0). Together with the renderer dylib and the bridge, the entire userspace graphics-translation stack
+(Metal -> bridge -> PanVK -> Mali) is now built for arm64e-macOS-27. Also generated the kernel CSF-firmware include
+from our pulled firmware. NEXT = Track B: port the Valhall-CSF Mali kernel driver into our stallion XNU (all GPU
+hardware values already confirmed identical, so no register changes), link it into the kernel, stage the plugin via
+our gpu-addon, set the boot-args, re-derive the macOS-27.3 compositor-metal check, and boot-test.
