@@ -1,0 +1,56 @@
+Let our Metal plugin bundle count as platform code so WindowServer loads it.
+
+WindowServer is a platform binary with library validation, which maps only
+platform code -- so it refuses our ad-hoc-signed Metal plugin dylib on disk
+(reads MetalPluginName, then maps nothing). There is no sysctl on this kernel
+to relax library validation; it is a separate gate from AMFI and SIP.
+
+This marks code under /System/Library/Extensions/NativeMaliMetal.bundle/ as
+CS_PLATFORM_BINARY as its signature blob is added, so library validation
+accepts it. Scoped to that one bundle folder (an addon tmpfs union) and gated
+behind pac-mali-platform=1, so nothing else is affected and the default boot
+is unchanged.
+diff --git a/bsd/kern/ubc_subr.c b/bsd/kern/ubc_subr.c
+--- a/bsd/kern/ubc_subr.c
++++ b/bsd/kern/ubc_subr.c
+@@ -43,6 +43,7 @@
+ #include <sys/mman.h>
+ #include <sys/mount_internal.h>
+ #include <sys/vnode_internal.h>
++#include <pexpert/pexpert.h>
+ #include <sys/ubc_internal.h>
+ #include <sys/ucred.h>
+ #include <sys/proc_internal.h>
+@@ -4915,6 +4916,32 @@
+ 	tmp_blob.csb_flags = cs_flags;
+ 	tmp_blob.csb_signer_type = signer_type;
+ 
++	/*
++	 * stallion: our Metal plugin bundle (NativeMaliMetal.bundle) is ad-hoc signed, and WindowServer is a platform
++	 * binary with library validation, which only maps platform code. Code in that one bundle folder counts as
++	 * platform code so the compositor can load the plugin. Opt-in: pac-mali-platform=1 on the boot line.
++	 */
++	{
++		static int pac_mali_platform = -1;
++		if (pac_mali_platform < 0) {
++			int on = 0;
++			pac_mali_platform = PE_parse_boot_argn("pac-mali-platform", &on, sizeof(on)) && on;
++		}
++		if (pac_mali_platform && !(tmp_blob.csb_flags & CS_PLATFORM_BINARY) && (tmp_blob.csb_flags & CS_ADHOC)) {
++			static const char prefix[] = "/System/Library/Extensions/NativeMaliMetal.bundle/";
++			char *path = zalloc_flags(ZV_NAMEI, Z_WAITOK | Z_ZERO);
++			int len = MAXPATHLEN;
++			if (path && vn_getpath(vp, path, &len) == 0 &&
++			    strncmp(path, prefix, sizeof(prefix) - 1) == 0) {
++				tmp_blob.csb_flags |= CS_PLATFORM_BINARY;
++				printf("stallion: %s counts as platform code\n", path);
++			}
++			if (path) {
++				zfree(ZV_NAMEI, path);
++			}
++		}
++	}
++
+ 	if (tmp_blob.csb_flags & CS_PLATFORM_BINARY) {
+ 		tmp_blob.csb_platform_binary = 1;
+ 		tmp_blob.csb_platform_path = !!(tmp_blob.csb_flags & CS_PLATFORM_PATH);

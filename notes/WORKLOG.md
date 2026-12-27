@@ -727,3 +727,12 @@ the older in-cache loader) depends on tooling that's no longer reproducible in-t
 landmark path. This route reuses infrastructure we have and keeps the current working path as a fallback behind its
 own boot-arg. GATING ITEM: the library-validation bypass hook; then the GPU-service start hook + bundle swap +
 boot-args, then flash and boot-test -- carefully, one change per boot.
+
+### cont53 -- library-validation bypass authored (the gating kernel piece for loading our plugin)
+Confirmed library validation is a hard, separate gate on our kernel (no sysctl relaxes it) -- the reason WindowServer
+reads our plugin's name but won't map the disk dylib. Authored a scoped, boot-arg-gated kernel patch
+(patches/xnu/0042-mali-plugin-platform-code.patch): as a code-signature blob is added, code under our plugin bundle's
+folder is marked platform code so library validation accepts it. Scoped to that one bundle, gated behind a boot-arg,
+default boot unchanged. Dry-run applies cleanly against our XNU source. NEXT: a companion hook so the plugin can open
+the GPU user client, the GPU-service start hook, swap in our PanVK bundle, repoint the advertised class + boot-args,
+then flash and boot-test. Validating the patch compiles via a kernel build now (no boot).
