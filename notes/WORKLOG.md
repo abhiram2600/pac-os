@@ -688,3 +688,13 @@ stack now compile for our target -- the port risk is retired on both. REMAINING 
 driver object into the kernel, add a start hook, switch the published Metal accelerator to our PanVK plugin, stage the
 plugin via the gpu-addon, set the platform-code boot-args, re-derive the one macOS-27.3 compositor check, then
 flash + boot-test. (Driver source + firmware include kept local until the kernel wiring lands.)
+
+### cont49 -- Track B wiring begun; kernel build validating the driver link
+Resolved the kernel link glue: our ArmCpu provides armcpu_spi_attach (exact signature match) and armcpu_spi_mask;
+added a one-line armcpu_spi_disable shim (= mask-on) in the board hooks. Wired the Mali CSF driver into the kernel
+source list and started a kernel build to validate it compiles in-tree and links cleanly (build only, no boot).
+Remaining wiring (deliberate, boot-tested): add the GPU start hook, repoint our existing published Metal accelerator
+at our PanVK plugin (replacing the AGX-forwarding stub), stage the plugin via the gpu-addon, set platform-code
+boot-args, re-derive the 27.3 compositor check.
+*** IN-FLIGHT GUARD for the loop: a kernel build may be running -- also check `ps ax | grep -E "[u]nixnu|[n]inja -C"`
+before picking up, not just waitlog; if a build is running, let the tick pass. ***

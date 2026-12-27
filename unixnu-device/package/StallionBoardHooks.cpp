@@ -397,3 +397,14 @@ stallion_log_panic (uint64_t caller, const char *message)
 }
 
 }
+
+/*
+ * The GPU's CSF driver masks its job interrupt through armcpu_spi_disable; our
+ * ArmCpu exports armcpu_spi_mask (mask/unmask a GIC SPI) but not that name, so
+ * provide it here as the mask-on form. IOReturn is int-compatible; declared as
+ * int to avoid pulling an IOKit header into this plain board-hooks unit.
+ */
+extern "C" {
+int armcpu_spi_mask (unsigned int intid, bool masked);
+void armcpu_spi_disable (unsigned int intid) { (void) armcpu_spi_mask (intid, true); }
+}
