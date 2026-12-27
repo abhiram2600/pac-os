@@ -5,3 +5,4 @@ firmware/Conf/
 __pycache__/
 firmware/.venv/
 gpu-port/staging/*.bin
+notes/WORKLOG.local.md
