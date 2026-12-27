@@ -762,3 +762,11 @@ our Metal plugin (library-validation bypass), create the Mali-backed device, ope
 Mali? Fallback kept: the previous addon (addon-gpu.bin.prepanvk-bak) + git revert of the accelerator repoints restore
 the prior working path. Expect iteration -- one change per boot from here.
 *** IN-FLIGHT GUARD for the loop: a rebuild/flash/boot may be running -- check `ps ax | grep -E "[u]nixnu|[r]ebuild|[f]lashboot|[w]aitlog"` before picking up; if so, let the tick pass. ***
+
+### cont57 -- prelink size overflow diagnosed + fixed (moved embedded firmware out of the code region)
+The first full rebuilds surfaced two expected integration snags: a misplaced C linkage declaration (fixed, cont56c)
+and a prelink overflow -- our now-reachable GPU driver's __TEXT didn't fit the prelinked kernel's tight code hole
+(~110KB over). Root cause: the ~293KB embedded GPU firmware image sat in the read-only code region (it's a const
+array) and counted against that hole, though it's GPU data, not CPU code. Fix: pin the firmware array to a data
+section, moving it out of the code region (which freed well over the needed space). Rebuild re-running toward the
+first boot.
