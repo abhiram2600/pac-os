@@ -742,3 +742,12 @@ The kernel build applied patch 0042 and compiled/linked end-to-end (fresh kernel
 library-validation bypass is validated at build level, alongside the Mali CSF driver. Continuing route-A wiring:
 the companion GPU user-client open hook, the start hook, the bundle swap, the advertised-class repoint + boot-args,
 then flash + boot.
+
+### cont55 -- route-A kernel wiring done (steps 1-3); remaining is assembly + first boot
+Kernel-side wiring complete: the library-validation bypass (builds clean), the GPU user-client open permission
+(handled by our existing per-service sandbox-grant mechanism -- added our render server to the driver's grant list,
+no new patch), and the GPU-service start hook (the driver's start entry existed but was never called; now invoked at
+GPU bring-up, gated by a boot-arg). REMAINING for the first boot: swap our PanVK plugin bundle into the addon
+(replacing the old stub), repoint the advertised plugin class, set the boot-args, then rebuild + flash + boot-test.
+That first boot is the moment of truth (does the compositor load our plugin, create the Mali-backed device, and
+composite) and will need careful one-change-per-boot iteration, keeping the current working path as a fallback.

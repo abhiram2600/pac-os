@@ -16806,6 +16806,11 @@ stallion_mobile_display_publish (IOService *platform)
 		}
 	}
 
+	/* Bring up the Mali CSF driver + its MaliService IOKit user client for the PanVK plugin's
+	 * darwin-drm backend. Self-gated by the mali=N boot-arg (mali=7 = CSF + MaliService, no
+	 * publishAccelerator); platform/GIC are up at this GPU bring-up point. */
+	{ extern "C" void mali_start (void); mali_start (); }
+
 	uint64_t *ours = nullptr;
 	IOService *service = build (kIOMobileFramebufferLegacy, &ours);
 	if (service == nullptr) {
