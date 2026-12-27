@@ -707,3 +707,13 @@ driver -- now compile and link for our target. The driver is linked but dormant 
 flashed. REMAINING = the boot-tested wiring: add the start hook, repoint the published Metal accelerator at our PanVK
 plugin, stage the plugin via the gpu-addon, set the platform-code boot-args, re-derive the macOS-27.3 compositor
 check, then rebuild the payload, flash, and boot-test.
+
+### cont51 -- integration-route analysis for loading our PanVK plugin into WindowServer
+Mapped how our kernel publishes the Metal accelerator and how WindowServer actually loads a plugin. The key finding:
+our existing working path already gets our code to run inside WindowServer past library validation via a proven
+mechanism -- so the tractable route is to repackage our new PanVK plugin into that same already-working loader,
+rather than building a brand-new library-validation bypass for a disk bundle (which is what WindowServer refused
+before). That turns the old "WindowServer won't load our plugin" wall into reusing a loader we've already proven.
+Recorded both routes with the recommended one. NEXT (deliberate, boot-tested): repackage our PanVK plugin for the
+proven loader, add the kernel GPU-service start hook, rebuild, flash, and boot-test -- keeping the current working
+plugin as a fallback. This is the delicate loader/security phase, to be done carefully with iterative boots.
