@@ -944,3 +944,12 @@ re-seeds CLEAN from the baked seed, discarding the corrupt overlay. DONE: reflas
 macosroot + read-back verified, cleared the marker (confirmed), booted, poller in flight. EXPECT boot1: "Data
 persistence initialised (fresh)", NO corruption, kernelmanagerd survives, fresh install begins; then cycle boots
 (no further marker reset) until install completes + auto-login -> WindowServer composites on our Mali GPU -> desktop.
+
+### cont66 boot1 -- FIX CONFIRMED
+Clean boot: "Data persistence initialised (fresh)", corruption count 0 (was 1625), NO panic, NO EIO, no "Failed
+to initialize cache directory". kernelmanagerd, loginwindow, and the installer are all running. GPU stack healthy:
+Mali-G715 brought up, plugin loaded (renderer Info.plist -> 2), MaliService registered with WindowServer granted.
+At 1770s: 2 frames shown, panel content advanced (4 -> 5 distinct values). Fresh first-boot install in progress;
+watchdog reset at the normal ~30-min window. Conclusion: the WindowServer-load crash was entirely the Data-volume
+corruption -- a clean Data volume boots with no crash. NEXT: cycle boots without resetting the marker (the install
+progress persists) until install completes and auto-login fires -> desktop.
