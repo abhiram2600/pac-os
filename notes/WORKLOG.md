@@ -843,3 +843,13 @@ Tests: (a) panic gone (confirms vn_getpath/zalloc was it); (b) does WS now MAP o
 works -- the key cont37 wall)? Expect the bundle to load + initWithAcceleratorPort to run, then device-create fails
 on no MaliService (Mali out) -- but the LOAD is the milestone. If the bundle loads -> re-add Mali.cpp next for the
 full device.
+
+### cont62b -- minimal 0042 fixed the PAC panic but hit round_page overflow; now size-scoping 0042
+Minimal 0042 (mark ALL ad-hoc code platform) boot: PAC panic GONE (confirms the vn_getpath/zalloc was that crash),
+but NEW panic "overflow detected @vm_param.h:453" = round_page() overflow during display bring-up. Cause: marking
+ALL ad-hoc code platform is too broad -- it catches the huge modified dyld shared cache, whose platform mapping
+round_page's a near-SIZE_MAX value -> overflow panic. FIX: scope 0042 to code-signature blobs < 1 MiB (our plugin's
+dylib/exe = a few MB -> tens-of-KB blobs; the dyld cache = GBs -> huge blob, excluded). No vn_getpath (avoids the
+PAC crash), no cache-marking (avoids the overflow). Testing this (Mali still OUT, mali=0) -- isolates the LV-bypass:
+does WS now MAP our NativeMaliMetal.bundle? If yes -> the cont37 wall falls; re-add Mali.cpp next for the device.
+Buildable fallback if this fails: the no-0042 state boots to WS (plugin unloaded).

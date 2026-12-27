@@ -1,14 +1,13 @@
-Let ad-hoc code count as platform so WindowServer loads our Metal plugin (minimal, crash-safe form).
+Let our (small) ad-hoc Metal plugin count as platform code so WindowServer loads it.
 
-WindowServer is a platform binary with library validation, which maps only platform code -- it refuses our
-ad-hoc-signed Metal plugin dylib on disk. There is no sysctl to relax library validation on this kernel.
+WindowServer is a platform binary with library validation; it maps only platform code and refuses our
+ad-hoc-signed Metal plugin dylib. With pac-mali-platform=1 (dev-only), mark ad-hoc code as CS_PLATFORM_BINARY as its
+signature blob is added, so library validation accepts it. Default boot unchanged.
 
-With pac-mali-platform=1 (dev-only boot-arg), mark ad-hoc-signed code (CS_ADHOC) as CS_PLATFORM_BINARY as its
-signature blob is added, so library validation accepts it. Default boot (no boot-arg) is unchanged.
-
-This is the minimal form: an earlier version looked the vnode path up (vn_getpath into a zalloc'd buffer) to scope
-the marking to one bundle folder, but that path lookup in this hot code-signing path panicked on this kernel
-(PAC failure on return). Dropping it avoids the crash; the boot-arg gate keeps it dev-only.
+Scoped to code-signature blobs under 1 MiB: our plugin's dylib/exe are a few MB (small blobs), while the dyld
+shared cache is gigabytes -- marking the cache platform overflowed round_page in the mapping path and panicked, so
+it is excluded by size. (An earlier version scoped by vnode path via vn_getpath, but that lookup crashed in this
+hot code-signing path on this kernel; the size scope needs no allocation or path lookup.)
 diff --git a/bsd/kern/ubc_subr.c b/bsd/kern/ubc_subr.c
 --- a/bsd/kern/ubc_subr.c
 +++ b/bsd/kern/ubc_subr.c
@@ -20,16 +19,15 @@ diff --git a/bsd/kern/ubc_subr.c b/bsd/kern/ubc_subr.c
  #include <sys/ubc_internal.h>
  #include <sys/ucred.h>
  #include <sys/proc_internal.h>
-@@ -4914,6 +4915,23 @@
- 
+@@ -4915,6 +4916,24 @@
  	tmp_blob.csb_flags = cs_flags;
  	tmp_blob.csb_signer_type = signer_type;
-+
+ 
 +	/*
-+	 * stallion: WindowServer is a platform binary with library validation, which maps only platform code,
-+	 * so it refuses our ad-hoc-signed Metal plugin dylib. With pac-mali-platform=1 (dev-only boot-arg),
-+	 * treat ad-hoc-signed code as platform code so the compositor can load the plugin. Default boot unchanged.
-+	 * (Minimal form: no path lookup -- vn_getpath/zalloc in this hot path crashed on this kernel, cont62.)
++	 * stallion: let our ad-hoc-signed Metal plugin count as platform code so WindowServer's library
++	 * validation maps it. Gated by pac-mali-platform=1 (dev-only). Scoped to SMALL code-signature blobs
++	 * (< 1 MiB): our plugin's dylib/exe are a few MB (tens-of-KB blobs); this deliberately EXCLUDES the
++	 * huge dyld shared cache, whose platform mapping overflowed round_page (vm_param.h:453, cont62b).
 +	 */
 +	{
 +		static int pac_mali_platform = -1;
@@ -37,10 +35,12 @@ diff --git a/bsd/kern/ubc_subr.c b/bsd/kern/ubc_subr.c
 +			int on = 0;
 +			pac_mali_platform = PE_parse_boot_argn("pac-mali-platform", &on, sizeof(on)) && on;
 +		}
-+		if (pac_mali_platform && (tmp_blob.csb_flags & CS_ADHOC) && !(tmp_blob.csb_flags & CS_PLATFORM_BINARY)) {
++		if (pac_mali_platform && (tmp_blob.csb_flags & CS_ADHOC) &&
++		    !(tmp_blob.csb_flags & CS_PLATFORM_BINARY) && size < (1ULL << 20)) {
 +			tmp_blob.csb_flags |= CS_PLATFORM_BINARY;
 +		}
 +	}
- 
++
  	if (tmp_blob.csb_flags & CS_PLATFORM_BINARY) {
  		tmp_blob.csb_platform_binary = 1;
+ 		tmp_blob.csb_platform_path = !!(tmp_blob.csb_flags & CS_PLATFORM_PATH);
