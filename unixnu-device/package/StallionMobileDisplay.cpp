@@ -4610,7 +4610,7 @@ stallion_accelerator_publish (IOService *platform)
 		    which == 2) {
 			accelerator->setProperty ("MetalPluginName", "NativeMaliMetal");
 			accelerator->setProperty ("MetalPluginClassName",
-			                          "PacPrincipalDevice");
+			                          "NativeMaliMetalDevice");
 			stallion_log_text ("renderer: advertising our own plugin "
 			                   "(fbmetal=2)");
 		} else {
@@ -16665,8 +16665,8 @@ stallion_mobile_display_publish (IOService *platform)
 			 * cache-resident plugin bundle here at all. Revert to AGXMetalG19P
 			 * once known.
 			 */
-			gpu->setProperty ("MetalPluginName", "AGXMetalG19P");
-			gpu->setProperty ("MetalPluginClassName", "AGXG19PDevice");
+			gpu->setProperty ("MetalPluginName", "NativeMaliMetal");
+			gpu->setProperty ("MetalPluginClassName", "NativeMaliMetalDevice");
 		}
 		/*
 		 * DisplayPortCount: IOMobileFramebuffer.framework's iomfb_populate_all_display_infos
