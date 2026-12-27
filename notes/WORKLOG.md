@@ -817,3 +817,16 @@ call. Keep 0042 + our bundle + the accelerator repoints + boot-args. Outcomes: (
 panics -> re-bisect (bundle swap / repoints). Then the real fix: include Mali.cpp's IOKit classes WITHOUT corrupting
 StallionMobileDisplay's metaclass setup (register MaliService the way StallionMobileDisplay registers its own, or
 fix static-init ordering).
+
+### cont61 -- Mali.cpp ruled out (removing it still panics); "would not allocate" is a RED HERRING; testing 0042
+Bisection boot with Mali.cpp fully removed: SAME panic, SAME pc. So Mali.cpp presence is NOT the cause either.
+KEY: the pre-panvk (last known-good) log has "IOMobileFramebufferLegacy would not allocate" ONCE too and still reached
+WindowServer 173x -- so that message is BENIGN/pre-existing (StallionMobileDisplay logs it once then continues), a
+RED HERRING. The panic is a SEPARATE event near the same time. Remaining suspects (all NOT in pre-panvk): patch 0042
+(LV-bypass), the bundle swap, the accelerator string repoints, the boot-args. Prime suspect = 0042: it's the only
+change doing KERNEL heap alloc/free (zalloc/zfree ZV_NAMEI) in a hot path (ubc_cs_blob_add); a bad patch gives
+exactly this PAC-fail-on-return class (cf. the reverted 0041). My earlier "0042 ran on every binary so it's innocent"
+was wrong -- few userspace binaries load before the kernel-side display bring-up, so 0042 ran few times.
+NEXT: reverted 0042 from patches/xnu/series (kept Mali.cpp out). If this boots clean -> 0042 was the cause (fix the
+hook: check the zalloc/zfree, the vn_getpath len, the context/locking of ubc_cs_blob_add). If it still panics ->
+revert the bundle swap + repoints next.
