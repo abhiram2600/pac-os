@@ -655,3 +655,10 @@ shim-include path (it pointed at a stale session scratchpad dir) to a stable loc
 (notes/mesa-target-build.log). This dylib is the core Metal->Mali translator (the renderer we lacked). NEXT when it
 finishes: build the metal2vulkan bridge + the Mali Metal plugin bundle, then Track B (kernel driver). In-flight guard:
 `ps ax | grep -E "[n]inja -C"`.
+
+### cont45 -- RENDERER BUILT: libvulkan_panfrost.dylib (arm64e, 13.8MB)
+The core Metal->Mali translator dylib built cleanly for arm64e-macos27 and is staged. (5 undefined SPIRV-Tools
+disassembly/diagnostic symbols remain, resolved at load; not on the shader-compile path, matching the known-good
+build -- a fallback is to build arm64e SPIRV-Tools + relink if a validation crash ever shows.) All prerequisites for
+the next step (the metal2vulkan bridge: Rust crate, metal2vulkan source, NativeBridgeMetalFrontend) are present in
+our UniXNU tree. NEXT: build the bridge static lib, then assemble the Mali Metal plugin bundle, then the kernel driver.
