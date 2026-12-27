@@ -678,3 +678,13 @@ into the dylib so the compositor can dlopen it, and passed strict codesign verif
 from our pulled firmware. NEXT = Track B: port the Valhall-CSF Mali kernel driver into our stallion XNU (all GPU
 hardware values already confirmed identical, so no register changes), link it into the kernel, stage the plugin via
 our gpu-addon, set the boot-args, re-derive the macOS-27.3 compositor-metal check, and boot-test.
+
+### cont48 -- Track B: the Mali CSF kernel driver COMPILES CLEAN on our XNU 27.3
+Compiled the Valhall-CSF Mali kernel driver standalone with our kernel's exact build flags (from the kernel compile
+record): 0 errors, Mali.o built. So the kernel driver is source-compatible with our XNU with no changes. Its only
+board-specific link glue is ml_io_map (an XNU built-in) and armcpu_spi_attach/disable (from our ArmCpu component,
+already in the board's include list). Together with cont47 (the full userspace renderer built), BOTH sides of the GPU
+stack now compile for our target -- the port risk is retired on both. REMAINING (wiring, no new code risk): link the
+driver object into the kernel, add a start hook, switch the published Metal accelerator to our PanVK plugin, stage the
+plugin via the gpu-addon, set the platform-code boot-args, re-derive the one macOS-27.3 compositor check, then
+flash + boot-test. (Driver source + firmware include kept local until the kernel wiring lands.)

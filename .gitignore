@@ -8,3 +8,6 @@ gpu-port/staging/*.bin
 notes/WORKLOG.local.md
 *.local.md
 notes/*.local.md
+unixnu-device/package/Mali.cpp
+unixnu-device/package/mali_uapi.h
+unixnu-device/package/mali_csffw.inc
