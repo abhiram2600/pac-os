@@ -976,3 +976,16 @@ loginwindow and the first-boot progress app never transition to the auto-login d
 isn't visible in the kernel log -- it needs the userspace logs (loginwindow / opendirectoryd / why autologin doesn't
 fire). NEXT: capture the now-idle Data volume read-only and read those logs, or use a boot-arg to route loginwindow's
 stderr into the captured log. Not cycling blindly further.
+
+### cont66 BREAKTHROUGH -- the desktop blocker (first-login keychain/keybag) is fixable with a no-auth user
+Recovered from the worklog: cont30z-cont31f already proved the sole remaining desktop blocker is loginwindow's
+FIRST-LOGIN keychain/keybag auth. Install completes, autoLoginUser + kcpassword + shadow hash + .AppleSetupDone are
+all correct, yet loginwindow never logs in and the login keychain (~/Library/Keychains) is never created -- first
+login needs a working keybag, which this board (no Secure Enclave) cannot serve.
+The fix: make the auto-login user a NO-AUTH user -- remove authentication_authority and ShadowHashData from its
+dslocal record (leaving passwd=********). With no authentication_authority, auto-login logs the user in WITHOUT a
+password/keychain/keybag check, so it never hits the failing keybag path. Everything else (GPU frames, install,
+persistence, auto-login config) already works, so this is the last piece.
+Tooling added: notes/seed-noauth-user.py -- strips those keys from the seed's user plist (same unpack/attach/repack
+shape as the seed role tool). It mounts the seed image, so it needs one sudo run; after that: rebuild, re-seed
+(marker reset), boot-test for the auto-login desktop.
