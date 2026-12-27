@@ -662,3 +662,9 @@ disassembly/diagnostic symbols remain, resolved at load; not on the shader-compi
 build -- a fallback is to build arm64e SPIRV-Tools + relink if a validation crash ever shows.) All prerequisites for
 the next step (the metal2vulkan bridge: Rust crate, metal2vulkan source, NativeBridgeMetalFrontend) are present in
 our UniXNU tree. NEXT: build the bridge static lib, then assemble the Mali Metal plugin bundle, then the kernel driver.
+
+### cont46 -- metal2vulkan BRIDGE built (libadreno_metal_bridge.a, arm64e-macos27, 127MB)
+Built via our native UniXNU build-adreno-metal-bridge.py --target macos27 (validated against our pinned translator
+revision). Now have BOTH halves of the renderer: the PanVK ICD (libvulkan_panfrost.dylib) + the metal2vulkan bridge
+static lib. NEXT: assemble the Metal plugin bundle (build-adreno-metal-plugin.py) linking the plugin + the bridge +
+the PAC boundary + embedding the PanVK dylib as the ICD, then wire it as the GPU addon + the kernel driver.
