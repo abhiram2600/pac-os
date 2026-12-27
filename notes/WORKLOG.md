@@ -1031,3 +1031,11 @@ just shows the (undrivable) login screen instead of re-running auto-login. The n
 place before the first loginwindow -- i.e. baked into the Data seed from the start. That needs the one sudo-mounted
 seed edit; the autonomous early-write path panics. This de-risks the seed path: the edit itself is proven to apply;
 only its timing was wrong. After the seed edit: rebuild + fresh re-seed + boot should auto-log straight into the desktop.
+
+### cont66 no-auth seed applied without sudo (raw edit) -- fresh re-seed boot in flight
+Found a no-sudo way to make the login user no-auth: edit the Data seed's raw bytes directly (it's a user-owned file).
+The user's auth keys each appear exactly once in the image, so a same-length in-place rename of authentication_authority
+and ShadowHashData makes opendirectoryd no longer find them -- the user becomes no-auth, matching the reference.
+Verified the resulting seed, swapped it in, rebuilt, reset the marker for a fresh clean re-seed, flashed and booted.
+Because it's a fresh re-seed, the install re-runs over a few boot cycles before the first loginwindow can auto-log in;
+then it should land on the desktop. Cycling now.
