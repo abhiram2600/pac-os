@@ -830,3 +830,16 @@ was wrong -- few userspace binaries load before the kernel-side display bring-up
 NEXT: reverted 0042 from patches/xnu/series (kept Mali.cpp out). If this boots clean -> 0042 was the cause (fix the
 hook: check the zalloc/zfree, the vn_getpath len, the context/locking of ubc_cs_blob_add). If it still panics ->
 revert the bundle swap + repoints next.
+
+### cont62 -- patch 0042 CONFIRMED as the panic cause; rewrote it crash-safe (minimal)
+No-0042 boot ran the FULL window (205KB log, WindowServer up through 1785s, NO early panic) -> patch 0042 was the
+panic cause. (Without it, WS reads MetalPluginName but can't map our disk bundle = the library-validation wall, as
+expected.) The crash was in 0042's vnode-path lookup (vn_getpath into a zalloc'd ZV_NAMEI buffer) in the hot
+ubc_cs_blob_add path on our XNU 27.3. Rewrote 0042 to the MINIMAL form: just mark CS_ADHOC code as CS_PLATFORM_BINARY
+when pac-mali-platform=1 (no vn_getpath/zalloc/zfree). Broader (all ad-hoc code) but dev-only + default boot
+unchanged, and avoids the crash. Dry-run applies clean.
+NEXT boot (one change = the new 0042): keep Mali.cpp OUT + mali=0, keep bundle + repoints + pac-mali-platform=1.
+Tests: (a) panic gone (confirms vn_getpath/zalloc was it); (b) does WS now MAP our NativeMaliMetal.bundle (LV-bypass
+works -- the key cont37 wall)? Expect the bundle to load + initWithAcceleratorPort to run, then device-create fails
+on no MaliService (Mali out) -- but the LOAD is the milestone. If the bundle loads -> re-add Mali.cpp next for the
+full device.
