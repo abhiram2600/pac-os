@@ -1014,3 +1014,11 @@ change). At boot the script strips the password/auth keys from the login user's 
 loginwindow so it retries auto-login -- now without a keychain/keybag check. Rebuilt the payload (kernel unchanged),
 flashed, booting. If it reaches the desktop, that's the goal; if not, read the console log and fall back to the
 sudo seed edit. No panic risk since nothing in the kernel changed.
+
+### cont66 LaunchDaemon no-auth result -- no panic but no effect; the seed edit (one sudo step) is the way
+The userspace-LaunchDaemon route booted cleanly (no panic) but produced no desktop, and the kernel log can't show
+whether the daemon ran (it doesn't capture /Library/LaunchDaemons or /var/log). Both no-sudo routes are now
+exhausted (the kernel-write route panics; the LaunchDaemon route is ineffective/unverifiable). The reference's
+approach -- bake the no-auth user into the Data seed -- needs one sudo-mounted edit (notes/seed-noauth-user.py);
+after that, rebuild + re-seed + boot should auto-log into the desktop. Restored the clean addon for that rebuild;
+the phone remains bootable in the prior state.
