@@ -717,3 +717,13 @@ before). That turns the old "WindowServer won't load our plugin" wall into reusi
 Recorded both routes with the recommended one. NEXT (deliberate, boot-tested): repackage our PanVK plugin for the
 proven loader, add the kernel GPU-service start hook, rebuild, flash, and boot-test -- keeping the current working
 plugin as a fallback. This is the delicate loader/security phase, to be done carefully with iterative boots.
+
+### cont52 -- loader route decided (disk bundle + a scoped library-validation bypass)
+Chose the cleaner, reference-documented route for getting WindowServer to load our PanVK plugin: advertise it, stage
+the bundle through our existing addon system (which already stages a plugin bundle -- swap in ours), and add one new
+kernel piece -- a boot-arg-gated, narrowly-scoped library-validation bypass so the compositor will load our
+ad-hoc-signed disk bundle (that bundle-load refusal was the exact wall observed earlier). The alternative (reusing
+the older in-cache loader) depends on tooling that's no longer reproducible in-tree, and would risk the working
+landmark path. This route reuses infrastructure we have and keeps the current working path as a fallback behind its
+own boot-arg. GATING ITEM: the library-validation bypass hook; then the GPU-service start hook + bundle swap +
+boot-args, then flash and boot-test -- carefully, one change per boot.
