@@ -15,8 +15,8 @@ endian = 'little'
 [properties]
 needs_exe_wrapper = false
 [built-in options]
-c_args = ['-target', 'arm64e-apple-macos27.0', '-isysroot', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk', '-I/private/tmp/claude-501/-Users-abhiram-Documents-aos/1af53f98-90c8-40be-87c2-e40e35514357/scratchpad/darwin-shim']
-cpp_args = ['-target', 'arm64e-apple-macos27.0', '-isysroot', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk', '-I/private/tmp/claude-501/-Users-abhiram-Documents-aos/1af53f98-90c8-40be-87c2-e40e35514357/scratchpad/darwin-shim']
+c_args = ['-target', 'arm64e-apple-macos27.0', '-isysroot', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk', '-I/Users/abhiram/Documents/pac/mesa-build/darwin-shim']
+cpp_args = ['-target', 'arm64e-apple-macos27.0', '-isysroot', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk', '-I/Users/abhiram/Documents/pac/mesa-build/darwin-shim']
 objc_args = ['-target', 'arm64e-apple-macos27.0', '-isysroot', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk']
 c_link_args = ['-target', 'arm64e-apple-macos27.0', '-isysroot', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk']
 cpp_link_args = ['-target', 'arm64e-apple-macos27.0', '-isysroot', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk']

@@ -646,3 +646,12 @@ NEXT when host tools finish: cross-build libvulkan_panfrost.dylib with our arm64
 (unixnu-device/mesa-darwin/cross/pacos-macos27.cross -- already targets 27.0), then build the metal2vulkan bridge +
 the Mali Metal plugin bundle. Then Track B (Mali CSF kernel driver into stallion -- all GPU hardware values confirmed
 identical, cont42, so it's mechanical). In-flight guard for the loop: `ps ax | grep -E "[n]inja -C"`.
+
+### cont44 -- renderer host tools DONE; target libvulkan_panfrost.dylib building
+Host tools built (mesa_clc, panfrost_compile, vtn_bindgen2). For the target (arm64e-macos27) cross-build: built an
+arm64e drm shim + libdrm.pc to satisfy the Darwin libdrm dependency the PanVK patch adds; fixed the cross-file's
+shim-include path (it pointed at a stale session scratchpad dir) to a stable location; target configure succeeded
+(libdrm 2.4.123 found, panfrost vulkan driver). IN FLIGHT: ninja building src/panfrost/vulkan/libvulkan_panfrost.dylib
+(notes/mesa-target-build.log). This dylib is the core Metal->Mali translator (the renderer we lacked). NEXT when it
+finishes: build the metal2vulkan bridge + the Mali Metal plugin bundle, then Track B (kernel driver). In-flight guard:
+`ps ax | grep -E "[n]inja -C"`.
